@@ -1,7 +1,7 @@
 node_modules/
 dist/
-runs/
-.golden/
+/runs/
+/.golden/
 *.tsbuildinfo
 coverage/
 
@@ -28,7 +28,7 @@ Thumbs.db
 .superpowers/
 
 # Ảnh chụp review UI (không đẩy lên GitHub)
-artifacts/
+/artifacts/
 
 # Gói extension build ra (phát hành qua GitHub Release / Drive, không commit)
 *.vsix
