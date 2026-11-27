@@ -1,0 +1,71 @@
+# STRUCTURE.md – Cấu trúc thư mục (KHÔNG thay đổi)
+
+```
+<%= it.bp.project.slug %>/
+├── package.json              # npm workspaces (frontend, backend) + lệnh chuẩn: dev:all, db:reset, db:reseed, acceptance, doctor…
+├── docker-compose.yml        # postgres (tag cố định)
+├── .env.example · .nvmrc · .gitattributes · .editorconfig
+├── .devcontainer/            # mở bằng VS Code "Reopen in Container" – không cần cài gì trên máy
+├── playwright.config.ts      # DO AIPCO SINH – KHÔNG SỬA
+├── forbidden-patterns.json   # mẫu cú pháp cấm (lint quét)
+├── scripts/
+│   ├── setup.ps1 · setup.sh  # cài môi trường 1 lệnh (Windows · macOS/Linux)
+│   ├── doctor.mjs            # kiểm môi trường; --fix tự sửa
+│   ├── db-up.mjs             # bật DB (docker compose --wait) + chờ cổng
+│   └── forbidden.mjs         # quét forbidden-patterns trong source
+├── frontend/
+│   ├── package.json
+│   ├── vite.config.ts        # plugin react + @tailwindcss/vite, port <%= it.pack.ports.frontend %>, resolve.dedupe ['react','react-dom'] (Prisma kéo react khác bản lên root)
+│   ├── index.html
+│   └── src/
+│       ├── main.tsx
+│       ├── router.tsx         # createBrowserRouter (react-router 7); mỗi trang lazy() để tách bundle
+│       ├── lib/
+│       │   ├── api.ts         # axios instance + interceptor refresh
+│       │   ├── env.ts         # đọc import.meta.env một chỗ
+│       │   ├── format.ts      # formatVND, formatDate
+│       │   └── query.ts       # QueryClient
+│       ├── auth/              # AuthProvider, RequireAuth, RequireRole, useAuth
+│       ├── components/
+│       │   ├── ui/            # Button, Input, Select, Card, Table, Modal, Toast, Badge, EmptyState, Skeleton, Pagination, ConfirmDialog
+│       │   └── layout/        # Header, Footer, ShopLayout, AdminLayout, AuthLayout
+│       ├── features/          # mỗi nhóm trang 1 thư mục: api.ts, *Page.tsx, schemas.ts
+<% it.pageGroups.forEach(function(g){ %>│       │   ├── <%= g %>/
+<% }) %>│       └── styles/index.css   # @import "tailwindcss" + @theme token từ DESIGN.md
+├── backend/
+│   ├── package.json
+│   ├── tsconfig.json          # CommonJS, emitDecoratorMetadata
+│   ├── prisma.config.ts       # Prisma 7: schema, migrations.seed, datasource.url
+│   ├── prisma/
+│   │   ├── schema.prisma      # generator prisma-client, moduleFormat = "cjs"
+│   │   ├── migrations/
+│   │   ├── seed.ts            # idempotent (truncate + insert)
+│   │   └── reseed.ts          # TRUNCATE … RESTART IDENTITY CASCADE + seed
+│   ├── src/
+│   │   ├── main.ts            # prefix /api, CORS, ValidationPipe, filter, port <%= it.pack.ports.backend %>
+│   │   ├── app.module.ts
+│   │   ├── generated/prisma/  # do `prisma generate` sinh – không sửa tay
+│   │   ├── common/            # filters, guards, decorators (@Public, @Roles, @CurrentUser), paginate
+│   │   ├── prisma/            # PrismaService (adapter-pg)
+│   │   ├── health/            # GET /api/health
+│   │   └── modules/
+<% it.bp.modules.forEach(function(m){ %>│   │       ├── <%= m.id %>/
+<% }) %>│   └── test/                  # unit test Jest theo module
+└── acceptance/                # DO AIPCO SINH – KHÔNG SỬA
+    ├── .lock
+    ├── global-setup.ts
+    ├── helpers/
+    ├── api/
+    ├── e2e/
+    └── security/
+```
+
+## Code khung có sẵn (AIPCO sinh – không khởi tạo lại)
+- `frontend/`: `package.json` (đúng phiên bản), `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `index.html`, `src/main.tsx`, `src/router.tsx` (đủ route, trang lazy), trang rỗng trong `src/features/<nhóm>/`, `src/lib/{api,env,format,query}.ts`, `src/auth/Guard.tsx` (khung), `src/styles/index.css` (token DESIGN.md).
+- `backend/`: `package.json`, `tsconfig*.json`, `nest-cli.json`, `eslint.config.mjs`, `prisma.config.ts`, `prisma/schema.prisma` (sinh từ DATABASE.md), `prisma/seed-data.ts` (dữ liệu seed), `src/main.ts`, `src/app.module.ts`, `src/prisma/*`, `src/health/*`, `src/common/{http-exception.filter,validation}.ts`.
+- Agent **sửa/mở rộng** các file này khi làm task, nhưng không đổi phiên bản thư viện, tên route, tên model/field.
+
+## Quy ước đặt file
+- Backend: `<name>.module.ts`, `<name>.controller.ts`, `<name>.service.ts`, `dto/<action>-<name>.dto.ts`.
+- Frontend: component `PascalCase.tsx`; hook `useXxx.ts`; API của nhóm trang trong `features/<nhóm>/api.ts`.
+- Không có 2 file chỉ khác nhau chữ hoa/thường.

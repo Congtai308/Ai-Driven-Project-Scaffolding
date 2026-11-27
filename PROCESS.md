@@ -1,0 +1,52 @@
+# PROCESS – Tiến độ đề tài (Nhóm 4)
+
+> Đề tài 4: **AI-Driven Project Scaffolding from Software Requirements** – sản phẩm **AIPSO – AI-driven Project Scaffolding Orchestrator** (tên cũ AIPCO; mã nguồn vẫn dùng định danh `aipco`).
+> File này ghi **trạng thái hiện tại** để báo cáo; nhật ký theo ngày ở `HISTORY.md`.
+> Trạng thái: `DONE` xong và đã kiểm · `DOING` đang làm · `TODO` chưa làm · `BLOCKED` bị chặn (ghi lý do).
+> Cập nhật lần cuối: 27/11/2026. **Hướng mới (26–27/11, theo mentor):** AIPSO chuyển thành extension VS Code / Antigravity, 4 cấp đầu ra, không giới hạn số chức năng. Tài liệu: `docs/SRS-AIPSO-v1.1.docx`, `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Việc chi tiết theo sprint nằm trong `docs/PHAN-CONG-AIPSO.xlsx`.
+
+## Tổng quan
+
+| Hạng mục | Trạng thái | Ghi chú |
+|---|---|---|
+| Giai đoạn 1 – sinh gói ngữ cảnh (form → phân tích → sinh ZIP) | DONE | Mock + Anthropic/OpenAI; gói mẫu 41 chức năng, Validator 0 lỗi |
+| Giai đoạn 2 – hướng mới theo mentor (5 Agent, tự build, chạy local, GitHub) | DOING | Đội Agent song song theo module |
+| Giai đoạn 3 – extension VS Code / Antigravity (.vsix, .aipso/, 4 cấp) | TODO | Bắt đầu Sprint 2 (30/11); việc nhỏ S1-07, S1-11, S1-12 làm ngay |
+| Tài liệu mô tả đề tài | DONE | Bản mới nhất `docs/MO-TA-DE-TAI-NHOM4-v9.docx` (3 trang, tên AIPSO) |
+
+## Kết quả đã đo được
+
+| Lần chạy | Kết quả |
+|---|---|
+| Đề 9 chức năng, Claude Code, 1 agent tuần tự | 15/15 task, 57/57 test pass, ~30 phút, 0 lần can thiệp |
+| Gói mẫu ShopVN (mock) | 41 chức năng · 23 bảng · 87 endpoint · 36 trang · 208 test · 39 task · Validator 0 lỗi 0 cảnh báo |
+
+## Kiểm tra gần nhất
+
+| Ngày | Lệnh | Kết quả |
+|---|---|---|
+| 23/11/2026 | `npm ci && npm run build:packages && npm test && npm run typecheck && npm run golden` | PASS – Node 22.23.5; 22/22 unit test (blueprint 4, llm 6, core 10, api 2); typecheck sạch; golden 203 file · 41 yêu cầu · 208 test · 39 task, Validator 0 lỗi 0 cảnh báo; `npm audit` 4 moderate (đã biết, chỉ dev) |
+| 24/11/2026 | `npm run build:packages && npm test && npm run typecheck && npm run golden` + tích hợp Build Agent (Agent giả) | PASS – 75 test (blueprint 4, llm 6, core 10, api 13, worker 42); typecheck sạch; golden 0 lỗi 0 cảnh báo; build tự động BUILT 3,8 phút |
+| 24/11/2026 | như trên + chạy AI thật (claude-code) đề 6 chức năng | PASS sau sửa – 103 test (blueprint 4, llm 20, core 15, api 13, worker 51); typecheck sạch; golden 0/0; đề thật: Validator 0 lỗi, 1 cảnh báo |
+| 25/11/2026 | `npm run build:packages && npm test && npm run typecheck && npm run golden` sau khi rút 1 stack + tắt Test Agent | PASS – 107 test (blueprint 4, llm 20, core 16, api 13, worker 54); typecheck sạch; golden 0 lỗi 0 cảnh báo |
+
+## Việc tiếp theo
+
+| # | Việc | Trạng thái | Blocker / cần quyết định |
+|---|---|---|---|
+| 1 | Cài Node 22.12+, `npm ci`, chạy lại bộ kiểm tra | DONE | Node 22.23.5 tại `D:\Nodejs` (bản cũ giữ ở `D:\Nodejs-20.12.1`) |
+| 2 | Rút về 1 stack S1: bỏ chọn FE/BE và danh mục S2–S6 trên form, API, spec | DONE | 25/11 – code xong; `PROJECT_SPEC.md` còn mô tả S1–S6, sẽ cập nhật theo SRS v1.0 |
+| 3 | Đội Agent: Agent tổng + Spec, Design, Test, Scaffold (bọc bộ sinh khung tất định), Build | TODO | |
+| 4 | Test gọn: mỗi chức năng 1–2 test cơ bản (1 đúng, 1 lỗi chính) | BLOCKED | Mentor: tạm tắt Test Agent (`TEST_AGENT_ENABLED=false`, 25/11), làm lại Tuần 6 nếu còn thời gian |
+| 5 | Xuất đặc tả theo cấu trúc Spec Kit (constitution, spec, plan, tasks) | TODO | Chốt phiên bản Spec Kit |
+| 6 | Build Agent tự chạy Claude Code không tương tác trong thư mục gói, chạy song song BE ∥ FE | DOING | Code + 75 test + tích hợp (Agent giả) + review UI xong; còn 1 lần build thật bằng Claude |
+| 7 | Tự chạy local sau khi build xong, trả URL | DONE | Tích hợp 24/11: web gói lên :3000, trả link, Dừng web OK |
+| 8 | Tạo repo GitHub riêng tư cho dự án sinh ra, commit theo từng task | TODO | Đã đăng nhập `gh` (Congtai308); quy trình + quét bí mật: skill `git-push-safety`; tên `<slug>-aipso` |
+| 9 | Mỗi dự án sinh ra có `PROCESS.md` + `HISTORY.md` do Agent tự cập nhật | TODO | |
+| 10 | Sửa 3 lỗi rà soát: gói có lỗi Validator vẫn xuất ZIP; chưa có Sinh lại/Thử lại; màn xác nhận chưa hiện phiên bản | TODO | |
+| 11 | Chạy thực nghiệm so sánh (prompt thường / Spec Kit thủ công / AIPCO) | TODO | |
+| 12 | Video demo + slide Demo Day | TODO | |
+| 13 | SRS v1.1 + Kế hoạch 8 tuần + sheet phân công 11 người | DOING | Cập nhật 27/11 theo góp ý mentor (extension, 4 cấp, actor là Agent), chờ gửi mentor |
+| 16 | Chuyển sang extension: khung `apps/extension`, lưu trữ `.aipso/`, kiểm tra môi trường, cấu hình AI, webview | TODO | Thiết kế đã duyệt 27/11; `engines.vscode ^1.107.0` (Antigravity 2.6 = VS Code OSS 1.107.0) |
+| 14 | Mockup giao diện | DOING | Bản web M0–M8 đã duyệt 25/11; vẽ lại cho webview + thêm M9 (việc S2-17) |
+| 15 | Quy trình đo Accuracy + chức năng "chi phí biết trước" | TODO | Hoãn tới Tuần 6 |

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AIPSO – Tất cả dự án</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#131416;background:#f2f5f8}
+a{color:#0a5cab}a:hover{color:#063e75}
+.code{font-family:'IBM Plex Mono',monospace;font-size:13px}
+.chip{height:32px;padding:0 12px;border:1px solid #dcdfe3;background:#fff;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;color:#2b2d30;display:inline-flex;align-items:center;gap:6px}
+.chip b{font-weight:600;font-variant-numeric:tabular-nums}
+th{font-size:12px;color:#4b4e52;font-weight:500;text-align:left;padding:0 10px 10px;white-space:nowrap}
+td{font-size:14px;padding:12px 10px;border-top:1px solid #e8eaed;white-space:nowrap;vertical-align:middle}
+tbody tr:hover td{background:#f8fafc}
+.pill{font-size:12px;font-weight:500;border-radius:999px;padding:3px 9px;display:inline-flex;align-items:center;gap:6px}
+.ib{width:32px;height:32px;border:1px solid #dcdfe3;background:#fff;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#2b2d30;text-decoration:none}
+.ib:hover{background:#f4f6f8;color:#131416}
+.ib[aria-disabled="true"]{opacity:.35;cursor:not-allowed}
+.bar{width:90px;height:6px;background:#e8eaed;border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 1000px; display: flex; flex-wrap: wrap; background: #f2f5f8">
+  <dc-import name="Sidebar" active="proj" hint-size="228px,1100px"></dc-import>
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; padding: 0 8px 8px 0">
+    <header style="height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #4b4e52">Dự án</header>
+    <main style="flex: 1; background: #fff; border: 1px solid #dcdfe3; border-radius: 16px; padding: 24px 32px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 600">Tất cả dự án</h1>
+          <p style="margin: 0; font-size: 14px; color: #2b2d30">4 dự án · 1 web đang chạy · 1 đang build · 1 chờ bạn trả lời câu hỏi</p>
+        </div>
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 6px; background: #c4560c; color: #fff; text-decoration: none; font-size: 14px; font-weight: 500; box-shadow: 0 2px 0 #8f3e07"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Dự án mới</a>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+        <div role="group" aria-label="Lọc theo trạng thái" style="display: flex; gap: 6px; flex-wrap: wrap">
+          <button type="button" class="chip" aria-pressed="true" style="background: #c4560c; color: #fff; border-color: #c4560c; box-shadow: 0 2px 0 #8f3e07">Tất cả <b>4</b></button>
+          <button type="button" class="chip"><span style="width: 7px; height: 7px; border-radius: 50%; background: #1e7b4f"></span>Web đang chạy <b>1</b></button>
+          <button type="button" class="chip"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a86f0c"></span>Đang build <b>1</b></button>
+          <button type="button" class="chip"><span style="width: 7px; height: 7px; border-radius: 50%; background: #0a5cab"></span>Chờ trả lời <b>1</b></button>
+          <button type="button" class="chip"><span style="width: 7px; height: 7px; border-radius: 50%; background: #9a9c9e"></span>Gói sẵn sàng <b>1</b></button>
+          <button type="button" class="chip"><span style="width: 7px; height: 7px; border-radius: 50%; background: #c4242a"></span>Lỗi <b>0</b></button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <label style="display: flex; align-items: center; gap: 8px; height: 36px; width: 240px; border: 1px solid #bcc1c6; border-radius: 6px; padding: 0 10px; font-size: 14px; box-sizing: border-box"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4b4e52" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input aria-label="Tìm dự án" placeholder="Tìm theo tên, chức năng…" style="flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; background: transparent"></label>
+          <label><span style="position: absolute; left: -9999px">Sắp xếp</span><select style="height: 36px; border: 1px solid #bcc1c6; border-radius: 6px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff"><option>Mới cập nhật</option><option>Tên A–Z</option><option>Nhiều chức năng nhất</option></select></label>
+        </div>
+      </div>
+
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 28px"><input type="checkbox" aria-label="Chọn tất cả" style="accent-color: #0a5cab"></th>
+              <th scope="col">Dự án</th><th scope="col">Trạng thái</th><th scope="col">Tiến độ</th><th scope="col">Model</th><th scope="col">Cập nhật</th>
+              <th scope="col" style="text-align: right">Web · GitHub · ZIP · HDSD</th><th scope="col"><span style="position: absolute; left: -9999px">Thêm</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" aria-label="Chọn Quán Cà Phê Online" style="accent-color: #0a5cab"></td>
+              <td><a href="Ket-qua.dc.html" style="color: #131416; font-weight: 600; text-decoration: none">Quán Cà Phê Online</a><div style="font-size: 12px; color: #4b4e52">5 chức năng · 3 module</div></td>
+              <td><span class="pill" style="background: #dcfae5; color: #04250e"><span style="width: 7px; height: 7px; border-radius: 50%; background: #1e7b4f"></span>Web đang chạy</span></td>
+              <td><span class="bar"><span style="display: block; width: 100%; height: 100%; background: #1e7b4f"></span></span> <span style="font-size: 13px; color: #4b4e52; font-variant-numeric: tabular-nums">14/14</span></td>
+              <td style="font-size: 13px">Theo từng Agent</td>
+              <td style="font-size: 13px; color: #4b4e52">2 phút trước</td>
+              <td style="text-align: right"><span style="display: inline-flex; gap: 6px">
+                <a class="ib" href="Ket-qua.dc.html" aria-label="Mở website" style="color: #c4560c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M9 15l-3-3c1-4 4-8 10-9 0 6-4 9-8 11z"></path><circle cx="15" cy="9" r="1.5"></circle></svg></a>
+                <a class="ib" href="Github.dc.html" aria-label="Mở repo GitHub"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.7.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 015 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0012 2z"></path></svg></a>
+                <button type="button" class="ib" aria-label="Tải ZIP"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></button>
+                <button type="button" class="ib" aria-label="Tải hướng dẫn sử dụng"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 012-2h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg></button>
+              </span></td>
+              <td><button type="button" class="ib" aria-label="Thêm thao tác cho Quán Cà Phê Online"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Chọn Sổ Chi Tiêu Cá Nhân" style="accent-color: #0a5cab"></td>
+              <td><a href="Tien-do.dc.html" style="color: #131416; font-weight: 600; text-decoration: none">Sổ Chi Tiêu Cá Nhân</a><div style="font-size: 12px; color: #4b4e52">6 chức năng · 3 module</div></td>
+              <td><span class="pill" style="background: #fffbeb; color: #92400e"><span style="width: 7px; height: 7px; border-radius: 50%; background: #a86f0c"></span>Đang build · 3 worker</span></td>
+              <td><span class="bar"><span style="display: block; width: 64%; height: 100%; background: #0a5cab"></span></span> <span style="font-size: 13px; color: #4b4e52; font-variant-numeric: tabular-nums">9/14</span></td>
+              <td style="font-size: 13px">Cân bằng</td>
+              <td style="font-size: 13px; color: #4b4e52">vừa xong</td>
+              <td style="text-align: right"><span style="display: inline-flex; gap: 6px">
+                <span class="ib" aria-disabled="true" aria-label="Web chưa chạy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M9 15l-3-3c1-4 4-8 10-9 0 6-4 9-8 11z"></path><circle cx="15" cy="9" r="1.5"></circle></svg></span>
+                <span class="ib" aria-disabled="true" aria-label="Chưa đẩy GitHub"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.7.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 015 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0012 2z"></path></svg></span>
+                <button type="button" class="ib" aria-label="Tải ZIP gói đã sinh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></button>
+                <span class="ib" aria-disabled="true" aria-label="HDSD có sau khi build xong"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 012-2h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"></path><path d="M14 3v5h5M8 13h8M8 17h5"></path></svg></span>
+              </span></td>
+              <td><button type="button" class="ib" aria-label="Thêm thao tác cho Sổ Chi Tiêu Cá Nhân"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Chọn Phòng Khám Nha" style="accent-color: #0a5cab"></td>
+              <td><a href="Phan-tich.dc.html" style="color: #131416; font-weight: 600; text-decoration: none">Phòng Khám Nha</a><div style="font-size: 12px; color: #4b4e52">12 chức năng</div></td>
+              <td><span class="pill" style="background: #e3edf8; color: #063e75"><span style="width: 7px; height: 7px; border-radius: 50%; background: #0a5cab"></span>Chờ bạn trả lời 3 câu</span></td>
+              <td><span style="font-size: 13px; color: #4b4e52">—</span></td>
+              <td style="font-size: 13px">Mạnh nhất</td>
+              <td style="font-size: 13px; color: #4b4e52">hôm qua</td>
+              <td style="text-align: right"><a href="Phan-tich.dc.html" style="font-size: 13px; font-weight: 500">Trả lời câu hỏi</a></td>
+              <td><button type="button" class="ib" aria-label="Thêm thao tác cho Phòng Khám Nha"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Chọn ShopVN mẫu" style="accent-color: #0a5cab"></td>
+              <td><a href="Ket-qua.dc.html" style="color: #131416; font-weight: 600; text-decoration: none">ShopVN (mẫu)</a><div style="font-size: 12px; color: #4b4e52">41 chức năng · 12 module</div></td>
+              <td><span class="pill" style="background: #ebedee; color: #353736"><span style="width: 7px; height: 7px; border-radius: 50%; background: #9a9c9e"></span>Gói sẵn sàng, chưa build</span></td>
+              <td><span style="font-size: 13px; color: #4b4e52">0/39</span></td>
+              <td style="font-size: 13px">Cân bằng</td>
+              <td style="font-size: 13px; color: #4b4e52">23/11</td>
+              <td style="text-align: right"><span style="display: inline-flex; gap: 6px; align-items: center"><button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #bcc1c6; background: #fff; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer">Build ngay</button><button type="button" class="ib" aria-label="Tải ZIP ShopVN"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></button></span></td>
+              <td><button type="button" class="ib" aria-label="Thêm thao tác cho ShopVN"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg></button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #4b4e52">Chọn nhiều dự án để: build lại · tải ZIP · lưu trữ · xóa. Bấm tên dự án để xem chi tiết.</p>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

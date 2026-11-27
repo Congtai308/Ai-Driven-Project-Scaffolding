@@ -1,0 +1,32 @@
+# rules/frontend.md – React
+
+## Tổ chức
+- Mỗi nghiệp vụ trong `src/features/<x>/`: `api.ts` (hàm gọi API + hook TanStack Query), các `*Page.tsx`, `schemas.ts` (zod).
+- Component dùng chung chỉ trong `src/components/ui` và `src/components/layout`; trang không tự định nghĩa lại Button/Input…
+
+## Build
+- `vite.config.ts` bắt buộc `resolve: { dedupe: ['react', 'react-dom'] }` – tránh 2 bản React trong monorepo (lỗi "Invalid hook call").
+- Trang import bằng `lazy()` trong `router.tsx` (bọc `Suspense` ở layout) – bundle chính < 300 kB.
+- Mọi layout kiểm ở 360px không tràn ngang (`min-w-0`, `truncate`, `flex-wrap`).
+
+## Dữ liệu
+- Mọi request qua `lib/api.ts` (axios instance, base `VITE_API_URL`, interceptor gắn token và refresh 1 lần khi 401).
+- Dữ liệu server dùng TanStack Query; query key: `['products', params]`, `['product', code]`, `['cart']`, `['orders', params]`, `['order', id]`, `['admin', 'products', params]`, `['admin', 'orders', params]`.
+- Sau mutation: `invalidateQueries` đúng key (thêm giỏ → `['cart']`; đặt hàng → `['cart']`, `['orders']`).
+- Không lưu dữ liệu server vào state cục bộ để đồng bộ tay.
+
+## Form
+- react-hook-form + zod; thông báo zod trùng nguyên văn FRONTEND.md.
+- Lỗi field từ server (`errors`) map vào `setError` của đúng field.
+- Nút submit disabled khi đang gửi.
+
+## Hợp đồng với test
+- **Bắt buộc gắn `data-testid` đúng tên** cho mọi phần tử liệt kê trong FRONTEND.md; danh sách lặp gắn testid trên từng dòng/thẻ và kèm `data-code` / `data-id` khi được yêu cầu.
+- Route đúng bảng route; query string đồng bộ với bộ lọc.
+- Text hiển thị (nhãn trạng thái, thông báo, EmptyState) đúng nguyên văn.
+
+## Giao diện
+- Chỉ dùng token DESIGN.md (class Tailwind ánh xạ từ CSS variables); không viết mã màu trực tiếp.
+- Mỗi trang có đủ 4 trạng thái: Skeleton · EmptyState · lỗi (toast-error + "Thử lại") · dữ liệu.
+- Tiền và ngày chỉ hiển thị qua `formatVND`, `formatDate`.
+- Responsive theo breakpoint DESIGN.md; kiểm tra ở 360px không tràn ngang.

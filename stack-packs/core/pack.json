@@ -1,0 +1,65 @@
+{
+  "id": "core",
+  "layer": "core",
+  "version": "0.1.0",
+  "versions": {
+    "Test nghiệm thu": {
+      "@playwright/test": "1.62.1"
+    },
+    "Tiện ích": {
+      "concurrently": "10.0.7"
+    }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npm ci:*)",
+      "Bash(npm exec:*)",
+      "Bash(npm run:*)",
+      "Bash(npm test:*)",
+      "Bash(npx playwright:*)",
+      "Bash(npx tsc:*)",
+      "Bash(docker compose:*)",
+      "Bash(cp .env.example .env)",
+      "Bash(mkdir:*)",
+      "Bash(git init:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(node scripts/doctor.mjs:*)",
+      "Bash(node scripts/db-up.mjs)"
+    ],
+    "deny": [
+      "Edit(acceptance/**)",
+      "Edit(playwright.config.ts)",
+      "Edit(docs/**)",
+      "Edit(rules/**)",
+      "Read(.env)",
+      "Bash(git push:*)",
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "forbiddenPatterns": [
+    {
+      "id": "core-todo",
+      "pattern": "\\b(TODO|FIXME)\\b",
+      "files": [
+        ".ts",
+        ".tsx"
+      ],
+      "message": "Không để TODO/FIXME trong code (rules/general.md)",
+      "correct": "Hoàn thành hoặc ghi vào DECISIONS.md"
+    },
+    {
+      "id": "core-skip-test",
+      "pattern": "test\\.(skip|only|fixme)\\(",
+      "files": [
+        ".spec.ts"
+      ],
+      "message": "Không skip/only test",
+      "correct": "Sửa code cho test pass"
+    }
+  ],
+  "versionNotes": []
+}

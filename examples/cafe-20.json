@@ -1,0 +1,29 @@
+{
+  "name": "Quán Cà Phê Online",
+  "description": "Website đặt đồ uống mang đi cho một quán cà phê: khách xem menu theo danh mục, chọn size và topping, đặt hàng hẹn giờ lấy, theo dõi trạng thái đơn; nhân viên xác nhận và cập nhật đơn; quản lý xem doanh thu theo ngày.",
+  "frontend": "react",
+  "backend": "nestjs",
+  "features": [
+    "Đăng ký",
+    "Đăng nhập",
+    "Menu theo danh mục",
+    "Tìm món",
+    "Chọn size và topping",
+    "Giỏ hàng",
+    "Đặt hàng hẹn giờ lấy",
+    "Đơn của tôi",
+    "Hủy đơn khi chưa pha",
+    "Nhân viên xác nhận đơn",
+    "Cập nhật trạng thái đơn",
+    "Quản lý món",
+    "Quản lý danh mục",
+    "Quản lý topping",
+    "Mã giảm giá",
+    "Tích điểm thành viên",
+    "Đánh giá món",
+    "Món yêu thích",
+    "Báo cáo doanh thu theo ngày",
+    "Quản lý nhân viên"
+  ],
+  "stylePreset": "friendly"
+}

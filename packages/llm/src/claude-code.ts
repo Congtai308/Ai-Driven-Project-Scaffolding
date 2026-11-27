@@ -1,0 +1,98 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { CompletionRequest, CompletionResult, LlmProvider } from './index';
+
+/** Chạy CLI: trả mã thoát + stdout/stderr. Tách ra để test không gọi Claude thật. */
+export type ClaudeCodeRun = (args: string[], stdin: string, env: Record<string, string | undefined>, cwd: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+export interface ClaudeCodeOptions {
+  /** Model ID chính xác; bỏ trống = model mặc định của Claude Code. */
+  model?: string;
+  /** Đường dẫn CLI (mặc định `claude`). */
+  bin?: string;
+  /** Chỉ đặt khi muốn Claude Code tính tiền qua API key; mặc định dùng đăng nhập Claude trên máy. */
+  apiKey?: string;
+  timeoutMs?: number;
+  run?: ClaudeCodeRun;
+}
+
+interface CliJson {
+  is_error?: boolean;
+  subtype?: string;
+  stop_reason?: string;
+  result?: string;
+  total_cost_usd?: number;
+  usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
+}
+
+function defaultRun(bin: string, timeoutMs: number): ClaudeCodeRun {
+  return (args, stdin, env, cwd) => new Promise((resolve) => {
+    const child = spawn(bin, args, { cwd, env: env as NodeJS.ProcessEnv, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => { stderr += `\nQuá thời gian ${Math.round(timeoutMs / 1000)} giây`; child.kill(); }, timeoutMs);
+    child.stdout.setEncoding('utf8').on('data', (s: string) => { stdout += s; });
+    child.stderr.setEncoding('utf8').on('data', (s: string) => { stderr += s; });
+    child.on('error', (err) => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: `${stderr}${err.message}` }); });
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? 1, stdout, stderr }); });
+    child.stdin.end(stdin, 'utf8');
+  });
+}
+
+/**
+ * Gọi Claude qua Claude Code CLI (`claude -p`) – dùng gói Claude đang đăng nhập, không cần API key.
+ * Một lượt, không công cụ, không nạp settings/MCP/skill/CLAUDE.md của người dùng; system prompt qua file
+ * (tránh giới hạn độ dài dòng lệnh Windows), user prompt qua stdin.
+ */
+export class ClaudeCodeProvider implements LlmProvider {
+  readonly name = 'claude-code' as const;
+  readonly model: string;
+  private readonly run: ClaudeCodeRun;
+
+  constructor(private readonly opts: ClaudeCodeOptions = {}) {
+    this.model = opts.model || 'claude-code';
+    this.run = opts.run ?? defaultRun(opts.bin ?? 'claude', opts.timeoutMs ?? 10 * 60 * 1000);
+  }
+
+  async complete(req: CompletionRequest): Promise<CompletionResult> {
+    // Thư mục trống: Claude Code không tìm thấy CLAUDE.md / settings của dự án nào
+    const dir = mkdtempSync(join(tmpdir(), 'aipso-llm-'));
+    try {
+      const sysFile = join(dir, 'system.txt');
+      writeFileSync(sysFile, req.system, 'utf8');
+      const args = [
+        '-p',
+        '--output-format', 'json',
+        '--system-prompt-file', sysFile,
+        '--tools', '',
+        '--setting-sources', 'project',
+        '--strict-mcp-config',
+        '--disable-slash-commands',
+        '--no-session-persistence',
+      ];
+      if (this.opts.model) args.push('--model', this.opts.model);
+      const env: Record<string, string | undefined> = { ...process.env, ANTHROPIC_API_KEY: undefined, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(req.maxTokens) };
+      if (this.opts.apiKey) env.ANTHROPIC_API_KEY = this.opts.apiKey;
+      for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
+
+      const out = await this.run(args, req.user, env, dir);
+      let json: CliJson | undefined;
+      try { json = JSON.parse(out.stdout) as CliJson; } catch { /* không phải JSON */ }
+      if (!json) throw new Error(`Claude Code lỗi (mã ${out.code}): ${(out.stderr || out.stdout).trim().slice(0, 300) || 'không có output'}`);
+      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw new Error(`Claude Code lỗi: ${(json.result ?? json.subtype ?? '').slice(0, 300)}`);
+      const u = json.usage ?? {};
+      return {
+        text: json.result ?? '',
+        inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
+        outputTokens: u.output_tokens ?? 0,
+        // Vượt maxTokens, CLI tự cho model viết tiếp sang lượt mới và `result` chỉ còn lượt cuối → coi như bị cắt
+        truncated: json.stop_reason === 'max_tokens' || (u.output_tokens ?? 0) > req.maxTokens,
+        costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : undefined,
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+}

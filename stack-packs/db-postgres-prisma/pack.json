@@ -1,0 +1,82 @@
+{
+  "id": "db-postgres-prisma",
+  "layer": "database",
+  "version": "0.1.0",
+  "versions": {
+    "Database": {
+      "prisma": "7.10.1",
+      "@prisma/client": "7.10.1",
+      "@prisma/adapter-pg": "7.10.1",
+      "pg": "8.23.0",
+      "dotenv": "17.4.2",
+      "tsx": "4.23.12",
+      "postgres (Docker image)": "16.4"
+    }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npx prisma:*)"
+    ],
+    "deny": []
+  },
+  "forbiddenPatterns": [
+    {
+      "id": "prisma-client-js",
+      "pattern": "provider\\s*=\\s*\"prisma-client-js\"",
+      "files": [
+        ".prisma"
+      ],
+      "message": "Prisma 7: generator mới là prisma-client",
+      "correct": "provider = \"prisma-client\" + output bắt buộc"
+    },
+    {
+      "id": "prisma-url-in-schema",
+      "pattern": "url\\s*=\\s*env\\(",
+      "files": [
+        ".prisma"
+      ],
+      "message": "Prisma 7: URL database khai báo trong prisma.config.ts",
+      "correct": "prisma.config.ts → datasource: { url: env('DATABASE_URL') }"
+    },
+    {
+      "id": "prisma-seed-in-package",
+      "pattern": "\"prisma\"\\s*:\\s*\\{\\s*\"seed\"",
+      "files": [
+        "package.json"
+      ],
+      "message": "Prisma 7: seed khai báo trong prisma.config.ts",
+      "correct": "migrations: { seed: 'tsx prisma/seed.ts' }"
+    },
+    {
+      "id": "prisma-middleware",
+      "pattern": "\\$use\\(",
+      "files": [
+        ".ts"
+      ],
+      "message": "Prisma 7 đã bỏ middleware $use",
+      "correct": "Dùng Client Extensions ($extends)"
+    }
+  ],
+  "versionNotes": [
+    {
+      "topic": "Prisma 7 – generator",
+      "wrong": "generator client { provider = \"prisma-client-js\" } và import từ '@prisma/client'",
+      "right": "generator client { provider = \"prisma-client\"  output = \"../src/generated/prisma\"  moduleFormat = \"cjs\" } (NestJS biên dịch CommonJS); import từ đường dẫn output"
+    },
+    {
+      "topic": "Prisma 7 – cấu hình",
+      "wrong": "datasource db { url = env(\"DATABASE_URL\") } + package.json#prisma.seed",
+      "right": "prisma.config.ts: import 'dotenv/config'; defineConfig({ schema, migrations: { path, seed: 'tsx prisma/seed.ts' }, datasource: { url: env('DATABASE_URL') } })"
+    },
+    {
+      "topic": "Prisma 7 – driver adapter",
+      "wrong": "new PrismaClient() không tham số",
+      "right": "new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) }) với @prisma/adapter-pg"
+    },
+    {
+      "topic": "Prisma 7 – CLI",
+      "wrong": "Dựa vào cờ --skip-seed / --skip-generate (đã bỏ)",
+      "right": "db:reset = prisma migrate reset --force rồi chạy reseed riêng; seed idempotent"
+    }
+  ]
+}

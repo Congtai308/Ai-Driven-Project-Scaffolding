@@ -1,0 +1,97 @@
+import { assembleBlueprint, ecommerceFixture } from '@aipco/blueprint';
+import { MockProvider } from '@aipco/llm';
+import { describe, expect, it } from 'vitest';
+import { generatePackage } from './generate';
+import { analyzeProject, buildPackage, designProject, mockResponses } from './pipeline';
+import { sha256 } from './util';
+import { validatePackage } from './validate';
+
+const bp = assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' });
+
+describe('golden: web bán hàng (S1)', () => {
+  const result = generatePackage(bp);
+
+  it('validator không có lỗi', () => {
+    expect(result.report.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(result.report.ok).toBe(true);
+  });
+
+  it('tất định – sinh 2 lần ra cùng nội dung', () => {
+    const again = generatePackage(bp);
+    expect([...again.files.entries()]).toEqual([...result.files.entries()]);
+  });
+
+  it('checksum .lock khớp từng file test', () => {
+    const lock = JSON.parse(result.files.get('acceptance/.lock')!) as { files: Record<string, string> };
+    expect(Object.keys(lock.files)).toContain('playwright.config.ts');
+    for (const [p, h] of Object.entries(lock.files)) expect(sha256(result.files.get(p)!)).toBe(h);
+  });
+
+  it('task được sắp theo phụ thuộc và phủ mọi yêu cầu', () => {
+    const ids = result.tasks.map((t) => t.id);
+    expect(ids[0]).toBe('T01');
+    for (const r of bp.requirements) expect(result.tasks.some((t) => t.scopes.includes(r.id))).toBe(true);
+    expect(result.tasks.filter((t) => t.milestone)).toHaveLength(2);
+  });
+
+  it('PROMPT.md ngắn và trỏ tới TASKS', () => {
+    const prompt = result.files.get('PROMPT.md')!;
+    expect(prompt).toContain('docs/TASKS.md');
+    expect(result.report.stats.promptTokensApprox).toBeLessThan(1500);
+  });
+
+  it('cài đặt một lệnh (R-ENV-6): setup.ps1 có BOM, setup.sh, devcontainer, deny hợp lệ', () => {
+    expect(result.files.get('scripts/setup.ps1')!.charCodeAt(0)).toBe(0xfeff);
+    expect(result.files.get('scripts/setup.sh')!.startsWith('#!/usr/bin/env bash')).toBe(true);
+    const dc = JSON.parse(result.files.get('.devcontainer/devcontainer.json')!) as { containerEnv: Record<string, string> };
+    expect(dc.containerEnv.AIPCO_DEVCONTAINER).toBe('1');
+    const settings = JSON.parse(result.files.get('.claude/settings.json')!) as { permissions: { deny: string[] } };
+    expect(settings.permissions.deny.some((d) => d.startsWith('Write('))).toBe(false);
+    expect(JSON.parse(result.files.get('package.json')!).scripts['db:up']).toBe('node scripts/db-up.mjs');
+    expect(result.files.get('PROMPT.md')).toContain('npm run doctor -- --fix');
+  });
+
+  it('chèn lưu ý phiên bản vào skill', () => {
+    expect(result.files.get('.claude/skills/crud-module/SKILL.md')).toContain('Prisma 7');
+    expect(result.files.get('.claude/skills/crud-module/SKILL.md')).not.toContain('VERSION_NOTES');
+  });
+
+  it('validator bắt tham chiếu anchor sai', () => {
+    const broken = new Map(result.files);
+    broken.set('PROMPT.md', `${broken.get('PROMPT.md')}\nXem \`docs/API.md#khong-co\`\n`);
+    const issues = validatePackage(broken, result.tasks, bp, result.pack);
+    expect(issues.some((i) => i.check === 'prompt-anchor')).toBe(true);
+  });
+
+  it('từ chối stack chưa khóa (R-LOCK)', () => {
+    expect(() => generatePackage({ ...bp, stack: { ...bp.stack, locked: false } })).toThrow(/khóa/);
+  });
+});
+
+describe('pipeline mock end-to-end', () => {
+  it('analyze → design → build không lỗi', async () => {
+    const deps = { provider: new MockProvider(mockResponses('ecommerce')) };
+    const analysis = await analyzeProject(deps, ecommerceFixture.input);
+    const design = await designProject(deps, { input: ecommerceFixture.input, analysis, answers: { Q1: 'Mock (luôn thành công)' } });
+    expect(design.blueprint.stack.locked).toBe(true);
+    const out = await buildPackage(design.blueprint);
+    expect(out.report.ok).toBe(true);
+  });
+
+  it('tắt Test Agent: không gọi test, gói vẫn 0 lỗi, PROMPT/TASKS không đòi chạy nghiệm thu', async () => {
+    const provider = new MockProvider(mockResponses('ecommerce'));
+    const agents: string[] = [];
+    const deps = { provider, onStep: (s: { agent: string }) => { agents.push(s.agent); } };
+    const analysis = await analyzeProject(deps, ecommerceFixture.input);
+    const design = await designProject(deps, { input: ecommerceFixture.input, analysis, answers: {} }, { testAgent: false });
+    expect(agents.some((a) => a.startsWith('test'))).toBe(false);
+    expect(design.blueprint.tests).toEqual([]);
+    const out = await buildPackage(design.blueprint);
+    expect(out.report.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    const prompt = out.files.get('PROMPT.md')!;
+    const tasks = out.files.get('docs/TASKS.md')!;
+    expect(prompt).not.toMatch(/npm run acceptance/);
+    expect(tasks).not.toMatch(/playwright test|npm run acceptance/);
+    expect(out.files.get('docs/TESTING.md')).toMatch(/Test Agent đang tắt/);
+  });
+});

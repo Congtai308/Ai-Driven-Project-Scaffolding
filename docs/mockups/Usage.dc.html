@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AIPSO – Usage và hạn mức AI</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#131416;background:#f2f5f8}
+a{color:#0a5cab}a:hover{color:#063e75}
+.code{font-family:'IBM Plex Mono',monospace;font-size:13px}
+.lbl{font-size:12px;color:#4b4e52}
+.num{font-variant-numeric:tabular-nums}
+.conn{border:1px solid #dcdfe3;border-radius:8px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+th{font-size:12px;color:#4b4e52;font-weight:500;text-align:left;padding:0 8px 8px;white-space:nowrap}
+td{font-size:14px;padding:10px 8px;border-top:1px solid #e8eaed;white-space:nowrap}
+.seg{display:inline-flex;background:#f4f6f8;border-radius:6px;padding:3px}
+.seg button{height:30px;padding:0 12px;border:0;background:transparent;border-radius:4px;font:inherit;font-size:13px;cursor:pointer;color:#2b2d30}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:40px;font-size:14px}
+.sw{width:36px;height:20px;border-radius:999px;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+.on{background:#0a5cab}.on::after{right:2px}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #f2f5f8">
+  <dc-import name="Sidebar" active="usage" hint-size="228px,1100px"></dc-import>
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; padding: 0 8px 8px 0">
+    <header style="height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #4b4e52">Usage &amp; hạn mức</header>
+    <main style="flex: 1; background: #fff; border: 1px solid #dcdfe3; border-radius: 16px; padding: 24px 32px; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 600">Usage &amp; hạn mức AI</h1>
+          <p style="margin: 0; font-size: 14px; color: #2b2d30">Tháng 11 đã dùng <b>1,24 triệu</b> / 5 triệu token bạn đặt – còn 75%, đủ khoảng 9 dự án cỡ Quán Cà Phê.</p>
+        </div>
+        <div class="seg" role="group" aria-label="Khoảng thời gian"><button type="button">7 ngày</button><button type="button" aria-pressed="true" style="background: #fff; color: #131416; font-weight: 500">14 ngày</button><button type="button">Tháng này</button></div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start">
+        <div style="flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 26px">
+          <section aria-labelledby="day-h">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px"><h2 id="day-h" style="margin: 0; font-size: 16px; font-weight: 600">Token theo ngày</h2><span class="lbl">nghìn token · hôm nay tô màu</span></div>
+            <div role="img" aria-label="Token 14 ngày qua, cao nhất 320 nghìn ngày 21/11, hôm nay 153 nghìn" style="display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; align-items: end; height: 180px; border-bottom: 1px solid #dcdfe3">
+              <sc-for list="{{days}}" as="d" hint-placeholder-count="14">
+                <div style="display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px">
+                  <span class="num" style="font-size: 11px; color: #4b4e52">{{d.label}}</span>
+                  <span style="width: 100%; max-width: 30px; height: {{d.h}}; background: {{d.bg}}; border-radius: 3px 3px 0 0"></span>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 8px; margin-top: 6px">
+              <sc-for list="{{days}}" as="d" hint-placeholder-count="14"><span class="num" style="font-size: 11px; color: #4b4e52; text-align: center">{{d.date}}</span></sc-for>
+            </div>
+          </section>
+
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px">
+            <section aria-labelledby="mdl-h">
+              <h2 id="mdl-h" style="margin: 0 0 6px; font-size: 16px; font-weight: 600">Theo model</h2>
+              <table style="width: 100%; border-collapse: collapse">
+                <thead><tr><th scope="col">Model</th><th scope="col" style="text-align: right">Token</th><th scope="col" style="text-align: right">Chi phí</th></tr></thead>
+                <tbody>
+                  <tr><td class="code">claude-sonnet-5-5</td><td class="num" style="text-align: right">920 nghìn</td><td style="text-align: right; color: #4b4e52">—</td></tr>
+                  <tr><td class="code">claude-haiku-5-5</td><td class="num" style="text-align: right">210 nghìn</td><td style="text-align: right; color: #4b4e52">—</td></tr>
+                  <tr><td class="code">claude-opus-5-5</td><td class="num" style="text-align: right">110 nghìn</td><td style="text-align: right; color: #4b4e52">—</td></tr>
+                  <tr><td style="font-weight: 600">Tổng</td><td class="num" style="text-align: right; font-weight: 600">1,24 triệu</td><td style="text-align: right; color: #4b4e52">—</td></tr>
+                </tbody>
+              </table>
+              <p style="margin: 8px 0 0; font-size: 12px; color: #4b4e52">Chi phí hiện "—" vì chưa đặt đơn giá. Dùng gói Claude thì không tính tiền theo token.</p>
+            </section>
+            <section aria-labelledby="ag-h">
+              <h2 id="ag-h" style="margin: 0 0 10px; font-size: 16px; font-weight: 600">Theo Agent</h2>
+              <div style="display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+                <div style="display: grid; grid-template-columns: 28px 70px minmax(0, 1fr) 76px; gap: 10px; align-items: center"><dc-import name="AgentAvatar" kind="build" size="{{ 26 }}" hint-size="26px,26px"></dc-import><span>Build</span><span style="height: 10px; background: #e8eaed; border-radius: 2px"><span style="display: block; width: 69%; height: 100%; background: #0a5cab; border-radius: 2px"></span></span><span class="num" style="text-align: right">860 nghìn</span></div>
+                <div style="display: grid; grid-template-columns: 28px 70px minmax(0, 1fr) 76px; gap: 10px; align-items: center"><dc-import name="AgentAvatar" kind="design" size="{{ 26 }}" hint-size="26px,26px"></dc-import><span>Design</span><span style="height: 10px; background: #e8eaed; border-radius: 2px"><span style="display: block; width: 22%; height: 100%; background: #8db0d6; border-radius: 2px"></span></span><span class="num" style="text-align: right">270 nghìn</span></div>
+                <div style="display: grid; grid-template-columns: 28px 70px minmax(0, 1fr) 76px; gap: 10px; align-items: center"><dc-import name="AgentAvatar" kind="spec" size="{{ 26 }}" hint-size="26px,26px"></dc-import><span>Spec</span><span style="height: 10px; background: #e8eaed; border-radius: 2px"><span style="display: block; width: 9%; height: 100%; background: #8db0d6; border-radius: 2px"></span></span><span class="num" style="text-align: right">110 nghìn</span></div>
+                <div style="display: grid; grid-template-columns: 28px 70px minmax(0, 1fr) 76px; gap: 10px; align-items: center"><dc-import name="AgentAvatar" kind="scaffold" size="{{ 26 }}" hint-size="26px,26px"></dc-import><span>Scaffold</span><span style="height: 10px; background: #e8eaed; border-radius: 2px"></span><span class="num" style="text-align: right">0</span></div>
+              </div>
+              <p style="margin: 10px 0 0; font-size: 12px; color: #4b4e52">Agent tổng và Scaffold chạy bằng code, không tốn token.</p>
+            </section>
+          </div>
+        </div>
+
+        <aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <section aria-labelledby="src-h">
+            <h2 id="src-h" style="margin: 0 0 10px; font-size: 16px; font-weight: 600">Nguồn AI</h2>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <div class="conn" style="border-color: #0a5cab; background: #f3f7fc">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #1e7b4f; margin-top: 6px; flex: none"></span>
+                <div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Gói Claude qua Claude Code</div><div style="font-size: 13px; color: #2b2d30">Đang dùng · không cần API key. Hạn mức gói do Anthropic quản lý theo giờ; AIPSO chỉ đo được số token mình đã dùng.</div></div>
+              </div>
+              <div class="conn">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #9a9c9e; margin-top: 6px; flex: none"></span>
+                <div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Anthropic API key</div><div style="font-size: 13px; color: #2b2d30">Chưa cấu hình · tính tiền theo token</div></div>
+                <button type="button" style="height: 32px; padding: 0 10px; border: 1px solid #bcc1c6; background: #fff; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer">Kết nối</button>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="cap-h" style="background: #f4f6f8; border-radius: 8px; padding: 16px 18px">
+            <h2 id="cap-h" style="margin: 0 0 10px; font-size: 16px; font-weight: 600">Hạn mức của bạn</h2>
+            <label style="display: block; font-size: 13px; color: #4b4e52">Token mỗi tháng
+              <span style="display: flex; align-items: center; gap: 8px; margin-top: 4px"><input value="5.000.000" style="flex: 1; min-width: 0; height: 36px; border: 1px solid #bcc1c6; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; color: #131416; background: #fff"><span style="font-size: 13px">token</span></span></label>
+            <label style="display: block; font-size: 13px; color: #4b4e52; margin-top: 10px">Tối đa mỗi lần tạo dự án
+              <span style="display: flex; align-items: center; gap: 8px; margin-top: 4px"><input value="800.000" style="flex: 1; min-width: 0; height: 36px; border: 1px solid #bcc1c6; border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; color: #131416; background: #fff"><span style="font-size: 13px">token</span></span></label>
+            <div class="tg" style="margin-top: 8px"><span>Báo khi dùng 80%</span><span class="sw on" role="switch" aria-checked="true" aria-label="Báo khi dùng 80%" tabindex="0"></span></div>
+            <div style="font-size: 13px; color: #4b4e52; margin: 4px 0 6px">Khi chạm hạn mức</div>
+            <div class="seg" role="group" aria-label="Khi chạm hạn mức" style="display: flex"><button type="button" aria-pressed="true" style="flex: 1; background: #fff; color: #131416; font-weight: 500">Dừng lần chạy mới</button><button type="button" style="flex: 1">Chỉ cảnh báo</button></div>
+          </section>
+
+          <section aria-labelledby="lim-h">
+            <h2 id="lim-h" style="margin: 0 0 8px; font-size: 16px; font-weight: 600">Chạy song song</h2>
+            <div class="tg"><span>Worker build cùng lúc</span><span style="display: inline-flex; align-items: center; border: 1px solid #bcc1c6; border-radius: 6px"><button type="button" aria-label="Giảm" style="width: 32px; height: 32px; border: 0; background: none; font: inherit; font-size: 16px; cursor: pointer">−</button><span class="num" style="width: 28px; text-align: center; font-weight: 600">3</span><button type="button" aria-label="Tăng" style="width: 32px; height: 32px; border: 0; background: none; font: inherit; font-size: 16px; cursor: pointer">+</button></span></div>
+            <div class="tg"><span>Tự giảm khi máy thiếu RAM hoặc gặp giới hạn</span><span class="sw on" role="switch" aria-checked="true" aria-label="Tự giảm khi máy thiếu RAM hoặc gặp giới hạn" tabindex="0"></span></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const v = [0, 0, 82, 140, 0, 210, 95, 0, 0, 320, 180, 60, 0, 153];
+    const max = 320;
+    const days = v.map((t, i) => {
+      const day = 12 + i;
+      const today = i === v.length - 1;
+      return {
+        label: t === 0 ? '0' : String(t),
+        h: t === 0 ? '2px' : Math.round((t / max) * 140) + 'px',
+        bg: today ? '#0a5cab' : (t === 0 ? '#dcdfe3' : '#b7cce3'),
+        date: day + '/11',
+      };
+    });
+    console.assert(v.reduce((a, b) => a + b, 0) === 1240, 'tổng 14 ngày phải 1.240 nghìn');
+    return { days };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+node_modules/
+dist/
+runs/
+.golden/
+*.tsbuildinfo
+coverage/
+
+# Bí mật – không bao giờ đẩy lên GitHub (skill git-push-safety)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.npmrc
+.claude/settings.local.json
+
+# Rác máy cục bộ
+*.log
+.DS_Store
+Thumbs.db
+~$*
+
+# scratch của quy trình superpowers
+.superpowers/
+
+# Ảnh chụp review UI (không đẩy lên GitHub)
+artifacts/
+
+# Gói extension build ra (phát hành qua GitHub Release / Drive, không commit)
+*.vsix

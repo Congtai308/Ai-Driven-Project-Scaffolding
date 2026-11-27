@@ -1,0 +1,15 @@
+{
+  "name": "Sổ Chi Tiêu Cá Nhân",
+  "description": "Website giúp một người tự ghi lại các khoản chi hằng ngày: đăng ký, đăng nhập, thêm/sửa/xóa khoản chi theo danh mục, xem danh sách có lọc theo tháng và danh mục, xem tổng chi theo tháng.",
+  "frontend": "react",
+  "backend": "nestjs",
+  "features": [
+    "Đăng ký",
+    "Đăng nhập",
+    "Quản lý danh mục chi tiêu",
+    "Thêm, sửa, xóa khoản chi",
+    "Danh sách khoản chi lọc theo tháng và danh mục",
+    "Tổng chi theo tháng"
+  ],
+  "stylePreset": "friendly"
+}

@@ -1,0 +1,46 @@
+# PROCESS.md – Quy trình làm việc bắt buộc
+
+> Áp dụng cho **mọi task** trong `docs/TASKS.md`. Mục tiêu: làm đúng ngay lần đầu, ít token, không bị ngắt.
+
+## Vòng đời 1 task
+
+```
+1. CHỌN    → task chưa tick đầu tiên có mọi "Phụ thuộc" đã tick
+2. ĐỌC     → CHỈ các file trong mục "Đọc" của task (+ rules/general.md)
+3. LẬP KẾ HOẠCH → liệt kê file sẽ tạo/sửa (trong đầu, không cần ghi ra)
+4. LÀM     → viết code theo rules + skill được chỉ định
+5. KIỂM TRA → chạy lệnh trong mục "Kiểm tra"
+6. SỬA     → fail: đọc lỗi, sửa code, chạy lại (tối đa 3 vòng)
+7. GHI     → tick [x] trong docs/TASKS.md (file duy nhất trong docs/ được sửa); ghi giả định (nếu có) vào DECISIONS.md
+8. COMMIT  → git commit -m "T05: API sản phẩm (R04)"
+```
+
+## Quy tắc đọc tài liệu (tiết kiệm token)
+- Không đọc toàn bộ `docs/` một lúc.
+- Đọc theo anchor nếu task chỉ định, ví dụ `docs/API.md#auth` → chỉ đọc mục đó.
+- Đã đọc trong task trước và không đổi → không đọc lại.
+
+## Khi kiểm tra fail
+| Tình huống | Xử lý |
+|---|---|
+| Lỗi build / typecheck | Sửa ngay, không sang task khác |
+| Acceptance fail | Đọc `acceptance-report/`, so với tài liệu, sửa **code** |
+| Fail sau 3 vòng | Ghi `BLOCKED` vào DECISIONS.md kèm lỗi, sang task kế tiếp |
+| Nghi test sai | Ghi mục "Test nghi sai" vào DECISIONS.md, **không sửa test**, làm tiếp |
+| Thiếu thông tin | Tra theo thứ tự trong `PROMPT.md` mục 3, ghi giả định, làm tiếp |
+
+## Mốc kiểm tra lớn
+| Sau task | Chạy |
+|---|---|
+| Hoàn thành backend (<%= it.milestones.backend %>) | `npx playwright test acceptance/api acceptance/security` |
+| Hoàn thành frontend (<%= it.milestones.frontend %>) | `npx playwright test acceptance/e2e` |
+| Cuối cùng | Toàn bộ Definition of Done trong `PROMPT.md` |
+
+## Quay lại task BLOCKED
+Sau khi hết task, xử lý lần lượt mục `BLOCKED` trong DECISIONS.md. Giải quyết xong → đổi thành `RESOLVED`.
+
+## Không được làm
+- Tự thêm chức năng ngoài REQUIREMENTS.md.
+- Đổi phiên bản thư viện, đổi cấu trúc thư mục trong STRUCTURE.md.
+- Sửa `acceptance/`, `docs/`, `rules/`, `PROMPT.md`, `PROCESS.md`.
+- Dừng lại hỏi người dùng.

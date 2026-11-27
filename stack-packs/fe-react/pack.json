@@ -1,0 +1,97 @@
+{
+  "id": "fe-react",
+  "layer": "frontend",
+  "language": "TypeScript",
+  "version": "0.1.0",
+  "versions": {
+    "Frontend": {
+      "react": "19.2.8",
+      "react-dom": "19.2.8",
+      "react-router": "7.18.6",
+      "@tanstack/react-query": "5.101.4",
+      "axios": "1.21.1",
+      "react-hook-form": "7.85.0",
+      "zod": "4.6.7",
+      "@hookform/resolvers": "5.9.1",
+      "vite": "8.3.8",
+      "@vitejs/plugin-react": "6.0.5",
+      "tailwindcss": "4.3.3",
+      "@tailwindcss/vite": "4.3.3",
+      "typescript": "5.9.3",
+      "@types/react": "19.2.18",
+      "@types/react-dom": "19.2.4",
+      "eslint": "10.15.0",
+      "@eslint/js": "10.0.1",
+      "typescript-eslint": "8.73.0",
+      "eslint-plugin-react-hooks": "7.1.1",
+      "globals": "17.14.0"
+    }
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npx vite:*)"
+    ],
+    "deny": []
+  },
+  "forbiddenPatterns": [
+    {
+      "id": "react-class",
+      "pattern": "extends\\s+(React\\.)?Component\\b",
+      "files": [
+        ".tsx"
+      ],
+      "message": "Không dùng class component",
+      "correct": "Function component + hooks"
+    },
+    {
+      "id": "react-router-dom",
+      "pattern": "from ['\"]react-router-dom['\"]",
+      "files": [
+        ".ts",
+        ".tsx"
+      ],
+      "message": "React Router 7: import từ 'react-router'",
+      "correct": "import { createBrowserRouter } from 'react-router'"
+    },
+    {
+      "id": "tailwind-v3-directives",
+      "pattern": "@tailwind\\s+(base|components|utilities)",
+      "files": [
+        ".css"
+      ],
+      "message": "Tailwind 4 không dùng directive @tailwind",
+      "correct": "@import \"tailwindcss\";"
+    },
+    {
+      "id": "react-hex-color",
+      "pattern": "#[0-9a-fA-F]{6}\\b",
+      "files": [
+        ".tsx"
+      ],
+      "message": "Không viết mã màu trong component (dùng token DESIGN.md)",
+      "correct": "class Tailwind ánh xạ CSS variable"
+    }
+  ],
+  "versionNotes": [
+    {
+      "topic": "Tailwind CSS 4",
+      "wrong": "@tailwind base; @tailwind components; @tailwind utilities; + tailwind.config.js",
+      "right": "Plugin @tailwindcss/vite trong vite.config.ts; index.css: @import \"tailwindcss\"; token khai báo trong @theme { --color-primary: …; }"
+    },
+    {
+      "topic": "React Router 7",
+      "wrong": "import { BrowserRouter } from 'react-router-dom'",
+      "right": "import { createBrowserRouter, RouterProvider } from 'react-router'"
+    },
+    {
+      "topic": "React 19",
+      "wrong": "forwardRef cho component nhận ref",
+      "right": "Nhận ref như prop thường: function Input({ ref, ...props })"
+    },
+    {
+      "topic": "Zod 4 + react-hook-form",
+      "wrong": "z.string().email() (đã deprecated ở Zod 4)",
+      "right": "z.email({ error: '…' }); resolver: zodResolver(schema) từ @hookform/resolvers/zod"
+    }
+  ]
+}

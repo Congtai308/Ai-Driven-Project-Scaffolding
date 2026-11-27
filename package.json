@@ -1,0 +1,42 @@
+{
+  "name": "aipco",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI Project Context Orchestrator – Giai đoạn 1",
+  "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": ">=22.12 <23"
+  },
+  "workspaces": [
+    "packages/blueprint",
+    "packages/contracts",
+    "packages/llm",
+    "packages/db",
+    "packages/core",
+    "apps/api",
+    "apps/worker",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @aipco/blueprint -w @aipco/contracts -w @aipco/llm -w @aipco/db -w @aipco/core",
+    "build": "npm run build:packages && npm run build -w @aipco/api -w @aipco/worker -w @aipco/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:migrate": "npm run migrate -w @aipco/db",
+    "dev": "concurrently -n api,worker,web -c blue,magenta,green \"npm run dev -w @aipco/api\" \"npm run dev -w @aipco/worker\" \"npm run dev -w @aipco/web\"",
+    "start": "concurrently -n api,worker,web \"npm run start -w @aipco/api\" \"npm run start -w @aipco/worker\" \"npm run preview -w @aipco/web\"",
+    "cli": "node packages/core/dist/cli.js",
+    "golden": "node packages/core/dist/cli.js generate --fixture ecommerce --out .golden/ecommerce --zip",
+    "db:up": "docker compose up -d --wait",
+    "setup": "npm ci && npm run build && npm run db:up && npm run db:migrate"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "concurrently": "10.0.7",
+    "drizzle-orm": "0.45.2",
+    "tsup": "8.5.1",
+    "tsx": "4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
+  }
+}

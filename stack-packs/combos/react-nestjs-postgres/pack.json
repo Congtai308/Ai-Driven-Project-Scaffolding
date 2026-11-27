@@ -1,0 +1,94 @@
+{
+  "id": "react-nestjs-postgres",
+  "combo": "S1",
+  "version": "0.1.0",
+  "tier": 1,
+  "verified": false,
+  "verificationNote": "Phiên bản đã chọn theo R-VER-1 (bản ổn định, major ≥ 3 tháng). Cần chạy reference app + benchmark để đánh dấu verified (R-VER-2).",
+  "layers": [
+    "core",
+    "fe-react",
+    "be-nestjs",
+    "db-postgres-prisma"
+  ],
+  "toolchain": {
+    "node": "22",
+    "packageManager": "npm"
+  },
+  "ports": {
+    "frontend": 3000,
+    "backend": 4000,
+    "database": 5432
+  },
+  "urls": {
+    "frontend": "http://localhost:3000",
+    "api": "http://localhost:4000/api"
+  },
+  "commands": {
+    "dev:all": "concurrently -k -n fe,be \"npm run dev:fe\" \"npm run dev:be\"",
+    "dev:fe": "npm run dev -w frontend",
+    "dev:be": "npm run dev -w backend",
+    "lint": "npm run lint -w frontend && npm run lint -w backend && node scripts/forbidden.mjs",
+    "typecheck": "npm run typecheck -w frontend && npm run typecheck -w backend",
+    "build": "npm run build -w frontend && npm run build -w backend",
+    "test": "npm run test -w backend",
+    "db:reset": "npm run db:reset -w backend",
+    "db:reseed": "npm run db:reseed -w backend",
+    "acceptance": "playwright test",
+    "doctor": "node scripts/doctor.mjs",
+    "db:up": "node scripts/db-up.mjs",
+    "doctor:fix": "node scripts/doctor.mjs --fix",
+    "db:migrate": "npm exec -w backend -- prisma migrate deploy",
+    "aipco:report": "node scripts/aipco-report.mjs"
+  },
+  "stackDescription": [
+    "Frontend: React + Vite + TypeScript + Tailwind CSS 4 + TanStack Query + react-hook-form + zod + react-router 7",
+    "Backend: NestJS 11 + TypeScript (CommonJS) + Prisma 7 (adapter-pg) + class-validator + JWT (@nestjs/jwt) + bcryptjs",
+    "Database: PostgreSQL 16 (Docker)",
+    "Test: Jest (unit backend), Playwright (acceptance)",
+    "Monorepo npm workspaces: frontend/, backend/"
+  ],
+  "defaults": {
+    "Ports": "FE 3000 · BE 4000 · DB 5432",
+    "API prefix": "/api",
+    "Auth": "JWT access 15 phút + refresh 7 ngày; bcryptjs 10 rounds",
+    "Header token": "Authorization: Bearer <token>",
+    "Phân trang": "?page=1&limit=20 → { data, meta: { page, limit, total } }",
+    "Lỗi API": "{ statusCode, message, errors? }",
+    "Validation BE": "class-validator trên DTO; ValidationPipe whitelist + transform",
+    "State FE": "TanStack Query + axios, base URL từ VITE_API_URL",
+    "Form FE": "react-hook-form + zod",
+    "UI": "Tailwind CSS 4, component tự viết trong src/components/ui theo DESIGN.md"
+  },
+  "env": {
+    "DATABASE_URL": "postgresql://app:app@localhost:5432/app?schema=public",
+    "PORT": "4000",
+    "JWT_SECRET": "dev_access_secret_change_me",
+    "JWT_REFRESH_SECRET": "dev_refresh_secret_change_me",
+    "CORS_ORIGIN": "http://localhost:3000",
+    "VITE_API_URL": "http://localhost:4000/api"
+  },
+  "docker": {
+    "image": "postgres:16.4",
+    "user": "app",
+    "password": "app",
+    "db": "app"
+  },
+  "taskCommands": {
+    "init": "npm install && npx playwright install chromium && npm run doctor && npm run lint && npm run typecheck && npm run build && npm run test",
+    "schema": "npm run db:up && npm exec -w backend -- prisma migrate dev --name init && npm exec -w backend -- prisma validate",
+    "seed": "npm run db:migrate && npm run db:reseed && npm run db:reseed",
+    "beModule": "npm run typecheck -w backend && npm run test -w backend",
+    "feShell": "npm run typecheck -w frontend && npm run build -w frontend"
+  },
+  "taskHints": {
+    "schema": "backend/prisma/schema.prisma đã sinh từ docs/DATABASE.md – chỉ tạo migration; sửa schema chỉ khi migrate báo lỗi (ghi DECISIONS.md)",
+    "init": "Khung đã được AIPCO sinh sẵn (package.json đúng phiên bản, cấu hình, main.ts, PrismaService, health, router + trang rỗng) – chỉ cài và kiểm, KHÔNG khởi tạo lại, KHÔNG đổi phiên bản",
+    "seed": "Dữ liệu seed có sẵn ở backend/prisma/seed-data.ts – seed.ts/reseed.ts chỉ đọc file này và insert theo đúng thứ tự"
+  },
+  "scaffold": "s1",
+  "overrides": {
+    "effect": "3.22.5",
+    "deepmerge-ts": "8.0.2"
+  }
+}

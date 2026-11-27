@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AIPSO – Hỏi lại và xác nhận</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#131416;background:#f2f5f8}
+a{color:#0a5cab}a:hover{color:#063e75}
+.req{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:12px 0;align-items:start}
+.req + .req{border-top:1px solid #e8eaed}
+.pill{font-size:12px;font-weight:500;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.choice{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #dcdfe3;background:#fff;border-radius:8px;padding:12px 14px;font:inherit;font-size:15px;color:#131416;cursor:pointer;min-height:52px;box-sizing:border-box;transition:border-color .15s,background-color .15s}
+.choice:hover{border-color:#9fb6cf}
+.choice:focus-visible{outline:2px solid #0a5cab;outline-offset:2px}
+.ghost{border:1px solid #bcc1c6;background:#fff;color:#131416;border-radius:6px;height:40px;padding:0 14px;font:inherit;font-size:14px;cursor:pointer}
+.ghost:hover{background:#f4f6f8}
+.chip{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;border:0;background:transparent;font:inherit;font-size:13px;padding:6px 8px;border-radius:6px;cursor:pointer;color:#131416}
+.chip:hover{background:#f4f6f8}
+</style>
+</helmet>
+<div style="min-height: 980px; display: flex; flex-wrap: wrap; background: #f2f5f8">
+  <dc-import name="Sidebar" active="proj" hint-size="228px,980px"></dc-import>
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; padding: 0 8px 8px 0">
+    <header style="height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px">
+      <span style="font-size: 14px; color: #4b4e52"><a href="Du-an.dc.html" style="color: #4b4e52; text-decoration: none">Dự án</a> <span aria-hidden="true">/</span> <span style="color: #131416">Quán Cà Phê Online</span></span>
+    </header>
+
+    <main style="flex: 1; background: #fff; border: 1px solid #dcdfe3; border-radius: 16px; padding: 24px 32px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 600">Quán Cà Phê Online</h1>
+          <p style="margin: 0; font-size: 14px; color: #2b2d30">Spec Agent đã viết 5 requirements. Còn <b>{{left}}</b> trước khi đội bắt đầu tạo.</p>
+        </div>
+        <nav aria-label="Tiến trình" style="display: flex; gap: 20px; font-size: 14px">
+          <span style="color: #4b4e52">Đề tài</span>
+          <span style="font-weight: 600; box-shadow: inset 0 -2px 0 #0a5cab; padding-bottom: 6px">Hỏi lại &amp; xác nhận</span>
+          <span style="color: #4b4e52">Tạo &amp; build</span>
+        </nav>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <section aria-labelledby="qa-h" style="flex: 999 1 560px; min-width: 0; background: #f4f6f8; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <dc-import name="AgentAvatar" kind="spec" size="{{ 40 }}" hint-size="40px,40px"></dc-import>
+            <div style="flex: 1; min-width: 0">
+              <h2 id="qa-h" style="margin: 0; font-size: 16px; font-weight: 600">@spec cần bạn chốt {{total}} điểm</h2>
+              <p style="margin: 2px 0 0; font-size: 13px; color: #4b4e52">Mỗi câu đã có đáp án đề xuất. Bỏ qua cũng được – đội sẽ dùng đề xuất.</p>
+            </div>
+            <button type="button" class="ghost" onClick="{{useAll}}">Dùng hết đề xuất</button>
+          </div>
+
+          <div style="display: flex; gap: 6px" aria-hidden="true">
+            <sc-for list="{{dots}}" as="d" hint-placeholder-count="3"><span style="flex: 1; height: 4px; border-radius: 2px; background: {{d.bg}}"></span></sc-for>
+          </div>
+
+          <div style="background: #fff; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: #4b4e52"><span>Câu {{qNo}} / {{total}}</span><span>Liên quan <b style="color: #131416; font-weight: 500">{{q.rel}}</b></span></div>
+            <p id="q-text" style="margin: 0; font-size: 19px; font-weight: 600; line-height: 1.35">{{q.text}}</p>
+            <p style="margin: 0; font-size: 14px; color: #2b2d30"><b style="font-weight: 500">Vì sao hỏi:</b> {{q.why}}</p>
+            <div role="radiogroup" aria-labelledby="q-text" style="display: flex; flex-direction: column; gap: 8px">
+              <sc-for list="{{opts}}" as="o" hint-placeholder-count="3">
+                <button type="button" role="radio" aria-checked="{{o.on}}" class="choice" onClick="{{o.pick}}" style="border-color: {{o.bd}}; background: {{o.bg}}; box-shadow: {{o.ring}}">
+                  <span style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid {{o.dotBd}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{o.dot}}"></span></span>
+                  <span style="flex: 1">{{o.label}}</span>
+                  <sc-if value="{{o.rec}}" hint-placeholder-val="{{ false }}"><span class="pill" style="background: #dde9f6; color: #063e75">Đề xuất</span></sc-if>
+                </button>
+              </sc-for>
+              <label style="display: flex; align-items: center; gap: 10px; border: 1px dashed #bcc1c6; border-radius: 8px; padding: 0 14px; min-height: 48px; font-size: 14px; color: #4b4e52"><span style="flex: none">Ý khác:</span><input aria-label="Câu trả lời khác" placeholder="Gõ câu trả lời của bạn" style="flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 15px; color: #131416; background: transparent"></label>
+            </div>
+            <div style="display: flex; justify-content: space-between; gap: 12px; padding-top: 4px">
+              <button type="button" class="ghost" onClick="{{prev}}" disabled="{{atFirst}}" style="opacity: {{prevOp}}">Câu trước</button>
+              <button type="button" onClick="{{next}}" style="border: 0; background: #c4560c; color: #fff; border-radius: 6px; height: 40px; padding: 0 18px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">{{nextLabel}}</button>
+            </div>
+          </div>
+        </section>
+
+        <aside style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <section aria-labelledby="ans-h">
+            <h2 id="ans-h" style="margin: 0 0 6px; font-size: 16px; font-weight: 600">Câu trả lời</h2>
+            <sc-for list="{{summary}}" as="s" hint-placeholder-count="3">
+              <button type="button" class="chip" onClick="{{s.go}}"><span style="width: 18px; flex: none; color: {{s.mark}}">{{s.icon}}</span><span style="flex: 1; min-width: 0"><span style="display: block; color: #4b4e52">{{s.short}}</span><span style="display: block; font-weight: 500">{{s.answer}}</span></span></button>
+            </sc-for>
+          </section>
+          <section aria-labelledby="req-h">
+            <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 id="req-h" style="margin: 0; font-size: 16px; font-weight: 600">Requirements</h2><a href="Phan-tich.dc.html" style="font-size: 13px">Xem đầy đủ</a></div>
+            <div class="req"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #0a5cab">R01</span><span style="font-size: 14px">Xem menu đồ uống</span><span class="pill" style="background: #ffedea; color: #831c1e">Must</span></div>
+            <div class="req"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #0a5cab">R02</span><span style="font-size: 14px">Đặt hàng, hẹn giờ lấy ≥ 15 phút</span><span class="pill" style="background: #ffedea; color: #831c1e">Must</span></div>
+            <div class="req"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #0a5cab">R03</span><span style="font-size: 14px">Hủy đơn khi chưa pha</span><span class="pill" style="background: #ffedea; color: #831c1e">Must</span></div>
+            <div class="req"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #0a5cab">R04</span><span style="font-size: 14px">Nhân viên xác nhận đơn</span><span class="pill" style="background: #ffedea; color: #831c1e">Must</span></div>
+            <div class="req"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #0a5cab">R05</span><span style="font-size: 14px">Quản lý xem doanh thu ngày</span><span class="pill" style="background: #fffbeb; color: #92400e">Should</span></div>
+          </section>
+        </aside>
+      </div>
+
+      <div style="margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border-top: 1px solid #e8eaed; padding-top: 16px">
+        <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 44px; cursor: pointer"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #0a5cab">Tôi đã xem requirements và đồng ý các câu trả lời</label>
+        <a href="Tien-do.dc.html" style="background: #0a5cab; color: #fff; text-decoration: none; border-radius: 6px; padding: 0 22px; height: 44px; font-weight: 500; font-size: 15px; display: inline-flex; align-items: center">Tạo website</a>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { i: 0, ans: {} };
+  }
+  renderVals() {
+    const Q = [
+      { id: 'q1', short: 'Thanh toán', rel: 'R02', text: 'Khách thanh toán bằng cách nào?', why: 'Quyết định luồng đặt hàng và có cần bảng thanh toán hay không.', opts: ['Trả tại quầy khi lấy', 'Chuyển khoản QR (mô phỏng)', 'Cả hai, khách tự chọn'], rec: 0 },
+      { id: 'q2', short: 'Tài khoản khách', rel: 'R02, R03', text: 'Khách có cần tài khoản để đặt món?', why: 'Có tài khoản thì khách xem lại và tự hủy được đơn của mình.', opts: ['Có, đăng ký bằng email', 'Không, chỉ cần số điện thoại', 'Cả hai'], rec: 0 },
+      { id: 'q3', short: 'Giờ mở cửa', rel: 'R02', text: 'Quán mở cửa giờ nào?', why: 'Giờ lấy nằm ngoài giờ mở cửa sẽ bị từ chối kèm thông báo.', opts: ['07:00 – 22:00', '06:00 – 23:00', '08:00 – 21:00'], rec: 0 },
+    ];
+    const { i, ans } = this.state;
+    const q = Q[i];
+    const picked = ans[q.id] ?? q.rec;
+    const answered = Q.filter((x) => ans[x.id] !== undefined).length;
+    const set = (id, v) => this.setState({ ans: { ...this.state.ans, [id]: v } });
+    const opts = q.opts.map((label, k) => {
+      const on = k === picked;
+      return {
+        label, on, rec: k === q.rec,
+        bd: on ? '#0a5cab' : '#dcdfe3', bg: on ? '#eef4fb' : '#fff', ring: on ? 'inset 0 0 0 1px #0a5cab' : 'none',
+        dotBd: on ? '#0a5cab' : '#9a9c9e', dot: on ? '#0a5cab' : 'transparent',
+        pick: () => set(q.id, k),
+      };
+    });
+    const last = i === Q.length - 1;
+    return {
+      q, opts, qNo: i + 1, total: Q.length,
+      left: answered === Q.length ? 'một bước xác nhận' : (Q.length - answered) + ' câu hỏi',
+      dots: Q.map((x, k) => ({ bg: k === i ? '#0a5cab' : (ans[x.id] !== undefined ? '#8db0d6' : '#dfe3e5') })),
+      atFirst: i === 0, prevOp: i === 0 ? 0.5 : 1,
+      nextLabel: last ? 'Xong' : 'Câu tiếp',
+      prev: () => this.setState({ i: Math.max(0, i - 1) }),
+      next: () => { set(q.id, picked); this.setState({ i: Math.min(Q.length - 1, i + 1) }); },
+      useAll: () => { const all = {}; Q.forEach((x) => { all[x.id] = ans[x.id] ?? x.rec; }); this.setState({ ans: all, i: Q.length - 1 }); },
+      summary: Q.map((x, k) => {
+        const done = ans[x.id] !== undefined;
+        return { short: x.short, answer: done ? x.opts[ans[x.id]] : 'Chưa trả lời · đề xuất: ' + x.opts[x.rec], icon: done ? '✓' : '•', mark: done ? '#1e7b4f' : '#9a9c9e', go: () => this.setState({ i: k }) };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>
