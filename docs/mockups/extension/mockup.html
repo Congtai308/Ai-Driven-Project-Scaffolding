@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>AIPSO extension – mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--chrome:#f8f8f8;--chrome-bd:#e5e5e5;--chrome-tx:#3b3b3b;--frame:#f2f6f6;--sheet:#fff;--raised:#f4f6f8;--border:#dcdfe3;--rule:#e8eaed;--control:#bcc1c6;--text:#131416;--text2:#2b2d30;--muted:#4b4e52;--blue:#0a5cab;--blue-strong:#08447f;--blue-soft:#eaf1f9;--orange:#c4560c;--orange-strong:#a84708;--pos:#1e7b4f;--pos-soft:#e3f3ea;--neg:#c4242a;--neg-soft:#fbe7e8;--warn:#92400e;--warn-soft:#fdf1dc;--sel:#e3e9e9;--hero:#26282b}
+body.dark{--chrome:#181818;--chrome-bd:#2b2b2b;--chrome-tx:#cccccc;--frame:#181818;--sheet:#1f1f1f;--raised:#262729;--border:#3a3d41;--rule:#2f3134;--control:#55595e;--text:#e8e9ea;--text2:#d4d6d8;--muted:#a7abb0;--blue:#5aa5ec;--blue-strong:#8cc1f2;--blue-soft:#1c2b3b;--orange:#e07a32;--orange-strong:#f08f4a;--pos:#55c38d;--pos-soft:#1d3327;--neg:#f07178;--neg-soft:#3a2224;--warn:#e3a640;--warn-soft:#3a2f1c;--sel:#2a2d2e;--hero:#111214}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:1000px;overflow:hidden;font:14px/1.45 "IBM Plex Sans","Segoe UI",sans-serif;color:var(--text);background:var(--sheet);-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:30px 1fr 22px}
+.mono{font-family:"IBM Plex Mono",Consolas,monospace}.num{font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.title{background:var(--chrome);border-bottom:1px solid var(--chrome-bd);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--chrome-tx);position:relative}
+.title .menu{position:absolute;left:14px;display:flex;gap:16px}
+.win{display:grid;grid-template-columns:48px 264px 1fr;min-height:0}
+.act{background:var(--chrome);border-right:1px solid var(--chrome-bd);display:flex;flex-direction:column;align-items:center;padding-top:6px;color:#8a8a8a}
+.act span{width:48px;height:46px;display:flex;align-items:center;justify-content:center}
+.act span svg.i{width:22px;height:22px;stroke-width:1.5}
+.act span.on{border-left:2px solid var(--blue)}
+.act img{width:26px;height:26px}
+/* khung bên: giống thanh bên của web */
+.side{background:var(--frame);border-right:1px solid var(--chrome-bd);display:flex;flex-direction:column;padding:0 12px 12px;min-height:0}
+.side .cap{height:34px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.brand{display:flex;align-items:center;gap:8px;margin:2px 0 14px}
+.brand img{width:34px;height:34px}
+.wm{display:flex;align-items:center;gap:3px;font:700 15px/1 "IBM Plex Sans";letter-spacing:.03em}
+.wm b{color:#fff;padding:5px 6px;border-radius:5px;transform:skew(-8deg)}
+.wm .a{background:#08589A}.wm .p{background:#E8661A;margin-top:-8px}.wm .s{background:#0F9149}
+.newrow{display:flex;gap:8px;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--control);background:var(--sheet);color:var(--text);font:500 13.5px "IBM Plex Sans";white-space:nowrap}
+.btn.pri{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.btn.danger{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 55%,transparent)}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.btn.ic{width:34px;padding:0}
+.btn.ic.sm{width:30px}
+.btn.dis{opacity:.45}
+.nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:14px}
+.nav a .r{margin-left:auto;font-size:12px;color:var(--muted)}
+.nav a .r.g{color:var(--pos)}
+.nav a.on{background:var(--sel);font-weight:600}
+.kbd{font:500 10.5px "IBM Plex Mono";border:1px solid var(--border);border-radius:4px;padding:1px 4px;color:var(--muted)}
+.sl{font-size:12px;color:var(--muted);margin:14px 0 6px;padding-left:2px}
+.rp{display:flex;align-items:center;gap:9px;height:30px;padding:0 4px;font-size:13.5px}
+.rp .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.rp .s{font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.stack{display:flex}.stack>*{margin-right:-7px}
+.quota{margin-top:auto;font-size:12px;color:var(--muted)}
+.qbar{height:4px;border-radius:2px;background:var(--rule);margin:6px 0 12px}.qbar b{display:block;height:100%;width:25%;background:var(--blue);border-radius:2px}
+.me{display:flex;align-items:center;gap:10px;font-size:13px}
+.me .av{width:30px;height:30px;border-radius:50%;background:var(--raised);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--muted)}
+/* editor */
+.ed{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--sheet)}
+.tabs{height:35px;background:var(--chrome);border-bottom:1px solid var(--chrome-bd);display:flex;flex:none}
+.tab{display:flex;align-items:center;gap:7px;padding:0 14px;font-size:13px;color:#7a7a7a;border-right:1px solid var(--chrome-bd)}
+.tab img{width:15px;height:15px}
+.tab.on{background:var(--sheet);color:var(--text);border-top:2px solid var(--blue)}
+.view{padding:26px 32px;overflow:hidden;flex:1;min-height:0}
+.status{background:var(--chrome);border-top:1px solid var(--chrome-bd);display:flex;align-items:center;gap:18px;padding:0 12px;font-size:12px;color:var(--chrome-tx)}
+.status .st-a{display:flex;align-items:center;gap:5px}
+.status svg.i{width:13px;height:13px}
+/* nội dung */
+.hd{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
+.hd h1{font-size:22px;font-weight:600;line-height:1.25;display:flex;align-items:center;gap:10px}
+.hd .sub{color:var(--text2);margin-top:4px;font-size:14px}
+.hd .acts{margin-left:auto;display:flex;gap:8px;flex:none}
+h2{font-size:16px;font-weight:600;margin-bottom:10px}
+.mu{color:var(--muted)}.small{font-size:12.5px}.b{font-weight:600}
+.cols{display:grid;gap:28px;align-items:start}.cols>*{min-width:0}
+.card{border:1px solid var(--border);border-radius:8px;padding:16px 18px;background:var(--sheet)}
+.panel{background:var(--raised);border-radius:8px;padding:16px 18px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:500;background:var(--raised);color:var(--text2);white-space:nowrap}
+.chip.pos{background:var(--pos-soft);color:var(--pos)}.chip.blue{background:var(--blue-soft);color:var(--blue)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.neg{background:var(--neg-soft);color:var(--neg)}
+.pill{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--border);border-radius:999px;font-size:13.5px;background:var(--sheet)}
+.pill.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.pill b{font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-size:12.5px;font-weight:600;color:var(--text2);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:11px 10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.bar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden}.bar b{display:block;height:100%;background:var(--blue);border-radius:3px}
+.bar.pos b{background:var(--pos)}
+.inp{border:1px solid var(--control);border-radius:6px;height:40px;padding:0 12px;display:flex;align-items:center;background:var(--sheet);font-size:15px}
+.lab{font-weight:600;font-size:14px;margin-bottom:6px}
+.seg{display:flex;align-items:center;border:1px solid var(--control);border-radius:6px;height:36px}
+.seg span{width:34px;text-align:center}.seg b{width:28px;text-align:center;font-weight:600}
+.tg{width:36px;height:20px;border-radius:10px;background:var(--blue);position:relative;flex:none}.tg::after{content:"";position:absolute;right:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tg.off{background:var(--control)}.tg.off::after{right:auto;left:3px}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:14px}
+.kv+.kv{border-top:1px solid var(--rule)}
+.ptabs{display:flex;gap:26px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.ptabs span{padding:0 0 9px;color:var(--text2);font-size:14px}.ptabs span.on{color:var(--text);font-weight:600;border-bottom:2px solid var(--blue)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+.steps .s{font-size:13.5px}.steps .s .ln{height:4px;border-radius:2px;background:var(--rule);margin-bottom:7px;overflow:hidden}.steps .s .ln b{display:block;height:100%;background:var(--pos)}
+.steps .s.run .ln b{background:var(--blue)}
+.code{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.ok{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}.blue{color:var(--blue)}
+a.lk{color:var(--blue);text-decoration:underline;font-size:13.5px}
+</style></head>
+<body>
+<div class="title"><div class="menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Terminal</span></div><span id="wt">quan-ca-phe — Visual Studio Code</span></div>
+<div class="win">
+  <div class="act" id="act"></div>
+  <div class="side" id="side"></div>
+  <div class="ed"><div class="tabs" id="tabs"></div><div class="view" id="view"></div></div>
+</div>
+<div class="status" id="status"></div>
+<script>
+const [S, MODE] = (location.hash.slice(1) || 'M1').split('-');
+if (MODE === 'dark') document.body.classList.add('dark');
+const P = {
+  plus:'<path d="M12 5v14M5 12h14"/>', search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  chart:'<path d="M4 4v16h16M8 16v-5M12 16V8M16 16v-8"/>', folder:'<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+  users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.6a3.2 3.2 0 0 1 0 6.2M18 14.8c2 .6 3 2.4 3 5.2"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', branch:'<circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="7.5" r="2"/><path d="M6 7.5v9M18 9.5c0 4.5-6 4-12 7"/>',
+  gauge:'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>', cpu:'<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/>',
+  shield:'<path d="M12 3l7 3v6c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.8.7-.8 1.4M12 16.5h.01"/>',
+  pause:'<path d="M9 6v12M15 6v12"/>', refresh:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', term:'<path d="M5 8l4 4-4 4M12 17h7"/>',
+  rocket:'<path d="M9.5 14.5l-3-3c1.2-4.5 5.3-8.5 12.5-8.5 0 7.2-4 11.3-8.5 12.5z"/><path d="M6.5 11.5L4 11l3-3.5h3.5M12.5 17.5L13 20l3.5-3v-3.5M7 17c-1.5 1.5-2 4-2 4s2.5-.5 4-2"/><circle cx="15" cy="9" r="1.6"/>',
+  cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9.5"/><path d="M12 12.5V20M9 15l3-3 3 3"/>',
+  down:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>', file:'<path d="M6.5 3h8l4 4v14h-12z"/><path d="M14.5 3v4h4M9.5 13h5M9.5 16.5h5"/>',
+  copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h3.5"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  more:'<circle cx="6" cy="12" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="18" cy="12" r=".8"/>', ext:'<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-13a.5.5 0 0 1 .5-.5H10"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', alert:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>', play:'<path d="M8 5.5v13l10-6.5z"/>',
+  files:'<path d="M8 3.5h7l4 4V17H8z"/><path d="M5 7v13.5h10"/>', git:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6.5c5 0 8 1.5 8 3.5"/>',
+  run:'<path d="M7 5v14l11-7z"/>', ext2:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  db:'<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  chat:'<path d="M4.5 18.5l1.2-3.6A7.5 7.5 0 1 1 9 18.2z"/>', loop:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', box:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+};
+const ic = (n, s) => `<svg class="i" viewBox="0 0 24 24" ${s ? `style="width:${s}px;height:${s}px"` : ''}>${P[n]}</svg>`;
+const AV = {
+  lead:['#1b6c80','#dcecef','M21 26c0-8 5-12 11-12s11 4 11 12c-3-3-6-5-11-5s-8 2-11 5z'],
+  spec:['#2f70bb','#e2ecf8','M21 27c-1-9 5-14 11-14 7 0 12 5 11 14-2-5-6-7-11-7-6 0-9 2-11 7z'],
+  design:['#b4235a','#f8e3ea','M21 30c0-6 2-9 5-10h12c3 1 5 4 5 10-1-3-3-5-5-5H26c-2 0-4 2-5 5z'],
+  scaffold:['#a86f0c','#f6ecd6','M21 30c0-3 1-5 2-6h18c1 1 2 3 2 6-2-2-4-3-11-3s-9 1-11 3z'],
+  build:['#1e7b4f','#dff1e7','M22 27c0-7 4-11 10-11s10 4 10 11c-3-3-6-4-10-4s-7 1-10 4z'],
+  test:['#4b4e52','#ebedee','M21 27c0-8 5-13 11-13s11 5 11 13c-2-4-6-6-11-6s-9 2-11 6z'],
+};
+function av(k, size = 40, st = '') {
+  const [hue, tint, hair] = AV[k];
+  const acc = {
+    lead:`<path d="M20 28a12 12 0 0 1 24 0" fill="none" stroke="#131416" stroke-width="2.6" stroke-linecap="round"/><rect x="17.5" y="26" width="5" height="8" rx="2" fill="#131416"/><rect x="41.5" y="26" width="5" height="8" rx="2" fill="#131416"/><path d="M20 33c0 5 4 7 8 7" fill="none" stroke="#131416" stroke-width="1.8" stroke-linecap="round"/>`,
+    spec:`<circle cx="27.5" cy="29" r="3.6" fill="none" stroke="#131416" stroke-width="1.8"/><circle cx="36.5" cy="29" r="3.6" fill="none" stroke="#131416" stroke-width="1.8"/><path d="M31.1 29h1.8" stroke="#131416" stroke-width="1.8"/>`,
+    design:`<path d="M20 24c0-8 6-12 12-12s12 4 12 12z" fill="${hue}"/><rect x="19" y="22" width="26" height="4" rx="2" fill="#131416" opacity=".85"/><circle cx="32" cy="11.5" r="2.5" fill="${hue}"/>`,
+    scaffold:`<path d="M19 25a13 11 0 0 1 26 0z" fill="#e0a526"/><rect x="16" y="24" width="32" height="3.4" rx="1.7" fill="#c48a12"/><rect x="30.5" y="14" width="3" height="10" rx="1" fill="#c48a12"/>`,
+    build:`<path d="M19 33c-1-12 5-19 13-19s14 7 13 19c-2-6-6-9-13-9s-11 3-13 9z" fill="${hue}"/><rect x="22" y="47" width="20" height="12" rx="1.5" fill="#131416"/><rect x="24" y="49" width="16" height="8" fill="#2a3a33"/><path d="M26 52h6M26 54.5h9" stroke="#7fd3a8" stroke-width="1.2"/>`,
+    test:`<circle cx="42" cy="40" r="6" fill="#fff" stroke="#131416" stroke-width="2"/><path d="M46.3 44.3l5 5" stroke="#131416" stroke-width="2.6" stroke-linecap="round"/>`,
+  }[k];
+  const ring = st === 'work' ? `<circle cx="32" cy="32" r="30.5" fill="none" stroke="${hue}" stroke-width="2.6" stroke-dasharray="48 144" stroke-linecap="round" transform="rotate(-40 32 32)"/>` : '';
+  const badge = st === 'done' ? `<span style="position:absolute;right:-2px;bottom:-2px;width:${size > 30 ? 16 : 12}px;height:${size > 30 ? 16 : 12}px;border-radius:50%;background:#1e7b4f;border:2px solid var(--sheet);display:flex;align-items:center;justify-content:center"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></span>`
+    : st === 'work' ? `<span style="position:absolute;right:-6px;bottom:-3px;background:var(--sheet);border:1px solid var(--border);border-radius:999px;padding:2px 4px;display:flex;gap:2px">${'<i style="width:3px;height:3px;border-radius:50%;background:var(--text);display:block"></i>'.repeat(3)}</span>` : '';
+  const dim = st === 'off' ? `<span style="position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.55)"></span>` : '';
+  return `<span style="position:relative;display:inline-block;width:${size}px;height:${size}px;flex:none"><svg width="${size}" height="${size}" viewBox="0 0 64 64" style="display:block"><circle cx="32" cy="32" r="30" fill="${tint}"/><path d="M14 60c1-11 8-17 18-17s17 6 18 17" fill="${hue}"/><path d="M27 43l5 6 5-6" fill="none" stroke="#fff" stroke-width="2" opacity=".9"/><circle cx="32" cy="28" r="11" fill="#f1d2b6"/><path d="${hair}" fill="#2a2522"/>${acc}${ring}</svg>${dim}${badge}</span>`;
+}
+
+/* ---------- khung chung ---------- */
+const NAV = [['M8','chart','Tổng quan',''],['M0','folder','Dự án','<span class="r">5</span>'],['M3','users','Đội Agent','<span class="r g">4 đang làm</span>'],['M6','clock','Story',''],['M5','branch','GitHub','<span class="r">3 nhánh</span>'],['M7','gauge','Usage & hạn mức',''],['M2x','cpu','Model AI','']];
+const navOn = { M0:'M0', M1:'', M2:'M0', M3:'M3', M4:'M0', M5:'M5', M6:'M6', M7:'M7', M8:'M8', M9:'' }[S];
+document.getElementById('act').innerHTML = `<span>${ic('files')}</span><span>${ic('search')}</span><span>${ic('git')}</span><span>${ic('run')}</span><span>${ic('ext2')}</span><span class="on"><img src="aipso-mark.png" alt="AIPSO"></span>`;
+document.getElementById('side').innerHTML = `
+  <div class="cap"><span>AIPSO</span><span style="display:flex;gap:10px">${ic('refresh',14)}${ic('more',14)}</span></div>
+  <div class="brand"><img src="aipso-mark.png" alt=""><span class="wm"><b class="a">AI</b><b class="p">P</b><b class="s">SO</b></span></div>
+  <div class="newrow"><span class="btn pri" style="flex:1">${ic('plus')} Dự án mới</span><span class="btn ic" aria-label="Tìm">${ic('search')}</span></div>
+  <nav class="nav">${NAV.map(([id, i, t, r]) => `<a class="${id === navOn ? 'on' : ''}">${ic(i, 17)} ${t} ${r}</a>`).join('')}</nav>
+  <div class="sl">Dự án gần đây</div>
+  ${[['Quán Cà Phê Online','Web đang chạy','var(--pos)'],['Đặt lịch phòng khám','Đang chạy','var(--warn)'],['Quản lý thư viện','Chờ bạn duyệt','var(--blue)']].map(([t, s, c]) => `<div class="rp"><i class="dot" style="background:${c}"></i><span class="t">${t}</span><span class="s" style="color:${c}">${s}</span></div>`).join('')}
+  <div class="sl">Đội Agent</div>
+  <div style="display:flex;align-items:center;gap:14px;padding-left:2px"><span class="stack">${av('lead',26,'work')}${av('build',26,'work')}${av('build',26,'work')}${av('design',26)}</span><span class="small mu" style="margin-left:6px">3 / 3 worker</span></div>
+  <div class="quota" style="margin-top:auto">
+    <nav class="nav" style="margin-bottom:10px"><a class="${S === 'M9' ? 'on' : ''}">${ic('shield',17)} Kiểm tra môi trường <span class="r g">${S === 'M9' ? '' : 'Đủ'}</span></a><a>${ic('gear',17)} Cài đặt</a><a>${ic('help',17)} Trợ giúp & phím tắt</a></nav>
+    Hạn mức tháng <b style="color:var(--text)">1,24</b> / 5 triệu token<div class="qbar"><b></b></div>
+    <div class="me"><span class="av">TV</span><div><div class="b">Trưởng nhóm</div><div class="small"><i class="dot" style="background:var(--pos)"></i> Claude Code đã kết nối</div></div></div>
+  </div>`;
+const TABS = { M0:'Dự án', M1:'Dự án mới', M2:'Quán Cà Phê Online', M3:'Đội Agent', M4:'Quán Cà Phê Online', M5:'GitHub', M6:'Story', M7:'Usage & hạn mức', M8:'Dashboard', M9:'Kiểm tra môi trường' };
+const extraTab = { M3:'requirements.md', M4:'README.md', M2:'spec.md' }[S];
+document.getElementById('tabs').innerHTML = `<div class="tab on"><img src="aipso-mark.png" alt=""> AIPSO: ${TABS[S]}</div>${extraTab ? `<div class="tab">${ic('file',14)} ${extraTab}</div>` : ''}`;
+const stLine = { M3:'AIPSO: bước 4/4 · Build 3 module song song', M9:'AIPSO: thiếu Claude Code', M1:'AIPSO: sẵn sàng' }[S] || 'AIPSO: Quán Cà Phê Online · web đang chạy';
+document.getElementById('status').innerHTML = `<span class="st-a">${ic('git')} main</span><span class="st-a">${ic('rocket')} ${stLine}</span><span style="margin-left:auto">Hạn mức tháng 25%</span><span class="st-a"><i class="dot" style="background:var(--pos)"></i> Claude Code</span>`;
+const V = document.getElementById('view');
+
+/* ---------- màn hình ---------- */
+const stepBar = (n, run) => `<div class="steps">${[['Phân tích yêu cầu','G1 đạt'],['Kiến trúc','G2 đạt'],['Dựng khung','G3 0 lỗi'],['Website hoàn chỉnh','G4 đạt']].map(([t, g], i) => {
+  const done = i < n, r = i === n && run;
+  return `<div class="s ${r ? 'run' : ''}"><div class="ln"><b style="width:${done ? 100 : r ? 62 : 0}%"></b></div><b>${t}</b> <span class="mu">· ${done ? g : r ? run : 'chờ'}</span></div>`; }).join('')}</div>`;
+
+const SC = {};
+SC.M0 = () => `
+ <div class="hd"><div><h1>Tất cả dự án</h1><div class="sub">5 dự án trên máy · 1 web đang chạy · 1 đang chạy · 2 chờ bạn</div></div><div class="acts"><span class="btn pri">${ic('plus')} Dự án mới</span></div></div>
+ <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px">
+  <span class="pill on">Tất cả <b>5</b></span><span class="pill"><i class="dot" style="background:var(--pos)"></i>Web đang chạy <b>1</b></span><span class="pill"><i class="dot" style="background:var(--warn)"></i>Đang chạy <b>1</b></span><span class="pill"><i class="dot" style="background:var(--blue)"></i>Chờ bạn <b>2</b></span><span class="pill"><i class="dot" style="background:var(--neg)"></i>Tạm dừng <b>1</b></span>
+  <span class="inp" style="margin-left:auto;width:290px;height:36px;font-size:14px;color:var(--muted);gap:8px">${ic('search')} Tìm theo tên, chức năng...</span></div>
+ <table><tr><th style="width:26%">Dự án</th><th>Trạng thái</th><th style="width:21%">Tiến độ 4 bước</th><th>Model</th><th>Cập nhật</th><th style="text-align:right">Web · GitHub · ZIP · HDSD</th></tr>
+ ${[
+  ['Quán Cà Phê Online','5 module · 14 task','<span class="chip pos"><i class="dot" style="background:var(--pos)"></i>Web đang chạy</span>',4,'Xong cả 4 bước','Theo từng Agent','2 phút trước','all'],
+  ['Đặt lịch phòng khám','6 module · đang thiết kế','<span class="chip warn"><i class="dot" style="background:var(--warn)"></i>Đang chạy · Kiến trúc</span>',1.6,'Bước 2 · 3/6 module','Cân bằng','vừa xong','none'],
+  ['Quản lý thư viện','Spec đã đề xuất chức năng','<span class="chip blue"><i class="dot" style="background:var(--blue)"></i>Chờ bạn duyệt chức năng</span>',.5,'Bước 1','Cân bằng','10 phút trước','<a class="lk">Duyệt chức năng</a>'],
+  ['Shop thời trang','Còn 3 câu hỏi','<span class="chip blue"><i class="dot" style="background:var(--blue)"></i>Chờ bạn trả lời 3 câu</span>',.8,'Bước 1','Mạnh nhất','hôm qua','<a class="lk">Trả lời câu hỏi</a>'],
+  ['Quản lý ký túc xá','Dừng vì chạm hạn mức','<span class="chip neg"><i class="dot" style="background:var(--neg)"></i>Tạm dừng ở bước 4</span>',3.4,'Bước 4 · 8/12 task','Cân bằng','hôm qua','<span class="btn sm">'+ic('play',14)+' Chạy tiếp</span>'],
+ ].map(([n, d, st, p, pl, m, u, a]) => `<tr><td><div class="b">${n}</div><div class="small mu">${d}</div></td><td>${st}</td>
+   <td><div style="display:flex;gap:3px;margin-bottom:5px">${[0,1,2,3].map((i) => `<span style="flex:1;height:6px;border-radius:3px;background:${p >= i + 1 ? 'var(--pos)' : p > i ? 'var(--blue)' : 'var(--rule)'}"></span>`).join('')}</div><span class="small mu">${pl}</span></td>
+   <td>${m}</td><td class="mu">${u}</td><td style="text-align:right">${a === 'all' ? `<span style="display:inline-flex;gap:6px"><span class="btn ic sm" style="color:var(--orange)">${ic('rocket')}</span><span class="btn ic sm">${ic('cloud')}</span><span class="btn ic sm">${ic('down')}</span><span class="btn ic sm">${ic('file')}</span><span class="btn ic sm">${ic('more')}</span></span>` : a === 'none' ? `<span style="display:inline-flex;gap:6px"><span class="btn ic sm dis">${ic('rocket')}</span><span class="btn ic sm dis">${ic('cloud')}</span><span class="btn ic sm">${ic('down')}</span><span class="btn ic sm dis">${ic('file')}</span><span class="btn ic sm">${ic('more')}</span></span>` : `<span style="display:inline-flex;gap:8px;align-items:center">${a}<span class="btn ic sm">${ic('more')}</span></span>`}</td></tr>`).join('')}
+ </table>
+ <p class="small mu" style="margin-top:14px">Bấm tên dự án để mở thư mục của dự án đó. Mỗi dự án lưu lịch sử trong .aipso/ của chính nó và có bản sao lưu trên máy.</p>`;
+
+SC.M1 = () => `
+ <div class="cols" style="grid-template-columns:1fr 300px">
+ <div>
+  <div class="hd" style="margin-bottom:22px"><div><h1>Dự án mới</h1><div class="sub">Nhập đề tài, đội Agent đề xuất bộ chức năng rồi đi trọn từ phân tích yêu cầu đến website chạy được.</div></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px">
+   <div><div class="lab">Tên đề tài</div><div class="inp">Quán Cà Phê Online</div></div>
+   <div><div class="lab">Thư mục dự án</div><div class="inp mono" style="font-size:13.5px;justify-content:space-between">D:\\projects\\quan-ca-phe <span class="mu">${ic('folder')}</span></div></div>
+  </div>
+  <div style="margin-bottom:20px"><div class="lab" style="display:flex;justify-content:space-between">Mô tả ngắn <a class="lk" style="font-weight:500;text-decoration:none">Dùng đề mẫu</a></div>
+   <div class="inp" style="height:84px;align-items:flex-start;padding-top:10px;font-size:14.5px">Website cho quán cà phê: khách xem menu, đặt món mang đi và hẹn giờ lấy, thanh toán tại quầy; nhân viên nhận đơn; chủ quán xem doanh thu theo ngày.</div>
+   <div class="small mu" style="margin-top:6px">Không cần liệt kê chức năng. Spec Agent sẽ đề xuất, bạn thêm, sửa, bớt ở bước sau.</div></div>
+  <div class="lab">Model AI cho từng Agent</div><div class="mu small" style="margin-bottom:10px">Mỗi Agent dùng model riêng. Gói nhanh dưới đây chỉ để điền sẵn. Nguồn AI: gói Claude đang đăng nhập.</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px">
+   ${[['Tiết kiệm','Haiku cho phân tích, Sonnet để build','Rẻ nhất · chạy nhanh'],['Cân bằng','Sonnet cho mọi Agent','Khuyên dùng',1],['Mạnh nhất','Opus cho thiết kế và build','Chất lượng cao nhất']].map(([t, d, n, on]) => `<div class="card" style="padding:12px 14px;${on ? 'border:2px solid var(--blue);background:var(--blue-soft)' : ''}"><div class="b" style="font-size:15px">${t}</div><div class="small" style="color:var(--text2)">${d}</div><div class="small mu" style="margin-top:4px">${n}</div></div>`).join('')}</div>
+  <div class="card" style="padding:6px 16px">
+   ${[['lead','Agent tổng','điều phối, kiểm cổng','Chạy bằng code, không cần model'],['spec','Spec','phân tích yêu cầu','claude-sonnet-5-5'],['design','Design','kiến trúc theo module','claude-sonnet-5-5'],['scaffold','Scaffold','dựng khung','Chạy bằng code, không cần model'],['build','Build','code từng module','claude-sonnet-5-5'],['test','QA','test nghiệm thu','Tạm tắt ở phiên bản này']].map(([k, t, d, m], i) => `<div style="display:flex;align-items:center;gap:12px;padding:7px 0;${i ? 'border-top:1px solid var(--rule)' : ''}">${av(k, 30, k === 'test' ? 'off' : '')}<span><b>${t}</b> <span class="mu">${d}</span></span><span style="margin-left:auto;${m.startsWith('claude') ? '' : 'color:var(--muted);font-size:13.5px'}">${m.startsWith('claude') ? `<span class="inp mono" style="height:32px;width:220px;font-size:13px;justify-content:space-between">${m} <span>▾</span></span>` : m}</span></div>`).join('')}
+  </div>
+  <div class="lab" style="margin-top:18px">Phong cách giao diện của website</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${[['Bán hàng','#fdf0e6','#e65c0a'],['Doanh nghiệp','#eef2f6','#2f6fba'],['Ấm cúng','#f5eee6','#7b4a26',1],['Tối giản tối','#1c1e21','#7fd3a8']].map(([t, a, b, on]) => `<div class="card" style="padding:10px 12px;${on ? 'border:2px solid var(--blue)' : ''}"><div style="display:flex;height:16px;border-radius:3px;overflow:hidden;margin-bottom:8px"><span style="flex:2;background:${a}"></span><span style="flex:1;background:${b}"></span></div><span style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-radius:50%;border:${on ? '4px solid var(--blue)' : '1.5px solid var(--control)'}"></span>${t}</span></div>`).join('')}</div>
+ </div>
+ <div>
+  <div class="panel" style="margin-top:4px">
+   <h2>Lần chạy này</h2>
+   <div class="kv"><span>Gói model</span><b>Cân bằng</b></div>
+   <div class="kv"><span>Worker song song</span><span class="seg"><span>–</span><b>3</b><span>+</span></span></div>
+   <div class="kv"><span>Ngân sách token</span><b class="num">800.000</b></div>
+   <div class="kv"><span>Ước tính</span><span class="mu">sau khi duyệt chức năng</span></div>
+   <div style="border-top:1px solid var(--rule);margin-top:6px;padding-top:12px">
+    <div class="small b" style="margin-bottom:8px">Đội Agent sẽ làm lần lượt</div>
+    ${[['spec','Phân tích yêu cầu'],['design','Thiết kế kiến trúc'],['scaffold','Dựng khung project'],['build','Build website hoàn chỉnh']].map(([k, t], i) => `<div style="display:flex;align-items:center;gap:10px;padding:4px 0">${av(k, 24)}<span class="small"><span class="mu">${i + 1}.</span> ${t}</span></div>`).join('')}
+   </div>
+   <label style="display:flex;gap:10px;align-items:center;margin:14px 0;font-size:14px"><span style="width:18px;height:18px;border-radius:4px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center">${ic('check',13)}</span>Xong thì tự chạy web và đẩy GitHub</label>
+   <span class="btn blue" style="width:100%;height:44px;font-size:15px">Đề xuất chức năng <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.5)">Ctrl ↵</span></span>
+  </div>
+  <div class="small mu" style="margin-top:12px;padding:0 4px">Chưa cài đủ môi trường vẫn bắt đầu được. AIPSO sẽ nhắc trước bước dựng khung nếu Docker chưa chạy.</div>
+ </div></div>`;
+
+SC.M2 = () => `
+ <div class="hd"><div><h1>Quán Cà Phê Online</h1><div class="sub">@spec đề xuất <b>18 chức năng</b> chia <b>5 module</b>. Bạn sửa tùy ý, sau đó trả lời 3 câu hỏi để đội bắt đầu.</div></div>
+  <div class="acts" style="gap:22px;align-items:center;font-size:14px"><span class="mu">Đề tài</span><span class="b" style="border-bottom:2px solid var(--blue);padding-bottom:4px">Chức năng & hỏi lại</span><span class="mu">Đội Agent</span><span class="mu">Kết quả</span></div></div>
+ <div class="cols" style="grid-template-columns:1fr 420px">
+  <div>
+   <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center"><span class="pill on">Tất cả <b>18</b></span><span class="pill">Menu <b>3</b></span><span class="pill">Đặt hàng <b>5</b></span><span class="pill">Thanh toán <b>3</b></span><span class="pill">Nhân viên <b>4</b></span><span class="pill">Báo cáo <b>3</b></span></div>
+   <table>
+    <tr><th style="width:32px"></th><th>Chức năng</th><th>Module</th><th>Ưu tiên</th><th style="width:70px"></th></tr>
+    ${[['Xem menu đồ uống theo danh mục','Menu','Must'],['Tìm món theo tên, lọc theo giá','Menu','Should'],['Đặt món mang đi, hẹn giờ lấy','Đặt hàng','Must'],['Hủy đơn khi quán chưa pha','Đặt hàng','Must'],['Xem đơn của tôi và trạng thái','Đặt hàng','Must'],['Thanh toán tại quầy hoặc chuyển khoản QR','Thanh toán','Must'],['Nhân viên nhận đơn, báo đã pha xong','Nhân viên','Must'],['Chủ quán quản lý menu, giá, hết món','Nhân viên','Must'],['Doanh thu theo ngày, món bán chạy','Báo cáo','Should'],['Tích điểm cho khách quen','Thanh toán','Could',1]].map(([t, m, p, warn]) => `<tr><td><span style="width:18px;height:18px;border-radius:4px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center">${ic('check',13)}</span></td><td>${t}${warn ? ' <span class="chip warn" style="margin-left:6px">gần giống "Giảm giá"</span>' : ''}</td><td><span class="chip">${m}</span></td><td><span class="chip ${p === 'Must' ? 'neg' : p === 'Should' ? 'warn' : ''}">${p}</span></td><td><span style="display:inline-flex;gap:10px;color:var(--muted)">${ic('edit')}${ic('trash')}</span></td></tr>`).join('')}
+   </table>
+   <div style="display:flex;align-items:center;gap:12px;margin-top:12px"><span class="btn sm">${ic('plus',14)} Thêm chức năng</span><span class="btn sm">Gộp chức năng trùng</span></div><div class="small mu" style="margin-top:10px">Và 8 chức năng khác. Không giới hạn số chức năng; danh sách dài thì AIPSO báo trước thời gian chạy.</div>
+  </div>
+  <div>
+   <div class="panel" style="padding:18px">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">${av('spec', 38)}<div><div class="b" style="font-size:15px">@spec cần bạn chốt 3 điểm</div><div class="small mu">Mỗi câu có đáp án đề xuất. Bỏ qua cũng được.</div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px"><span style="height:4px;border-radius:2px;background:var(--blue)"></span><span style="height:4px;border-radius:2px;background:var(--rule)"></span><span style="height:4px;border-radius:2px;background:var(--rule)"></span></div>
+    <div class="card">
+     <div class="small mu" style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Câu 1 / 3</span><span>Liên quan <b style="color:var(--text)">R06</b></span></div>
+     <div class="b" style="font-size:16px;margin-bottom:6px">Khách thanh toán bằng cách nào?</div>
+     <div class="small" style="margin-bottom:12px"><b>Vì sao hỏi:</b> quyết định luồng đặt hàng và có cần bảng thanh toán hay không.</div>
+     ${[['Trả tại quầy khi lấy',1],['Chuyển khoản QR (mô phỏng)'],['Cả hai, khách tự chọn']].map(([t, on]) => `<div style="display:flex;align-items:center;gap:10px;border:${on ? '2px solid var(--blue)' : '1px solid var(--border)'};background:${on ? 'var(--blue-soft)' : 'var(--sheet)'};border-radius:8px;padding:10px 12px;margin-bottom:8px"><span style="width:16px;height:16px;border-radius:50%;border:${on ? '5px solid var(--blue)' : '1.5px solid var(--control)'}"></span>${t}${on ? '<span class="chip blue" style="margin-left:auto">Đề xuất</span>' : ''}</div>`).join('')}
+     <div style="border:1px dashed var(--control);border-radius:8px;padding:10px 12px;color:var(--muted);margin-bottom:12px">Ý khác: gõ câu trả lời của bạn</div>
+     <div style="display:flex;justify-content:space-between"><span class="btn sm">Dùng hết đề xuất</span><span class="btn pri sm">Câu tiếp</span></div>
+    </div>
+   </div>
+   <div class="card" style="margin-top:14px;padding:12px 16px"><div class="small b" style="margin-bottom:4px">Stack của dự án</div><div class="small mu">React 19 · NestJS 11 · Prisma 7 · PostgreSQL 16 · Docker. Chốt khi bạn xác nhận, đổi yêu cầu thì sinh lại cùng stack.</div></div>
+   <span class="btn blue" style="width:100%;height:42px;margin-top:14px">Xác nhận và cho đội chạy tiếp</span>
+  </div>
+ </div>`;
+
+SC.M3 = () => `
+ <div class="hd"><div><h1>Quán Cà Phê Online</h1><div class="sub">Đang build 3 module song song, mỗi module một nhánh riêng · 9 / 14 task · còn khoảng 12 phút</div></div><div class="acts"><span class="btn">Xem PROMPT.md</span><span class="btn danger">${ic('pause')} Tạm dừng</span></div></div>
+ ${stepBar(3, 'đang build')}
+ <div class="cols" style="grid-template-columns:1fr 320px">
+  <div>
+   <div style="display:flex;align-items:center;margin-bottom:6px"><h2 style="margin:0">Đội Agent</h2><span style="margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px">Worker song song <span class="seg"><span>–</span><b>3</b><span>+</span></span></span></div>
+   ${[['lead','Agent tổng','@lead','đã ghép mod/menu · chờ @build-2, @build-3',62,'18 phút','work',1],
+      ['build','Build · <span class="mono">mod/orders</span>','@build-1','T08 · viết backend/src/modules/orders/orders.service.ts',70,'5 / 7 task','work',1],
+      ['build','Build · <span class="mono">mod/reports</span>','@build-2','T11 · frontend/src/pages/reports – biểu đồ doanh thu',45,'2 / 4 task','work',1],
+      ['build','Build · <span class="mono">mod/menu</span>','@build-3','Đã ghép vào main · 3 / 3 task · kiểm tra đạt',100,'3 / 3 task','done'],
+      ['spec','Spec','@spec','Xong · 18 requirements, 3 câu hỏi đã trả lời',100,'42 giây','done'],
+      ['design','Design','@design','Xong · 5 module, 9 bảng, 24 endpoint, 11 trang',100,'3 phút','done'],
+      ['scaffold','Scaffold','@scaffold','Xong · 113 file, checklist 39/39, không dùng token',100,'1 giây','done']].map(([k, t, h, d, p, r, st, pause]) => `
+   <div style="display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--rule)">${av(k, 44, st)}
+    <div style="flex:1;min-width:0"><div><b>${t}</b> <span class="mu">${h}</span></div><div class="small ${st === 'work' ? 'mono' : 'mu'}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${st === 'work' ? 'font-size:12.5px;color:var(--text2)' : ''}">${d}</div></div>
+    <div class="bar ${st === 'done' ? '' : ''}" style="width:130px"><b style="width:${p}%;${st === 'done' ? 'background:var(--control)' : ''}"></b></div>
+    <span class="small num" style="width:74px;text-align:right;color:var(--text2)">${r}</span>
+    <span style="display:flex;gap:6px">${pause ? `<span class="btn ic sm" aria-label="Tạm dừng">${ic('pause')}</span>` : '<span style="width:30px"></span>'}<span class="btn ic sm" aria-label="Chạy lại">${ic('refresh')}</span><span class="btn ic sm" aria-label="Log">${ic('term')}</span></span></div>`).join('')}
+  </div>
+  <div>
+   <h2>Vừa xong</h2>
+   ${[['build','@build-3 đạt T07 module menu · lint, test pass','1 phút'],['build','@build-1 đạt T10 trang /orders','3 phút'],['lead','@lead trả T06 về làm lại: thiếu thông báo lỗi "Giờ lấy phải sau 15 phút"','6 phút'],['build','@build-3 commit a41c9e2 T05 menu','9 phút']].map(([k, t, m]) => `<div style="display:flex;gap:10px;padding:7px 0;font-size:13.5px">${av(k, 24)}<span style="flex:1">${t}</span><span class="small mu" style="white-space:nowrap">${m}</span></div>`).join('')}
+   <div class="panel" style="margin-top:14px">
+    <h2>Chi phí lần chạy</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px 10px">
+     ${[['Token','231 nghìn'],['Ngân sách còn','71%'],['Trả về làm lại','1'],['Bạn can thiệp','0']].map(([l, v]) => `<div><div class="small mu">${l}</div><div style="font-size:22px" class="num">${v}</div></div>`).join('')}
+    </div></div>
+   <div class="card" style="margin-top:12px;padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <div><div class="small mu">Phiếu lỗi chéo module</div><div class="b">0 phiếu mở</div></div><div><div class="small mu">RAM trống</div><div class="b">7,8 GB</div></div></div>
+  </div>
+ </div>`;
+
+SC.M4 = () => `
+ <div class="hd" style="margin-bottom:14px"><div><h1>Quán Cà Phê Online <span class="chip pos" style="font-size:12.5px"><i class="dot" style="background:var(--pos)"></i>Web đang chạy</span></h1><div class="sub">Xong cả 4 bước sau 41 phút · 14/14 task · 0 lần can thiệp · model Cân bằng · 3 worker</div></div></div>
+ <div style="display:flex;gap:8px;margin-bottom:16px">${[['refresh','Chạy lại'],['down','Xuất ZIP'],['cloud','GitHub'],['file','HDSD'],['term','Log'],['folder','Mở thư mục']].map(([i, t]) => `<span class="btn sm">${ic(i)} ${t}</span>`).join('')}<span class="btn sm ic">${ic('gear')}</span></div>
+ <div class="ptabs"><span class="on">Tổng quan</span><span>Story</span><span>GitHub</span><span>File</span><span>Cấu hình</span></div>
+ <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:16px">
+  <div style="display:flex;align-items:center;gap:28px;background:var(--hero);color:#fff;padding:22px 26px">
+   <div style="flex:1"><div class="small" style="color:#f2a86a;font-weight:600">Website của bạn đang chạy · health check đạt lúc 14:41</div><a class="mono" style="display:block;color:#fff;font-size:28px;font-weight:600;margin:6px 0 4px;text-decoration:underline;text-underline-offset:5px">http://localhost:3000</a><div class="small" style="color:#c9ccd0">Bấm link hoặc nút Mở website để mở bằng trình duyệt mặc định. API ở localhost:4000, database ở cổng 5432.</div></div>
+   <div style="display:flex;gap:10px;flex:none"><span class="btn pri">${ic('rocket')} Mở website</span><span class="btn" style="background:transparent;color:#fff;border-color:#6b6e72">${ic('copy')} Chép link</span><span class="btn" style="background:transparent;color:#fff;border-color:#6b6e72">■ Dừng web</span></div>
+  </div>
+  <div style="padding:14px 22px">
+   <div class="b" style="margin-bottom:6px">Tài khoản dùng thử</div>
+   ${[['ADMIN','Chủ quán','admin@cafe.vn','var(--blue-soft)','var(--blue)'],['STAFF','Nhân viên','staff@cafe.vn','var(--warn-soft)','var(--warn)'],['USER','Khách','khach1@cafe.vn','var(--pos-soft)','var(--pos)']].map(([r, n, e, bg, c]) => `<div style="display:grid;grid-template-columns:140px 1fr 1fr;gap:12px;align-items:center;padding:4px 0"><span><span class="mono" style="font-size:11px;font-weight:600;background:${bg};color:${c};padding:2px 6px;border-radius:4px">${r}</span> <b style="margin-left:4px">${n}</b></span>
+    <span class="inp mono" style="height:36px;font-size:13px;justify-content:space-between">${e}<span class="mu">${ic('copy')}</span></span><span class="inp mono" style="height:36px;font-size:13px;justify-content:space-between">••••••••<span class="mu" style="display:flex;gap:10px">${ic('eye')}${ic('copy')}</span></span></div>`).join('')}
+  </div>
+ </div>
+ <div style="display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:14px">
+  <div class="card"><h2>Kết quả 4 bước</h2>
+   <div class="kv small"><span>Phân tích · requirements</span><span><span class="mono">R01–R18</span> <a class="lk">mở</a></span></div>
+   <div class="kv small"><span>Kiến trúc · module, ADR</span><span>5 module · 4 ADR <a class="lk">mở</a></span></div>
+   <div class="kv small"><span>Dựng khung · checklist</span><b class="ok">39 / 39</b></div>
+   <div class="kv small"><span>Website · G4</span><b class="ok">Đạt</b></div></div>
+  <div class="card"><h2>Build</h2>
+   <div class="kv small"><span>Task hoàn thành</span><b class="num">14 / 14</b></div><div class="bar pos" style="margin:2px 0 6px"><b style="width:100%"></b></div>
+   <div class="kv small"><span>Lint · Typecheck · Build</span><b class="ok">Đạt</b></div>
+   <div class="kv small"><span>Unit test</span><b class="ok num">48 / 48</b></div></div>
+  <div class="card"><h2>GitHub</h2>
+   <div class="kv small"><span>Repo</span><span class="mono">quan-ca-phe-aipso</span></div>
+   <div class="kv small"><span>Chế độ · Quét bí mật</span><span>Riêng tư · <b class="ok">Sạch</b></span></div>
+   <span class="btn pri sm" style="margin-top:8px">${ic('cloud')} Đẩy lên GitHub</span></div>
+ </div>`;
+
+SC.M5 = () => `
+ <div class="hd"><div><h1>${ic('branch', 22)} <span class="mono">nhom4/quan-ca-phe-aipso</span> <span class="chip">Riêng tư</span></h1><div class="sub">Đã đẩy 2 phút trước · nhánh <span class="mono">main</span> trước GitHub 0 commit · quét bí mật sạch · đăng nhập bằng tài khoản GitHub của VS Code</div></div>
+  <div class="acts"><span class="btn">${ic('refresh')} Đồng bộ</span><span class="btn">${ic('ext')} Mở trên GitHub</span><span class="btn pri">${ic('cloud')} Đẩy lên GitHub</span></div></div>
+ <div class="ptabs"><span>Tổng quan</span><span>Story</span><span class="on">GitHub</span><span>File</span><span>Cấu hình</span></div>
+ <div class="cols" style="grid-template-columns:1fr 300px">
+  <div>
+   <div style="display:flex;align-items:baseline"><h2>Nhánh</h2><span class="small mu" style="margin-left:auto">Mỗi module một nhánh, Agent tổng ghép theo thứ tự phụ thuộc</span></div>
+   <table><tr><th>Nhánh</th><th>Worker</th><th>Kiểm tra</th><th>Trạng thái</th><th style="text-align:right">Commit</th><th></th></tr>
+   ${[['main','@lead','lint · type · build · test','Web đang chạy',23],['mod/menu','@build-3','4 / 4','Đã ghép vào main',5],['mod/orders','@build-1','4 / 4','Đã ghép vào main',7],['mod/reports','@build-2','4 / 4','Đã ghép, 1 lần làm lại',4]].map(([b, w, k, s, c]) => `<tr><td class="code">${b}</td><td class="mu">${w}</td><td class="ok">${k} ✓</td><td>${s}</td><td class="num" style="text-align:right">${c}</td><td style="text-align:right"><span class="btn ic sm">${ic('more')}</span></td></tr>`).join('')}</table>
+   <div style="display:flex;align-items:baseline;margin-top:22px"><h2>Commit gần đây</h2><a class="lk" style="margin-left:auto">Xem cả 23</a></div>
+   ${[['lead','9f2e1ab','T14 hoàn thiện: README, HDSD, chạy web','2 phút'],['lead','c71d0e4','Ghép mod/reports vào main','6 phút'],['build','4b80aa9','T12 reports: doanh thu theo ngày, chỉ tính đơn hoàn tất','9 phút'],['build','e3a5f10','T09 orders: hủy đơn khi chưa pha, thông báo nguyên văn','14 phút'],['build','7d19c2b','T07 menu: danh mục, trạng thái còn/hết','18 phút']].map(([k, h, m, t]) => `<div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule)">${av(k, 26)}<span class="code blue" style="width:70px">${h}</span><span style="flex:1">${m}</span><span class="small ok">✓ kiểm tra</span><span class="small mu" style="width:56px;text-align:right">${t}</span></div>`).join('')}
+  </div>
+  <div>
+   <div class="panel"><h2>Lấy mã về máy</h2><div class="inp code" style="height:38px;justify-content:space-between;font-size:12.5px">gh repo clone nhom4/quan-ca-…<span class="mu">${ic('copy')}</span></div></div>
+   <h2 style="margin-top:18px">Cấu hình GitHub</h2>
+   ${[['Tự đẩy sau khi build xong',1],['Commit sau mỗi task',1],['Đẩy cả nhánh module',0],['Repo riêng tư',1]].map(([t, on]) => `<div class="kv"><span>${t}</span><span class="tg ${on ? '' : 'off'}"></span></div>`).join('')}
+   <div class="kv"><span>Quét bí mật trước khi đẩy</span><span class="small mu">Luôn bật</span></div>
+  </div></div>`;
+
+SC.M6 = () => `
+ <div class="hd"><div><h1>Story của Quán Cà Phê Online</h1><div class="sub">Từ ý tưởng tới web chạy trong 41 phút · 3 câu bạn trả lời · 0 lần phải can thiệp</div></div><div class="acts"><span class="btn">${ic('down')} Xuất báo cáo</span></div></div>
+ <div class="ptabs"><span>Tổng quan</span><span class="on">Story</span><span>GitHub</span><span>File</span><span>Cấu hình</span></div>
+ <div class="cols" style="grid-template-columns:1fr 300px">
+  <div>
+   <div style="display:flex;gap:8px;margin-bottom:14px"><span class="pill on">Tất cả</span><span class="pill">Quyết định của bạn</span><span class="pill">Cổng kiểm duyệt</span><span class="pill">Commit</span><span class="pill">Làm lại</span></div>
+   <div class="small b mu" style="margin:0 0 8px 76px">Hôm nay, 27/11</div>
+   ${[['14:41','icon','rocket','var(--pos)','Website chạy tại localhost:3000','@lead bật database và website, health check đạt sau 9 giây. Repo đã đẩy lên GitHub. G4 đạt.'],
+      ['14:38','icon','branch','var(--muted)','Ghép 3 module vào main, không xung đột','Thứ tự menu, orders, reports. Sau mỗi lần ghép: lint, typecheck, build, test đều đạt.'],
+      ['14:31','icon','loop','var(--warn)','@lead trả mod/reports về làm lại','Doanh thu đang tính cả đơn đã hủy. Requirement R16: chỉ tính đơn hoàn tất. @build-2 sửa xong sau 4 phút.'],
+      ['14:12','av','build','','Bước 4: 3 worker build song song','@build-1 orders · @build-2 reports · @build-3 menu, mỗi worker một nhánh riêng, chỉ sửa thư mục của module mình.'],
+      ['14:07','av','scaffold','','Bước 3: dựng khung và nền tảng','113 file, đăng nhập, database, khung giao diện. Checklist best practice 39/39 mục bắt buộc. G3 đạt.'],
+      ['14:03','av','design','','Bước 2: thiết kế 5 module song song','9 bảng, 24 endpoint, 11 trang. Hợp đồng chung chốt trước để các module không giẫm chân nhau.'],
+      ['14:01','icon','chat','var(--blue)','Bạn duyệt chức năng và trả lời 3 câu hỏi','Giữ 18 chức năng, bỏ "Tích điểm". Trả tại quầy · khách đăng ký bằng email · mở cửa 07:00–22:00.'],
+      ['14:00','av','spec','','Bạn tạo dự án, @spec đề xuất bộ chức năng','"Quán Cà Phê Online" · model Cân bằng · 3 worker. Bước 1 bắt đầu.']].map(([t, kind, k, c, h, d], i, a) => `
+   <div style="display:grid;grid-template-columns:52px 40px 1fr;gap:12px;position:relative;padding-bottom:16px">
+    <span class="small mu num" style="padding-top:6px;text-align:right">${t}</span>
+    <span style="position:relative">${i < a.length - 1 ? '<i style="position:absolute;left:18px;top:36px;bottom:-16px;width:2px;background:var(--rule)"></i>' : ''}${kind === 'av' ? av(k, 36) : `<span style="width:36px;height:36px;border-radius:50%;border:2px solid ${c};color:${c};display:flex;align-items:center;justify-content:center;background:var(--sheet)">${ic(k)}</span>`}</span>
+    <div><div class="b" style="font-size:15px">${h}</div><div style="color:var(--text2);font-size:13.5px">${d}</div></div></div>`).join('')}
+  </div>
+  <div>
+   <div class="panel"><h2>Tóm tắt</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${[['Thời gian','41 phút'],['Task','14 / 14'],['Commit','23'],['Làm lại','1']].map(([l, v]) => `<div><div class="small mu">${l}</div><div style="font-size:22px">${v}</div></div>`).join('')}</div></div>
+   <h2 style="margin-top:18px">Agent tự quyết (DECISIONS.md)</h2>
+   <ol style="padding-left:20px;line-height:1.9;font-size:14px"><li>Giá hiển thị dạng 35.000 đ</li><li>Đơn tự hủy nếu quá giờ lấy 30 phút</li><li>Tối đa 10 món mỗi đơn</li></ol>
+   <a class="lk">Xem cả 7 giả định</a>
+  </div></div>`;
+
+SC.M7 = () => {
+  const days = [['14/11',82],['15/11',140],['16/11',0],['17/11',210],['18/11',95],['19/11',0],['20/11',0],['21/11',320],['22/11',180],['23/11',60],['24/11',0],['25/11',153],['26/11',240],['27/11',112]];
+  return `
+ <div class="hd"><div><h1>Usage & hạn mức AI</h1><div class="sub">Tháng 11 đã dùng <b>1,24 triệu</b> / 5 triệu token bạn đặt. Còn 75%.</div></div><div class="acts"><span class="panel" style="padding:4px;display:flex;gap:2px;font-size:13.5px"><span style="padding:5px 12px">7 ngày</span><span style="padding:5px 12px;background:var(--sheet);border-radius:6px;font-weight:600">14 ngày</span><span style="padding:5px 12px">Tháng này</span></span></div></div>
+ <div class="cols" style="grid-template-columns:1fr 320px">
+  <div>
+   <div style="display:flex;align-items:baseline"><h2>Token theo ngày</h2><span class="small mu" style="margin-left:auto">nghìn token · hôm nay tô đậm</span></div>
+   <div style="display:flex;align-items:flex-end;gap:12px;height:200px;border-bottom:1px solid var(--border);padding:0 4px">${days.map(([d, v], i) => `<div style="flex:1;text-align:center"><div class="small mu num">${v}</div><div style="height:${Math.max(2, v / 2)}px;background:${i === days.length - 1 ? 'var(--blue)' : 'color-mix(in srgb,var(--blue) 30%,var(--sheet))'};border-radius:3px 3px 0 0;margin-top:3px"></div></div>`).join('')}</div>
+   <div style="display:flex;gap:12px;padding:4px 4px 0">${days.map(([d]) => `<div style="flex:1;text-align:center" class="small mu">${d}</div>`).join('')}</div>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px">
+    <div><h2>Theo model</h2><table><tr><th>Model</th><th style="text-align:right">Token</th><th style="text-align:right">Chi phí</th></tr>${[['claude-sonnet-5-5','920 nghìn'],['claude-haiku-5-5','210 nghìn'],['claude-opus-5-5','110 nghìn']].map(([m, t]) => `<tr><td class="code">${m}</td><td style="text-align:right" class="num">${t}</td><td style="text-align:right" class="mu">—</td></tr>`).join('')}<tr><td class="b">Tổng</td><td class="b num" style="text-align:right">1,24 triệu</td><td style="text-align:right" class="mu">—</td></tr></table>
+     <div class="small mu" style="margin-top:8px">Chi phí hiện "—" khi dùng gói Claude, vì gói không tính tiền theo token.</div></div>
+    <div><h2>Theo Agent</h2>${[['build','Build',860,70],['design','Design',270,22],['spec','Spec',110,9],['scaffold','Scaffold',0,0]].map(([k, t, v, p]) => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0">${av(k, 26)}<span style="width:70px">${t}</span><div class="bar" style="flex:1"><b style="width:${p}%"></b></div><span class="num" style="width:84px;text-align:right">${v ? v + ' nghìn' : '0'}</span></div>`).join('')}
+     <div class="small mu" style="margin-top:6px">Agent tổng và Scaffold chạy bằng code, không tốn token.</div></div>
+   </div>
+  </div>
+  <div>
+   <h2>Nguồn AI</h2>
+   <div class="card" style="border:2px solid var(--blue);background:var(--blue-soft);margin-bottom:10px"><div class="b"><i class="dot" style="background:var(--pos)"></i> Gói Claude qua Claude Code</div><div class="small" style="color:var(--text2)">Đang dùng · không cần API key. Hạn mức gói do Anthropic quản lý; AIPSO chỉ đo số token mình đã dùng.</div></div>
+   <div class="card" style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><div class="b"><i class="dot" style="background:var(--control)"></i> Anthropic API key</div><div class="small mu">Chưa cấu hình · lưu trong SecretStorage của editor</div></div><span class="btn sm">Đặt key</span></div>
+   <div class="panel" style="margin-top:16px"><h2>Hạn mức của bạn</h2>
+    <div class="small mu" style="margin-bottom:4px">Token mỗi tháng</div><div class="inp num" style="height:38px;margin-bottom:10px">5.000.000</div>
+    <div class="small mu" style="margin-bottom:4px">Tối đa mỗi lần chạy</div><div class="inp num" style="height:38px;margin-bottom:6px">800.000</div>
+    <div class="kv"><span>Báo khi dùng 80%</span><span class="tg"></span></div>
+    <div class="small mu" style="margin:6px 0">Khi chạm hạn mức</div><div style="display:flex;gap:6px"><span class="btn sm" style="flex:1">Tạm dừng, chạy tiếp sau</span><span class="btn sm" style="flex:1;border-color:transparent;background:transparent">Chỉ cảnh báo</span></div></div>
+   <h2 style="margin-top:16px">Chạy song song</h2>
+   <div class="kv"><span>Worker build cùng lúc</span><span class="seg"><span>–</span><b>3</b><span>+</span></span></div>
+   <div class="kv"><span>Tự giảm khi thiếu RAM hoặc gặp giới hạn</span><span class="tg"></span></div>
+  </div></div>`; };
+
+SC.M8 = () => `
+ <div class="hd"><div><h1 style="font-size:26px">Dashboard</h1><div class="sub">Chỉ tiêu trên đề mẫu chuẩn · so với dùng AI thông thường</div></div><div class="acts" style="align-items:center;gap:10px"><span class="mu">Dự án</span><span class="inp" style="width:220px;height:38px;justify-content:space-between;font-size:14px">Tất cả dự án <span>▾</span></span></div></div>
+ <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:18px">${[['Task hoàn thành','100%','Mục tiêu 100%'],['Test đạt','96%','Mục tiêu ≥ 90%'],['Hiểu đúng yêu cầu','—','Mục tiêu ≥ 85% · chưa đo'],['Thời gian','41′','Mục tiêu ≤ 60′'],['Chi phí / dự án','$3,10','AI thường: $7,40'],['Can thiệp','0','Mục tiêu 0']].map(([l, v, n]) => `<div class="card" style="padding:14px 16px"><div class="small b" style="color:var(--text2)">${l}</div><div style="font-size:26px;font-weight:700;margin:4px 0" class="num">${v}</div><div class="small mu">${n}</div></div>`).join('')}</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px">
+  <div class="card" style="padding:18px 22px"><h2>Token theo Agent (lần chạy gần nhất)</h2>${[['Spec',18300,8],['Design',88900,40],['Scaffold',0,0],['Build (Claude Code)',152400,100]].map(([t, v, p]) => `<div style="display:flex;align-items:center;gap:12px;padding:6px 0"><span style="width:140px">${t}</span><div class="bar" style="flex:1;height:14px;border-radius:2px"><b style="width:${p}%;border-radius:2px;${p === 100 ? 'background:var(--blue-strong)' : ''}"></b></div><span class="code num" style="width:70px;text-align:right">${v.toLocaleString('vi-VN')}</span></div>`).join('')}<div class="small mu" style="margin-top:6px">Test Agent tạm tắt · Scaffold không dùng LLM</div></div>
+  <div class="card" style="padding:18px 22px"><h2>AIPSO so với AI thông thường</h2>${[['Thời gian',49,"41′ / 84′"],['Token',42,'260k / 620k'],['Lần nhắn lại',2,'0 / 11']].map(([t, p, v]) => `<div style="display:flex;align-items:center;gap:12px;padding:7px 0"><span style="width:100px">${t}</span><div style="flex:1"><div style="height:9px;width:${p}%;background:var(--blue);border-radius:2px;margin-bottom:3px"></div><div style="height:9px;background:var(--control);border-radius:2px;opacity:.6"></div></div><span class="code" style="width:96px;text-align:right">${v}</span></div>`).join('')}<div class="small mu" style="margin-top:6px;display:flex;gap:16px"><span><i class="dot" style="background:var(--blue);border-radius:2px"></i> AIPSO</span><span><i class="dot" style="background:var(--control);border-radius:2px"></i> AI thông thường</span></div></div>
+ </div>
+ <div class="card" style="padding:18px 22px"><h2>Các lần chạy</h2>
+  <table><tr><th>Dự án</th><th>Task</th><th>Test đạt</th><th>Thời gian</th><th>Token</th><th>Chi phí</th><th>Làm lại</th><th>Can thiệp</th><th>Kết quả</th></tr>
+  ${[['Quán Cà Phê Online · lần 3','32/32','96%',"41′",'260.400','$3,10',1,0,'<b class="ok">Website chạy</b>'],['Quán Cà Phê Online · lần 2','32/32','93%',"47′",'281.900','$3,40',2,0,'<b class="ok">Website chạy</b>'],['Quán Cà Phê Online · lần 1','30/32','88%',"58′",'344.000','$4,20',3,1,'<b class="warn">Tạm dừng ở bước 4</b>']].map((r) => `<tr>${r.map((c, i) => `<td class="${i > 0 && i < 8 ? 'num' : ''}">${c}</td>`).join('')}</tr>`).join('')}</table>
+  <div class="small mu" style="margin-top:8px">Số liệu trên màn hình là minh họa; số thật lấy từ .aipso/metrics của từng dự án.</div></div>`;
+
+SC.M9 = () => `
+ <div class="hd"><div><h1>Kiểm tra môi trường</h1><div class="sub">AIPSO kiểm khi mở editor và trước mỗi lần chạy. Thiếu gì thì báo rõ và cài giúp nếu được.</div></div><div class="acts"><span class="btn">${ic('refresh')} Kiểm tra lại</span><span class="btn pri">${ic('down')} Cài giúp tôi</span></div></div>
+ <div class="cols" style="grid-template-columns:1fr 320px">
+  <div><table><tr><th>Thành phần</th><th>Cần</th><th>Trên máy</th><th>Kết quả</th><th style="text-align:right"></th></tr>
+   ${[['Editor','VS Code 1.107 hoặc Antigravity 2.6','VS Code 1.108.2','ok'],['Node.js','22.x','22.21.1','ok'],['Git','2.40 trở lên','2.47.1','ok'],['Claude Code','Đã cài và đăng nhập','Chưa cài','neg','<span class="btn pri sm">Cài giúp tôi</span>'],['Docker Desktop','Đã cài và đang chạy','Đã cài, chưa chạy','warn','<span class="btn sm">Hướng dẫn mở</span>'],['RAM','16 GB khi build 3 worker','16 GB · trống 7,8 GB','ok'],['Ổ đĩa','5 GB trống','D: còn 120 GB','ok'],['GitHub','Đăng nhập trong VS Code','Chưa đăng nhập','mu','<span class="btn sm">Đăng nhập</span>']].map(([n, need, have, r, a]) => `<tr><td class="b">${n}</td><td class="mu">${need}</td><td>${have}</td><td>${r === 'ok' ? `<span class="chip pos">${ic('check',13)} Đạt</span>` : r === 'neg' ? `<span class="chip neg">${ic('x',13)} Thiếu</span>` : r === 'warn' ? `<span class="chip warn">${ic('alert',13)} Chưa chạy</span>` : '<span class="chip">Không bắt buộc</span>'}</td><td style="text-align:right">${a || ''}</td></tr>`).join('')}</table>
+   <div class="card" style="margin-top:16px;display:flex;gap:14px;align-items:center"><span class="warn">${ic('alert', 20)}</span><div style="flex:1"><div class="b">Claude Code đang cài bằng winget…</div><div class="small mu">Cài xong, AIPSO mở cửa sổ đăng nhập Claude. Không cần khởi động lại editor.</div><div class="bar" style="margin-top:8px"><b style="width:46%"></b></div></div><span class="btn sm">${ic('term')} Xem log</span></div>
+  </div>
+  <div>
+   <div class="panel"><h2>Bạn vẫn bắt đầu được</h2>
+    <div style="font-size:14px;color:var(--text2)">Bước phân tích yêu cầu và thiết kế kiến trúc chạy ngay. Nếu Docker chưa chạy, AIPSO tạm dừng trước bước dựng khung và tự chạy tiếp khi Docker sẵn sàng.</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">${[['spec','Phân tích yêu cầu','Sẵn sàng sau khi có Claude Code','ok'],['design','Thiết kế kiến trúc','Sẵn sàng sau khi có Claude Code','ok'],['scaffold','Dựng khung project','Cần Docker đang chạy','warn'],['build','Build website','Cần Docker và 16 GB RAM','warn']].map(([k, t, d, c]) => `<div style="display:flex;gap:10px;align-items:center">${av(k, 28)}<div><div class="small b">${t}</div><div class="small ${c}">${d}</div></div></div>`).join('')}</div>
+   </div>
+   <div class="small mu" style="margin-top:12px">Docker Desktop cần quyền quản trị nên AIPSO chỉ kiểm tra và hướng dẫn, không tự cài.</div>
+  </div></div>`;
+
+V.innerHTML = SC[S]();
+</script>
+</body></html>

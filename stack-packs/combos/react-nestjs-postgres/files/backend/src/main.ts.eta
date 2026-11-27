@@ -1,0 +1,22 @@
+import { resolve } from 'node:path';
+import { config } from 'dotenv';
+
+config({ path: resolve(__dirname, '../../.env'), quiet: true });
+
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { HttpExceptionFilter } from './common/http-exception.filter';
+import { validationPipe } from './common/validation';
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix('api');
+  // CORS chỉ cho đúng origin trong CORS_ORIGIN (phân tách bằng dấu phẩy) – không dùng '*'
+  app.enableCors({ origin: (process.env.CORS_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean) });
+  app.useGlobalPipes(validationPipe());
+  app.useGlobalFilters(new HttpExceptionFilter());
+  await app.listen(Number(process.env.PORT ?? <%= it.pack.ports.backend %>));
+}
+
+void bootstrap();

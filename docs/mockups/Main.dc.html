@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AIPSO – Dự án mới</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#131416;background:#f2f5f8}
+a{color:#0a5cab}a:hover{color:#063e75}
+.lbl{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.inp{width:100%;box-sizing:border-box;border:1px solid #bcc1c6;border-radius:6px;padding:10px 12px;font:inherit;font-size:15px;background:#fff;color:#131416}
+.inp:focus{outline:2px solid #0a5cab;outline-offset:1px;border-color:#0a5cab}
+.opt{text-align:left;border:1px solid #dcdfe3;background:#fff;border-radius:8px;padding:12px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:10px;min-height:44px}
+.preset{text-align:left;border:1px solid #dcdfe3;background:#fff;border-radius:8px;padding:14px;font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-height:44px;transition:border-color .15s}
+.preset:hover{border-color:#9fb6cf}
+.code{font-family:'IBM Plex Mono',monospace;font-size:12.5px}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) 200px;gap:12px;align-items:center;padding:8px 0}
+.row + .row{border-top:1px solid #e8eaed}
+.sel{height:34px;border:1px solid #bcc1c6;border-radius:6px;padding:0 8px;font:inherit;font-size:13px;background:#fff;color:#131416;width:100%}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #f2f5f8">
+  <dc-import name="Sidebar" active="new" hint-size="228px,1100px"></dc-import>
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; padding: 0 8px 8px 0">
+    <header style="height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #4b4e52">Dự án&#160;<span aria-hidden="true">/</span>&#160;<span style="color: #131416">Mới</span></header>
+    <main style="flex: 1; background: #fff; border: 1px solid #dcdfe3; border-radius: 16px; padding: 24px 32px; display: flex; flex-direction: column; gap: 22px">
+      <div>
+        <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 600">Dự án mới</h1>
+        <p style="margin: 0; font-size: 14px; color: #4b4e52">Mô tả website bạn cần, chọn model AI rồi bấm phân tích. Đội Agent lo phần còn lại.</p>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+        <form style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px">
+          <div>
+            <label class="lbl" for="name">Tên đề tài</label>
+            <input id="name" class="inp" value="Quán Cà Phê Online">
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+              <label class="lbl" for="feat">Chức năng, mỗi dòng một ý</label>
+              <button type="button" style="border: 0; background: none; color: #0a5cab; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; min-height: 32px">Dùng đề mẫu</button>
+            </div>
+            <textarea id="feat" class="inp" rows="5" aria-describedby="feat-hint" style="line-height: 1.65; resize: vertical">Khách xem menu đồ uống
+Khách đặt hàng, hẹn giờ lấy
+Khách hủy đơn khi chưa pha
+Nhân viên xác nhận đơn
+Quản lý xem doanh thu theo ngày</textarea>
+            <p id="feat-hint" style="margin: 6px 0 0; font-size: 12px; color: #4b4e52">5 chức năng · tối đa 50</p>
+          </div>
+
+          <fieldset style="border: 0; padding: 0; margin: 0">
+            <legend class="lbl" style="padding: 0">Model AI cho từng Agent</legend>
+            <p style="margin: -2px 0 10px; font-size: 13px; color: #4b4e52">Mỗi Agent dùng model riêng, miễn đủ điều kiện. Gói nhanh dưới đây chỉ để điền sẵn.</p>
+            <div role="radiogroup" aria-label="Gói model" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+              <sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+                <button type="button" role="radio" aria-checked="{{p.on}}" class="preset" onClick="{{p.pick}}" style="border-color: {{p.bd}}; box-shadow: {{p.ring}}; background: {{p.bg}}">
+                  <span style="font-size: 15px; font-weight: 600">{{p.name}}</span>
+                  <span style="font-size: 13px; color: #2b2d30">{{p.desc}}</span>
+                  <span style="font-size: 12px; color: #4b4e52">{{p.speed}}</span>
+                </button>
+              </sc-for>
+            </div>
+            <div style="margin-top: 12px; border: 1px solid #dcdfe3; border-radius: 8px; padding: 6px 14px">
+              <button type="button" onClick="{{toggle}}" aria-expanded="{{open}}" style="display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; min-height: 40px; padding: 0; color: #131416"><span>Model của từng Agent · {{changedCount}}</span><span style="font-size: 13px; color: #4b4e52">{{toggleLabel}}</span></button>
+              <sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+                <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+                  <div class="row" style="grid-template-columns: 34px minmax(0, 1fr) 230px; align-items: start">
+                    <dc-import name="AgentAvatar" kind="{{r.kind}}" size="{{ 30 }}" dim="{{r.off}}" hint-size="30px,30px"></dc-import>
+                    <span style="font-size: 14px; min-width: 0"><b style="font-weight: 600">{{r.name}}</b> <span style="color: #4b4e52">{{r.job}}</span><span style="display: block; font-size: 12px; color: {{r.checkColor}}; margin-top: 2px">{{r.check}}</span></span>
+                    <sc-if value="{{r.selectable}}" hint-placeholder-val="{{ true }}">
+                      <label style="display: block"><span style="position: absolute; left: -9999px">Model cho {{r.name}}</span><select class="sel code" value="{{r.model}}" onChange="{{r.change}}"><option value="claude-haiku-5-5">claude-haiku-5-5</option><option value="claude-sonnet-5-5">claude-sonnet-5-5</option><option value="claude-opus-5-5">claude-opus-5-5</option><option value="claude-fable-5-2">claude-fable-5-2</option><option value="gpt-5" disabled>gpt-5 – chưa kết nối OpenAI</option></select></label>
+                    </sc-if>
+                    <sc-if value="{{r.fixed}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #4b4e52; padding-top: 6px">{{r.fixedText}}</span></sc-if>
+                  </div>
+                </sc-for>
+              </sc-if>
+            </div>
+          </fieldset>
+
+          <fieldset style="border: 0; padding: 0; margin: 0">
+            <legend class="lbl" style="padding: 0">Phong cách giao diện của website</legend>
+            <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+              <label class="opt"><span style="display: flex; height: 22px; border-radius: 4px; overflow: hidden"><span style="flex: 2; background: #fff4ea"></span><span style="flex: 1; background: #e8590c"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="st" style="accent-color: #0a5cab">Bán hàng</span></label>
+              <label class="opt"><span style="display: flex; height: 22px; border-radius: 4px; overflow: hidden"><span style="flex: 2; background: #eef3f8"></span><span style="flex: 1; background: #2f70bb"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="st" style="accent-color: #0a5cab">Doanh nghiệp</span></label>
+              <label class="opt" style="border: 2px solid #0a5cab; padding: 11px"><span style="display: flex; height: 22px; border-radius: 4px; overflow: hidden"><span style="flex: 2; background: #f6efe4"></span><span style="flex: 1; background: #7a4a24"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600"><input type="radio" name="st" checked style="accent-color: #0a5cab">Ấm cúng</span></label>
+              <label class="opt"><span style="display: flex; height: 22px; border-radius: 4px; overflow: hidden"><span style="flex: 2; background: #1c1f22"></span><span style="flex: 1; background: #7fd3a8"></span></span><span style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500"><input type="radio" name="st" style="accent-color: #0a5cab">Tối giản tối</span></label>
+            </div>
+          </fieldset>
+        </form>
+
+        <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+          <section aria-labelledby="run-h" style="background: #f4f6f8; border-radius: 8px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+            <h2 id="run-h" style="margin: 0; font-size: 16px; font-weight: 600">Lần chạy này</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 14px"><span>Gói model</span><b style="font-weight: 600">{{presetName}}</b></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px">
+              <span>Worker song song</span>
+              <span style="display: inline-flex; align-items: center; border: 1px solid #bcc1c6; border-radius: 6px; background: #fff"><button type="button" onClick="{{dec}}" aria-label="Giảm số worker" style="width: 34px; height: 34px; border: 0; background: none; font: inherit; font-size: 16px; cursor: pointer">−</button><span style="width: 26px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums">{{workers}}</span><button type="button" onClick="{{inc}}" aria-label="Tăng số worker" style="width: 34px; height: 34px; border: 0; background: none; font: inherit; font-size: 16px; cursor: pointer">+</button></span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 14px"><span>Ngân sách token</span><span style="font-variant-numeric: tabular-nums">800.000</span></div>
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 14px"><span>Ước tính</span><span style="color: #4b4e52">có ở bản sau</span></div>
+            <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 40px; cursor: pointer; border-top: 1px solid #d6dcdd; padding-top: 10px"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #0a5cab">Tự build, chạy web, đẩy GitHub</label>
+            <a href="Phan-tich.dc.html" style="background: #0a5cab; color: #fff; text-decoration: none; border-radius: 6px; height: 44px; font-weight: 500; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px">Phân tích yêu cầu<kbd style="font: inherit; font-size: 12px; opacity: 0.85">Ctrl ↵</kbd></a>
+          </section>
+          <section aria-labelledby="team-h" style="padding: 0 4px">
+            <h2 id="team-h" style="margin: 0 0 10px; font-size: 15px; font-weight: 600">Đội nhận việc</h2>
+            <div style="display: flex; align-items: center">
+              <dc-import name="AgentAvatar" kind="lead" size="{{ 38 }}" hint-size="38px,38px"></dc-import>
+              <span style="margin-left: -6px"><dc-import name="AgentAvatar" kind="spec" size="{{ 38 }}" hint-size="38px,38px"></dc-import></span>
+              <span style="margin-left: -6px"><dc-import name="AgentAvatar" kind="design" size="{{ 38 }}" hint-size="38px,38px"></dc-import></span>
+              <span style="margin-left: -6px"><dc-import name="AgentAvatar" kind="scaffold" size="{{ 38 }}" hint-size="38px,38px"></dc-import></span>
+              <span style="margin-left: -6px"><dc-import name="AgentAvatar" kind="build" size="{{ 38 }}" hint-size="38px,38px"></dc-import></span>
+              <span style="margin-left: 12px; font-size: 13px; color: #2b2d30">5 Agent · Build chia {{workers}} worker</span>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { preset: 'balanced', open: true, workers: 3, custom: {} };
+  }
+  renderVals() {
+    const P = {
+      eco: { name: 'Tiết kiệm', desc: 'Haiku cho phân tích, Sonnet để build', speed: 'Rẻ nhất · hợp đề nhỏ', m: { spec: 'claude-haiku-5-5', design: 'claude-haiku-5-5', build: 'claude-sonnet-5-5' } },
+      balanced: { name: 'Cân bằng', desc: 'Sonnet cho mọi Agent', speed: 'Khuyên dùng · đề đến 20 chức năng', m: { spec: 'claude-sonnet-5-5', design: 'claude-sonnet-5-5', build: 'claude-sonnet-5-5' } },
+      max: { name: 'Mạnh nhất', desc: 'Opus cho thiết kế và build', speed: 'Chất lượng cao nhất · tốn nhất', m: { spec: 'claude-sonnet-5-5', design: 'claude-opus-5-5', build: 'claude-opus-5-5' } },
+    };
+    const { preset, open, workers, custom } = this.state;
+    const presets = Object.keys(P).map((k) => {
+      const on = k === preset;
+      return { ...P[k], on, bd: on ? '#0a5cab' : '#dcdfe3', ring: on ? 'inset 0 0 0 1px #0a5cab' : 'none', bg: on ? '#f3f7fc' : '#fff', pick: () => this.setState({ preset: k, custom: {} }) };
+    });
+    const NEED = {
+      spec: { label: 'cần: đầu ra JSON có cấu trúc', ok: () => true },
+      design: { label: 'cần: đầu ra ≥ 64k token cho mỗi module', ok: () => true },
+      build: { label: 'cần: chạy được trong Claude Code, dùng công cụ', ok: () => true },
+    };
+    const A = [
+      { kind: 'lead', name: 'Agent tổng', job: 'điều phối, kiểm duyệt', fixed: true, fixedText: 'Chạy bằng code, không cần model' },
+      { kind: 'spec', name: 'Spec', job: 'viết requirements' },
+      { kind: 'design', name: 'Design', job: 'dữ liệu, API, giao diện' },
+      { kind: 'scaffold', name: 'Scaffold', job: 'dựng khung', fixed: true, fixedText: 'Chạy bằng code, không cần model' },
+      { kind: 'build', name: 'Build', job: 'code từng module' },
+      { kind: 'test', name: 'QA', job: 'test nghiệm thu', fixed: true, fixedText: 'Tạm tắt ở phiên bản này', off: true },
+    ];
+    const rows = A.map((a) => {
+      if (a.fixed) return { ...a, selectable: false, off: !!a.off, check: '', checkColor: '#4b4e52' };
+      const model = custom[a.kind] ?? P[preset].m[a.kind];
+      const ok = NEED[a.kind].ok(model);
+      return {
+        ...a, fixed: false, selectable: true, off: false, model,
+        check: (ok ? '✓ Đủ điều kiện · ' : '✕ Chưa đủ · ') + NEED[a.kind].label,
+        checkColor: ok ? '#1e7b4f' : '#c4242a',
+        change: (e) => this.setState({ custom: { ...this.state.custom, [a.kind]: e.target.value } }),
+      };
+    });
+    const changed = Object.keys(custom).length > 0;
+    return {
+      presets, rows, open, workers,
+      changedCount: Object.keys(custom).length ? Object.keys(custom).length + ' đã đổi' : 'theo gói',
+      presetName: P[preset].name + (changed ? ' (đã chỉnh)' : ''),
+      toggleLabel: open ? 'Thu gọn' : 'Chỉnh',
+      toggle: () => this.setState({ open: !open }),
+      dec: () => this.setState({ workers: Math.max(1, workers - 1) }),
+      inc: () => this.setState({ workers: Math.min(6, workers + 1) }),
+    };
+  }
+}
+</script>
+</body>
+</html>

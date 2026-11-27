@@ -1,0 +1,194 @@
+# AI-Driven Project Scaffolding from Software Requirements (AIPSO) – Tổng hợp dự án
+
+> **AIPSO – AI-driven Project Scaffolding Orchestrator**, sản phẩm của đề tài *AI-Driven Project Scaffolding from Software Requirements*. Ý nghĩa tên: **AI** (AI-driven) · **P** (Project) · **S** (Scaffolding) · **O** (Orchestrator – Agent tổng điều hành đội Agent).
+> **Đổi tên 23/11/2026:** tên cũ là AIPCO (AI Project Context Orchestrator). Mới đổi trong tài liệu; mã nguồn vẫn giữ định danh `aipco` (tên package `@aipco/*`, lệnh `aipco:report`, thư mục `.aipco/`). Chữ "AIPCO" còn lại trong file này nghĩa là AIPSO. File này là bản tóm tắt làm việc hằng ngày; đặc tả đầy đủ (FR/NFR/UC, kiến trúc, đánh giá) ở `docs/PROJECT_SPEC.md`. Claude Code tự đọc file này khi mở repo.
+> Cập nhật: 23/11/2026.
+>
+> **Hướng mới từ 27/11/2026 (theo mentor, đã duyệt): AIPSO là extension VS Code / Antigravity**, không còn là web nhiều người dùng. Chuẩn mới nằm ở `docs/SRS-AIPSO-v1.1.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Khi khác với phần dưới đây thì theo hai tài liệu đó. Tóm tắt:
+> - Chỉ hỗ trợ Windows 10/11 (macOS, Linux là hướng phát triển). Cài bằng file `.vsix`, khai báo `engines.vscode ^1.107.0`. Antigravity 2.6 dựa trên VS Code OSS 1.107.0.
+> - **Không có chọn cấp** (27/11, theo mentor: nghe như bị giới hạn). Mỗi lần chạy luôn đi trọn 4 bước: phân tích yêu cầu, thiết kế kiến trúc, dựng khung, build website hoàn chỉnh; tạm dừng và chạy tiếp từ bước đã xong. "4 mốc chức năng" chỉ là lộ trình nhóm làm dần. Tài liệu không ghi "đề N chức năng" mà ghi đề mẫu cơ bản / đề mẫu chuẩn / đề quy mô lớn. Spec Agent đề xuất bộ chức năng, người dùng sửa. **Không giới hạn số chức năng**; từ 100 chức năng trở lên thì cảnh báo thời gian.
+> - Dữ liệu nằm trong `.aipso/` của dự án (input, spec, design, modules, issues, requests, runs, metrics), **không dùng Postgres/Redis cho AIPSO**. Sao lưu vào globalStorage. Không có bí mật trong `.aipso/`.
+> - AI: `aipso.ai.mode` = `subscription` (gói Claude trên máy) hoặc `apiKey` (SecretStorage). GitHub dùng đăng nhập có sẵn của VS Code, không cần PAT.
+> - Kiểm tra môi trường lúc mở extension, có nút "Cài giúp tôi" cho Claude Code, Git, Node. Docker chỉ kiểm tra và báo.
+> - Dùng lại nguyên `packages/core`, `blueprint`, `llm`, `contracts`, `stack-packs`. `apps/api`, `apps/worker`, `apps/web`, `packages/db` giữ trong repo làm hướng phát triển (bản web).
+> - Build website phải đạt 5/5 lần với đề mẫu cơ bản và 3/3 lần với đề mẫu chuẩn (NFR-13). Mockup extension mới (giống bộ web đã duyệt): `docs/mockups/extension/`.
+
+---
+
+## 1. Đề tài trong 1 phút
+
+- **Tên đề tài:** AI-Driven Project Scaffolding from Software Requirements — nền tảng đa tác tử AI dựng khung dự án từ yêu cầu người dùng và ghép thành một prompt duy nhất để AI Coding Agent hoàn thiện website.
+- **Ý tưởng:** người dùng nhập **tên đề tài + danh sách chức năng** (stack cố định React · NestJS · Prisma · PostgreSQL · Docker – thu hẹp 25/11/2026 theo v9; S2–S6 là hướng phát triển) → các Agent phân tích, hỏi lại vài điểm quan trọng → AIPCO sinh **gói ngữ cảnh hoàn chỉnh** (code khung, tài liệu FE/BE/DB, rules, skills, bộ test nghiệm thu, `PROMPT.md`) → mở gói bằng Claude Code, chạy **1 prompt** là ra website hoàn chỉnh, **không hỏi lại, không dừng giữa chừng**.
+- **Ranh giới:** AIPCO **không viết code nghiệp vụ** của web đích, **không đổi stack** sau khi tạo, **không tự sinh stack lạ**. AIPCO chuẩn bị ngữ cảnh + prompt + test; Coding Agent viết code và phải làm test pass.
+- **Ba trụ cột "1 prompt xong web":**
+  1. **Prompt Assembly** – PROMPT.md/TASKS.md ghép từ blueprint, khớp 100% tài liệu.
+  2. **Zero-Question Spec** – mọi thứ đủ cụ thể (thông báo nguyên văn, testid, seed, mặc định) để agent không phải hỏi.
+  3. **Acceptance Tests sinh trước code** – Definition of Done khách quan; agent không được sửa test (checksum `.lock`).
+- **Chứng minh bằng số liệu:** Dashboard đo thời gian, token, tỉ lệ test pass, số lần can thiệp của cả 2 chặng (AIPCO sinh gói → Claude Code build).
+
+---
+
+## 2. Luồng hoạt động
+
+```
+① Form       tên · FE (React|Vue) · BE (NestJS|Spring|ASP.NET) · chức năng (≤ 60) · style preset
+② Phân tích  Requirement Agent → R01..Rn + câu hỏi làm rõ (có mặc định)
+③ Khóa stack người dùng tick "không thể đổi stack" → stackLocked = true (R-LOCK)
+④ Thiết kế   Data Agent → API Agent → UI Agent → Test Agent (song song theo lô 4 yêu cầu + lô SEC)
+             → Blueprint trung lập (zod) → tự sửa test tối đa 2 vòng
+⑤ Sinh gói   (không LLM, tất định) Stack Pack + Renderer + Scaffold + Test Compiler + Prompt Assembler + Validator → ZIP
+⑥ Build Agent (tự động) chép gói ra BUILDS_DIR → doctor → claude -p "Đọc PROMPT.md và thực hiện" (2 làn subagent song song)
+             → AIPSO tự chạy nghiệm thu + aipco:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
+             (vẫn dùng tay được: setup.ps1 / setup.sh → claude → "Đọc PROMPT.md và thực hiện")
+⑦ Đo         npm run aipco:report -- --upload → Dashboard AIPCO
+```
+
+Đổi yêu cầu → **sinh lại toàn bộ gói** (cùng stack). Muốn stack khác → tạo dự án mới.
+
+---
+
+## 3. Chạy AIPCO
+
+**Cần:** Node 22, Docker Desktop đang mở. Thư mục làm việc phải ghi được (máy Windows của tác giả: dùng `D:\projects`, ổ D đã cấp quyền Modify).
+
+```bash
+cp .env.example .env        # Windows: Copy-Item .env.example .env   (mặc định LLM_PROVIDER=mock)
+npm run setup               # npm ci → build → docker (Postgres :5433, Redis :6379) → migrate
+npm run start               # API :4100 · worker · web :5173
+```
+- Lần sau: mở Docker Desktop → `npm run db:up` → `npm run start`.
+- Web: http://localhost:5173 (Dự án mới → *Điền mẫu web bán hàng*) · Dashboard: http://localhost:5173/dashboard
+- Dev có hot reload: `npm run dev`.
+- CLI không cần DB/Redis: `npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`).
+- Build Agent: biến `BUILD_*` trong `.env` (xem `.env.example`). `BUILDS_DIR` phải không dấu và nằm ngoài repo (máy tác giả: `D:/projects/aipco-builds`). Thử không tốn tiền: `BUILD_AGENT_CMD=node <đường dẫn tuyệt đối>/apps/worker/src/build/__fixtures__/fake-agent.mjs`. Thiết kế: `docs/superpowers/specs/2026-11-24-build-agent-design.md`.
+- **Test Agent tạm tắt** (25/11/2026, theo mentor): `TEST_AGENT_ENABLED=false` (mặc định của worker) → gói không có test nghiệm thu, Build Agent chỉ chấm lint/typecheck/build/test. Bật lại: `TEST_AGENT_ENABLED=true`. CLI/golden không đặt biến thì vẫn chạy Test Agent.
+- Tài liệu nộp mentor (25/11/2026): `docs/SRS-AIPSO-v1.0.docx`, `docs/KE-HOACH-THUC-HIEN-AIPSO.docx`, `docs/PHAN-CONG-AIPSO.xlsx`; mockup chờ duyệt ở `docs/mockups/`. Nguồn ý tưởng chuẩn: `docs/MO-TA-DE-TAI-NHOM4-v9.docx`.
+- AI thật, **không cần API key**: `LLM_PROVIDER=claude-code` (Spec/Design/Test Agent gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập). Muốn tính tiền qua API: `CLAUDE_USE_API_KEY=true` + `ANTHROPIC_API_KEY`, hoặc `LLM_PROVIDER=anthropic`.
+- AI qua API: trong `.env` đặt `LLM_PROVIDER=anthropic|openai`, `LLM_MODEL=<id chính xác>`, API key, `LLM_PRICES` (đơn giá USD/1M token theo tiền tố model, để Dashboard tính chi phí). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
+
+**Kiểm tra trước khi giao:** `npm run build:packages && npm test && npm run typecheck && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
+
+---
+
+## 4. Cấu trúc mã nguồn
+
+```
+aipco-app/
+├── apps/
+│   ├── api/        NestJS 11 (CJS) :4100 – projects (tạo/phân tích/xác nhận khóa stack), runs (SSE tiến độ, xem file, tải ZIP),
+│   │               metrics (Dashboard: /metrics/summary, /projects/:id/build-reports)
+│   ├── worker/     BullMQ – job analyze / generate; ghi agent_steps, run_events; gắn .aipco/project.json vào gói
+│   └── web/        React 19 + Vite + Tailwind 4 + TanStack Query :5173 – ProjectsPage, NewProjectPage, ProjectPage (RunView,
+│                   BuildReportsCard), DashboardPage (KPI 2 chặng, biểu đồ, bảng theo Agent / lần sinh / build)
+├── packages/
+│   ├── blueprint/  zod schema Blueprint + partials (ProjectInput, RequirementAnalysis, DataDesign, InterfaceApi/Ui, TestPlan)
+│   │               catalog S1–S6, assembleBlueprint (khóa stack), testBatches, fixtures/ecommerce (mẫu 41 chức năng)
+│   ├── contracts/  DTO dùng chung web ↔ api (gồm BuildReportBody, MetricsSummaryDto)
+│   ├── llm/        Provider Anthropic (streaming) / OpenAI / Mock, structured() (zod + retry + dừng khi bị cắt), cache, TokenMeter
+│   ├── db/         Drizzle + pg: projects, blueprint_versions, runs, agent_steps, run_events, llm_cache, build_reports
+│   └── core/       agents.ts (prompt có phiên bản *.v2), pipeline.ts (analyze/design/build), generate.ts (sinh gói tất định),
+│                   render/ (docs, design, project files), scaffold/s1.ts (code khung), tests/ (Test Compiler + runtime),
+│                   assemble/ (tasks theo làn, PROMPT.md), validate.ts, package.ts (zip), cli.ts
+├── stack-packs/    core · fe-react · be-nestjs · db-postgres-prisma · combos/react-nestjs-postgres (S1)
+│                   pack.json = phiên bản chốt, quyền Claude Code, forbidden-patterns, lưu ý phiên bản, lệnh chuẩn
+│                   files/ = file copy/eta template vào gói (scripts/, .claude/agents|skills, rules/, frontend/, backend/, .devcontainer/)
+├── examples/       đầu vào mẫu cho luồng AI thật
+└── docker-compose.yml  Postgres 16.4 (:5433) + Redis 7.2.5
+```
+
+**Stack của AIPCO:** TypeScript monorepo npm workspaces · NestJS 11.2 · React 19.2 + Vite 8.3 · Drizzle 0.45 + pg · BullMQ 5.81 · zod 4.6 (locale vi) · tsup 8.5 (ESM+CJS) · vitest 5 · eta 4.6 · yazl 3.3 · @anthropic-ai/sdk · openai.
+
+---
+
+## 5. Gói sinh ra cho người dùng (stack S1)
+
+**Stack S1:** React 19.2.8 + Vite 8.3.8 + Tailwind 4.3 + TanStack Query + react-router 7 · NestJS 11.2.11 (CJS) · Prisma 7.10.1 (generator `prisma-client`, `moduleFormat="cjs"`, adapter-pg) · PostgreSQL 16.4 · Jest 30 · Playwright 1.62 · ESLint 10.
+
+```
+<slug>/
+├── PROMPT.md  CLAUDE.md  PROCESS.md  DECISIONS.md  README.md  blueprint.json
+├── docs/  REQUIREMENTS · ARCHITECTURE · STRUCTURE · STACK · DATABASE · API · FRONTEND · DESIGN · TESTING · TASKS
+├── rules/  general · security · testing · frontend · backend · database
+├── .claude/  settings.json (quyền + hook đo chỉ số) · agents/{backend-dev,frontend-dev}.md · skills/*
+├── scripts/  setup.ps1 · setup.sh · doctor.mjs (--fix) · db-up.mjs · forbidden.mjs · aipco-hook.mjs · aipco-report.mjs
+├── .devcontainer/   mở bằng VS Code "Reopen in Container"
+├── frontend/  CODE KHUNG có sẵn: package.json, vite/eslint/tsconfig, main.tsx, router.tsx (đủ route, lazy), trang rỗng, lib/{api,format,query,env}, auth/Guard
+├── backend/   CODE KHUNG có sẵn: package.json, nest/eslint/tsconfig, prisma.config.ts, prisma/schema.prisma (từ entity), prisma/seed-data.ts,
+│              main.ts (prefix, CORS, ValidationPipe, filter lỗi), PrismaService, health
+└── acceptance/  test nghiệm thu Playwright + .lock (KHÔNG SỬA)
+```
+
+**Chạy song song:** T01–T03 làn main → subagent `backend-dev` (làn backend) và `frontend-dev` (làn frontend) chạy cùng lúc, mỗi bên chỉ sửa thư mục của mình, không commit/không npm install → task Tích hợp chạy e2e theo nhóm trang → nghiệm thu cuối.
+
+**Mẫu ShopVN hiện tại (fixture):** 41 chức năng · 23 bảng · 87 endpoint · 36 trang (16 trang admin) · 208 test · 39 task · vai trò GUEST/CUSTOMER/STAFF/ADMIN.
+R01–R09 đăng ký, đăng nhập, xem/tìm/lọc, quản lý sản phẩm, giỏ, đặt hàng + thanh toán mock, đơn của tôi, quản lý đơn, hủy đơn ·
+R10–R20 hồ sơ, sổ địa chỉ, danh mục, đánh giá, yêu thích, mã giảm giá, thống kê, khóa người dùng, lịch sử đơn, chi tiết đơn admin, mua lại ·
+R21–R41 quên mật khẩu, hộp thư email mô phỏng, banner, nổi bật, liên quan, lọc giá, gợi ý tìm, đã xem gần đây, trang nội dung, liên hệ, nhận tin, thông báo, phí giao theo tỉnh, hóa đơn in, đổi trả, tồn kho, nhật ký, nhân viên STAFF, cài đặt, báo cáo doanh thu, kiểm duyệt đánh giá.
+
+---
+
+## 6. Quy tắc bắt buộc (tóm tắt – mã quy tắc dùng trong luận văn)
+
+**Chọn stack & gói sinh ra**
+- **R-LOCK** stack chọn 1 lần, khóa (API trả 409 "Stack đã khóa"); đổi yêu cầu = sinh lại toàn bộ.
+- **R-CATALOG** chỉ 6 tổ hợp: S1 React·NestJS·Prisma·PostgreSQL (mặc định, duy nhất có pack ở giai đoạn 1) · S2 React·Spring·JPA·MySQL · S3 React·ASP.NET·EF·PostgreSQL · S4–S6 = Vue + BE của S1–S3. Đã loại: Next.js, Angular, Express, FastAPI, Django, Laravel, MongoDB, SQL Server.
+- **R-STACK** một ngôn ngữ, kiểu tĩnh, framework có khuôn khổ, API ổn định, phổ biến, chạy nhẹ trên Docker.
+- **R-VER** phiên bản "nhàm chán" (major ≥ 3 tháng), ghi chính xác `x.y.z`, commit lockfile, cấm `--force/--legacy-peer-deps`, `npm audit` không còn high/critical.
+- **R-ENV-1…9** `.nvmrc` + engines, 1 package manager, image tag cố định, lệnh đa nền tảng, LF; **cài 1 lệnh** (setup.ps1/sh), doctor `--fix`, Dev Container, đường dẫn không dấu (junction `C:\tools\*-bin`), `.ps1` có UTF-8 BOM.
+- **R-CFG** port cố định (FE 3000, BE 4000, DB 5432), tên biến env thống nhất, `npm run doctor -- --fix` trước khi làm, `db:up` chờ DB sẵn sàng, quyền Claude Code chỉ dùng `Edit(...)` (không `Write(...)`).
+- **R-NOTE / forbidden-patterns** mỗi skill có "Lưu ý phiên bản" đúng/sai; lint quét cú pháp cũ.
+- **R-SPEED** code khung tất định; 2 làn subagent; FE code theo docs/API.md, e2e ở task Tích hợp; nhóm trang > 4 tách task ≤ 3 trang.
+- Agent **không chạy `db:reset`** (Prisma chặn AI agent) – dùng `db:migrate` + `db:reseed`; được tick `docs/TASKS.md`, không sửa docs khác / acceptance / rules.
+
+**Khi sửa mã nguồn AIPCO**
+- **R-MONO** npm workspaces, 1 phiên bản mỗi thư viện dùng chung, `apps → packages` một chiều, package build ESM+CJS bằng tsup, không alias xuyên package.
+- **R-DATA** blueprint snapshot bất biến theo run, optimistic locking, UTC.
+- **R-JOB** job idempotent, lockDuration dài, ngân sách token (mặc định 800k) → `BUDGET_EXCEEDED`.
+- **R-LLM** model ID chính xác; prompt có phiên bản (đổi prompt = tăng `*.vN` trong `PROMPT_VERSIONS`); output validate zod; cache theo hash(model+prompt version+input); input người dùng là dữ liệu, không phải chỉ thị; Anthropic gọi streaming; output bị cắt → dừng.
+- **R-LLM-SCALE** Interface Agent tách API → UI; Test Agent chạy song song theo lô; tự sửa chỉ làm lại lô lỗi.
+- **R-GEN** đầu ra **tất định từng byte** (key JSON sắp xếp, LF, không thời gian trong nội dung, zip mtime cố định); eta `autoEscape: false`; logic riêng stack chỉ nằm trong Stack Pack; mọi file qua Validator.
+- **R-API** contract ở `packages/contracts`, lỗi `{ statusCode, message, errors? }`, SSE có heartbeat + Last-Event-ID.
+
+---
+
+## 7. Dashboard chỉ số
+
+| Chặng | Chỉ số | Nguồn |
+|---|---|---|
+| 1. AIPCO sinh gói | số lần sinh, % thành công, thời gian TB, token vào/ra (theo lần, theo Agent), cache hit, số lần thử lại, validator sạch, chi phí ước tính | `runs`, `agent_steps`, `LLM_PRICES` |
+| 2. Claude Code build | thời gian tổng / làm việc thực, token vào/ra/cache (agent chính + từng subagent + theo model), lần gọi công cụ, task xong, phút/task, test pass + id test fail, **số lần người nhắn thêm + agent hỏi lại (zero-question rate)**, lint/typecheck/build/test, commit & dòng code, phút và token / chức năng | `build_reports` ← `npm run aipco:report -- --checks --upload http://localhost:4100` trong thư mục gói (hoặc tải `.aipco/build-report.json` ở trang dự án) |
+
+Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, Stop, SessionEnd`) chỉ ghi mốc thời gian + đường dẫn transcript, không lưu nội dung prompt.
+
+**Thực nghiệm cho luận văn:** cùng đề, cùng bộ acceptance; so sánh A (prompt thường) · C (prompt + plan mode) · **B (AIPCO + 1 prompt)** · G (golden context); mỗi nhóm × đề chạy 3 lần. Chỉ số chính: thời gian, token/chức năng, chi phí, % test pass, % task xong, zero-question rate.
+
+---
+
+## 8. Trạng thái & việc còn mở
+
+**Đã có (giai đoạn 1, chạy được):** form → phân tích → khóa stack → sinh gói (mock + Anthropic/OpenAI) · Stack S1 đầy đủ + code khung đã kiểm (install/lint/typecheck/build/test/health) · 208 test biên dịch + list được · cài 1 lệnh + doctor + Dev Container · 2 làn subagent · Dashboard 2 chặng · 22 unit test AIPCO pass · audit AIPCO chỉ còn 4 moderate (drizzle-kit, chỉ dev).
+
+**Kết quả thật đã ghi nhận:** bản 9 chức năng → Claude Code làm xong 15/15 task, 57/57 test pass, ~30 phút, 1 agent tuần tự.
+
+**Còn mở:**
+1. 151 test mới (R10–R41) **chưa chạy với reference app** → pack `verified: false`; khi build thật, test fail cần phân loại "code sai" hay "test sai" (số kỳ vọng tính tay từ seed).
+2. Luồng AI thật (Anthropic/OpenAI) chưa chạy với API key thật trên đề lớn.
+3. Đọc token từ transcript Claude Code mới thử bằng dữ liệu giả; cần 1 lần chạy thật để xác nhận.
+4. Làn backend 24 task là nút cổ chai → cân nhắc tách 2 làn backend (cần đăng ký module tách file thay vì sửa chung `app.module.ts`).
+5. Giai đoạn 2–3: pack S2 (Spring + MySQL), S4/S5 (Vue), S3/S6 (ASP.NET); "tạo dự án mới từ yêu cầu này"; benchmark tự động bằng runner Docker.
+
+---
+
+## 9. Cách làm việc với Claude trên repo này
+
+- Trả lời và viết tài liệu bằng **tiếng Việt**; tên kỹ thuật (field, testid, entity, endpoint id) bằng tiếng Anh.
+- Sửa **fixture / stack pack / renderer** xong → luôn chạy: `npm run build:packages && npm test && npm run golden` (Validator 0 lỗi, 0 cảnh báo). Sửa code khung trong `stack-packs/combos/react-nestjs-postgres/files` → sinh golden rồi thử `npm install && npm run lint && npm run typecheck && npm run build && npm run test` trong `.golden/ecommerce`.
+- Thêm/đổi phiên bản thư viện của gói → kiểm `npm view <pkg> time` (major ≥ 3 tháng), `npm audit` không high/critical, cập nhật `pack.json` (không sửa tay `package.json` sinh ra).
+- Đổi prompt Agent → tăng phiên bản trong `PROMPT_VERSIONS` (`packages/core/src/agents.ts`).
+- Thêm chức năng vào mẫu ShopVN → sửa `packages/blueprint/src/fixtures/ecommerce/` (R01–R20 ở analysis/data/interface/tests.ts, R21+ ở `ext.ts`); test trong cùng file spec (cùng scope + level) chạy tuần tự trên cùng DB, test sau phải tính thay đổi của test trước; seed id bắt đầu từ 1.
+- Không đổi hành vi tất định (thứ tự key, LF, không timestamp trong nội dung gói).
+- **Trước mọi `git push` / `gh repo create`:** theo skill `git-push-safety`. Tất cả repo private; tên `ai-driven-project-scaffolding` (mã đề tài) và `<slug>-aipso` (mỗi web sinh ra); `node scripts/secret-scan.mjs` phải thoát 0; lần đẩy đầu của mỗi repo phải hỏi người dùng; lịch sử mỗi web sinh ra ở `history/<slug>-aipso/`.
+- Máy tác giả là Windows, thư mục người dùng có dấu (`C:\Users\NGUYỄN CÔNG TÀI`): lệnh hướng dẫn phải chạy được trên PowerShell 5.1, tránh đường dẫn có dấu, công cụ cài trong thư mục người dùng thì dùng junction không dấu (`C:\tools\claude-bin`, `C:\tools\docker-bin`).
+
+## 10. Tài liệu thiết kế chi tiết (Project trên claude.ai "AI-Driven Project Scaffolding")
+`TONG-HOP-DE-TAI` · `PROMPT-ASSEMBLY` · `ZERO-QUESTION-SPEC` · `ACCEPTANCE-TESTS` · `BO-SUNG-5-Y` · `MULTI-STACK` · `DANH-MUC-STACK` · `QUY-TAC-CHON-STACK` · `STACK-AIPCO` · `QUY-TAC-BUILD-AIPCO` · `BUILD-GIAI-DOAN-1` · `TANG-TOC-VA-MO-RONG` · `DASHBOARD-VA-41-CHUC-NANG`.

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>AIPSO – Story của dự án</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#131416;background:#f2f5f8}
+a{color:#0a5cab}a:hover{color:#063e75}
+.code{font-family:'IBM Plex Mono',monospace;font-size:13px}
+.tab{font-size:14px;color:#4b4e52;padding:0 0 10px;text-decoration:none}
+.flt{height:32px;padding:0 12px;border:1px solid #dcdfe3;background:#fff;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;color:#2b2d30}
+.st{display:grid;grid-template-columns:64px 36px minmax(0,1fr);gap:14px;position:relative}
+.st .t{font-size:13px;color:#4b4e52;text-align:right;padding-top:9px;font-variant-numeric:tabular-nums}
+.st .line{position:relative;display:flex;justify-content:center}
+.st .line::before{content:"";position:absolute;top:0;bottom:0;width:2px;background:#dcdfe3}
+.st .body{padding:6px 0 22px}
+.st h3{margin:0;font-size:15px;font-weight:600}
+.st p{margin:4px 0 0;font-size:14px;color:#2b2d30}
+.mark{position:relative;z-index:1;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:2px solid #dcdfe3}
+.day{font-size:13px;font-weight:600;color:#4b4e52;margin:8px 0 10px 78px}
+</style>
+</helmet>
+<div style="min-height: 1100px; display: flex; flex-wrap: wrap; background: #f2f5f8">
+  <dc-import name="Sidebar" active="story" hint-size="228px,1100px"></dc-import>
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; padding: 0 8px 8px 0">
+    <header style="height: 48px; display: flex; align-items: center; padding: 0 16px; font-size: 14px; color: #4b4e52"><a href="Du-an.dc.html" style="color: #4b4e52; text-decoration: none">Dự án</a>&#160;<span aria-hidden="true">/</span>&#160;<span style="color: #131416">Quán Cà Phê Online</span>&#160;<span aria-hidden="true">/</span>&#160;<span style="color: #131416">Story</span></header>
+    <main style="flex: 1; background: #fff; border: 1px solid #dcdfe3; border-radius: 16px; padding: 24px 32px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+        <div>
+          <h1 style="margin: 0 0 4px; font-size: 22px; font-weight: 600">Story của Quán Cà Phê Online</h1>
+          <p style="margin: 0; font-size: 14px; color: #2b2d30">Từ ý tưởng tới web chạy trong 41 phút · 3 câu bạn trả lời · 0 lần phải can thiệp</p>
+        </div>
+        <button type="button" style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid #bcc1c6; background: #fff; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>Xuất báo cáo</button>
+      </div>
+      <nav aria-label="Mục dự án" style="display: flex; gap: 24px; border-bottom: 1px solid #e8eaed">
+        <a class="tab" href="Ket-qua.dc.html">Tổng quan</a><a class="tab" href="Story.dc.html" style="color: #131416; font-weight: 600; box-shadow: inset 0 -2px 0 #0a5cab">Story</a><a class="tab" href="Github.dc.html">GitHub</a><a class="tab" href="Ket-qua.dc.html">File</a><a class="tab" href="Ket-qua.dc.html">Cấu hình</a>
+      </nav>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+        <section aria-labelledby="tl-h" style="flex: 999 1 600px; min-width: 0">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px">
+            <h2 id="tl-h" style="position: absolute; left: -9999px">Dòng thời gian</h2>
+            <button type="button" class="flt" aria-pressed="true" style="background: #c4560c; color: #fff; border-color: #c4560c">Tất cả</button><button type="button" class="flt">Quyết định của bạn</button><button type="button" class="flt">Cổng kiểm duyệt</button><button type="button" class="flt">Commit</button><button type="button" class="flt">Làm lại</button>
+          </div>
+          <p class="day">Hôm nay, 25/11</p>
+          <div class="st"><span class="t">14:41</span><span class="line"><span class="mark" style="border-color: #1e7b4f"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1e7b4f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 15c-1 2-1 4-1 5 1 0 3 0 5-1M9 15l-3-3c1-4 4-8 10-9 0 6-4 9-8 11z"></path><circle cx="15" cy="9" r="1.5"></circle></svg></span></span><div class="body"><h3>Web chạy tại localhost:3000</h3><p>@lead bật database và website, health check đạt sau 9 giây. Repo đã đẩy lên GitHub.</p></div></div>
+          <div class="st"><span class="t">14:38</span><span class="line"><span class="mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2b2d30" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="8" r="2.5"></circle><path d="M6 8.5v7M18 10.5c0 4-6 3-11 5.5"></path></svg></span></span><div class="body"><h3>Ghép 3 module vào main – không xung đột</h3><p>Thứ tự <span class="code">menu → orders → reports</span>. Sau mỗi lần ghép: lint, typecheck, build, test đều đạt.</p></div></div>
+          <div class="st"><span class="t">14:31</span><span class="line"><span class="mark" style="border-color: #a86f0c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a86f0c" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12a9 9 0 0115-6.7L21 8M21 3v5h-5"></path></svg></span></span><div class="body"><h3>@lead trả mod/reports về làm lại</h3><p>Doanh thu đang tính cả đơn đã hủy. Requirement R05: chỉ tính đơn hoàn tất. @build-3 sửa xong sau 4 phút.</p></div></div>
+          <div class="st"><span class="t">14:12</span><span class="line"><span class="mark" style="padding: 0; border: 0; background: transparent"><dc-import name="AgentAvatar" kind="build" size="{{ 36 }}" hint-size="36px,36px"></dc-import></span></span><div class="body"><h3>3 worker build song song</h3><p>@build-1 menu · @build-2 orders · @build-3 reports, mỗi worker một nhánh riêng, chỉ sửa thư mục của module mình.</p></div></div>
+          <div class="st"><span class="t">14:07</span><span class="line"><span class="mark" style="padding: 0; border: 0; background: transparent"><dc-import name="AgentAvatar" kind="scaffold" size="{{ 36 }}" hint-size="36px,36px"></dc-import></span></span><div class="body"><h3>Dựng khung và nền tảng</h3><p>112 file, đăng nhập, database, khung giao diện. Kiểm duyệt gói: 0 lỗi.</p></div></div>
+          <div class="st"><span class="t">14:03</span><span class="line"><span class="mark" style="padding: 0; border: 0; background: transparent"><dc-import name="AgentAvatar" kind="design" size="{{ 36 }}" hint-size="36px,36px"></dc-import></span></span><div class="body"><h3>Thiết kế 3 module song song</h3><p>6 bảng, 18 endpoint, 9 trang. Hợp đồng chung chốt trước để các module không giẫm chân nhau.</p></div></div>
+          <div class="st"><span class="t">14:01</span><span class="line"><span class="mark" style="border-color: #0a5cab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0a5cab" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a8 8 0 01-11.7 7.1L4 20l1-4.6A8 8 0 1121 12z"></path></svg></span></span><div class="body"><h3>Bạn trả lời 3 câu hỏi</h3><p>Trả tại quầy · khách đăng ký bằng email · mở cửa 07:00–22:00.</p></div></div>
+          <div class="st"><span class="t">14:00</span><span class="line"><span class="mark" style="padding: 0; border: 0; background: transparent"><dc-import name="AgentAvatar" kind="spec" size="{{ 36 }}" hint-size="36px,36px"></dc-import></span></span><div class="body" style="padding-bottom: 0"><h3>Bạn tạo dự án, @spec viết 5 requirements</h3><p>“Quán Cà Phê Online” · 5 chức năng · model Cân bằng · 3 worker.</p></div></div>
+        </section>
+
+        <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+          <section aria-labelledby="sum-h" style="background: #f4f6f8; border-radius: 8px; padding: 16px 18px">
+            <h2 id="sum-h" style="margin: 0 0 10px; font-size: 15px; font-weight: 600">Tóm tắt</h2>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px">
+              <div><div style="font-size: 12px; color: #4b4e52">Thời gian</div><div style="font-size: 22px; font-variant-numeric: tabular-nums">41 phút</div></div>
+              <div><div style="font-size: 12px; color: #4b4e52">Task</div><div style="font-size: 22px; font-variant-numeric: tabular-nums">14 / 14</div></div>
+              <div><div style="font-size: 12px; color: #4b4e52">Commit</div><div style="font-size: 22px; font-variant-numeric: tabular-nums">23</div></div>
+              <div><div style="font-size: 12px; color: #4b4e52">Làm lại</div><div style="font-size: 22px; font-variant-numeric: tabular-nums">1</div></div>
+            </div>
+          </section>
+          <section aria-labelledby="dec-h">
+            <h2 id="dec-h" style="margin: 0 0 6px; font-size: 15px; font-weight: 600">Agent tự quyết (DECISIONS.md)</h2>
+            <ol style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.55; color: #2b2d30; display: flex; flex-direction: column; gap: 6px">
+              <li>Giá hiển thị dạng 35.000 ₫</li>
+              <li>Đơn tự hủy nếu quá giờ lấy 30 phút</li>
+              <li>Tối đa 10 món mỗi đơn</li>
+            </ol>
+            <a href="Story.dc.html" style="display: inline-block; margin-top: 8px; font-size: 13px">Xem cả 7 giả định</a>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
