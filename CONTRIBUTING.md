@@ -25,8 +25,27 @@ Một nhánh làm một việc, sống tối đa 3 ngày, merge xong thì xóa (
 - Ít nhất 1 người ở pipeline khác duyệt. Thay đổi Agent tổng, Blueprint, Stack Pack, prompt của Agent thì nhóm trưởng duyệt.
 - CI (`kiem-tra`) phải đạt: quét bí mật, build, typecheck, test, golden.
 
-## Bật quy tắc bảo vệ nhánh
-Repo riêng tư cần tài khoản GitHub Pro (sinh viên nhận miễn phí qua GitHub Student Developer Pack) mới bật được. Khi đã có, nhóm trưởng chạy:
+## CI/CD
+| Workflow | Khi nào chạy | Làm gì |
+|---|---|---|
+| `CI` (`.github/workflows/ci.yml`) | Mọi Pull Request vào develop/main, mọi lần cập nhật develop/main | Job `kiem-tra`: quét bí mật, `npm audit` (không high/critical), build, typecheck, test, golden, đóng gói `.vsix` (lưu 14 ngày ở tab Actions). Job `windows`: chạy test trên Windows trong thư mục có dấu tiếng Việt. Job `ten-pull-request`: kiểm tên nhánh và tên PR. |
+| `Release` (`release.yml`) | Gắn tag `vX.Y.Z` trên main | Kiểm lại toàn bộ, kiểm phiên bản extension khớp tag, đóng gói `aipso-X.Y.Z.vsix` kèm `SHA256SUMS.txt`, tạo GitHub Release với ghi chú lấy từ commit. |
+| `Guard` (`guard.yml`) | Mỗi lần main/develop thay đổi | Commit không đi qua Pull Request hoặc bị force push thì báo đỏ và mở issue cho nhóm trưởng. |
+| Dependabot | Thứ Hai hằng tuần | Đề xuất bản vá thư viện vào develop; không tự nâng major (R-VER). |
+
+Phát hành một bản: merge develop vào main ở buổi review thứ Bảy, sửa `version` trong `apps/extension/package.json`, rồi
+```bash
+git checkout main && git pull
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+## Hook trên máy (bật tự động khi `npm install`)
+- `commit-msg`: chặn commit sai mẫu.
+- `pre-push`: chặn đẩy thẳng lên `main`/`develop` và chạy quét bí mật.
+- Nếu hook chưa bật: `node scripts/install-hooks.mjs`. Nhóm trưởng cần đẩy thẳng trong trường hợp đặc biệt thì đặt `AIPSO_ALLOW_PROTECTED_PUSH=1` cho riêng lần đó và ghi lý do vào HISTORY.md.
+
+## Bảo vệ nhánh khi không có GitHub Pro
+Repo riêng tư gói Free không bật được quy tắc bảo vệ nhánh của GitHub. Nhóm dùng ba lớp thay thế: hook `pre-push` trên máy, workflow `Guard` báo đỏ và mở issue, và quy ước duyệt Pull Request. Nếu sau này có GitHub Pro (sinh viên nhận miễn phí qua GitHub Student Developer Pack), nhóm trưởng bật quy tắc thật bằng:
 ```bash
 gh api -X POST repos/Congtai308/ai-driven-project-scaffolding/rulesets --input .github/rulesets/main.json
 gh api -X POST repos/Congtai308/ai-driven-project-scaffolding/rulesets --input .github/rulesets/develop.json

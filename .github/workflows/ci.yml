@@ -1,13 +1,24 @@
 name: CI
+# Chạy cho mọi Pull Request vào develop/main và mọi lần đẩy lên develop/main.
 on:
   pull_request:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   kiem-tra:
+    name: kiem-tra
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,20 +28,64 @@ jobs:
       - run: npm ci
       - name: Quét bí mật
         run: node scripts/secret-scan.mjs .
+      - name: npm audit (không còn high/critical)
+        run: npm audit --audit-level=high
       - run: npm run build:packages
       - run: npm run typecheck
       - run: npm test
       - name: Golden (Validator 0 lỗi, 0 cảnh báo)
         run: npm run golden
+      - name: Đóng gói extension .vsix
+        if: hashFiles('apps/extension/package.json') != ''
+        run: npm run package:ext
+      - name: Lưu file .vsix của lần chạy này
+        if: hashFiles('apps/extension/package.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: aipso-vsix-${{ github.sha }}
+          path: apps/extension/dist/aipso.vsix
+          retention-days: 14
+
+  # Sản phẩm chỉ hỗ trợ Windows: chạy lại test trên Windows, trong thư mục có dấu tiếng Việt và khoảng trắng.
+  windows:
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - name: Test trong thư mục tạm có dấu tiếng Việt
+        env:
+          TMP: ${{ runner.temp }}\NGUYỄN CÔNG TÀI
+          TEMP: ${{ runner.temp }}\NGUYỄN CÔNG TÀI
+        run: |
+          New-Item -ItemType Directory -Force "$env:TMP" | Out-Null
+          npm test
+
   ten-pull-request:
+    name: ten-pull-request
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Tên PR theo mẫu "<mã việc> <tên việc>"
+      - name: Tên nhánh và tên Pull Request theo quy ước
         env:
           TITLE: ${{ github.event.pull_request.title }}
           HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
         run: |
-          if [ "$HEAD" = "develop" ] || echo "$HEAD" | grep -q '^release/'; then exit 0; fi
-          echo "$TITLE" | grep -Eq '^(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+) .+' || { echo "Tên PR phải bắt đầu bằng mã việc, ví dụ: S2-04 Kiểm tra môi trường"; exit 1; }
-          echo "$HEAD" | grep -Eq '^(feat|fix|docs)/(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+)-[a-z0-9-]+$' || { echo "Tên nhánh phải theo mẫu feat|fix|docs/<mã việc>-<mô-tả>"; exit 1; }
+          case "$HEAD" in dependabot/*) exit 0 ;; esac
+          if [ "$BASE" = "main" ]; then
+            case "$HEAD" in develop|release/*) exit 0 ;; *) echo "::error::Chỉ develop hoặc release/* được merge vào main"; exit 1 ;; esac
+          fi
+          echo "$HEAD" | grep -Eq '^(feat|fix|docs)/(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+)-[a-z0-9-]+$' \
+            || { echo "::error::Tên nhánh phải theo mẫu feat|fix|docs/<mã việc>-<mô-tả>, ví dụ feat/S2-04-kiem-tra-moi-truong"; exit 1; }
+          echo "$TITLE" | grep -Eq '^(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+) .+' \
+            || { echo "::error::Tên Pull Request phải bắt đầu bằng mã việc, ví dụ: S2-04 Kiểm tra môi trường"; exit 1; }

@@ -28,7 +28,8 @@
     "cli": "node packages/core/dist/cli.js",
     "golden": "node packages/core/dist/cli.js generate --fixture ecommerce --out .golden/ecommerce --zip",
     "db:up": "docker compose up -d --wait",
-    "setup": "npm ci && npm run build && npm run db:up && npm run db:migrate"
+    "setup": "npm ci && npm run build && npm run db:up && npm run db:migrate",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
