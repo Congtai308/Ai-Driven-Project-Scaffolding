@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Tag phải nằm trên main
@@ -20,16 +20,17 @@ jobs:
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::Tag $GITHUB_REF_NAME không nằm trên main. Chỉ phát hành từ main."; exit 1; }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: node scripts/secret-scan.mjs .
       - run: npm audit --audit-level=high
+      - run: npm run lint
       - run: npm run build:packages
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run golden
       - name: Phiên bản extension khớp tag
         if: hashFiles('apps/extension/package.json') != ''
@@ -42,7 +43,11 @@ jobs:
           npm run package:ext
           mkdir -p out
           cp apps/extension/dist/aipso.vsix "out/aipso-${GITHUB_REF_NAME#v}.vsix"
-          (cd out && sha256sum *.vsix > SHA256SUMS.txt)
+      - name: Danh mục thư viện (SBOM CycloneDX) và mã SHA256
+        run: |
+          mkdir -p out
+          npm sbom --sbom-format cyclonedx --omit dev > "out/aipso-${GITHUB_REF_NAME#v}.sbom.cdx.json"
+          (cd out && sha256sum -- ./* > SHA256SUMS.txt)
       - name: Ghi chú phát hành từ các commit
         run: |
           PREV=$(git describe --tags --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
@@ -53,11 +58,10 @@ jobs:
             echo "Cài đặt: VS Code 1.107 trở lên hoặc Antigravity 2.6, Windows 10/11. Extensions › … › Install from VSIX, chọn file aipso-*.vsix."
             echo
             echo "### Thay đổi"
-            git log --no-merges --pretty='- %s' $RANGE
+            git log --no-merges --pretty='- %s' "$RANGE"
           } > notes.md
       - name: Tạo GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FILES=$(ls out/* 2>/dev/null || true)
-          gh release create "$GITHUB_REF_NAME" $FILES --title "AIPSO $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" out/* --title "AIPSO $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

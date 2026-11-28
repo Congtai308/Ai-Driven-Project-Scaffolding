@@ -28,8 +28,8 @@ Một nhánh làm một việc, sống tối đa 3 ngày, merge xong thì xóa (
 ## CI/CD
 | Workflow | Khi nào chạy | Làm gì |
 |---|---|---|
-| `CI` (`.github/workflows/ci.yml`) | Mọi Pull Request vào develop/main, mọi lần cập nhật develop/main | Job `kiem-tra`: quét bí mật, `npm audit` (không high/critical), build, typecheck, test, golden, đóng gói `.vsix` (lưu 14 ngày ở tab Actions). Job `windows`: chạy test trên Windows trong thư mục có dấu tiếng Việt. Job `ten-pull-request`: kiểm tên nhánh và tên PR. |
-| `Release` (`release.yml`) | Gắn tag `vX.Y.Z` trên main | Kiểm lại toàn bộ, kiểm phiên bản extension khớp tag, đóng gói `aipso-X.Y.Z.vsix` kèm `SHA256SUMS.txt`, tạo GitHub Release với ghi chú lấy từ commit. |
+| `CI` (`.github/workflows/ci.yml`) | Mọi Pull Request vào develop/main, mọi lần cập nhật develop/main, và 02:00 hằng đêm | Job `kiem-tra`: quét bí mật, `npm audit` (không high/critical), ESLint, build, typecheck, test kèm độ phủ (ngưỡng sàn trong `vitest.config.ts`, chỉ được nâng), golden chạy 2 lần phải giống hệt nhau, đóng gói `.vsix` (lưu 14 ngày ở tab Actions). Job `windows`: chạy test trên Windows trong thư mục có dấu tiếng Việt. Job `workflow`: actionlint kiểm chính các file workflow. Job `ten-pull-request`: kiểm tên nhánh và tên PR. |
+| `Release` (`release.yml`) | Gắn tag `vX.Y.Z` trên main | Kiểm lại toàn bộ, kiểm phiên bản extension khớp tag, đóng gói `aipso-X.Y.Z.vsix`, danh mục thư viện SBOM (CycloneDX), `SHA256SUMS.txt`, tạo GitHub Release với ghi chú lấy từ commit. |
 | `Guard` (`guard.yml`) | Mỗi lần main/develop thay đổi | Commit không đi qua Pull Request hoặc bị force push thì báo đỏ và mở issue cho nhóm trưởng. |
 | Dependabot | Thứ Hai hằng tuần | Đề xuất bản vá thư viện vào develop; không tự nâng major (R-VER). |
 
@@ -37,6 +37,13 @@ Phát hành một bản: merge develop vào main ở buổi review thứ Bảy, 
 ```bash
 git checkout main && git pull
 git tag v0.2.0 && git push origin v0.2.0
+```
+
+Mọi GitHub Action được ghim theo mã commit (kèm chú thích phiên bản); Dependabot đề xuất cập nhật hằng tháng.
+
+Trước khi mở Pull Request, chạy trên máy:
+```bash
+npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden
 ```
 
 ## Hook trên máy (bật tự động khi `npm install`)

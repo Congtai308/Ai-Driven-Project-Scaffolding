@@ -1,10 +1,12 @@
 name: CI
-# Chạy cho mọi Pull Request vào develop/main và mọi lần đẩy lên develop/main.
+# Chạy cho mọi Pull Request vào develop/main, mọi lần develop/main thay đổi, và hằng đêm.
 on:
   pull_request:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  schedule:
+    - cron: '0 19 * * *' # 02:00 giờ Việt Nam: phát hiện lỗ hổng thư viện mới, golden hỏng do thay đổi bên ngoài
   workflow_dispatch:
 
 concurrency:
@@ -14,14 +16,15 @@ concurrency:
 permissions:
   contents: read
 
+# Action được ghim theo mã commit (chống action bị chiếm quyền rồi đổi mã). Dependabot tự đề xuất cập nhật.
 jobs:
   kiem-tra:
     name: kiem-tra
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -30,17 +33,26 @@ jobs:
         run: node scripts/secret-scan.mjs .
       - name: npm audit (không còn high/critical)
         run: npm audit --audit-level=high
+      - name: Lint
+        run: npm run lint
       - run: npm run build:packages
       - run: npm run typecheck
-      - run: npm test
-      - name: Golden (Validator 0 lỗi, 0 cảnh báo)
-        run: npm run golden
+      - name: Test và độ phủ (có ngưỡng sàn)
+        run: npm run test:coverage
+      - name: Golden (Validator 0 lỗi, 0 cảnh báo) và kết quả giống hệt nhau giữa 2 lần chạy
+        run: |
+          npm run golden
+          A=$(cd .golden/ecommerce && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+          rm -rf .golden
+          npm run golden
+          B=$(cd .golden/ecommerce && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+          [ "$A" = "$B" ] || { echo "::error::Gói golden khác nhau giữa 2 lần chạy (vi phạm R-GEN tất định)"; exit 1; }
       - name: Đóng gói extension .vsix
         if: hashFiles('apps/extension/package.json') != ''
         run: npm run package:ext
       - name: Lưu file .vsix của lần chạy này
         if: hashFiles('apps/extension/package.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aipso-vsix-${{ github.sha }}
           path: apps/extension/dist/aipso.vsix
@@ -55,8 +67,8 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -69,6 +81,18 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "$env:TMP" | Out-Null
           npm test
+
+  # Kiểm chính các file workflow: lỗi cú pháp, biểu thức sai, lỗ hổng chèn lệnh.
+  workflow:
+    name: workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
 
   ten-pull-request:
     name: ten-pull-request
