@@ -1,6 +1,7 @@
 **
 !package.json
 !dist/extension.cjs
+!dist/runner.cjs
 !dist/webview.js
 !dist/webview.css
 !media/**

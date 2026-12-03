@@ -1,4 +1,6 @@
+import { fork } from 'node:child_process';
 import { statfs } from 'node:fs/promises';
+import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import type { EnvReport, ScreenId, ToWebview } from '@aipco/contracts';
@@ -6,6 +8,7 @@ import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
+import { RunnerHost } from './runner/host.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
@@ -32,12 +35,35 @@ export function activate(context: vscode.ExtensionContext): void {
       open: (s) => open(s),
       openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
       recheck: () => checkEnv(),
-      sendState: () => reply(stateFor(screen)),
+      sendState: () => {
+        reply(stateFor(screen));
+        reply({ type: 'run.snapshot', snapshot: runner.snapshot });
+      },
       postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
+      runDemo: () => runDemo(),
+      pauseRun: () => runner.pause(),
+      resumeRun: () => runDemo(),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
   const panels = new PanelManager(context, handle, stateFor);
+  // Đội Agent chạy ở tiến trình con (dist/runner.cjs) để editor không bị đơ.
+  const runner = new RunnerHost({
+    fork: (script) => fork(script, [], { silent: true }),
+    script: context.asAbsolutePath(join('dist', 'runner.cjs')),
+    post: (snapshot) => panels.post({ type: 'run.snapshot', snapshot }),
+    log: (m) => log.appendLine(m),
+    notify: (m) => void vscode.window.showWarningMessage(m),
+  });
+  // Chạy thử bằng Agent giả: dự án nằm trong globalStorage, không ghi vào workspace. Chạy tiếp cũng là lệnh này (checkpoint bỏ qua phần đã đạt).
+  const runDemo = () => {
+    if (!vscode.workspace.isTrusted) {
+      void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
+      return;
+    }
+    open('M3');
+    runner.start({ type: 'start', projectDir: join(context.globalStorageUri.fsPath, 'demo-project'), untilStep: 'scaffold', demo: true });
+  };
   registerUpdater(context, log);
   const open = (screen: ScreenId) => {
     current = screen;
@@ -56,6 +82,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
     vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),
     vscode.commands.registerCommand('aipso.openDashboard', () => open('M8')),
+    vscode.commands.registerCommand('aipso.runDemo', () => runDemo()),
     vscode.commands.registerCommand('aipso.checkEnv', async () => {
       open('M9');
       await checkEnv();

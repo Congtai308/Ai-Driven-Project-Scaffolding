@@ -51,15 +51,23 @@ Mỗi lần chạy dừng ở khung project chạy được (G3). Trạng thái 
 | | | `navigate` | Bấm mục menu ở khung bên hoặc nút chuyển màn |
 | | | `openExternal` | Bấm "Mở website"; chỉ nhận localhost/127.0.0.1 |
 | | | `env.recheck` | Bấm "Kiểm tra lại" ở M9 |
-| | | `run.pause`, `run.resume` | Tạm dừng, chạy tiếp; bị chặn khi thư mục chưa được tin cậy |
+| | | `run.demo` | Chạy thử đội Agent bằng Agent giả; bị chặn khi thư mục chưa được tin cậy |
+| | | `run.pause`, `run.resume` | Tạm dừng; chạy tiếp (bị chặn khi thư mục chưa được tin cậy) |
 | `ToWebview` | extension → webview | `state` | Sau `ready`, sau `navigate`, khi dự án đổi |
 | | | `env.report` | Có kết quả `runDoctor` |
-| | | `run.event` | Runner báo sự kiện (`RunEvent`) |
+| | | `run.snapshot` | Trạng thái đội Agent (`TeamSnapshot`) sau mỗi sự kiện của runner |
 | | | `error` | Lỗi cần hiện cho người dùng |
-| `RunnerCommand` | extension → runner | `start` (`projectDir`, `fromStep`), `pause` | Người dùng bắt đầu, chạy tiếp, tạm dừng |
-| `RunnerMessage` | runner → extension | `step`, `gate`, `event`, `done`, `error` | Tiến độ bước, kết quả cổng, sự kiện Agent, kết thúc |
+| `RunnerCommand` | extension → runner | `start` (`projectDir`, `untilStep`, `demo`), `pause` | Người dùng bắt đầu, chạy tiếp, tạm dừng |
+| `RunnerMessage` | runner → extension | `event` (`TeamEvent`), `done`, `error` | Sự kiện tiến độ của Agent tổng (việc, cổng, phiếu, 429, tạm dừng), kết thúc |
 
 Thông điệp sai kiểu: `parseToExtension` trả `null`, extension ghi vào OutputChannel `AIPSO` và bỏ qua, không ném lỗi.
+
+## 3b. Agent tổng (bộ chạy đội Agent)
+
+- Logic thuần ở `packages/core/src/team/` (export `@aipco/core/team`): `validatePlan`, `criticalOrder`, `runTeam`, `demoTasks`. Mỗi việc (`TeamTask`) là một Agent làm ra đúng một artifact `{ meta, data }` có mã băm đầu vào; checkpoint bỏ qua việc khi đầu vào không đổi; cổng sau mỗi Agent; làm lại theo nấc FR-43; phiếu (`Ticket`, `.aipso/issues/`) chuyển cho Agent sở hữu sửa tại nguồn; 429 thì chờ và giảm song song. Không có ngân sách mặc định.
+- Cách từng Agent hoạt động: `docs/agents/` (sinh từ `packages/core/src/team/profiles.ts` bằng `npm run agents:doc`; test báo lỗi khi lệch code).
+- Extension: `runner/host.ts` (`RunnerHost`) fork `dist/runner.cjs` (`runner/child-main.ts` → `startRun`), gộp `TeamEvent` thành `TeamSnapshot` bằng `reduceTeam` rồi gửi M3. Tiến trình con giữ `run.lock`, ghi `runs/<id>/run.json`, `steps.jsonl`, `project.json`.
+- Lệnh "AIPSO: Chạy thử đội Agent (Agent giả)" chạy trên dự án trong globalStorage (`demo-project/`), không ghi vào workspace.
 
 ## 4. Thư mục `.aipso/`
 

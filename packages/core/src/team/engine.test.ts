@@ -1,0 +1,232 @@
+import { artifactOf, type AgentId, type PipelineStep, type TeamEvent } from '@aipco/contracts';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { sha256, stableJson } from '../util';
+import { levelFor, runTeam, type TeamOptions } from './engine';
+import { MemoryStore } from './memory-store';
+import { RateLimitError, type AgentContext, type TeamTask } from './types';
+
+const Data = z.object({ v: z.number() });
+
+function fakeClock() {
+  const c = { t: 0, now: () => c.t, sleep: async (ms: number) => { c.t += ms; } };
+  return c;
+}
+
+type Run = (ctx: AgentContext) => Promise<unknown>;
+function task(id: string, inputs: string[], over: Partial<TeamTask> & { run?: Run } = {}): TeamTask {
+  return {
+    id,
+    agent: (over.agent ?? 'spec') as AgentId,
+    step: (over.step ?? 'analyze') as PipelineStep,
+    inputs,
+    output: { kind: id, path: `a/${id}.json`, schema: Data as z.ZodType<unknown> },
+    run: async () => ({ v: 1 }),
+    ...over,
+  } as TeamTask;
+}
+
+async function go(tasks: TeamTask[], extra: Partial<TeamOptions> = {}, store = new MemoryStore()) {
+  const events: TeamEvent[] = [];
+  const res = await runTeam({ runId: 'r1', tasks, store, clock: fakeClock(), onEvent: (e) => events.push(e), ...extra });
+  return { res, events, store, kinds: events.map((e) => e.kind) };
+}
+const of = <K extends TeamEvent['kind']>(events: TeamEvent[], kind: K) => events.filter((e): e is Extract<TeamEvent, { kind: K }> => e.kind === kind);
+
+describe('levelFor', () => {
+  it('theo đúng nấc FR-43', () => {
+    expect([1, 2, 3, 4, 5, 6, 9].map(levelFor)).toEqual(['normal', 'fix-from-log', 'fix-from-log', 'root-cause', 'stronger-model', 'split', 'split']);
+  });
+});
+
+describe('runTeam', () => {
+  it('chạy đủ việc theo phụ thuộc, ghi {meta,data} có hash và owner đúng', async () => {
+    const seen: string[] = [];
+    const mk = (id: string, ins: string[], agent: AgentId) => task(id, ins, { agent, run: async (ctx) => { seen.push(id); return { v: Object.keys(ctx.inputs).length }; } });
+    const { res, store } = await go([mk('b', ['a'], 'domain'), mk('a', [], 'spec')]);
+    expect(res.status).toBe('done');
+    expect(seen).toEqual(['a', 'b']);
+    const art = await store.read('a/b.json', artifactOf(Data));
+    expect(art?.data).toEqual({ v: 1 });
+    expect(art?.meta.owner).toBe('domain');
+    expect(art?.meta.hash).toBe(sha256(stableJson({ v: 1 })));
+    const a = await store.read('a/a.json', artifactOf(Data));
+    expect(art?.meta.inputs).toEqual({ a: a?.meta.hash });
+  });
+
+  it('không chạy quá concurrency việc cùng lúc', async () => {
+    let now = 0;
+    let max = 0;
+    const slow = (id: string) => task(id, [], { run: async () => { now++; max = Math.max(max, now); await new Promise((r) => setTimeout(r, 5)); now--; return { v: 1 }; } });
+    await go(['a', 'b', 'c', 'd', 'e'].map(slow), { concurrency: 2 });
+    expect(max).toBe(2);
+  });
+
+  it('chạy lại cùng store: mọi việc task.skip, run() không bị gọi', async () => {
+    let calls = 0;
+    const tasks = () => [task('a', [], { run: async () => { calls++; return { v: 1 }; } }), task('b', ['a'], { run: async () => { calls++; return { v: 2 }; } })];
+    const first = await go(tasks());
+    calls = 0;
+    const second = await go(tasks(), {}, first.store);
+    expect(calls).toBe(0);
+    expect(of(second.events, 'task.skip').map((e) => e.taskId).sort()).toEqual(['a', 'b']);
+    expect(second.res.status).toBe('done');
+  });
+
+  it('đầu vào đổi thì việc phía sau chạy lại', async () => {
+    let v = 1;
+    let bRuns = 0;
+    const tasks = () => [task('a', [], { run: async () => ({ v }) }), task('b', ['a'], { run: async () => { bRuns++; return { v: 9 }; } })];
+    const first = await go(tasks());
+    await first.store.write('a/a.json', { meta: { ...(await first.store.read('a/a.json', artifactOf(Data)))!.meta, inputs: { x: 'f'.repeat(64) } }, data: { v: 1 } });
+    v = 2;
+    await go(tasks(), {}, first.store);
+    expect(bRuns).toBe(2);
+  });
+
+  it('artifact bị sửa tay (hash lệch) thì chạy lại việc đó', async () => {
+    let aRuns = 0;
+    const tasks = () => [task('a', [], { run: async () => { aRuns++; return { v: 1 }; } })];
+    const first = await go(tasks());
+    const art = (await first.store.read('a/a.json', artifactOf(Data)))!;
+    await first.store.write('a/a.json', { ...art, data: { v: 999 } });
+    await go(tasks(), {}, first.store);
+    expect(aRuns).toBe(2);
+  });
+
+  it('schema sai → retry, feedback lần sau chứa lỗi cổng', async () => {
+    const fb: string[][] = [];
+    const { res, events } = await go([task('a', [], { run: async (ctx) => { fb.push(ctx.feedback); return ctx.attempt === 1 ? { v: 'x' } : { v: 1 }; } })]);
+    expect(res.status).toBe('done');
+    expect(of(events, 'retry')).toMatchObject([{ taskId: 'a', attempt: 2, level: 'fix-from-log' }]);
+    expect(fb[1]?.join(' ')).toMatch(/v/);
+    expect(of(events, 'gate').map((g) => g.passed)).toEqual([false, true]);
+  });
+
+  it('gate riêng trả lỗi → trượt; đạt thì ghi gateId', async () => {
+    const { events } = await go([task('a', [], { gateId: 'G1', gate: (d) => ((d as { v: number }).v < 2 ? ['điểm thấp'] : []), run: async (ctx) => ({ v: ctx.attempt }) })]);
+    expect(of(events, 'gate')).toMatchObject([{ gateId: 'G1', passed: false, problems: ['điểm thấp'] }, { gateId: 'G1', passed: true }]);
+  });
+
+  it('run() ném Error thường → cổng trượt, problems có message, vẫn làm lại', async () => {
+    const { res, events } = await go([task('a', [], { run: async (ctx) => { if (ctx.attempt === 1) throw new Error('JSON hỏng'); return { v: 1 }; } })]);
+    expect(res.status).toBe('done');
+    expect(of(events, 'gate')[0]).toMatchObject({ passed: false, problems: ['JSON hỏng'] });
+  });
+
+  it('không đặt ngân sách: việc trượt 8 lần rồi đạt → done', async () => {
+    const { res, events } = await go([task('a', [], { run: async (ctx) => (ctx.attempt < 9 ? { v: 'x' } : { v: 1 }) })]);
+    expect(res.status).toBe('done');
+    expect(of(events, 'retry')).toHaveLength(8);
+    expect(of(events, 'retry').at(-1)?.level).toBe('split');
+  });
+
+  it('có maxAttemptsPerTask 3 → paused budget sau lần 3', async () => {
+    let runs = 0;
+    const { res, events } = await go([task('a', [], { run: async () => { runs++; return { v: 'x' }; } })], { budget: { maxAttemptsPerTask: 3 } });
+    expect(runs).toBe(3);
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'budget' });
+    expect(of(events, 'pause')).toMatchObject([{ reason: 'budget' }]);
+  });
+
+  it('có maxTokens → vượt thì paused budget', async () => {
+    const llm = async () => ({ text: '{}', tokensIn: 60, tokensOut: 50, cacheHit: false });
+    const callTask = (id: string, ins: string[]) => task(id, ins, { run: async (ctx) => { await ctx.call({ model: 'm', promptVersion: 'p.v1', system: 's', user: 'u' }); return { v: 1 }; } });
+    const { res, events } = await go([callTask('a', []), callTask('b', ['a'])], { llm, budget: { maxTokens: 100 } });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'budget', tokensIn: 60, tokensOut: 50 });
+    expect(of(events, 'call')).toHaveLength(1);
+  });
+
+  it('phiếu: critic mở phiếu cho spec → spec chạy lại với feedback, phiếu closed, critic chạy lại', async () => {
+    const specFb: string[][] = [];
+    let criticRuns = 0;
+    const spec = task('spec', [], { agent: 'spec', run: async (ctx) => { specFb.push(ctx.feedback); return { v: ctx.feedback.length ? 2 : 1 }; } });
+    const critic = task('review', ['spec'], {
+      agent: 'critic',
+      run: async (ctx) => {
+        criticRuns++;
+        if ((ctx.inputs.spec as { v: number }).v === 1) ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'R07 mâu thuẫn R12', detail: 'hủy đơn' });
+        return { v: 1 };
+      },
+    });
+    const { res, events, store } = await go([spec, critic]);
+    expect(res.status).toBe('done');
+    expect(specFb[1]).toEqual(['[major] R07 mâu thuẫn R12: hủy đơn']);
+    expect(criticRuns).toBe(2);
+    expect(of(events, 'ticket.route')).toMatchObject([{ ticketId: 'T-001', toTask: 'spec' }]);
+    expect(of(events, 'ticket.close')).toMatchObject([{ ticketId: 'T-001' }]);
+    expect(JSON.parse(store.files.get('issues/T-001.json')!)).toMatchObject({ status: 'closed', fromAgent: 'critic', toAgent: 'spec', scope: 'agent' });
+  });
+
+  it('phiếu do việc trượt cổng mở ra vẫn được chuyển cho Agent sở hữu', async () => {
+    const spec = task('spec', [], { run: async (ctx) => ({ v: ctx.feedback.length ? 2 : 1 }) });
+    const critic = task('review', ['spec'], {
+      agent: 'critic',
+      gate: (d) => ((d as { v: number }).v < 1 ? ['điểm thấp'] : []),
+      run: async (ctx) => {
+        if ((ctx.inputs.spec as { v: number }).v === 1) {
+          ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'mâu thuẫn', detail: '' });
+          return { v: 0 };
+        }
+        return { v: 1 };
+      },
+    });
+    const { res, events } = await go([spec, critic], { budget: { maxAttemptsPerTask: 5 } });
+    expect(res.status).toBe('done');
+    expect(of(events, 'ticket.route')).toMatchObject([{ toTask: 'spec' }]);
+  });
+
+  it('phiếu critical quá 2 vòng → paused tickets', async () => {
+    let n = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const critic = task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'thiếu', detail: '' }); return { v: 1 }; } });
+    const { res, events } = await go([spec, critic]);
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+    expect(of(events, 'ticket.route')).toHaveLength(2);
+  });
+
+  it('RateLimitError: chờ retryAfterMs, giảm concurrency, attempt không tăng', async () => {
+    const clock = fakeClock();
+    let n = 0;
+    const attempts: number[] = [];
+    const a = task('a', [], { run: async (ctx) => { attempts.push(ctx.attempt); if (n++ === 0) throw new RateLimitError(5000); return { v: 1 }; } });
+    const { res, events } = await go([a, task('b', [])], { clock, concurrency: 3 });
+    expect(res.status).toBe('done');
+    expect(attempts).toEqual([1, 1]);
+    expect(of(events, 'ratelimit')).toMatchObject([{ taskId: 'a', waitMs: 5000 }]);
+    expect(of(events, 'concurrency')).toMatchObject([{ from: 3, to: 2 }]);
+    expect(clock.t).toBeGreaterThanOrEqual(5000);
+    expect(of(events, 'retry')).toHaveLength(0);
+  });
+
+  it('control.paused giữa chừng → paused user; chạy lần 2 không chạy lại việc đã done', async () => {
+    const control = { paused: false };
+    const ran: string[] = [];
+    const tasks = () => [
+      task('a', [], { run: async () => { ran.push('a'); control.paused = true; return { v: 1 }; } }),
+      task('b', ['a'], { run: async () => { ran.push('b'); return { v: 1 }; } }),
+    ];
+    const first = await go(tasks(), { control });
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'user' });
+    expect(ran).toEqual(['a']);
+    control.paused = false;
+    const second = await go(tasks(), { control }, first.store);
+    expect(second.res.status).toBe('done');
+    expect(ran).toEqual(['a', 'b']);
+  });
+
+  it('untilStep scaffold không chạy việc build; step running/done; seq liên tục 1..n', async () => {
+    const { events, kinds } = await go([task('a', [], { step: 'analyze' }), task('s', ['a'], { step: 'scaffold' }), task('b', ['s'], { step: 'build' })]);
+    expect(of(events, 'task.start').map((e) => e.taskId)).toEqual(['a', 's']);
+    expect(of(events, 'step').map((e) => `${e.step}:${e.state}`)).toEqual(['analyze:running', 'analyze:done', 'scaffold:running', 'scaffold:done']);
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    expect(kinds[0]).toBe('run.start');
+    expect(kinds.at(-1)).toBe('run.end');
+  });
+
+  it('kế hoạch sai → failed, có task.fail và run.end failed', async () => {
+    const { res, events } = await go([task('a', ['zzz'])]);
+    expect(res.status).toBe('failed');
+    expect(of(events, 'run.end')).toMatchObject([{ status: 'failed' }]);
+  });
+});

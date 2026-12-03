@@ -52,6 +52,10 @@
       {
         "command": "aipso.checkUpdate",
         "title": "AIPSO: Kiểm tra bản mới"
+      },
+      {
+        "command": "aipso.runDemo",
+        "title": "AIPSO: Chạy thử đội Agent (Agent giả)"
       }
     ],
     "viewsContainers": {
@@ -188,6 +192,7 @@
   },
   "dependencies": {
     "@aipco/contracts": "*",
+    "@aipco/core": "*",
     "zod": "4.6.7"
   },
   "devDependencies": {
