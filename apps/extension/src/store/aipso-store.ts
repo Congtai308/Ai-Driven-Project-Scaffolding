@@ -74,6 +74,20 @@ export class AipsoStore {
     }
   }
 
+  /** Giữ keep lần chạy mới nhất trong runs/ (runId bắt đầu bằng thời gian UTC nên sắp theo tên là theo thời gian); trả các runId đã xóa. */
+  async pruneRuns(keep: number): Promise<string[]> {
+    let ids: string[];
+    try {
+      ids = (await readdir(this.#path('runs'), { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    }
+    const old = ids.slice(0, Math.max(0, ids.length - Math.max(1, keep)));
+    for (const id of old) await rm(this.#path(`runs/${id}`), { recursive: true, force: true });
+    return old;
+  }
+
   async appendJsonl(rel: string, line: unknown): Promise<void> {
     const file = this.#path(rel);
     await mkdir(dirname(file), { recursive: true });

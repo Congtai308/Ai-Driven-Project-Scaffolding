@@ -81,3 +81,18 @@ describe('AipsoStore', () => {
     await expect(store.writeJson('../ngoai.json', {})).rejects.toMatchObject({ code: 'INVALID' });
   });
 });
+
+describe('pruneRuns', () => {
+  it('giữ keep lần chạy mới nhất (runId sắp theo thời gian), xóa các lần cũ hơn', async () => {
+    for (const id of ['20261201-000000-aaaa', '20261202-000000-bbbb', '20261203-000000-cccc', '20261204-000000-dddd']) {
+      await store.writeJson(`runs/${id}/run.json`, { id });
+    }
+    const removed = await store.pruneRuns(2);
+    expect(removed).toEqual(['20261201-000000-aaaa', '20261202-000000-bbbb']);
+    expect((await readdir(join(store.root, 'runs'))).sort()).toEqual(['20261203-000000-cccc', '20261204-000000-dddd']);
+  });
+
+  it('chưa có runs/ hoặc ít hơn keep → không xóa gì', async () => {
+    expect(await store.pruneRuns(5)).toEqual([]);
+  });
+});
