@@ -1,0 +1,21 @@
+# Đội Agent AIPSO – cách từng Agent hoạt động
+
+> File sinh tự động từ `packages/core/src/team/profiles.ts` (`npm run agents:doc`). Không sửa tay. Nguồn chuẩn: SRS-AIPSO mục 2.2.
+
+Đội Agent làm việc theo mô hình kho dữ liệu chung `.aipso/`. Các Agent không gọi trực tiếp nhau: mỗi Agent đọc đầu vào từ kho, ghi kết quả thành một artifact có schema và mã băm, rồi trả quyền về Agent tổng. Mỗi loại dữ liệu chỉ một Agent được ghi; Agent khác thấy lỗi thì gửi phiếu cho Agent sở hữu sửa (sửa tại nguồn).
+
+| Agent | Chạy bằng | Đọc | Ghi | Cổng |
+|---|---|---|---|---|
+| [Agent tổng](orchestrator.md) | Code (không dùng LLM) | – | – | Mọi cổng của các bước đã chạy đều đạt; không còn phiếu nghiêm trọng mở. |
+| [Agent Trích xuất](extract.md) | LLM (model chọn riêng) | – | `extracted` | Đúng schema, yêu cầu nào cũng có vị trí nguồn, chỗ mâu thuẫn được đánh dấu. |
+| [Spec Agent](spec.md) | LLM (model chọn riêng) | `extracted` | `spec` | Đúng schema, mã liên tục, mọi mã tham chiếu hợp lệ. |
+| [Mô hình nghiệp vụ](domain.md) | LLM (model chọn riêng) | `spec` | `domain` | Mọi mã tham chiếu tồn tại, vai trò nào cũng có quyền, trạng thái nào cũng có đường đi. |
+| [Tiêu chí chấp nhận](accept.md) | LLM (model chọn riêng) | `spec`, `domain` | `acceptance` | Requirement nào cũng đủ ba loại kịch bản. |
+| [Phản biện](critic.md) | LLM (model chọn riêng) | `spec`, `domain`, `acceptance`, `architecture` | `review` | G1: điểm chất lượng đạt ngưỡng, không còn phiếu nghiêm trọng, không còn chỗ cần làm rõ. |
+| [Agent Kiến trúc (Design Core)](arch.md) | LLM (model chọn riêng) | `spec`, `domain`, `acceptance`, `review` | `architecture` | G2a: hợp đồng chung đủ và nhất quán, mẫu kiến trúc có ADR, đã tính contractHash. |
+| [Agent thiết kế chuyên biệt (Design Module)](design.md) | LLM (model chọn riêng) | `architecture`, `domain`, `spec`, `acceptance` | `module:*` | G2: mỗi module chỉ dùng phần mình sở hữu, đúng quy tắc phụ thuộc của mẫu kiến trúc, mỗi bảng ứng với một entity của mô hình nghiệp vụ. |
+| [Agent UX/UI](ux.md) | LLM (model chọn riêng) | `acceptance`, `spec` | `ui` | Mockup đủ các trang chính, đạt kiểm tương phản và responsive; người dùng đã duyệt. |
+| [Scaffold](scaffold.md) | Code (không dùng LLM) | `module:*`, `architecture`, `ui`, `domain`, `spec`, `acceptance` | `scaffold` | Tất định từng byte; mọi file qua Validator. |
+| [Validator](validator.md) | Code (không dùng LLM) | `scaffold`, `spec` | `g3` | G3: checklist không còn mục bắt buộc trượt, truy vết đủ. |
+| [Agent sửa khung](fix.md) | Claude Code | `g3`, `scaffold` | `scaffold-fix` | G3 đạt sau khi sửa. |
+| [Build Agent](build.md) | Claude Code | `g3`, `scaffold`, `module:*` | `build` | G4 sau mỗi lần ghép: lint, typecheck, build, test, HDSD; không còn phiếu lỗi mở. |
