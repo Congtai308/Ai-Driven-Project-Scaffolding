@@ -10,7 +10,7 @@
 
 **Spec:**
 - `docs/superpowers/specs/2026-11-27-aipso-extension-design.md` (đọc cả ghi chú "Cập nhật 27/11 (tối)" ở đầu file)
-- `docs/SRS-AIPSO-v1.1.docx` (FR-37 đến FR-40, NFR-07, NFR-11)
+- `docs/SRS-AIPSO.docx` (FR-37 đến FR-40, NFR-07, NFR-11)
 - `docs/design/UI-AIPSO.md` mục 0
 
 ## Global Constraints
