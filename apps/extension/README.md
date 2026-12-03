@@ -47,6 +47,16 @@ Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên t
 
 Dữ liệu của từng dự án nằm trong thư mục `.aipso/` của dự án đó. Không có bí mật trong `.aipso/`; API key nằm trong SecretStorage, quyền GitHub do editor giữ. Thư mục chưa được tin cậy (Workspace Trust) thì AIPSO chỉ cho xem, không chạy Agent.
 
+## Chạy từ mã nguồn khi phát triển (không cần cài lại .vsix)
+
+```powershell
+npm run dev:ext                    # mở đúng editor đang chứa terminal (VS Code hoặc Antigravity)
+npm run dev:ext -- --antigravity   # ép mở Antigravity
+npm run dev:ext -- --vscode        # ép mở VS Code
+```
+
+Lệnh build kiểu dữ liệu chung, build extension, theo dõi thay đổi và mở một cửa sổ editor riêng chạy AIPSO từ thư mục mã nguồn. Sửa mã xong, bấm **Ctrl+R** (Reload Window) trong cửa sổ đó để nạp bản mới. Không tìm thấy editor thì đặt biến `AIPSO_EDITOR_EXE` trỏ tới file `.exe` của editor.
+
 ## Đóng gói từ mã nguồn
 
 ```powershell
