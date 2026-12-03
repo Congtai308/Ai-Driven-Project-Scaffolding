@@ -15,7 +15,7 @@
     "@aipco/core": "*",
     "@aipco/db": "*",
     "@aipco/llm": "*",
-    "bullmq": "5.81.5",
+    "bullmq": "5.81.6",
     "zod": "4.6.7"
   }
 }
