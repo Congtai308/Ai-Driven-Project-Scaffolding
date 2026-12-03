@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { z } from 'zod';
 import { ProjectFile, STORE_DIRS, STORE_GITIGNORE, STORE_PATHS } from '@aipco/contracts';
@@ -61,6 +61,17 @@ export class AipsoStore {
 
   async writeJson(rel: string, data: unknown): Promise<void> {
     await this.#writeText(rel, `${JSON.stringify(data, null, 2)}\n`);
+  }
+
+  /** Tên file (không gồm thư mục con) trong một thư mục của .aipso/; [] khi chưa có thư mục. */
+  async list(relDir: string): Promise<string[]> {
+    try {
+      const entries = await readdir(this.#path(relDir), { withFileTypes: true });
+      return entries.filter((e) => e.isFile()).map((e) => e.name).sort();
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    }
   }
 
   async appendJsonl(rel: string, line: unknown): Promise<void> {

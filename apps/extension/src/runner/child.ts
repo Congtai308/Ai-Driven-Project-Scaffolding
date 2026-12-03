@@ -1,0 +1,108 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import {
+  nextStep,
+  ProjectFile,
+  STORE_PATHS,
+  STORE_SCHEMA_VERSION,
+  type PipelineStep,
+  type RunFile,
+  type RunnerCommand,
+  type RunnerMessage,
+  type StepRecord,
+} from '@aipco/contracts';
+import { demoTasks, runTeam, type TeamControl } from '@aipco/core/team';
+import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
+import { acquireLock } from '../store/lock.js';
+import { createRunStore } from './run-store.js';
+
+export type StartDeps = {
+  send: (m: RunnerMessage) => void;
+  control: TeamControl;
+  /** Thời gian giả lập mỗi Agent giả làm việc. */
+  delayMs?: number;
+  now?: () => Date;
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function newRunId(d: Date): string {
+  const day = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+  const time = `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+  return `${day}-${time}-${randomBytes(2).toString('hex')}`;
+}
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Chạy đội Agent trong tiến trình con: giữ run.lock, ghi run.json, steps.jsonl, project.json; gửi sự kiện lên extension. */
+export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
+  const now = deps.now ?? (() => new Date());
+  const store = new AipsoStore(cmd.projectDir);
+  let release: () => Promise<void>;
+  try {
+    await mkdir(store.root, { recursive: true });
+    release = await acquireLock(store.root);
+  } catch (e) {
+    deps.send({ type: 'error', message: msg(e) });
+    return;
+  }
+  try {
+    let project = await store.readJson(STORE_PATHS.project, ProjectFile).catch((e: unknown) => {
+      if (e instanceof AipsoStoreError && e.code === 'NOT_FOUND') return null;
+      throw e;
+    });
+    if (!project) {
+      if (!cmd.demo) throw new Error('Thư mục chưa có dự án AIPSO (.aipso/project.json).');
+      project = {
+        schemaVersion: STORE_SCHEMA_VERSION,
+        id: randomUUID(),
+        name: 'Chạy thử đội Agent',
+        description: 'Dự án chạy thử đội Agent bằng Agent giả, không gọi AI, không tốn token.',
+        aipsoVersion: 'chay-thu',
+        createdAt: now().toISOString(),
+        steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' },
+      };
+      await store.init(project);
+    }
+    if (!cmd.demo) throw new Error('Đội Agent thật chưa có trong bản này; dùng "Chạy thử đội Agent".');
+
+    const tasks = demoTasks({ delayMs: deps.delayMs });
+    const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
+    const runId = newRunId(now());
+    const run: RunFile = { id: runId, startedAt: now().toISOString(), finishedAt: null, status: 'running', fromStep: nextStep(project.steps) ?? 'analyze', tokensIn: 0, tokensOut: 0 };
+    await store.writeJson(STORE_PATHS.run(runId), run);
+
+    // Ghi file theo đúng thứ tự sự kiện.
+    let queue = Promise.resolve();
+    const enqueue = (f: () => Promise<void>) => {
+      queue = queue.then(f);
+    };
+    const steps = { ...project.steps };
+    const res = await runTeam({
+      runId,
+      tasks,
+      store: createRunStore(store),
+      clock: { now: () => now().getTime(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
+      untilStep: cmd.untilStep,
+      control: deps.control,
+      onEvent: (e) => {
+        deps.send({ type: 'event', event: e });
+        if (e.kind === 'step') {
+          steps[e.step] = e.state;
+          const snapshot = { ...project!, steps: { ...steps } };
+          enqueue(() => store.writeJson(STORE_PATHS.project, snapshot));
+        }
+        if (e.kind === 'gate' && e.gateId) {
+          const rec: StepRecord = { at: e.at, step: stepOf.get(e.taskId) ?? 'analyze', gate: e.gateId, passed: e.passed, durationMs: 0, note: e.problems.join('; ') };
+          enqueue(() => store.appendJsonl(STORE_PATHS.steps(runId), rec));
+        }
+      },
+    });
+    await queue;
+    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut });
+    deps.send({ type: 'done', status: res.status });
+  } catch (e) {
+    deps.send({ type: 'error', message: msg(e) });
+  } finally {
+    await release();
+  }
+}
