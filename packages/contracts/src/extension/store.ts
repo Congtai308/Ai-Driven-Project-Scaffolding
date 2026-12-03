@@ -1,0 +1,125 @@
+import { z } from 'zod';
+import { GateId, PipelineStep, StepState, StepStates } from './steps.js';
+
+/** Đổi cấu trúc file trong .aipso/ thì tăng số này và viết hàm chuyển dữ liệu. */
+export const STORE_SCHEMA_VERSION = 1;
+
+const IsoDate = z.iso.datetime();
+const Int = z.number().int().nonnegative();
+
+/** .aipso/project.json */
+export const ProjectFile = z.object({
+  schemaVersion: z.literal(STORE_SCHEMA_VERSION),
+  id: z.uuid(),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(4000),
+  aipsoVersion: z.string().min(1),
+  createdAt: IsoDate,
+  steps: StepStates,
+});
+export type ProjectFile = z.infer<typeof ProjectFile>;
+
+export const Feature = z.object({
+  id: z.string().regex(/^F\d{2,}$/),
+  name: z.string().trim().min(1),
+  description: z.string(),
+  module: z.string().min(1),
+  priority: z.enum(['Must', 'Should', 'Could']),
+});
+export type Feature = z.infer<typeof Feature>;
+
+/** .aipso/input/features.json – không giới hạn số chức năng. */
+export const FeatureList = z.object({ features: z.array(Feature) });
+export type FeatureList = z.infer<typeof FeatureList>;
+
+/** .aipso/input/answers.json */
+export const Answers = z.object({ answers: z.record(z.string(), z.string()), stackLocked: z.boolean() });
+export type Answers = z.infer<typeof Answers>;
+
+/** .aipso/runs/<id>/run.json */
+export const RunFile = z.object({
+  id: z.string().min(1),
+  startedAt: IsoDate,
+  finishedAt: IsoDate.nullable(),
+  status: z.enum(['running', 'done', 'paused', 'failed']),
+  fromStep: PipelineStep,
+  tokensIn: Int,
+  tokensOut: Int,
+});
+export type RunFile = z.infer<typeof RunFile>;
+
+/** Một dòng của .aipso/runs/<id>/steps.jsonl */
+export const StepRecord = z.object({
+  at: IsoDate,
+  step: PipelineStep,
+  gate: GateId.nullable(),
+  passed: z.boolean(),
+  durationMs: Int,
+  note: z.string(),
+});
+export type StepRecord = z.infer<typeof StepRecord>;
+
+/** Một dòng của .aipso/runs/<id>/events.jsonl (không lên git). */
+export const RunEvent = z.object({
+  at: IsoDate,
+  agent: z.string().min(1),
+  kind: z.enum(['start', 'progress', 'done', 'error', 'log']),
+  message: z.string(),
+});
+export type RunEvent = z.infer<typeof RunEvent>;
+
+/** .aipso/issues/<id>.json – phiếu lỗi chéo module (worker được ghi). */
+export const IssueTicket = z.object({
+  id: z.string().min(1),
+  fromModule: z.string().min(1),
+  toModule: z.string().min(1),
+  title: z.string().min(1),
+  detail: z.string(),
+  status: z.enum(['open', 'closed']),
+  createdAt: IsoDate,
+});
+export type IssueTicket = z.infer<typeof IssueTicket>;
+
+/** .aipso/modules/<tên>/module.json */
+export const ModuleFile = z.object({
+  name: z.string().min(1),
+  owns: z.array(z.string()),
+  dependsOn: z.array(z.string()),
+  design: StepState,
+  build: StepState,
+  attempts: Int,
+});
+export type ModuleFile = z.infer<typeof ModuleFile>;
+
+/** .aipso/metrics/summary.json */
+export const MetricsSummary = z.object({
+  runs: Int,
+  lastRunId: z.string().nullable(),
+  totalTokens: Int,
+  totalDurationMs: Int,
+  interventions: Int,
+});
+export type MetricsSummary = z.infer<typeof MetricsSummary>;
+
+/** Đường dẫn tương đối trong .aipso/ */
+export const STORE_PATHS = {
+  project: 'project.json',
+  readme: 'README.md',
+  topic: 'input/topic.json',
+  features: 'input/features.json',
+  answers: 'input/answers.json',
+  metrics: 'metrics/summary.json',
+  lock: 'run.lock',
+  tmp: 'tmp',
+  run: (id: string) => `runs/${id}/run.json`,
+  steps: (id: string) => `runs/${id}/steps.jsonl`,
+  events: (id: string) => `runs/${id}/events.jsonl`,
+  report: (id: string) => `runs/${id}/report.json`,
+  module: (name: string) => `modules/${name}/module.json`,
+  issue: (id: string) => `issues/${id}.json`,
+} as const;
+
+export const STORE_DIRS = ['input', 'spec', 'design', 'modules', 'issues', 'requests', 'runs', 'metrics', 'tmp'] as const;
+
+/** Nội dung .aipso/.gitignore */
+export const STORE_GITIGNORE = ['runs/*/events.jsonl', 'tmp/', 'run.lock'] as const;
