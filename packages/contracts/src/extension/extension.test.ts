@@ -27,7 +27,7 @@ const project = {
 
 const env = (overrides: Record<string, 'ok' | 'missing' | 'warn' | 'optional'>): EnvReport => ({
   checkedAt: '2026-11-28T08:00:00.000Z',
-  checks: (['editor', 'node', 'git', 'claude', 'docker', 'ram', 'disk', 'github'] as const).map((id) => ({
+  checks: (['editor', 'node', 'git', 'claude', 'ai', 'docker', 'ram', 'disk', 'github'] as const).map((id) => ({
     id, label: id, required: '-', found: null, status: overrides[id] ?? 'ok', installable: false, hint: null,
   })),
 });
@@ -70,6 +70,9 @@ describe('.aipso/', () => {
 describe('môi trường', () => {
   it('dựng khung cần Docker đang chạy', () => {
     expect(canStartStep(env({ docker: 'warn' }), 'scaffold')).toBe(false);
+  });
+  it('chưa đăng nhập Claude hoặc chưa có API key thì không chạy được', () => {
+    expect(canStartStep(env({ ai: 'missing' }), 'analyze')).toBe(false);
   });
   it('phân tích chỉ cần Claude Code', () => {
     expect(canStartStep(env({ docker: 'missing' }), 'analyze')).toBe(true);

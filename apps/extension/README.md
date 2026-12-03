@@ -29,7 +29,7 @@ Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên t
 | AIPSO: Tất cả dự án | Mở danh sách dự án |
 | AIPSO: Đội Agent | Mở tab Đội Agent |
 | AIPSO: Dashboard | Mở tab Dashboard |
-| AIPSO: Kiểm tra môi trường | Kiểm Git, Node, Claude Code, Docker, RAM, ổ đĩa, GitHub |
+| AIPSO: Kiểm tra môi trường | Kiểm Git, Node, Claude Code, đăng nhập Claude hoặc API key, Docker, RAM, ổ đĩa, GitHub |
 | AIPSO: Đặt API key | Lưu API key Anthropic vào SecretStorage của editor |
 
 ## Settings
