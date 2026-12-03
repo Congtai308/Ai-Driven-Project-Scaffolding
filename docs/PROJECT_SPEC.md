@@ -4,7 +4,7 @@
 > **Tên đề tài (VI):** Nền tảng đa tác tử AI dựng khung dự án phần mềm từ yêu cầu người dùng: phân tích yêu cầu, xây dựng ngữ cảnh đầy đủ và ghép thành một prompt duy nhất để AI Coding Agent hoàn thiện website.
 > **Tên sản phẩm:** AIPCO — AI Project Context Orchestrator.
 > **Phiên bản tài liệu:** 2.0 (23/11/2026) — thay bản ScaffoldAI 1.0. Mô tả đúng hệ thống đang chạy.
-> **Lưu ý 27/11/2026:** tài liệu này mô tả bản web (giai đoạn 1–2). Từ 27/11 AIPSO chuyển sang **extension VS Code / Antigravity**: phạm vi, use case, yêu cầu và dữ liệu theo `docs/SRS-AIPSO-v1.1.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Các phần về Blueprint, Stack Pack, renderer, Validator, prompt Agent vẫn đúng. Các phần về API NestJS, worker BullMQ, Postgres/Redis của AIPSO và danh mục S2–S6 chỉ còn là hướng phát triển.
+> **Lưu ý 27/11/2026:** tài liệu này mô tả bản web (giai đoạn 1–2). Từ 27/11 AIPSO chuyển sang **extension VS Code / Antigravity**: phạm vi, use case, yêu cầu và dữ liệu theo `docs/SRS-AIPSO.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Các phần về Blueprint, Stack Pack, renderer, Validator, prompt Agent vẫn đúng. Các phần về API NestJS, worker BullMQ, Postgres/Redis của AIPSO và danh mục S2–S6 chỉ còn là hướng phát triển.
 > **Đối tượng đọc:** người phát triển và Claude Code (toàn bộ); hội đồng đồ án (Phần 1, 20, Phụ lục C).
 
 ---

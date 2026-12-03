@@ -3,7 +3,7 @@
 > Đề tài 4: **AI-Driven Project Scaffolding from Software Requirements** – sản phẩm **AIPSO – AI-driven Project Scaffolding Orchestrator** (tên cũ AIPCO; mã nguồn vẫn dùng định danh `aipco`).
 > File này ghi **trạng thái hiện tại** để báo cáo; nhật ký theo ngày ở `HISTORY.md`.
 > Trạng thái: `DONE` xong và đã kiểm · `DOING` đang làm · `TODO` chưa làm · `BLOCKED` bị chặn (ghi lý do).
-> Cập nhật lần cuối: 27/11/2026. **Hướng mới (26–27/11, theo mentor):** AIPSO chuyển thành extension VS Code / Antigravity, 4 cấp đầu ra, không giới hạn số chức năng. Tài liệu: `docs/SRS-AIPSO-v1.1.docx`, `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Việc chi tiết theo sprint nằm trong `docs/PHAN-CONG-AIPSO.xlsx`.
+> Cập nhật lần cuối: 27/11/2026. **Hướng mới (26–27/11, theo mentor):** AIPSO chuyển thành extension VS Code / Antigravity, 4 cấp đầu ra, không giới hạn số chức năng. Tài liệu: `docs/SRS-AIPSO.docx`, `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Việc chi tiết theo sprint nằm trong `docs/PHAN-CONG-AIPSO.xlsx`.
 
 ## Tổng quan
 
@@ -46,7 +46,7 @@
 | 10 | Sửa 3 lỗi rà soát: gói có lỗi Validator vẫn xuất ZIP; chưa có Sinh lại/Thử lại; màn xác nhận chưa hiện phiên bản | TODO | |
 | 11 | Chạy thực nghiệm so sánh (prompt thường / Spec Kit thủ công / AIPCO) | TODO | |
 | 12 | Video demo + slide Demo Day | TODO | |
-| 13 | SRS v1.1 + Kế hoạch 8 tuần + sheet phân công 11 người | DOING | Cập nhật 27/11 theo góp ý mentor (extension, 4 cấp, actor là Agent), chờ gửi mentor |
+| 13 | SRS AIPSO + Kế hoạch 8 tuần + sheet phân công 11 người | DOING | Cập nhật 27/11 theo góp ý mentor (extension, 4 cấp, actor là Agent), chờ gửi mentor |
 | 16 | Chuyển sang extension: khung `apps/extension`, lưu trữ `.aipso/`, kiểm tra môi trường, cấu hình AI, webview | TODO | Thiết kế đã duyệt 27/11; `engines.vscode ^1.107.0` (Antigravity 2.6 = VS Code OSS 1.107.0) |
 | 14 | Mockup giao diện | DOING | Bản web M0–M8 đã duyệt 25/11; vẽ lại cho webview + thêm M9 (việc S2-17) |
 | 15 | Quy trình đo Accuracy + chức năng "chi phí biết trước" | TODO | Hoãn tới Tuần 6 |
