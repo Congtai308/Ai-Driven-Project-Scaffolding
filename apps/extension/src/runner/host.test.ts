@@ -105,3 +105,14 @@ describe('RunnerHost.probe', () => {
     await expect(p2).resolves.toMatchObject({ type: 'error' });
   });
 });
+
+describe('RunnerHost.onDone', () => {
+  it('báo lần chạy kết thúc kèm trạng thái và lệnh start (để sao lưu, cập nhật hạn mức)', () => {
+    const child = fakeChild();
+    const done: unknown[] = [];
+    const host = new RunnerHost({ fork: () => child, script: 's', post: () => undefined, log: () => undefined, notify: () => undefined, onDone: (status, cmd) => done.push([status, cmd.projectDir]) });
+    host.start(startCmd);
+    child.emit('message', { type: 'done', status: 'paused' });
+    expect(done).toEqual([['paused', 'D:/x']]);
+  });
+});

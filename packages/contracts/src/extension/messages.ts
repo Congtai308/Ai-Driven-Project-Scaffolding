@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { EnvReport } from './env.js';
-import { AiStatus } from './models.js';
+import { AiStatus, LlmAgent, ModelPreset } from './models.js';
+import { ProjectSummary } from './projects.js';
+import { UsageLimits, UsageReport } from './usage.js';
 import { ProjectFile } from './store.js';
 import { TeamSnapshot } from './team.js';
 
@@ -38,6 +40,14 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.resume') }),
   z.object({ type: z.literal('ai.probe') }),
+  z.object({ type: z.literal('ai.setKey') }),
+  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build']) }),
+  z.object({ type: z.literal('m1.pickDir') }),
+  z.object({ type: z.literal('m1.pickDocs') }),
+  z.object({ type: z.literal('m1.clearDocs') }),
+  /** Bản nháp form M1; extension kiểm lại bằng NewProjectForm. */
+  z.object({ type: z.literal('m1.create'), draft: z.record(z.string(), z.unknown()) }),
+  z.object({ type: z.literal('limits.save'), limits: UsageLimits }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -47,6 +57,9 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('env.report'), report: EnvReport }),
   z.object({ type: z.literal('run.snapshot'), snapshot: TeamSnapshot }),
   z.object({ type: z.literal('ai.status'), status: AiStatus }),
+  z.object({ type: z.literal('projects.list'), projects: z.array(ProjectSummary) }),
+  z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
+  z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
 export type ToWebview = z.infer<typeof ToWebview>;
@@ -56,3 +69,21 @@ export function parseToExtension(raw: unknown): ToExtension | null {
   const r = ToExtension.safeParse(raw);
   return r.success ? r.data : null;
 }
+
+/** Trạng thái M1 extension gửi xuống: thư mục, tài liệu đã chọn, cảnh báo, bảng model, lỗi kiểm form. */
+export const NewProjectState = z.object({
+  dir: z.string().nullable(),
+  /** Thư mục đã có .aipso/ (UC-04 1a). */
+  dirHasProject: z.boolean(),
+  docs: z.array(z.string()),
+  /** Thành phần môi trường còn thiếu (UC-04 1b). */
+  envMissing: z.array(z.string()),
+  /** Đã hết hạn mức tháng và chọn tạm dừng (UC-04 6a). */
+  limitOver: z.boolean(),
+  presets: z.record(ModelPreset, z.record(LlmAgent, z.string())),
+  modelIds: z.array(z.string()),
+  preset: ModelPreset,
+  models: z.record(LlmAgent, z.string()),
+  errors: z.record(z.string(), z.string()),
+});
+export type NewProjectState = z.infer<typeof NewProjectState>;
