@@ -1,0 +1,103 @@
+# Kiến trúc tổng thể extension AIPSO
+
+> Căn cứ: SRS AIPSO (mục 2.2, 2.5, 2.6, 6.1–6.3), `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`, `docs/design/UI-AIPSO.md`.
+> Kiểu dữ liệu nằm ở `packages/contracts/src/extension/`. Tài liệu này gọi đúng tên kiểu trong đó.
+
+## 1. Thành phần
+
+```
+┌──────────────────────── VS Code 1.107+ / Antigravity 2.6+ (Windows 10/11) ────────────────────────┐
+│                                                                                                    │
+│  Thanh hoạt động ─► Khung bên aipso.sidebar (WebviewView): Dự án mới, menu màn, dự án gần đây,     │
+│                     đội Agent đang làm, hạn mức, Kiểm tra môi trường, Bộ tri thức                  │
+│                                                                                                    │
+│  Tab chính dùng chung (WebviewPanel "main"): M0, M1, M2, M4, M5, M6, M7, M9, M10, M11              │
+│  Tab riêng: M3 Đội Agent, M8 Dashboard                                                             │
+│        ▲ ToWebview                         │ ToExtension (qua parseToExtension)                    │
+│        │                                   ▼                                                       │
+│  ┌──────────────── Extension host: apps/extension/dist/extension.cjs ────────────────┐            │
+│  │ panels/ (PanelManager, SidebarProvider)   env/ (runDoctor)   store/ (AipsoStore)  │            │
+│  │ guards (Workspace Trust)                  runner/ (điều khiển tiến trình con)     │            │
+│  └───────────────┬───────────────────────────────┬──────────────────────┬────────────┘            │
+│                  │ RunnerCommand ▼ ▲ RunnerMessage│                      │                         │
+│        Tiến trình con runner (child_process.fork): Agent tổng, gọi LLM, Claude Code, ghép module  │
+│                                                   │                      │                         │
+│   <dự án>/.aipso/ (dữ liệu dự án)    globalStorage (chỉ mục dự án, cache LLM, bản sao .aipso/,     │
+│                                      chỉ mục tra cứu gói skill thiết kế)    SecretStorage (API key)│
+└────────────────────────────────────────────────────────────────────────────────────────────────────┘
+Website sinh ra mở bằng vscode.env.openExternal (trình duyệt mặc định), chỉ địa chỉ localhost/127.0.0.1.
+```
+
+Không có REST hay SSE. Webview và extension nói chuyện bằng `postMessage`; extension và runner nói chuyện bằng IPC. Mọi thông điệp đều kiểm bằng zod.
+
+## 2. Luồng 4 bước và cổng
+
+`PIPELINE_STEPS` = `analyze` → `design` → `scaffold` → `build`. Không có bước chọn cấp.
+
+| Bước | `STEP_LABEL` | Agent | Cổng (`GateId`) | Điểm dừng |
+|---|---|---|---|---|
+| `analyze` | Phân tích yêu cầu | Trích xuất, Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận, Phản biện | G1 | Hỏi định hướng (M2a), duyệt chức năng (M2) |
+| `design` | Kiến trúc và giao diện | Agent Kiến trúc, Agent thiết kế chuyên biệt, Agent UX/UI | G2a, G2 | Có điểm duyệt: chọn mẫu kiến trúc (M3d). Cả hai cách chạy: duyệt giao diện (M11), trừ khi bật "Tự dùng giao diện đề xuất" |
+| `scaffold` | Dựng khung project | Scaffold, Validator, Agent sửa khung | G3 | Docker chưa chạy thì tạm dừng trước bước này (`canStartStep`) |
+| `build` | Build đủ chức năng | Build (nền tảng, module, tích hợp) | G4 | Chỉ chạy khi người dùng bấm "Build đủ chức năng" hoặc bật tùy chọn ở M1 |
+
+Mỗi lần chạy dừng ở khung project chạy được (G3). Trạng thái từng bước lưu trong `ProjectFile.steps` (`StepState`); `nextStep` cho biết chạy tiếp từ đâu.
+
+## 3. Thông điệp
+
+| Kiểu | Chiều | Loại (`type`) | Khi nào |
+|---|---|---|---|
+| `ToExtension` | webview → extension | `ready` | Webview tải xong, xin trạng thái |
+| | | `navigate` | Bấm mục menu ở khung bên hoặc nút chuyển màn |
+| | | `openExternal` | Bấm "Mở website"; chỉ nhận localhost/127.0.0.1 |
+| | | `env.recheck` | Bấm "Kiểm tra lại" ở M9 |
+| | | `run.pause`, `run.resume` | Tạm dừng, chạy tiếp; bị chặn khi thư mục chưa được tin cậy |
+| `ToWebview` | extension → webview | `state` | Sau `ready`, sau `navigate`, khi dự án đổi |
+| | | `env.report` | Có kết quả `runDoctor` |
+| | | `run.event` | Runner báo sự kiện (`RunEvent`) |
+| | | `error` | Lỗi cần hiện cho người dùng |
+| `RunnerCommand` | extension → runner | `start` (`projectDir`, `fromStep`), `pause` | Người dùng bắt đầu, chạy tiếp, tạm dừng |
+| `RunnerMessage` | runner → extension | `step`, `gate`, `event`, `done`, `error` | Tiến độ bước, kết quả cổng, sự kiện Agent, kết thúc |
+
+Thông điệp sai kiểu: `parseToExtension` trả `null`, extension ghi vào OutputChannel `AIPSO` và bỏ qua, không ném lỗi.
+
+## 4. Thư mục `.aipso/`
+
+| Đường dẫn (`STORE_PATHS`) | Nội dung | Schema | Lên git |
+|---|---|---|---|
+| `project.json` | id, đề tài, trạng thái 4 bước, phiên bản AIPSO, `schemaVersion` | `ProjectFile` | Có |
+| `input/features.json` | Chức năng đã duyệt | `FeatureList` | Có |
+| `input/answers.json` | Câu trả lời, khóa stack | `Answers` | Có |
+| `input/topic.json`, `input/sources/` | Đề tài, tài liệu yêu cầu dạng văn bản | thêm khi làm đội Agent | Có |
+| `spec/` | extracted.json, spec.md, nfr.json, roadmap.json, domain.json, acceptance/, screens.md, stories/, trace.json | thêm khi làm đội Agent | Có |
+| `design/` | architecture.json, blueprint/v&lt;n&gt;.json, contract.json, decisions/ADR-&lt;n&gt;.md, ui/ | thêm khi làm đội Agent | Có |
+| `modules/<tên>/module.json` | Vùng sở hữu, dependsOn, trạng thái design và build | `ModuleFile` | Có |
+| `issues/<id>.json` | Phiếu lỗi chéo module | `IssueTicket` | Có |
+| `requests/` | Yêu cầu đổi file chung | thêm khi làm bộ chạy | Có |
+| `runs/<id>/run.json` | Một lần chạy | `RunFile` | Có |
+| `runs/<id>/steps.jsonl` | Kết quả từng bước, từng cổng | `StepRecord` (mỗi dòng) | Có |
+| `runs/<id>/events.jsonl` | Sự kiện chi tiết | `RunEvent` (mỗi dòng) | Không |
+| `runs/<id>/report.json` | Báo cáo checklist | thêm khi làm Validator | Có |
+| `metrics/summary.json` | Chỉ số cho Dashboard | `MetricsSummary` | Có |
+| `tmp/`, `run.lock` | File tạm, khóa lần chạy | – | Không |
+
+`STORE_GITIGNORE` ghi vào `.aipso/.gitignore`. Ghi an toàn: ghi file tạm trong `tmp/` rồi đổi tên; `*.jsonl` chỉ ghi thêm; mỗi dự án một `run.lock`; đọc file nào cũng kiểm zod. Không có bí mật trong `.aipso/`.
+
+## 5. Ranh giới thư mục và người phụ trách
+
+| Thư mục | Nội dung | Phụ trách |
+|---|---|---|
+| `apps/extension/src/panels` | Khung bên, tab chính, tab riêng M3/M8 | TV08 |
+| `apps/extension/src/webview` (sau là `webview-ui`) | Giao diện webview | TV08 |
+| `apps/extension/src/store` | Lớp lưu trữ `.aipso/` | TV09 |
+| `apps/extension/src/env` | Kiểm tra môi trường, cài giúp | TV07 |
+| `apps/extension/src/runner` | Bộ chạy pipeline ở tiến trình con | TV01 |
+| `packages/contracts` | Kiểu dữ liệu chung | Nhóm trưởng (TV01) duyệt mọi thay đổi |
+
+Chiều phụ thuộc: `apps/extension → packages/contracts, packages/core, packages/blueprint, packages/llm`. Extension không phụ thuộc `packages/db` hay `apps/*`. Logic không cần VS Code API viết thành hàm thuần để test bằng vitest.
+
+## 6. Quy tắc đổi contract
+
+1. Đổi schema của file trong `.aipso/` thì tăng `STORE_SCHEMA_VERSION` và viết hàm chuyển dữ liệu từ bản cũ; dự án cũ mở lên phải chạy được.
+2. Thêm loại thông điệp thì thêm vào union tương ứng và viết test cho `parseToExtension`.
+3. Pull Request đổi `packages/contracts` do nhóm trưởng duyệt.
