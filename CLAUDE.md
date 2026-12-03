@@ -62,6 +62,7 @@ npm run start               # API :4100 · worker · web :5173
 - Web: http://localhost:5173 (Dự án mới → *Điền mẫu web bán hàng*) · Dashboard: http://localhost:5173/dashboard
 - Dev có hot reload: `npm run dev`.
 - CLI không cần DB/Redis: `npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`).
+- Extension: `npm run package:ext` tạo `apps/extension/dist/aipso.vsix`; test `npm test -w aipso`. Kiến trúc: `docs/architecture/EXTENSION-ARCHITECTURE.md`.
 - Build Agent: biến `BUILD_*` trong `.env` (xem `.env.example`). `BUILDS_DIR` phải không dấu và nằm ngoài repo (máy tác giả: `D:/projects/aipco-builds`). Thử không tốn tiền: `BUILD_AGENT_CMD=node <đường dẫn tuyệt đối>/apps/worker/src/build/__fixtures__/fake-agent.mjs`. Thiết kế: `docs/superpowers/specs/2026-11-24-build-agent-design.md`.
 - **Test Agent tạm tắt** (25/11/2026, theo mentor): `TEST_AGENT_ENABLED=false` (mặc định của worker) → gói không có test nghiệm thu, Build Agent chỉ chấm lint/typecheck/build/test. Bật lại: `TEST_AGENT_ENABLED=true`. CLI/golden không đặt biến thì vẫn chạy Test Agent.
 - Tài liệu nộp mentor (25/11/2026): `docs/SRS-AIPSO-v1.0.docx`, `docs/KE-HOACH-THUC-HIEN-AIPSO.docx`, `docs/PHAN-CONG-AIPSO.xlsx`; mockup chờ duyệt ở `docs/mockups/`. Nguồn ý tưởng chuẩn: `docs/MO-TA-DE-TAI-NHOM4-v9.docx`.
@@ -77,6 +78,8 @@ npm run start               # API :4100 · worker · web :5173
 ```
 aipco-app/
 ├── apps/
+│   ├── extension/  Extension VS Code/Antigravity (esbuild 1 file CJS): khung bên aipso.sidebar, tab chính dùng chung + tab riêng M3/M8,
+│   │               store/ (.aipso/ ghi an toàn, run.lock), env/ (kiểm tra môi trường), panels/ (router thông điệp kiểm zod)
 │   ├── api/        NestJS 11 (CJS) :4100 – projects (tạo/phân tích/xác nhận khóa stack), runs (SSE tiến độ, xem file, tải ZIP),
 │   │               metrics (Dashboard: /metrics/summary, /projects/:id/build-reports)
 │   ├── worker/     BullMQ – job analyze / generate; ghi agent_steps, run_events; gắn .aipco/project.json vào gói

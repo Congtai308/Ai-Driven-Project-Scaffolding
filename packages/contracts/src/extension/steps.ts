@@ -7,9 +7,9 @@ export type PipelineStep = z.infer<typeof PipelineStep>;
 
 export const STEP_LABEL: Record<PipelineStep, string> = {
   analyze: 'Phân tích yêu cầu',
-  design: 'Thiết kế kiến trúc',
+  design: 'Kiến trúc và giao diện',
   scaffold: 'Dựng khung project',
-  build: 'Build website hoàn chỉnh',
+  build: 'Build đủ chức năng',
 };
 
 export const GateId = z.enum(['G1', 'G2a', 'G2', 'G3', 'G4']);

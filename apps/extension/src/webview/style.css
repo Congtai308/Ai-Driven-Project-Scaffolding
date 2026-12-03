@@ -1,0 +1,87 @@
+/* Màu theo theme của editor (sáng, tối, tương phản cao); màu thương hiệu lấy từ mockup đã duyệt. */
+:root {
+  --brand-blue: #08589a;
+  --brand-orange: #c4560c;
+  --brand-green: #0f9149;
+  --pos: #1e7b4f;
+  --warn: #9a5a00;
+  --neg: #b42318;
+}
+body.vscode-dark { --pos: #5fd39a; --warn: #f2b45a; --neg: #ff8a80; }
+body.vscode-high-contrast { --pos: #7fff9f; --warn: #ffd166; --neg: #ff9e9e; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px 20px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  line-height: 1.45;
+}
+body[data-screen='sidebar'] { padding: 12px; background: var(--vscode-sideBar-background); }
+
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 14px; }
+.muted { color: var(--vscode-descriptionForeground); }
+
+.brand { display: flex; gap: 3px; margin: 2px 0 14px; font-weight: 700; letter-spacing: .03em; }
+.brand b { color: #fff; padding: 4px 6px; border-radius: 5px; transform: skew(-8deg); }
+.brand .a { background: var(--brand-blue); }
+.brand .p { background: #e8661a; margin-top: -6px; }
+.brand .s { background: var(--brand-green); }
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  min-height: 32px;
+}
+button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+button.primary {
+  border: 1px solid var(--vscode-button-background);
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  font-weight: 600;
+  padding: 0 14px;
+}
+button.primary:hover { background: var(--vscode-button-hoverBackground); }
+body[data-screen='sidebar'] button.primary { width: 100%; margin-bottom: 12px; }
+
+nav { display: flex; flex-direction: column; gap: 2px; }
+nav.bottom { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--vscode-panel-border, transparent); }
+button.nav {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-foreground);
+  padding: 0 10px;
+}
+button.nav:hover { background: var(--vscode-list-hoverBackground); }
+
+.card {
+  border: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border));
+  border-radius: 8px;
+  padding: 14px 16px;
+  max-width: 640px;
+}
+.card p { margin: 4px 0 0; }
+
+table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-editorWidget-border)); vertical-align: top; }
+thead th { font-weight: 600; color: var(--vscode-descriptionForeground); }
+td.hint { color: var(--vscode-descriptionForeground); }
+
+.chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.chip.ok { color: var(--pos); }
+.chip.warn { color: var(--warn); }
+.chip.missing { color: var(--neg); }
+.chip.optional { color: var(--vscode-descriptionForeground); }
+
+.error {
+  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--neg));
+  background: var(--vscode-inputValidation-errorBackground, transparent);
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
