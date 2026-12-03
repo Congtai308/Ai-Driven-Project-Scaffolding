@@ -102,6 +102,8 @@ export const STORE_PATHS = {
   run: (id: string) => `runs/${id}/run.json`,
   steps: (id: string) => `runs/${id}/steps.jsonl`,
   events: (id: string) => `runs/${id}/events.jsonl`,
+  /** Mỗi lời gọi AI một dòng LlmCallRecord (NFR-04). */
+  calls: (id: string) => `runs/${id}/calls.jsonl`,
   report: (id: string) => `runs/${id}/report.json`,
   module: (name: string) => `modules/${name}/module.json`,
   /** Phiếu (kiểu Ticket trong team.ts). */
