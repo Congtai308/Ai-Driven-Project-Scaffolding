@@ -68,6 +68,7 @@ Thông điệp sai kiểu: `parseToExtension` trả `null`, extension ghi vào O
 - Cách từng Agent hoạt động: `docs/agents/` (sinh từ `packages/core/src/team/profiles.ts` bằng `npm run agents:doc`; test báo lỗi khi lệch code).
 - Extension: `runner/host.ts` (`RunnerHost`) fork `dist/runner.cjs` (`runner/child-main.ts` → `startRun`), gộp `TeamEvent` thành `TeamSnapshot` bằng `reduceTeam` rồi gửi M3. Tiến trình con giữ `run.lock`, ghi `runs/<id>/run.json`, `steps.jsonl`, `project.json`.
 - Lệnh "AIPSO: Chạy thử đội Agent (Agent giả)" chạy trên dự án trong globalStorage (`demo-project/`), không ghi vào workspace.
+- Cầu nối AI (S2-03): bảng năng lực `LLM_MODELS`, gói nhanh `MODEL_PRESETS`, `checkModels`, `strongerModel` ở `packages/contracts/src/extension/models.ts`; `createTeamLlm` ở `packages/core/src/team/llm-bridge.ts` (model theo Agent và nấc làm lại, cache theo mã băm, đổi lỗi AI thành `RateLimitError` / `AiUnavailableError`). Extension đọc Settings + SecretStorage ở `ai-config.ts`, gửi `AiRunConfig` qua IPC (key không ghi file); tiến trình con tạo provider ở `runner/ai.ts`, cache ở `globalStorage/llm-cache`, mỗi lời gọi một dòng `runs/<id>/calls.jsonl`. AI không dùng được thì Agent tổng tạm dừng lý do `ai` kèm lời nhắn.
 
 ## 4. Thư mục `.aipso/`
 

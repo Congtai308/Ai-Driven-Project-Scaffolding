@@ -23,10 +23,20 @@ export interface TicketDraft {
 }
 
 export interface CallRequest {
-  model: string;
+  /** Phiên bản prompt (đổi prompt = tăng phiên bản); vào khóa cache và bản ghi lời gọi. */
   promptVersion: string;
   system: string;
   user: string;
+  /** Mặc định do cầu nối AI chọn theo Settings của Agent và nấc làm lại. */
+  model?: string;
+  maxTokens?: number;
+}
+
+/** Ai gọi: cầu nối AI dùng để chọn model và ghi bản ghi lời gọi. */
+export interface CallerInfo {
+  agent: AgentId;
+  taskId: string;
+  level: EscalationLevel;
 }
 
 export interface CallResult {
@@ -69,6 +79,17 @@ export class RateLimitError extends Error {
   constructor(readonly retryAfterMs?: number) {
     super('Gặp giới hạn tần suất (429)');
     this.name = 'RateLimitError';
+  }
+}
+
+/**
+ * AI không dùng được và làm lại cũng không khỏi (chưa đăng nhập, sai key, model không dùng được):
+ * Agent tổng tạm dừng ngay với lý do "ai", message là việc người dùng cần làm rồi bấm Chạy tiếp.
+ */
+export class AiUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AiUnavailableError';
   }
 }
 
