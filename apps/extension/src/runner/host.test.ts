@@ -79,3 +79,29 @@ describe('RunnerHost', () => {
     expect(d.notify).toHaveBeenCalledWith('AIPSO: hỏng');
   });
 });
+
+describe('RunnerHost.probe', () => {
+  const probeCmd = { type: 'probe', ai: { mode: 'subscription', models: {}, cacheDir: 'C:/c' } } as never;
+  const reply = { type: 'probe', model: 'claude-haiku-5-5', provider: 'claude-code', tokensIn: 40, tokensOut: 2, durationMs: 900, reply: 'OK' };
+
+  it('fork tiến trình riêng, gửi lệnh probe, trả kết quả; không đụng snapshot của lần chạy', async () => {
+    const { child, d, host } = setup();
+    const p = host.probe(probeCmd);
+    expect(child.sent).toEqual([probeCmd]);
+    child.emit('message', reply);
+    await expect(p).resolves.toEqual(reply);
+    expect(d.post).not.toHaveBeenCalled();
+    expect(host.running).toBe(false);
+  });
+
+  it('error từ tiến trình con → trả error; thoát mà không trả lời → error', async () => {
+    const a = setup();
+    const p1 = a.host.probe(probeCmd);
+    a.child.emit('message', { type: 'error', message: 'Claude Code chưa đăng nhập' });
+    await expect(p1).resolves.toEqual({ type: 'error', message: 'Claude Code chưa đăng nhập' });
+    const b = setup();
+    const p2 = b.host.probe(probeCmd);
+    b.child.emit('exit', 1);
+    await expect(p2).resolves.toMatchObject({ type: 'error' });
+  });
+});

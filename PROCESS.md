@@ -3,7 +3,7 @@
 > Đề tài 4: **AI-Driven Project Scaffolding from Software Requirements** – sản phẩm **AIPSO – AI-driven Project Scaffolding Orchestrator** (tên cũ AIPCO; mã nguồn vẫn dùng định danh `aipco`).
 > File này ghi **trạng thái hiện tại** để báo cáo; nhật ký theo ngày ở `HISTORY.md`.
 > Trạng thái: `DONE` xong và đã kiểm · `DOING` đang làm · `TODO` chưa làm · `BLOCKED` bị chặn (ghi lý do).
-> Cập nhật lần cuối: 27/11/2026. **Hướng mới (26–27/11, theo mentor):** AIPSO chuyển thành extension VS Code / Antigravity, 4 cấp đầu ra, không giới hạn số chức năng. Tài liệu: `docs/SRS-AIPSO.docx`, `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Việc chi tiết theo sprint nằm trong `docs/PHAN-CONG-AIPSO.xlsx`.
+> Cập nhật lần cuối: 04/12/2026. **Hướng mới (26–27/11, theo mentor):** AIPSO chuyển thành extension VS Code / Antigravity, 4 cấp đầu ra, không giới hạn số chức năng. Tài liệu: `docs/SRS-AIPSO.docx`, `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Việc chi tiết theo sprint nằm trong `docs/PHAN-CONG-AIPSO.xlsx`.
 
 ## Tổng quan
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | Giai đoạn 1 – sinh gói ngữ cảnh (form → phân tích → sinh ZIP) | DONE | Mock + Anthropic/OpenAI; gói mẫu 41 chức năng, Validator 0 lỗi |
 | Giai đoạn 2 – hướng mới theo mentor (5 Agent, tự build, chạy local, GitHub) | DOING | Đội Agent song song theo module |
-| Giai đoạn 3 – extension VS Code / Antigravity (.vsix, .aipso/, 4 cấp) | TODO | Bắt đầu Sprint 2 (30/11); việc nhỏ S1-07, S1-11, S1-12 làm ngay |
+| Giai đoạn 3 – extension VS Code / Antigravity (.vsix, .aipso/) | DOING | Sprint 2: khung, Agent tổng, cầu nối AI xong; Agent thật theo sheet chưa làm |
 | Tài liệu mô tả đề tài | DONE | Bản mới nhất `docs/MO-TA-DE-TAI-NHOM4-v9.docx` (3 trang, tên AIPSO) |
 
 ## Kết quả đã đo được
@@ -29,6 +29,7 @@
 | 24/11/2026 | `npm run build:packages && npm test && npm run typecheck && npm run golden` + tích hợp Build Agent (Agent giả) | PASS – 75 test (blueprint 4, llm 6, core 10, api 13, worker 42); typecheck sạch; golden 0 lỗi 0 cảnh báo; build tự động BUILT 3,8 phút |
 | 24/11/2026 | như trên + chạy AI thật (claude-code) đề 6 chức năng | PASS sau sửa – 103 test (blueprint 4, llm 20, core 15, api 13, worker 51); typecheck sạch; golden 0/0; đề thật: Validator 0 lỗi, 1 cảnh báo |
 | 25/11/2026 | `npm run build:packages && npm test && npm run typecheck && npm run golden` sau khi rút 1 stack + tắt Test Agent | PASS – 107 test (blueprint 4, llm 20, core 16, api 13, worker 54); typecheck sạch; golden 0 lỗi 0 cảnh báo |
+| 04/12/2026 | S2-03 cầu nối AI: `npm run lint`, `build:packages`, `typecheck`, `test:coverage`, `golden`, `package:ext`, `npm audit --omit=dev --audit-level=high`, gọi thật qua `dist/runner.cjs` | PASS – lint/build/typecheck thoát 0; 45 file, 286/286 test; độ phủ 72,44% / 64,35% / 69,63% / 74,5%; golden 0 lỗi 0 cảnh báo; `.vsix` 11 file 543,62 KB; audit 0 lỗ hổng; gọi thật Haiku 5.5 qua gói Claude: trả "OK", 3,6 giây, 666/4 token; model sai báo "Gói Claude không dùng được model này" (không làm lại). `npm ci` NOT RUN ở máy (editor đang chạy `dev:ext` giữ file trong node_modules), CI chạy khi mở PR |
 
 ## Việc tiếp theo
 
@@ -47,6 +48,6 @@
 | 11 | Chạy thực nghiệm so sánh (prompt thường / Spec Kit thủ công / AIPCO) | TODO | |
 | 12 | Video demo + slide Demo Day | TODO | |
 | 13 | SRS AIPSO + Kế hoạch 8 tuần + sheet phân công 11 người | DOING | Cập nhật 27/11 theo góp ý mentor (extension, 4 cấp, actor là Agent), chờ gửi mentor |
-| 16 | Chuyển sang extension: khung `apps/extension`, lưu trữ `.aipso/`, kiểm tra môi trường, cấu hình AI, webview | TODO | Thiết kế đã duyệt 27/11; `engines.vscode ^1.107.0` (Antigravity 2.6 = VS Code OSS 1.107.0) |
+| 16 | Chuyển sang extension: khung `apps/extension`, lưu trữ `.aipso/`, kiểm tra môi trường, cấu hình AI, webview | DOING | 04/12: khung, `.aipso/`, kiểm tra môi trường, Agent tổng + M3 (S2-02, đã merge), cầu nối AI (S2-03, chờ PR) xong; còn Agent thật theo sheet, M1 chạy dự án thật. |
 | 14 | Mockup giao diện | DOING | Bản web M0–M8 đã duyệt 25/11; vẽ lại cho webview + thêm M9 (việc S2-17) |
 | 15 | Quy trình đo Accuracy + chức năng "chi phí biết trước" | TODO | Hoãn tới Tuần 6 |

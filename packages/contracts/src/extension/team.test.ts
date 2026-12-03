@@ -62,6 +62,14 @@ describe('reduceTeam', () => {
     expect(s.pauseReason).toBe('budget');
   });
 
+  it('tạm dừng vì AI kèm lời nhắn cần làm gì; chạy lại thì xóa lời nhắn', () => {
+    let s = reduceTeam(emptySnapshot(), ev({ kind: 'pause', reason: 'ai', detail: 'Claude Code chưa đăng nhập' }));
+    expect(s.pauseReason).toBe('ai');
+    expect(s.pauseDetail).toBe('Claude Code chưa đăng nhập');
+    s = reduceTeam(s, ev({ kind: 'run.start', untilStep: 'scaffold' }));
+    expect(s.pauseDetail).toBeNull();
+  });
+
   it('không sửa snapshot đầu vào', () => {
     const s = emptySnapshot();
     const before = structuredClone(s);

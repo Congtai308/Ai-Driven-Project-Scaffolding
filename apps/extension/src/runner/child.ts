@@ -11,10 +11,11 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { demoTasks, runTeam, type TeamControl } from '@aipco/core/team';
+import { demoTasks, runTeam, type TeamControl, type TeamTask } from '@aipco/core/team';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
 import { createRunStore } from './run-store.js';
+import { teamLlm, type ProviderFor } from './ai.js';
 
 export type StartDeps = {
   send: (m: RunnerMessage) => void;
@@ -22,6 +23,9 @@ export type StartDeps = {
   /** Thời gian giả lập mỗi Agent giả làm việc. */
   delayMs?: number;
   now?: () => Date;
+  /** Chỉ dùng khi test: đội việc thay cho bộ Agent giả, nguồn AI thay cho claude -p / API. */
+  tasks?: TeamTask[];
+  providerFor?: ProviderFor;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,7 +69,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     }
     if (!cmd.demo) throw new Error('Đội Agent thật chưa có trong bản này; dùng "Chạy thử đội Agent".');
 
-    const tasks = demoTasks({ delayMs: deps.delayMs });
+    const tasks = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
     const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
     const runId = newRunId(now());
     const run: RunFile = { id: runId, startedAt: now().toISOString(), finishedAt: null, status: 'running', fromStep: nextStep(project.steps) ?? 'analyze', tokensIn: 0, tokensOut: 0 };
@@ -77,7 +81,10 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       queue = queue.then(f);
     };
     const steps = { ...project.steps };
+    // Có cấu hình AI thì nối cầu nối AI; mỗi lời gọi một dòng calls.jsonl (NFR-04).
+    const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
     const res = await runTeam({
+      llm,
       runId,
       tasks,
       store: createRunStore(store),

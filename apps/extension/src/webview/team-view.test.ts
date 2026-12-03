@@ -32,6 +32,12 @@ describe('renderTeam', () => {
     expect(html).toContain('Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết');
     expect(html).toContain('Đã sửa');
   });
+  it('tạm dừng vì AI hiện lý do và lời nhắn cần làm gì (đã escape)', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'ai', pauseDetail: 'Chạy "claude" rồi gõ /login <ngay>' });
+    expect(html).toContain('AI chưa dùng được');
+    expect(html).toContain('Chạy &quot;claude&quot; rồi gõ /login &lt;ngay&gt;');
+  });
+
   it('có các nút gửi run.demo, run.pause, run.resume', () => {
     const html = renderTeam(emptySnapshot());
     for (const a of ['run.demo', 'run.pause', 'run.resume']) expect(html).toContain(`data-action="${a}"`);

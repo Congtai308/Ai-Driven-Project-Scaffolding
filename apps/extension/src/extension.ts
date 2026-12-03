@@ -9,6 +9,7 @@ import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
 import { RunnerHost } from './runner/host.js';
+import { readAiConfig } from './ai-config.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
@@ -64,6 +65,42 @@ export function activate(context: vscode.ExtensionContext): void {
     open('M3');
     runner.start({ type: 'start', projectDir: join(context.globalStorageUri.fsPath, 'demo-project'), untilStep: 'scaffold', demo: true });
   };
+  /** Cấu hình AI từ Settings + SecretStorage; còn lỗi thì báo và trả undefined (không cho chạy, FR-26). */
+  const aiConfig = async () => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const reader = {
+      get: <T>(key: string) => cfg.get<T>(key),
+      isSet: (key: string) => {
+        const i = cfg.inspect(key);
+        return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined;
+      },
+    };
+    const mode = cfg.get<string>('ai.mode');
+    const key = mode === 'apiKey' ? await context.secrets.get('aipso.anthropicApiKey') : undefined;
+    const r = readAiConfig(reader, key, join(context.globalStorageUri.fsPath, 'llm-cache'));
+    for (const w of r.warnings) log.appendLine(`Cảnh báo model: ${w}`);
+    if (r.errors.length) {
+      void vscode.window.showErrorMessage(`AIPSO: ${r.errors.join(' ')}`);
+      return undefined;
+    }
+    return r.ai;
+  };
+  const testAi = async () => {
+    const ai = await aiConfig();
+    if (!ai) return;
+    const res = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `AIPSO: đang thử kết nối AI bằng ${ai.models.extract}…` },
+      () => runner.probe({ type: 'probe', ai }),
+    );
+    if (res.type === 'error') {
+      void vscode.window.showErrorMessage(`AIPSO: chưa kết nối được AI. ${res.message}`);
+      return;
+    }
+    const src = res.provider === 'anthropic' ? 'API key' : 'gói Claude trên máy';
+    void vscode.window.showInformationMessage(
+      `AIPSO: kết nối AI được (${src}, ${res.model}). Trả lời "${res.reply}" sau ${(res.durationMs / 1000).toFixed(1)} giây, ${res.tokensIn} token vào, ${res.tokensOut} token ra.`,
+    );
+  };
   registerUpdater(context, log);
   const open = (screen: ScreenId) => {
     current = screen;
@@ -83,6 +120,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),
     vscode.commands.registerCommand('aipso.openDashboard', () => open('M8')),
     vscode.commands.registerCommand('aipso.runDemo', () => runDemo()),
+    vscode.commands.registerCommand('aipso.testAi', () => testAi()),
     vscode.commands.registerCommand('aipso.checkEnv', async () => {
       open('M9');
       await checkEnv();

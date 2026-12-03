@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LlmRateLimitError, LlmUnavailableError } from './errors';
 import type { CompletionRequest, CompletionResult, LlmProvider } from './index';
 
 /** Chạy CLI: trả mã thoát + stdout/stderr. Tách ra để test không gọi Claude thật. */
@@ -41,6 +42,24 @@ function defaultRun(bin: string, timeoutMs: number): ClaudeCodeRun {
   });
 }
 
+const LOGIN = /not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|oauth token/i;
+const LIMIT = /usage limit|rate.?limit|\b429\b/i;
+const MODEL = /issue with the selected model|model.{0,40}(not found|not available|not exist|invalid)|not have access|\b404\b/i;
+
+/** Đổi lỗi của CLI thành lỗi có kiểu. CLI chỉ báo bằng chữ nên phải dò mẫu chữ. */
+function classify(text: string): Error {
+  const short = text.trim().slice(0, 300);
+  if (LIMIT.test(text)) {
+    // "Claude AI usage limit reached|<giờ mở lại, giây epoch>"
+    const reset = /usage limit reached\|(\d{9,})/i.exec(text);
+    const wait = reset ? Number(reset[1]) * 1000 - Date.now() : undefined;
+    return new LlmRateLimitError(`Gói Claude gặp giới hạn tần suất hoặc hết hạn mức: ${short}`, wait !== undefined && wait > 0 ? wait : undefined);
+  }
+  if (LOGIN.test(text)) return new LlmUnavailableError(`Claude Code chưa đăng nhập hoặc phiên đăng nhập hết hạn. Mở terminal, chạy "claude" rồi gõ /login, sau đó bấm Chạy tiếp. (${short})`);
+  if (MODEL.test(text)) return new LlmUnavailableError(`Gói Claude không dùng được model này. Chọn model khác trong Settings aipso.models.*. (${short})`);
+  return new Error(`Claude Code lỗi: ${short}`);
+}
+
 /**
  * Gọi Claude qua Claude Code CLI (`claude -p`) – dùng gói Claude đang đăng nhập, không cần API key.
  * Một lượt, không công cụ, không nạp settings/MCP/skill/CLAUDE.md của người dùng; system prompt qua file
@@ -78,10 +97,16 @@ export class ClaudeCodeProvider implements LlmProvider {
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
       const out = await this.run(args, req.user, env, dir);
+      if (out.code === 127 || /ENOENT/.test(out.stderr)) throw new LlmUnavailableError('Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.');
       let json: CliJson | undefined;
       try { json = JSON.parse(out.stdout) as CliJson; } catch { /* không phải JSON */ }
-      if (!json) throw new Error(`Claude Code lỗi (mã ${out.code}): ${(out.stderr || out.stdout).trim().slice(0, 300) || 'không có output'}`);
-      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw new Error(`Claude Code lỗi: ${(json.result ?? json.subtype ?? '').slice(0, 300)}`);
+      if (!json) {
+        const text = (out.stderr || out.stdout).trim();
+        const e = classify(text);
+        if (e instanceof LlmRateLimitError || e instanceof LlmUnavailableError) throw e;
+        throw new Error(`Claude Code lỗi (mã ${out.code}): ${text.slice(0, 300) || 'không có output'}`);
+      }
+      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw classify(json.result ?? json.subtype ?? '');
       const u = json.usage ?? {};
       return {
         text: json.result ?? '',

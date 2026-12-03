@@ -5,8 +5,10 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { ClaudeCodeProvider } from './claude-code';
+import { LlmRateLimitError, LlmUnavailableError } from './errors';
 
 export { ClaudeCodeProvider, type ClaudeCodeOptions, type ClaudeCodeRun } from './claude-code';
+export { LlmRateLimitError, LlmUnavailableError } from './errors';
 
 /* ------------------------------------------------------------ provider */
 export interface CompletionRequest {
@@ -37,22 +39,42 @@ export interface LlmProvider {
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic' as const;
   private readonly client: Anthropic;
-  constructor(readonly model: string, apiKey: string) {
-    this.client = new Anthropic({ apiKey, maxRetries: 3 });
+  /** client: chỉ truyền khi test. */
+  constructor(readonly model: string, apiKey: string, client?: Anthropic) {
+    this.client = client ?? new Anthropic({ apiKey, maxRetries: 2 });
   }
   async complete(req: CompletionRequest): Promise<CompletionResult> {
-    // Streaming bắt buộc khi maxTokens lớn (SDK từ chối request không stream có thể kéo dài > 10 phút)
-    const res = await this.client.messages
-      .stream({
-        model: this.model,
-        max_tokens: req.maxTokens,
-        temperature: req.temperature ?? 0.2,
-        system: req.system,
-        messages: [{ role: 'user', content: req.user }],
-      })
-      .finalMessage();
+    let res: Anthropic.Message;
+    try {
+      // Streaming bắt buộc khi maxTokens lớn. Không gửi temperature: model 5.x trả 400.
+      // System prompt là phần chung giữa các lần gọi nên đánh dấu prompt caching (NFR-03).
+      res = await this.client.messages
+        .stream({
+          model: this.model,
+          max_tokens: req.maxTokens,
+          system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
+          messages: [{ role: 'user', content: req.user }],
+        })
+        .finalMessage();
+    } catch (e) {
+      if (e instanceof Anthropic.RateLimitError) {
+        const sec = Number(e.headers?.get('retry-after'));
+        throw new LlmRateLimitError(`Anthropic API gặp giới hạn tần suất (429): ${e.message}`, Number.isFinite(sec) && sec > 0 ? sec * 1000 : undefined);
+      }
+      if (e instanceof Anthropic.AuthenticationError) throw new LlmUnavailableError('API key Anthropic không hợp lệ. Chạy lệnh "AIPSO: Đặt API key" để nhập lại, rồi bấm Chạy tiếp.');
+      if (e instanceof Anthropic.PermissionDeniedError) throw new LlmUnavailableError(`API key không có quyền dùng model ${this.model}. Chọn model khác trong Settings aipso.models.* hoặc đổi key.`);
+      if (e instanceof Anthropic.NotFoundError) throw new LlmUnavailableError(`Model ${this.model} không tồn tại hoặc không dùng được với key này. Chọn model khác trong Settings aipso.models.*.`);
+      throw e;
+    }
+    if (res.stop_reason === 'refusal') throw new LlmUnavailableError(`Model ${this.model} từ chối trả lời yêu cầu này. AIPSO không tự đổi sang model khác; xem lại nội dung đầu vào hoặc chọn model khác.`);
     const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-    return { text, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens, truncated: res.stop_reason === 'max_tokens' };
+    const u = res.usage;
+    return {
+      text,
+      inputTokens: u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
+      outputTokens: u.output_tokens,
+      truncated: res.stop_reason === 'max_tokens',
+    };
   }
 }
 

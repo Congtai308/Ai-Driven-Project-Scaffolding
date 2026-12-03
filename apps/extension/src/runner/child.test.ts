@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunnerMessage } from '@aipco/contracts';
+import { MODEL_PRESETS, type RunnerMessage } from '@aipco/contracts';
+import { AiUnavailableError, type TeamTask } from '@aipco/core/team';
+import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startRun } from './child.js';
 
@@ -46,5 +48,34 @@ describe('startRun (bộ Agent giả)', () => {
     const sent = await go();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ type: 'error' });
+  });
+});
+
+describe('startRun với AI', () => {
+  const ai = () => ({ mode: 'subscription' as const, models: MODEL_PRESETS.balanced, cacheDir: join(dir, 'llm-cache') });
+  const Out = z.object({ text: z.string() });
+  const callTask = (run: TeamTask['run']): TeamTask => ({ id: 'spec', agent: 'spec', step: 'analyze', inputs: [], output: { kind: 'spec', path: 'spec/spec.json', schema: Out }, run }) as TeamTask;
+
+  it('mỗi lời gọi AI ghi một dòng calls.jsonl (model, phiên bản prompt, token), không có nội dung prompt', async () => {
+    const sent: RunnerMessage[] = [];
+    const task = callTask(async (ctx) => ({ text: (await ctx.call({ promptVersion: 'spec.v1', system: 'BI-MAT-SYS', user: 'BI-MAT-USER' })).text }));
+    const providerFor = (model: string) => ({ name: 'claude-code' as const, model, complete: async () => ({ text: 'xin chao', inputTokens: 12, outputTokens: 3 }) });
+    await startRun({ ...cmd(), ai: ai() }, { send: (m) => sent.push(m), control: { paused: false }, tasks: [task], providerFor });
+    expect(sent.at(-1)).toEqual({ type: 'done', status: 'done' });
+    const runId = (sent.find((m) => m.type === 'event') as Extract<RunnerMessage, { type: 'event' }>).event.runId;
+    const raw = await readFile(join(dir, '.aipso', 'runs', runId, 'calls.jsonl'), 'utf8');
+    expect(raw).not.toMatch(/BI-MAT/);
+    expect(JSON.parse(raw.trim())).toMatchObject({ agent: 'spec', model: 'claude-sonnet-5-5', promptVersion: 'spec.v1', tokensIn: 12, tokensOut: 3, cacheHit: false });
+    const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runId, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ tokensIn: 12, tokensOut: 3 });
+  });
+
+  it('AI không dùng được → run paused, sự kiện pause có lời nhắn', async () => {
+    const sent: RunnerMessage[] = [];
+    const task = callTask(async () => { throw new AiUnavailableError('Claude Code chưa đăng nhập'); });
+    await startRun({ ...cmd(), ai: ai() }, { send: (m) => sent.push(m), control: { paused: false }, tasks: [task] });
+    expect(sent.at(-1)).toEqual({ type: 'done', status: 'paused' });
+    const pause = sent.find((m) => m.type === 'event' && m.event.kind === 'pause') as Extract<RunnerMessage, { type: 'event' }>;
+    expect(pause.event).toMatchObject({ reason: 'ai', detail: 'Claude Code chưa đăng nhập' });
   });
 });

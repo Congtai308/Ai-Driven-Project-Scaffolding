@@ -52,7 +52,8 @@ export const Ticket = z.object({
 });
 export type Ticket = z.infer<typeof Ticket>;
 
-export const PauseReason = z.enum(['user', 'budget', 'tickets']);
+/** ai: lỗi AI không sửa được bằng làm lại (chưa đăng nhập, sai key, model không dùng được). */
+export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai']);
 export type PauseReason = z.infer<typeof PauseReason>;
 
 export const TeamRunStatus = z.enum(['done', 'paused', 'failed']);
@@ -77,7 +78,7 @@ export const TeamEvent = z.discriminatedUnion('kind', [
   ev('ticket.close', { ticketId: z.string() }),
   ev('ratelimit', { taskId: z.string(), waitMs: Int }),
   ev('concurrency', { from: z.number().int().min(1), to: z.number().int().min(1) }),
-  ev('pause', { reason: PauseReason }),
+  ev('pause', { reason: PauseReason, detail: z.string().optional() }),
   ev('step', { step: PipelineStep, state: StepState }),
   ev('run.end', { status: TeamRunStatus, tokensIn: Int, tokensOut: Int, durationMs: Int }),
 ]);
@@ -102,12 +103,14 @@ export const TeamSnapshot = z.object({
   gates: z.partialRecord(GateId, z.boolean()),
   tokens: Int,
   pauseReason: PauseReason.nullable(),
+  /** Lời nhắn người dùng cần làm gì để chạy tiếp. */
+  pauseDetail: z.string().nullable(),
 });
 export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
 export function emptySnapshot(): TeamSnapshot {
   const steps: StepStates = { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' };
-  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, pauseReason: null };
+  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, pauseReason: null, pauseDetail: null };
 }
 
 /** Hàm thuần: trả snapshot mới, không sửa snapshot đầu vào. */
@@ -121,6 +124,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
     case 'run.start':
       next.status = 'running';
       next.pauseReason = null;
+      next.pauseDetail = null;
       break;
     case 'task.skip':
       next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'skipped', attempt: 0, level: 'normal', durationMs: 0 };
@@ -152,6 +156,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'pause':
       next.pauseReason = e.reason;
+      next.pauseDetail = e.detail ?? null;
       break;
     case 'step':
       next.steps[e.step] = e.state;

@@ -47,7 +47,9 @@ ${levelRows()}
 
 7. Sửa tại nguồn: phiếu mở gửi một việc đã xong thì việc đó chạy lại với phiếu trong phản hồi, các việc phía sau chạy lại nếu đầu vào đổi. Mỗi việc nhận tối đa ${MAX_TICKET_ROUNDS} vòng phiếu; hết vòng mà còn phiếu \`critical\` thì tạm dừng để người dùng quyết.
 8. Gặp 429: chờ theo thời gian lỗi báo (mặc định ${RATE_LIMIT_WAIT_MS / 1000} giây), giảm số việc song song đi 1 (tối thiểu 1), không tính lần thử.
-9. Tạm dừng: không giao việc mới, việc đang chạy làm xong. Chạy tiếp là lần chạy mới, phần đã đạt được bỏ qua nhờ checkpoint. Mặc định dừng sau bước Dựng khung; bước Build chỉ chạy khi người dùng yêu cầu.
+9. AI không dùng được (chưa cài hoặc chưa đăng nhập Claude Code, sai API key, model không dùng được, model từ chối): tạm dừng ngay, không tính lần thử, báo người dùng cần làm gì; sửa xong bấm Chạy tiếp.
+10. Gọi AI qua cầu nối: model theo Settings \`aipso.models.<agent>\` và gói nhanh; nấc \`stronger-model\` và \`split\` dùng model cấp kế tiếp trong bảng năng lực; cùng model, phiên bản prompt và đầu vào thì dùng lại kết quả trong cache (không tốn token); đầu ra bị cắt thì tính là trượt lần thử; mỗi lời gọi ghi một dòng \`runs/<id>/calls.jsonl\` (model, phiên bản prompt, token, không có nội dung prompt).
+11. Tạm dừng: không giao việc mới, việc đang chạy làm xong. Chạy tiếp là lần chạy mới, phần đã đạt được bỏ qua nhờ checkpoint. Mặc định dừng sau bước Dựng khung; bước Build chỉ chạy khi người dùng yêu cầu.
 
 Các nấc: ${ESCALATION_LEVELS.map((l) => `\`${l}\``).join(', ')}.
 `;
