@@ -66,7 +66,7 @@ npm run start               # API :4100 · worker · web :5173
 - AI thật, **không cần API key**: `LLM_PROVIDER=claude-code` (Spec/Design/Test Agent gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập). Muốn tính tiền qua API: `CLAUDE_USE_API_KEY=true` + `ANTHROPIC_API_KEY`, hoặc `LLM_PROVIDER=anthropic`.
 - AI qua API: trong `.env` đặt `LLM_PROVIDER=anthropic|openai`, `LLM_MODEL=<id chính xác>`, API key, `LLM_PRICES` (đơn giá USD/1M token theo tiền tố model, để Dashboard tính chi phí). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
 
-**Kiểm tra trước khi giao:** `npm run build:packages && npm test && npm run typecheck && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
+**Kiểm tra trước khi giao:** `npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
 
 ---
 
