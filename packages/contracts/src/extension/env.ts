@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { PipelineStep } from './steps.js';
 
-export const EnvToolId = z.enum(['editor', 'node', 'git', 'claude', 'docker', 'ram', 'disk', 'github']);
+export const EnvToolId = z.enum(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'ram', 'disk', 'github']);
 export type EnvToolId = z.infer<typeof EnvToolId>;
 
 export const EnvStatus = z.enum(['ok', 'missing', 'warn', 'optional']);
@@ -24,7 +24,8 @@ export type EnvReport = z.infer<typeof EnvReport>;
 /** Bước nào chạy được với môi trường hiện tại. Docker chưa chạy thì dừng trước bước dựng khung. */
 export function canStartStep(report: EnvReport, step: PipelineStep): boolean {
   const status = (id: EnvToolId) => report.checks.find((c) => c.id === id)?.status ?? 'missing';
-  if (status('claude') !== 'ok') return false;
+  // Cần Claude Code đã cài và AI dùng được (đã đăng nhập Claude hoặc đã có API key).
+  if (status('claude') !== 'ok' || status('ai') !== 'ok') return false;
   if (step === 'analyze' || step === 'design') return true;
   if (status('docker') !== 'ok') return false;
   if (step === 'scaffold') return true;

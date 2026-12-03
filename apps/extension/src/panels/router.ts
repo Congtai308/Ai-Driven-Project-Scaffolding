@@ -24,6 +24,8 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'navigate':
       d.open(msg.screen);
+      // Mở màn Kiểm tra môi trường thì kiểm ngay, kể cả khi mở từ khung bên.
+      if (msg.screen === 'M9') await d.recheck();
       return;
     case 'openExternal':
       d.openExternal(msg.url);
