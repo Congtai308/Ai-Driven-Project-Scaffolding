@@ -1,13 +1,23 @@
 // Gộp extension thành một file CJS và webview thành một file IIFE; không thư viện native.
 // --production: thu gọn, không sourcemap. --watch: tự build lại khi sửa mã nguồn.
+import { execFileSync } from 'node:child_process';
 import { context } from 'esbuild';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
+// Bản đóng gói ghi commit để tự kiểm bản mới; chạy từ mã nguồn thì là 'dev'.
+function buildSha() {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    return process.env.GITHUB_SHA ? process.env.GITHUB_SHA.slice(0, 7) : 'dev';
+  }
+}
+const sha = production ? buildSha() : 'dev';
 const common = { bundle: true, minify: production, sourcemap: !production, logLevel: 'info', legalComments: 'none' };
 
 const ctxs = await Promise.all([
-  context({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'] }),
+  context({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'], define: { __AIPSO_BUILD__: JSON.stringify(sha) } }),
   context({ ...common, entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', platform: 'browser', format: 'iife', target: 'es2022' }),
 ]);
 

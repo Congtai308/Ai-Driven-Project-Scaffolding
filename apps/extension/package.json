@@ -48,6 +48,10 @@
       {
         "command": "aipso.setApiKey",
         "title": "AIPSO: Đặt API key"
+      },
+      {
+        "command": "aipso.checkUpdate",
+        "title": "AIPSO: Kiểm tra bản mới"
       }
     ],
     "viewsContainers": {
@@ -165,6 +169,11 @@
           "type": "number",
           "default": 500,
           "description": "Dung lượng tối đa cho bản sao .aipso/ (MB)."
+        },
+        "aipso.update.check": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tự kiểm bản AIPSO mới trên GitHub Releases khi mở editor (cần đăng nhập GitHub trong editor)."
         }
       }
     }

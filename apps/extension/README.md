@@ -31,6 +31,7 @@ Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên t
 | AIPSO: Dashboard | Mở tab Dashboard |
 | AIPSO: Kiểm tra môi trường | Kiểm Git, Node, Claude Code, đăng nhập Claude hoặc API key, Docker, RAM, ổ đĩa, GitHub |
 | AIPSO: Đặt API key | Lưu API key Anthropic vào SecretStorage của editor |
+| AIPSO: Kiểm tra bản mới | Kiểm bản thử nghiệm mới nhất trên GitHub Releases, tải, kiểm checksum và cài |
 
 ## Settings
 
@@ -42,10 +43,15 @@ Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên t
 | `aipso.workers` | 3 | Số worker build song song (1–6) |
 | `aipso.backup.maxRuns` | 20 | Số lần chạy giữ bản sao `.aipso/` |
 | `aipso.backup.maxMB` | 500 | Dung lượng tối đa của bản sao (MB) |
+| `aipso.update.check` | true | Tự kiểm bản mới khi mở editor |
 
 ## Dữ liệu
 
 Dữ liệu của từng dự án nằm trong thư mục `.aipso/` của dự án đó. Không có bí mật trong `.aipso/`; API key nằm trong SecretStorage, quyền GitHub do editor giữ. Thư mục chưa được tin cậy (Workspace Trust) thì AIPSO chỉ cho xem, không chạy Agent.
+
+## Tự cập nhật
+
+Mỗi lần mã mới được merge vào develop, CI/CD tự đăng bản thử nghiệm `develop-moi-nhat` lên GitHub Releases. Khi mở editor, AIPSO kiểm bản này (dùng đăng nhập GitHub có sẵn trong editor). Có bản mới thì hiện thông báo **Cập nhật**: AIPSO tải file `.vsix`, kiểm SHA-256 với `SHA256SUMS.txt`, cài rồi nhắc tải lại cửa sổ. Có thể kiểm tay bằng lệnh **AIPSO: Kiểm tra bản mới**, hoặc tắt bằng `aipso.update.check`.
 
 ## Chạy từ mã nguồn khi phát triển (không cần cài lại .vsix)
 
