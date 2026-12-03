@@ -55,8 +55,8 @@ export type Ticket = z.infer<typeof Ticket>;
 export const PauseReason = z.enum(['user', 'budget', 'tickets']);
 export type PauseReason = z.infer<typeof PauseReason>;
 
-export const RunStatus = z.enum(['done', 'paused', 'failed']);
-export type RunStatus = z.infer<typeof RunStatus>;
+export const TeamRunStatus = z.enum(['done', 'paused', 'failed']);
+export type TeamRunStatus = z.infer<typeof TeamRunStatus>;
 
 const base = { seq: z.number().int().min(1), at: IsoDate, runId: z.string().min(1) };
 const ev = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) => z.object({ ...base, kind: z.literal(kind), ...shape });
@@ -79,7 +79,7 @@ export const TeamEvent = z.discriminatedUnion('kind', [
   ev('concurrency', { from: z.number().int().min(1), to: z.number().int().min(1) }),
   ev('pause', { reason: PauseReason }),
   ev('step', { step: PipelineStep, state: StepState }),
-  ev('run.end', { status: RunStatus, tokensIn: Int, tokensOut: Int, durationMs: Int }),
+  ev('run.end', { status: TeamRunStatus, tokensIn: Int, tokensOut: Int, durationMs: Int }),
 ]);
 export type TeamEvent = z.infer<typeof TeamEvent>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
