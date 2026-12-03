@@ -46,6 +46,7 @@ function deps(trusted = true) {
     runDemo: () => { calls.push('runDemo'); },
     pauseRun: () => { calls.push('pauseRun'); },
     resumeRun: () => { calls.push('resumeRun'); },
+    testAi: () => { calls.push('testAi'); },
   };
   return { d, calls };
 }
@@ -93,6 +94,11 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'run.pause' }, d);
     await routeMessage({ type: 'run.resume' }, d);
     expect(calls).toEqual(['runDemo', 'pauseRun', 'resumeRun']);
+  });
+  it('ai.probe (nút Thử kết nối AI trên M9) gọi thử kết nối, không cần Workspace Trust', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'ai.probe' }, d);
+    expect(calls).toEqual(['testAi']);
   });
   it('ready gửi trạng thái, env.recheck chạy kiểm tra lại', async () => {
     const { d, calls } = deps();

@@ -79,3 +79,41 @@ export const LlmCallRecord = z.object({
   durationMs: z.number().int().nonnegative(),
 });
 export type LlmCallRecord = z.infer<typeof LlmCallRecord>;
+
+/** Lần thử kết nối AI gần nhất (lệnh "AIPSO: Thử kết nối AI" hoặc nút trên M9). */
+export const AiProbe = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('running'), model: z.string() }),
+  z.object({
+    state: z.literal('ok'),
+    model: z.string(),
+    provider: z.string(),
+    tokensIn: z.number().int().nonnegative(),
+    tokensOut: z.number().int().nonnegative(),
+    durationMs: z.number().int().nonnegative(),
+    reply: z.string(),
+    at: z.iso.datetime(),
+  }),
+  z.object({ state: z.literal('error'), message: z.string(), at: z.iso.datetime() }),
+]);
+export type AiProbe = z.infer<typeof AiProbe>;
+
+/** Khối "AI và model" trên M9 (UC-02 bước 5): nguồn AI, gói nhanh, model từng Agent kèm kết quả kiểm. Không chứa API key. */
+export const AiStatus = z.object({
+  mode: z.enum(['subscription', 'apiKey']),
+  preset: ModelPreset,
+  apiKeySet: z.boolean(),
+  agents: z.array(
+    z.object({
+      agent: LlmAgent,
+      model: z.string(),
+      /** preset: lấy từ gói nhanh; settings: người dùng tự đặt. */
+      source: z.enum(['preset', 'settings']),
+      level: z.enum(['ok', 'warning', 'error']),
+      message: z.string().nullable(),
+    }),
+  ),
+  /** Lỗi chặn chạy (model sai, thiếu key). */
+  errors: z.array(z.string()),
+  probe: AiProbe.nullable(),
+});
+export type AiStatus = z.infer<typeof AiStatus>;
