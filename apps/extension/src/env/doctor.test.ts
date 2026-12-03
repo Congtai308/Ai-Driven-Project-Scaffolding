@@ -59,6 +59,10 @@ describe('runDoctor', () => {
     expect((await pick(map, sys, 'docker')).status).toBe('missing');
   });
 
+  it('máy 16 GB Windows chỉ báo 15,6 GB dùng được vẫn đạt', async () => {
+    expect((await pick(healthy, { ...sys, totalMemGB: 15.6 }, 'ram')).status).toBe('ok');
+  });
+
   it('RAM 8 GB thì cảnh báo, ổ đĩa dưới 5 GB thì thiếu', async () => {
     expect((await pick(healthy, { ...sys, totalMemGB: 8 }, 'ram')).status).toBe('warn');
     expect((await pick(healthy, { ...sys, freeDiskGB: 3 }, 'disk')).status).toBe('missing');

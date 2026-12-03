@@ -120,7 +120,8 @@ export async function runDoctor(exec: Exec, sys: SysInfo, now: () => Date = () =
       : check('docker', 'Docker Desktop', 'Đã cài và đang chạy', null, 'missing', false, 'Chưa cài Docker Desktop. Tải tại docker.com rồi cài bằng quyền quản trị.'));
   }
 
-  const ramOk = sys.totalMemGB >= 16;
+  // Máy 16 GB thường chỉ báo 15,x GB dùng được (phần còn lại dành cho phần cứng), nên lấy ngưỡng 15 GB.
+  const ramOk = sys.totalMemGB >= 15;
   checks.push(check('ram', 'RAM', '16 GB khi build 3 worker', `${sys.totalMemGB} GB · trống ${sys.freeMemGB} GB`, ramOk ? 'ok' : 'warn', false, ramOk ? null : 'Dưới 16 GB: AIPSO giảm số worker khi build.'));
 
   const diskOk = sys.freeDiskGB >= 5;
