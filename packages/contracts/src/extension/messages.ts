@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { EnvReport } from './env.js';
 import { ProjectFile, RunEvent } from './store.js';
 
-export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9']);
+export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
 export type ScreenId = z.infer<typeof ScreenId>;
 
 /** Màn mở tab riêng để đặt cạnh code; các màn còn lại dùng chung một tab chính. */
@@ -19,6 +19,8 @@ export const SCREEN_TITLE: Record<ScreenId, string> = {
   M7: 'Usage & hạn mức',
   M8: 'Dashboard',
   M9: 'Kiểm tra môi trường',
+  M10: 'Bộ tri thức',
+  M11: 'Duyệt giao diện',
 };
 
 /** Chỉ mở bằng trình duyệt các địa chỉ trên máy (website do AIPSO chạy). */
