@@ -50,8 +50,9 @@ Dữ liệu của từng dự án nằm trong thư mục `.aipso/` của dự á
 ## Chạy từ mã nguồn khi phát triển (không cần cài lại .vsix)
 
 ```powershell
-npm run dev:ext                    # mở VS Code chạy AIPSO từ mã nguồn
-npm run dev:ext -- --antigravity   # mở Antigravity
+npm run dev:ext                    # mở đúng editor đang chứa terminal (VS Code hoặc Antigravity)
+npm run dev:ext -- --antigravity   # ép mở Antigravity
+npm run dev:ext -- --vscode        # ép mở VS Code
 ```
 
 Lệnh build kiểu dữ liệu chung, build extension, theo dõi thay đổi và mở một cửa sổ editor riêng chạy AIPSO từ thư mục mã nguồn. Sửa mã xong, bấm **Ctrl+R** (Reload Window) trong cửa sổ đó để nạp bản mới. Không tìm thấy editor thì đặt biến `AIPSO_EDITOR_EXE` trỏ tới file `.exe` của editor.
