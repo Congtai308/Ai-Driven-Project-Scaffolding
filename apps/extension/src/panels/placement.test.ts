@@ -47,6 +47,12 @@ function deps(trusted = true) {
     pauseRun: () => { calls.push('pauseRun'); },
     resumeRun: () => { calls.push('resumeRun'); },
     testAi: () => { calls.push('testAi'); },
+    setKey: () => { calls.push('setKey'); },
+    screenData: (sc) => { calls.push(`data:${sc}`); },
+    projectAction: (id, a) => { calls.push(`project:${a}:${id}`); },
+    m1: (a) => { calls.push(`m1:${a}`); },
+    createProject: () => { calls.push('create'); },
+    saveLimits: (l) => { calls.push(`limits:${l.monthlyTokens}`); },
   };
   return { d, calls };
 }
@@ -59,15 +65,15 @@ describe('routeMessage', () => {
     expect(calls.every((c) => c.startsWith('log:'))).toBe(true);
     expect(calls).toHaveLength(2);
   });
-  it('navigate mở đúng màn', async () => {
+  it('navigate mở đúng màn rồi gửi dữ liệu của màn đó', async () => {
     const { d, calls } = deps();
     await routeMessage({ type: 'navigate', screen: 'M6' }, d);
-    expect(calls).toEqual(['open:M6']);
+    expect(calls).toEqual(['open:M6', 'data:M6']);
   });
   it('mở M9 thì chạy kiểm tra môi trường', async () => {
     const { d, calls } = deps();
     await routeMessage({ type: 'navigate', screen: 'M9' }, d);
-    expect(calls).toEqual(['open:M9', 'recheck']);
+    expect(calls).toEqual(['open:M9', 'data:M9', 'recheck']);
   });
   it('chỉ mở website localhost', async () => {
     const { d, calls } = deps();
@@ -99,6 +105,25 @@ describe('routeMessage', () => {
     const { d, calls } = deps(false);
     await routeMessage({ type: 'ai.probe' }, d);
     expect(calls).toEqual(['testAi']);
+  });
+  const ID = '7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61';
+  it('M0: mở thư mục, gỡ, tìm lại không cần Workspace Trust; khôi phục, chạy tiếp cần', async () => {
+    const { d, calls } = deps(false);
+    for (const action of ['open', 'remove', 'relocate', 'restore', 'resume']) await routeMessage({ type: 'projects.action', id: ID, action }, d);
+    expect(calls.slice(0, 3)).toEqual([`project:open:${ID}`, `project:remove:${ID}`, `project:relocate:${ID}`]);
+    expect(calls.slice(3).every((c) => c.startsWith('error:'))).toBe(true);
+  });
+  it('M1: chọn thư mục, tài liệu; tạo dự án cần Workspace Trust; M7 lưu hạn mức; Đặt key', async () => {
+    const trusted = deps(true);
+    await routeMessage({ type: 'm1.pickDir' }, trusted.d);
+    await routeMessage({ type: 'm1.pickDocs' }, trusted.d);
+    await routeMessage({ type: 'm1.create', draft: { name: 'x' } }, trusted.d);
+    await routeMessage({ type: 'limits.save', limits: { monthlyTokens: 5000000, monthlyUsd: 0, warnPercent: 80, onLimit: 'pause', perRunTokens: 0 } }, trusted.d);
+    await routeMessage({ type: 'ai.setKey' }, trusted.d);
+    expect(trusted.calls).toEqual(['m1:pickDir', 'm1:pickDocs', 'create', 'limits:5000000', 'setKey']);
+    const untrusted = deps(false);
+    await routeMessage({ type: 'm1.create', draft: {} }, untrusted.d);
+    expect(untrusted.calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
   it('ready gửi trạng thái, env.recheck chạy kiểm tra lại', async () => {
     const { d, calls } = deps();

@@ -1,9 +1,15 @@
 import { fork } from 'node:child_process';
-import { statfs } from 'node:fs/promises';
+import { readdir, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import type { AiProbe, EnvReport, ScreenId, ToWebview } from '@aipco/contracts';
+import { LLM_MODELS, MODEL_PRESETS, ProjectFile, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
+import { createProject, ProjectExistsError } from './projects/create.js';
+import { formFromDraft } from './projects/draft.js';
+import { ProjectRegistry, sameDir } from './projects/registry.js';
+import { AipsoStore } from './store/aipso-store.js';
+import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
@@ -39,7 +45,7 @@ export function activate(context: vscode.ExtensionContext): void {
       sendState: () => {
         reply(stateFor(screen));
         reply({ type: 'run.snapshot', snapshot: runner.snapshot });
-        void postAi(reply);
+        void screenData(screen, reply);
       },
       postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
@@ -47,6 +53,15 @@ export function activate(context: vscode.ExtensionContext): void {
       pauseRun: () => runner.pause(),
       resumeRun: () => runDemo(),
       testAi: () => testAi(),
+      setKey: async () => {
+        await vscode.commands.executeCommand('aipso.setApiKey');
+        await screenData('M7');
+      },
+      screenData: (sc) => screenData(sc, reply),
+      projectAction: (id, action) => projectAction(id, action),
+      m1: (action) => m1Pick(action, reply),
+      createProject: (draft) => createFromDraft(draft, reply),
+      saveLimits: (l) => saveLimits(l),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
   const panels = new PanelManager(context, handle, stateFor);
@@ -57,16 +72,214 @@ export function activate(context: vscode.ExtensionContext): void {
     post: (snapshot) => panels.post({ type: 'run.snapshot', snapshot }),
     log: (m) => log.appendLine(m),
     notify: (m) => void vscode.window.showWarningMessage(m),
+    // Sau mỗi lần chạy: sao lưu .aipso/ của dự án thật (mục 6.2), cập nhật hạn mức và M0.
+    onDone: (_status, cmd) => {
+      void (async () => {
+        if (!sameDir(cmd.projectDir, demoDir)) await backup(cmd.projectDir).catch((e: unknown) => log.appendLine(`Sao lưu lỗi: ${(e as Error).message}`));
+        await usage();
+        await screenData('M0');
+      })();
+    },
   });
+  const globalDir = context.globalStorageUri.fsPath;
+  const demoDir = join(globalDir, 'demo-project');
+  const registry = new ProjectRegistry(globalDir);
+  const aipsoVersion = String((context.extension.packageJSON as { version?: string }).version ?? '0.0.0');
+
+  /* ---------- M7 Usage và hạn mức (UC-11) ---------- */
+  const limits = (): UsageLimits => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const n = (k: string, d: number) => Math.max(0, Number(cfg.get<number>(k) ?? d) || 0);
+    return {
+      monthlyTokens: Math.floor(n('limit.monthlyTokens', 0)),
+      monthlyUsd: n('limit.monthlyUsd', 0),
+      warnPercent: Math.min(100, Math.floor(n('limit.warnPercent', 80))),
+      onLimit: cfg.get<string>('limit.onLimit') === 'warn' ? 'warn' : 'pause',
+      perRunTokens: Math.floor(n('limit.perRunTokens', 0)),
+    };
+  };
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 50);
+  status.command = 'aipso.openUsage';
+  const usage = async (): Promise<UsageReport> => {
+    const projects = (await registry.list()).map((p) => ({ name: p.name, dir: p.dir }));
+    const report = aggregateUsage(await readCalls([...projects, { name: 'Chạy thử (Agent giả)', dir: demoDir }]), new Date(), limits());
+    const l = report.limit;
+    if (l.percent === null) status.hide();
+    else {
+      status.text = `$(pulse) Hạn mức tháng ${Math.round(l.percent)}%`;
+      status.tooltip = 'AIPSO: token đã dùng trong tháng so với hạn mức bạn đặt';
+      status.backgroundColor = l.level === 'over' ? new vscode.ThemeColor('statusBarItem.errorBackground') : l.level === 'warn' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+      status.show();
+    }
+    return report;
+  };
+  /** Hết hạn mức và chọn tạm dừng: không cho chạy mới (UC-11 3a). */
+  const limitBlocks = async () => {
+    if (!blocksNewRun(await usage())) return false;
+    void vscode.window.showWarningMessage('AIPSO: đã hết hạn mức tháng. Nâng hạn mức ở Usage & hạn mức hoặc chọn "Chỉ cảnh báo".');
+    return true;
+  };
+  const saveLimits = async (l: UsageLimits) => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const g = vscode.ConfigurationTarget.Global;
+    await cfg.update('limit.monthlyTokens', l.monthlyTokens, g);
+    await cfg.update('limit.monthlyUsd', l.monthlyUsd, g);
+    await cfg.update('limit.warnPercent', l.warnPercent, g);
+    await cfg.update('limit.onLimit', l.onLimit, g);
+    await cfg.update('limit.perRunTokens', l.perRunTokens, g);
+    await screenData('M7');
+    void vscode.window.showInformationMessage('AIPSO: đã lưu hạn mức.');
+  };
+
+  /* ---------- M1 Dự án mới (UC-04) ---------- */
+  let m1Dir: string | null = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+  let m1Docs: string[] = [];
+  let m1Errors: Record<string, string> = {};
+  const hasProject = (dir: string) => new AipsoStore(dir).readJson(STORE_PATHS.project, ProjectFile).then(() => true, () => false);
+  const m1State = async (): Promise<NewProjectState> => {
+    const ai = await readAi();
+    return {
+      dir: m1Dir,
+      dirHasProject: m1Dir ? await hasProject(m1Dir) : false,
+      docs: m1Docs,
+      envMissing: (env?.checks ?? []).filter((c) => c.status === 'missing').map((c) => c.label),
+      limitOver: blocksNewRun(await usage()),
+      presets: MODEL_PRESETS,
+      modelIds: LLM_MODELS.map((m) => m.id),
+      preset: ai.status.preset,
+      models: Object.fromEntries(ai.status.agents.map((a) => [a.agent, a.model])) as NewProjectState['models'],
+      errors: m1Errors,
+    };
+  };
+  const m1Pick = async (action: 'pickDir' | 'pickDocs' | 'clearDocs', send: (m: ToWebview) => void) => {
+    if (action === 'pickDir') {
+      const r = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Chọn thư mục dự án' });
+      if (r?.[0]) m1Dir = r[0].fsPath;
+    } else if (action === 'pickDocs') {
+      const r = await vscode.window.showOpenDialog({ canSelectMany: true, openLabel: 'Chọn tài liệu yêu cầu', filters: { 'Tài liệu yêu cầu': ['md', 'txt', 'docx', 'pdf'] } });
+      if (r?.length) m1Docs = r.map((u) => u.fsPath);
+    } else m1Docs = [];
+    send({ type: 'm1.state', state: await m1State() });
+  };
+  const writeModelSettings = async (dir: string, preset: string, models: Record<string, string>) => {
+    // Settings của workspace chỉ ghi được khi thư mục dự án là thư mục đang mở.
+    const ws = vscode.workspace.workspaceFolders?.find((f) => sameDir(f.uri.fsPath, dir));
+    if (!ws) return false;
+    const cfg = vscode.workspace.getConfiguration('aipso', ws.uri);
+    await cfg.update('models.preset', preset, vscode.ConfigurationTarget.Workspace);
+    for (const [agent, model] of Object.entries(models)) await cfg.update(`models.${agent}`, model, vscode.ConfigurationTarget.Workspace);
+    return true;
+  };
+  const createFromDraft = async (draft: Record<string, unknown>, send: (m: ToWebview) => void) => {
+    const r = formFromDraft(draft, m1Dir, m1Docs);
+    if (!r.ok) {
+      m1Errors = r.errors;
+      send({ type: 'm1.state', state: await m1State() });
+      return;
+    }
+    m1Errors = {};
+    try {
+      const created = await createProject(r.form, { registry, now: () => new Date(), aipsoVersion });
+      m1Docs = [];
+      const wrote = await writeModelSettings(created.dir, r.form.preset, r.form.models);
+      if (!wrote) log.appendLine(`Dự án ${created.dir} không phải thư mục đang mở: model chọn ở M1 chưa ghi vào Settings của workspace.`);
+      open('M0');
+      await screenData('M0');
+      const pick = await vscode.window.showInformationMessage(
+        `AIPSO: đã tạo dự án "${r.form.topic.name}". Spec Agent sẽ đề xuất chức năng khi có đội Agent thật (làm theo sheet).`,
+        ...(vscode.workspace.workspaceFolders?.some((f) => sameDir(f.uri.fsPath, created.dir)) ? [] : ['Mở thư mục']),
+      );
+      if (pick === 'Mở thư mục') await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(created.dir), { forceNewWindow: true });
+    } catch (e) {
+      if (e instanceof ProjectExistsError) {
+        const p = await new AipsoStore(e.dir).readJson(STORE_PATHS.project, ProjectFile);
+        await registry.upsert({ id: p.id, name: p.name, dir: e.dir });
+        open('M0');
+        await screenData('M0');
+        void vscode.window.showInformationMessage(`AIPSO: thư mục đã có dự án "${p.name}", đã mở dự án đó thay vì tạo mới.`);
+        return;
+      }
+      void vscode.window.showErrorMessage(`AIPSO: chưa tạo được dự án. ${(e as Error).message}`);
+    }
+  };
+
+  /* ---------- M0 Tất cả dự án, sao lưu (UC-03, UC-13) ---------- */
+  const backupLimits = () => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    return { maxRuns: Math.max(1, Math.floor(cfg.get<number>('backup.maxRuns') ?? 20)), maxMB: Math.max(1, cfg.get<number>('backup.maxMB') ?? 500) };
+  };
+  const backup = async (dir: string) => {
+    const store = new AipsoStore(dir);
+    const p = await store.readJson(STORE_PATHS.project, ProjectFile);
+    const runs = (await readdir(join(store.root, 'runs')).catch(() => [] as string[])).sort();
+    const runId = runs.at(-1) ?? new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+    await backupAipso(dir, registry.backupRoot, p.id, runId, backupLimits());
+  };
+  const restore = async (id: string, dir: string) => {
+    const b = await latestBackup(registry.backupRoot, id);
+    if (!b) return void vscode.window.showWarningMessage('AIPSO: không còn bản sao của dự án này.');
+    try {
+      await restoreAipso(b, dir);
+      void vscode.window.showInformationMessage('AIPSO: đã khôi phục .aipso/ từ bản sao gần nhất.');
+    } catch (e) {
+      void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
+    }
+  };
+  const projectAction = async (id: string, action: string) => {
+    const entry = await registry.get(id);
+    if (!entry) return;
+    if (action === 'open') await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(entry.dir), { forceNewWindow: true });
+    else if (action === 'remove') await registry.remove(id);
+    else if (action === 'relocate') {
+      const r = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Chọn thư mục mới của dự án' });
+      if (r?.[0]) {
+        const p = await new AipsoStore(r[0].fsPath).readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
+        if (p?.id === id) await registry.upsert({ id, name: p.name, dir: r[0].fsPath });
+        else void vscode.window.showWarningMessage('AIPSO: thư mục này không chứa dự án đó (khác id trong .aipso/project.json).');
+      }
+    } else if (action === 'restore') await restore(id, entry.dir);
+    else if (!(await limitBlocks())) {
+      void vscode.window.showInformationMessage('AIPSO: đội Agent thật chưa có trong bản này (làm theo sheet). Dùng "Chạy thử đội Agent" để xem điều phối.');
+    }
+    await screenData('M0');
+  };
+  /** Mở thư mục đã có .aipso/ thì thêm vào chỉ mục; mất .aipso/ mà còn bản sao thì hỏi khôi phục (UC-13). */
+  const registerWorkspace = async () => {
+    for (const f of vscode.workspace.workspaceFolders ?? []) {
+      const dir = f.uri.fsPath;
+      const p = await new AipsoStore(dir).readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
+      if (p) {
+        await registry.upsert({ id: p.id, name: p.name, dir });
+        continue;
+      }
+      const known = await registry.findByDir(dir);
+      if (known && (await latestBackup(registry.backupRoot, known.id))) {
+        const pick = await vscode.window.showWarningMessage('Phát hiện dữ liệu AIPSO của dự án này bị xóa. Khôi phục?', 'Khôi phục');
+        if (pick === 'Khôi phục' && vscode.workspace.isTrusted) await restore(known.id, dir);
+      }
+    }
+  };
+
+  /** Dữ liệu của màn vừa mở. */
+  const screenData = async (screen: ScreenId, send: (m: ToWebview) => void = (m) => panels.post(m)) => {
+    if (screen === 'M0') send({ type: 'projects.list', projects: await registry.summaries() });
+    else if (screen === 'M1') send({ type: 'm1.state', state: await m1State() });
+    else if (screen === 'M7') {
+      const ai = (await readAi()).status;
+      send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
+    } else if (screen === 'M9') await postAi(send);
+  };
+
   // Chạy thử bằng Agent giả: dự án nằm trong globalStorage, không ghi vào workspace. Chạy tiếp cũng là lệnh này (checkpoint bỏ qua phần đã đạt).
-  const runDemo = () => {
+  const runDemo = async () => {
     if (!vscode.workspace.isTrusted) {
       void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
       return;
     }
+    if (await limitBlocks()) return;
     open('M3');
     const keepRuns = vscode.workspace.getConfiguration('aipso').get<number>('backup.maxRuns') ?? 20;
-    runner.start({ type: 'start', projectDir: join(context.globalStorageUri.fsPath, 'demo-project'), untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
+    runner.start({ type: 'start', projectDir: demoDir, untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
   };
   /** Lần thử kết nối AI gần nhất, hiện trên M9. */
   let aiProbe: AiProbe | null = null;
@@ -124,6 +337,7 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   };
   registerUpdater(context, log);
+  void registerWorkspace().then(() => usage()).catch((e: unknown) => log.appendLine(`Lỗi đọc dự án: ${(e as Error).message}`));
   const open = (screen: ScreenId) => {
     current = screen;
     panels.open(screen);
@@ -137,6 +351,8 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     log,
     panels,
+    status,
+    vscode.commands.registerCommand('aipso.openUsage', () => open('M7')),
     vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw, reply) => handle(raw, current, reply))),
     vscode.commands.registerCommand('aipso.newProject', () => open('M1')),
     vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
