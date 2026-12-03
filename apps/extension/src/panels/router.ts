@@ -12,6 +12,8 @@ export type RouteDeps = {
   runDemo: () => void;
   pauseRun: () => void;
   resumeRun: () => void;
+  /** Thử kết nối AI: gọi AI 1 lượt ngắn trong thư mục tạm, không đụng workspace nên không cần Workspace Trust. */
+  testAi: () => void | Promise<void>;
 };
 
 /** Xử lý thông điệp từ webview. Sai kiểu thì ghi log và bỏ qua, không ném lỗi. */
@@ -35,6 +37,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'env.recheck':
       await d.recheck();
+      return;
+    case 'ai.probe':
+      await d.testAi();
       return;
     case 'run.pause':
       d.pauseRun();

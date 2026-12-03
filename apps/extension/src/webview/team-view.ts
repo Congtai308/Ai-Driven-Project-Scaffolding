@@ -11,7 +11,7 @@ export const STEP_NAMES: Record<PipelineStep, string> = {
 const STEPS: PipelineStep[] = ['analyze', 'design', 'scaffold', 'build'];
 const GATES: GateId[] = ['G1', 'G2a', 'G2', 'G3', 'G4'];
 
-const AGENT_NAME: Record<string, string> = {
+export const AGENT_NAME: Record<string, string> = {
   orchestrator: 'Agent tổng', extract: 'Trích xuất', spec: 'Spec', domain: 'Mô hình nghiệp vụ', accept: 'Tiêu chí chấp nhận',
   critic: 'Phản biện', arch: 'Kiến trúc', design: 'Thiết kế module', ux: 'UX/UI', scaffold: 'Scaffold', validator: 'Validator',
   fix: 'Sửa khung', build: 'Build',
@@ -26,8 +26,11 @@ const PAUSE: Record<string, string> = {
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
 };
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(1)} giây` : '–');
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Số kiểu Việt Nam: 12.500 (không phụ thuộc ICU của trình duyệt). */
+const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const dash = (n: number) => (n ? num(n) : '–');
+const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(1).replace('.', ',')} giây` : '–');
 
 export function renderTeam(s: TeamSnapshot): string {
   const steps = STEPS.map((st) => `<li class="step ${s.steps[st]}"><b>${esc(STEP_NAMES[st])}</b> · ${esc(STEP_STATE[s.steps[st]] ?? s.steps[st])}</li>`).join('');
@@ -37,7 +40,7 @@ export function renderTeam(s: TeamSnapshot): string {
     return `<span class="chip ${cls}">${g} ${text}</span>`;
   }).join(' ');
   const rows = Object.entries(s.tasks)
-    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td></tr>`)
+    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td><td>${dash(t.tokensIn)}</td><td>${dash(t.tokensOut)}</td><td>${t.calls ? `${t.cacheHits}/${t.calls}` : '–'}</td></tr>`)
     .join('');
   const tickets = s.tickets.length
     ? `<ul class="tickets">${s.tickets
@@ -46,16 +49,20 @@ export function renderTeam(s: TeamSnapshot): string {
     : '<p class="muted">Chưa có phiếu.</p>';
   const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
   const pause = s.status === 'paused' && s.pauseReason ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}</p>` : '';
+  const usage = s.calls
+    ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`
+    : '';
   return `<div class="team">
-<div class="actions"><span class="run-state">${RUN_STATE[s.status]}${s.tokens ? ` · ${s.tokens} token` : ''}</span>
+<div class="actions"><span class="run-state">${RUN_STATE[s.status]}</span>
 <button type="button" class="primary" data-action="run.demo">Chạy thử (Agent giả)</button>
 <button type="button" data-action="run.pause">Tạm dừng</button>
 <button type="button" data-action="run.resume">Chạy tiếp</button></div>
 ${pause}
+${usage}
 <ol class="steps">${steps}</ol>
 <p class="gates">${gates}</p>
-<table><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="6" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table>
+<div class="scroll"><table><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th><th scope="col">Token vào</th><th scope="col">Token ra</th><th scope="col">Cache</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div>
 <h2>Phiếu</h2>
 ${tickets}
 </div>`;

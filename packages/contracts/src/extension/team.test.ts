@@ -70,6 +70,16 @@ describe('reduceTeam', () => {
     expect(s.pauseDetail).toBeNull();
   });
 
+  it('call cộng token vào việc và tổng; trúng cache đếm riêng', () => {
+    let s = reduceTeam(emptySnapshot(), ev({ kind: 'task.start', taskId: 'spec', agent: 'spec', step: 'analyze', attempt: 1, level: 'normal' }));
+    s = reduceTeam(s, ev({ kind: 'call', taskId: 'spec', tokensIn: 100, tokensOut: 20, cacheHit: false }));
+    s = reduceTeam(s, ev({ kind: 'call', taskId: 'spec', tokensIn: 0, tokensOut: 0, cacheHit: true }));
+    expect(s.tasks.spec).toMatchObject({ tokensIn: 100, tokensOut: 20, calls: 2, cacheHits: 1 });
+    expect(s).toMatchObject({ tokens: 120, tokensIn: 100, tokensOut: 20, calls: 2, cacheHits: 1 });
+    s = reduceTeam(s, ev({ kind: 'task.start', taskId: 'spec', agent: 'spec', step: 'analyze', attempt: 2, level: 'fix-from-log' }));
+    expect(s.tasks.spec).toMatchObject({ tokensIn: 100, calls: 2 });
+  });
+
   it('không sửa snapshot đầu vào', () => {
     const s = emptySnapshot();
     const before = structuredClone(s);

@@ -79,3 +79,17 @@ describe('startRun với AI', () => {
     expect(pause.event).toMatchObject({ reason: 'ai', detail: 'Claude Code chưa đăng nhập' });
   });
 });
+
+describe('startRun dọn lần chạy cũ', () => {
+  it('keepRuns 1: chạy 2 lần chỉ còn thư mục của lần mới nhất', async () => {
+    const run = async (day: string) => {
+      const sent: RunnerMessage[] = [];
+      await startRun({ ...cmd(), keepRuns: 1 }, { send: (m) => sent.push(m), control: { paused: false }, delayMs: 0, now: () => new Date(`${day}T00:00:00.000Z`) });
+      return (sent.find((m) => m.type === 'event') as Extract<RunnerMessage, { type: 'event' }>).event.runId;
+    };
+    await run('2026-12-01');
+    const second = await run('2026-12-02');
+    const { readdir } = await import('node:fs/promises');
+    expect(await readdir(join(dir, '.aipso', 'runs'))).toEqual([second]);
+  });
+});

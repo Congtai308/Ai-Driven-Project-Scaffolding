@@ -20,7 +20,9 @@ export type AiRunConfig = z.infer<typeof AiRunConfig>;
 
 /** Extension → tiến trình con của bộ chạy (IPC). */
 export const RunnerCommand = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('start'), projectDir: z.string().min(1), untilStep: PipelineStep, demo: z.boolean(), ai: AiRunConfig.optional() }),
+  z.object({ type: z.literal('start'), projectDir: z.string().min(1), untilStep: PipelineStep, demo: z.boolean(), ai: AiRunConfig.optional(),
+    /** Giữ bấy nhiêu lần chạy mới nhất trong runs/ (dự án chạy thử trong globalStorage, theo aipso.backup.maxRuns). */
+    keepRuns: z.number().int().min(1).optional() }),
   z.object({ type: z.literal('pause') }),
   /** Thử kết nối AI: 1 lời gọi ngắn bằng model của Agent Trích xuất. */
   z.object({ type: z.literal('probe'), ai: AiRunConfig }),

@@ -106,6 +106,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     });
     await queue;
     await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut });
+    if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {
     deps.send({ type: 'error', message: msg(e) });

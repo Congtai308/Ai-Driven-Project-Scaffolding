@@ -11,6 +11,7 @@
 | *(chưa có – Build Agent đang làm)* | | | | |
 
 ## 04/12/2026
+- **M9 "AI và model", token trên M3, sửa SRS:** M9 hiện nguồn AI, gói nhanh, model từng Agent kèm kết quả kiểm và lần thử kết nối gần nhất (UC-02 bước 5); M3 hiện token vào, ra, số lần trúng cache theo từng việc; bước đang dở ghi "tạm dừng" khi dừng; dự án chạy thử giữ tối đa `aipso.backup.maxRuns` lần chạy. SRS sửa theo quyết định Tech Lead: bỏ ngân sách mặc định 800.000 token (NFR-03), bỏ "nhiệt độ thấp", FR-26 ghi model từ chối thì tạm dừng và báo, không tự đổi model. 300/300 test.
 - **Cầu nối AI cho đội Agent (S2-03, phần chung):** bảng năng lực model và ba gói nhanh (FR-26), model sai thì không cho chạy và không tự đổi model; nấc "đổi model mạnh hơn" dùng model cấp kế tiếp (FR-43); cache theo model, phiên bản prompt và đầu vào, prompt caching cho system prompt (NFR-03); mỗi lời gọi ghi model, phiên bản prompt, token (NFR-04); đầu ra bị cắt tính là trượt lần thử (NFR-05); 429 chờ rồi chạy tiếp; chưa đăng nhập Claude, sai key, model không dùng được thì tạm dừng và báo cần làm gì. Lệnh "AIPSO: Thử kết nối AI". Lệch SRS đã báo Tech Lead: không có ngân sách mặc định 800.000 token (theo quyết định 03/12), không đặt nhiệt độ (model 5.x không nhận), không bật tự đổi model khi model từ chối.
 
 ## 03/12/2026

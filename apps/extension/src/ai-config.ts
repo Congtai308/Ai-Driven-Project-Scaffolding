@@ -1,4 +1,4 @@
-import { checkModels, LLM_AGENTS, ModelPreset, resolveModels, type AgentModels, type AiRunConfig } from '@aipco/contracts';
+import { checkModels, LLM_AGENTS, ModelPreset, resolveModels, type AgentModels, type AiRunConfig, type AiStatus } from '@aipco/contracts';
 
 /** Phần Settings "aipso" cần đọc; tách khỏi vscode để test. isSet: người dùng tự đặt (không phải giá trị mặc định). */
 export interface SettingsReader {
@@ -11,6 +11,8 @@ export interface AiConfigResult {
   ai?: AiRunConfig;
   errors: string[];
   warnings: string[];
+  /** Cho khối "AI và model" trên M9; không chứa API key. */
+  status: Omit<AiStatus, 'probe'>;
 }
 
 /** Cấu hình AI cho bộ chạy (mục 7 SRS): chế độ, model từng Agent theo gói nhanh và Settings, API key (chỉ chế độ apiKey). */
@@ -27,8 +29,18 @@ export function readAiConfig(s: SettingsReader, storedKey: string | undefined, c
   const errors = issues.filter((i) => i.level === 'error').map((i) => i.message);
   const warnings = issues.filter((i) => i.level === 'warning').map((i) => i.message);
   if (mode === 'apiKey' && !storedKey) errors.push('Chế độ AI là apiKey nhưng chưa có API key. Chạy lệnh "AIPSO: Đặt API key".');
-  if (errors.length) return { errors, warnings };
+  const status: AiConfigResult['status'] = {
+    mode,
+    preset,
+    apiKeySet: !!storedKey,
+    agents: LLM_AGENTS.map((agent) => {
+      const issue = issues.find((i) => i.agent === agent);
+      return { agent, model: models[agent], source: agent in overrides ? 'settings' : 'preset', level: issue?.level ?? 'ok', message: issue?.message ?? null };
+    }),
+    errors,
+  };
+  if (errors.length) return { errors, warnings, status };
   const ai: AiRunConfig = { mode, models, cacheDir };
   if (mode === 'apiKey') ai.apiKey = storedKey;
-  return { ai, errors, warnings };
+  return { ai, errors, warnings, status };
 }

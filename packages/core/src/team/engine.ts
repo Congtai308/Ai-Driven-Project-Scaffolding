@@ -65,7 +65,15 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   let tokensIn = 0;
   let tokensOut = 0;
   const emit = (e: TeamEventInput) => o.onEvent?.({ ...e, seq: ++seq, at: iso(), runId } as TeamEvent);
+  const stepState = new Map<PipelineStep, StepState>();
+  const setStep = (step: PipelineStep, state: StepState) => {
+    if (stepState.get(step) === state) return;
+    stepState.set(step, state);
+    emit({ kind: 'step', step, state });
+  };
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
+    // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
+    if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
     if (pauseReason) emit(pauseReason === 'ai' && aiDetail ? { kind: 'pause', reason: pauseReason, detail: aiDetail } : { kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
     return { status, tokensIn, tokensOut, pauseReason };
@@ -108,12 +116,6 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const handled = new Set<string>();
   let ticketsBlocked = false;
 
-  const stepState = new Map<PipelineStep, StepState>();
-  const setStep = (step: PipelineStep, state: StepState) => {
-    if (stepState.get(step) === state) return;
-    stepState.set(step, state);
-    emit({ kind: 'step', step, state });
-  };
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
