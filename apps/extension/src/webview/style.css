@@ -85,3 +85,21 @@ td.hint { color: var(--vscode-descriptionForeground); }
   border-radius: 6px;
   margin-bottom: 12px;
 }
+
+/* M3 Đội Agent */
+.team .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.team .run-state { font-weight: 600; margin-right: auto; }
+.team ol.steps { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.team li.step { border-top: 3px solid var(--vscode-panel-border, var(--vscode-editorWidget-border)); padding-top: 6px; }
+.team li.step.running { border-top-color: var(--vscode-progressBar-background, var(--warn)); }
+.team li.step.done { border-top-color: var(--pos); }
+.team li.step.failed { border-top-color: var(--neg); }
+.team .gates { display: flex; gap: 6px; flex-wrap: wrap; }
+.team .chip.task-running, .team .chip.task-retrying { color: var(--warn); }
+.team .chip.task-done, .team .chip.task-skipped { color: var(--pos); }
+.team .chip.task-failed { color: var(--neg); }
+.team .chip.task-waiting { color: var(--vscode-descriptionForeground); }
+.team ul.tickets { padding-left: 18px; }
+.team ul.tickets li { margin-bottom: 6px; }
+.team .note { border-left: 3px solid var(--warn); padding: 4px 10px; }
+.team h2 { font-size: 1.1em; margin: 16px 0 6px; }

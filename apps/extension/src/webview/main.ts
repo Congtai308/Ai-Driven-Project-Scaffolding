@@ -1,6 +1,8 @@
-// Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, bảng Kiểm tra môi trường (M9).
+// Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
+import type { TeamSnapshot } from '@aipco/contracts';
 import './style.css';
+import { renderTeam } from './team-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -8,6 +10,7 @@ type Incoming =
   | { type: 'state'; screen: string; env: EnvReport | null }
   | { type: 'env.report'; report: EnvReport }
   | { type: 'error'; message: string }
+  | { type: 'run.snapshot'; snapshot: TeamSnapshot }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -60,11 +63,27 @@ function envTable(report: EnvReport): HTMLElement {
 }
 
 let env: EnvReport | null = null;
+let team: TeamSnapshot | null = null;
+
+function teamView(): HTMLElement {
+  const box = el('section', { class: 'team-box' });
+  box.innerHTML = team ? renderTeam(team) : '<p class="muted">Đang tải…</p>';
+  box.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
+    if (b) vscode.postMessage({ type: b.dataset.action });
+  });
+  return box;
+}
+
 function screen(id: string): void {
   document.body.dataset.screen = id;
   const head = el('header', {}, el('h1', {}, TITLE[id] ?? id));
   if (id === 'M9') {
     app.replaceChildren(head, env ? envTable(env) : el('p', { class: 'muted' }, 'Đang kiểm tra môi trường…'));
+    return;
+  }
+  if (id === 'M3') {
+    app.replaceChildren(head, teamView());
     return;
   }
   app.replaceChildren(head, el('div', { class: 'card' }, el('b', {}, 'Đang làm'), el('p', { class: 'muted' }, 'Màn hình này đang được xây dựng theo mockup đã duyệt.')));
@@ -79,6 +98,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'env.report' && 'report' in m) {
     env = m.report;
     if (document.body.dataset.screen === 'M9') screen('M9');
+  } else if (m.type === 'run.snapshot' && 'snapshot' in m) {
+    team = m.snapshot;
+    if (document.body.dataset.screen === 'M3') screen('M3');
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);

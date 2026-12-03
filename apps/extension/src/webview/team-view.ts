@@ -1,0 +1,60 @@
+// Màn M3 (Đội Agent) vẽ từ TeamSnapshot. Chỉ import kiểu để webview không phải gộp zod.
+import type { GateId, PipelineStep, TeamSnapshot } from '@aipco/contracts';
+
+/** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
+export const STEP_NAMES: Record<PipelineStep, string> = {
+  analyze: 'Phân tích yêu cầu',
+  design: 'Kiến trúc và giao diện',
+  scaffold: 'Dựng khung project',
+  build: 'Build đủ chức năng',
+};
+const STEPS: PipelineStep[] = ['analyze', 'design', 'scaffold', 'build'];
+const GATES: GateId[] = ['G1', 'G2a', 'G2', 'G3', 'G4'];
+
+const AGENT_NAME: Record<string, string> = {
+  orchestrator: 'Agent tổng', extract: 'Trích xuất', spec: 'Spec', domain: 'Mô hình nghiệp vụ', accept: 'Tiêu chí chấp nhận',
+  critic: 'Phản biện', arch: 'Kiến trúc', design: 'Thiết kế module', ux: 'UX/UI', scaffold: 'Scaffold', validator: 'Validator',
+  fix: 'Sửa khung', build: 'Build',
+};
+const TASK_STATE: Record<string, string> = { waiting: 'Chờ', running: 'Đang làm', done: 'Xong', skipped: 'Đã có, bỏ qua', retrying: 'Làm lại', failed: 'Lỗi' };
+const STEP_STATE: Record<string, string> = { pending: 'chờ', running: 'đang làm', done: 'xong', paused: 'tạm dừng', failed: 'lỗi' };
+const RUN_STATE: Record<TeamSnapshot['status'], string> = { idle: 'Chưa chạy', running: 'Đang chạy', paused: 'Tạm dừng', done: 'Xong', failed: 'Lỗi' };
+const PAUSE: Record<string, string> = {
+  user: 'Bạn đã tạm dừng',
+  budget: 'Chạm ngân sách bạn đặt',
+  tickets: 'Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết',
+};
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(1)} giây` : '–');
+
+export function renderTeam(s: TeamSnapshot): string {
+  const steps = STEPS.map((st) => `<li class="step ${s.steps[st]}"><b>${esc(STEP_NAMES[st])}</b> · ${esc(STEP_STATE[s.steps[st]] ?? s.steps[st])}</li>`).join('');
+  const gates = GATES.map((g) => {
+    const v = s.gates[g];
+    const [cls, text] = v === true ? ['ok', 'đạt'] : v === false ? ['missing', 'trượt'] : ['optional', 'chưa'];
+    return `<span class="chip ${cls}">${g} ${text}</span>`;
+  }).join(' ');
+  const rows = Object.entries(s.tasks)
+    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td></tr>`)
+    .join('');
+  const tickets = s.tickets.length
+    ? `<ul class="tickets">${s.tickets
+        .map((t) => `<li><span>${esc(t.title)}</span> <span class="muted">gửi ${esc(AGENT_NAME[t.toAgent] ?? t.toAgent)}</span> <span class="chip ${t.status === 'closed' ? 'ok' : 'warn'}">${t.status === 'closed' ? 'Đã sửa' : 'Đang mở'}</span></li>`)
+        .join('')}</ul>`
+    : '<p class="muted">Chưa có phiếu.</p>';
+  const pause = s.status === 'paused' && s.pauseReason ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}</p>` : '';
+  return `<div class="team">
+<div class="actions"><span class="run-state">${RUN_STATE[s.status]}${s.tokens ? ` · ${s.tokens} token` : ''}</span>
+<button type="button" class="primary" data-action="run.demo">Chạy thử (Agent giả)</button>
+<button type="button" data-action="run.pause">Tạm dừng</button>
+<button type="button" data-action="run.resume">Chạy tiếp</button></div>
+${pause}
+<ol class="steps">${steps}</ol>
+<p class="gates">${gates}</p>
+<table><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="6" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table>
+<h2>Phiếu</h2>
+${tickets}
+</div>`;
+}

@@ -52,6 +52,10 @@
       {
         "command": "aipso.checkUpdate",
         "title": "AIPSO: Kiểm tra bản mới"
+      },
+      {
+        "command": "aipso.runDemo",
+        "title": "AIPSO: Chạy thử đội Agent (Agent giả)"
       }
     ],
     "viewsContainers": {
