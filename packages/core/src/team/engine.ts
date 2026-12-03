@@ -11,7 +11,7 @@ import {
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../util';
 import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
-import { RateLimitError, type AgentContext, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
+import { AiUnavailableError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
 
 /** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
 export interface TeamBudget {
@@ -34,7 +34,7 @@ export interface TeamOptions {
   concurrency?: number;
   budget?: TeamBudget;
   maxTicketRounds?: number;
-  llm?: (req: CallRequest) => Promise<CallResult>;
+  llm?: (req: CallRequest, who: CallerInfo) => Promise<CallResult>;
   control?: TeamControl;
   onEvent?: (e: TeamEvent) => void;
 }
@@ -66,7 +66,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   let tokensOut = 0;
   const emit = (e: TeamEventInput) => o.onEvent?.({ ...e, seq: ++seq, at: iso(), runId } as TeamEvent);
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
-    if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
+    if (pauseReason) emit(pauseReason === 'ai' && aiDetail ? { kind: 'pause', reason: pauseReason, detail: aiDetail } : { kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
     return { status, tokensIn, tokensOut, pauseReason };
   };
@@ -116,6 +116,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   };
 
   let stop: PauseReason | null = null;
+  let aiDetail: string | undefined;
   let fatal = false;
   const checkBudget = () => {
     if (budget.maxTokens !== undefined && tokensIn + tokensOut > budget.maxTokens) stop ??= 'budget';
@@ -217,8 +218,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         emit({ kind: 'ticket.open', ticket: tk });
       },
       call: async (req) => {
-        if (!o.llm) throw new Error('Chưa cấu hình AI cho bộ chạy');
-        const res = await o.llm(req);
+        if (!o.llm) throw new AiUnavailableError('Chưa cấu hình AI cho bộ chạy');
+        const res = await o.llm(req, { agent: t.agent, taskId: t.id, level });
         tokensIn += res.tokensIn;
         tokensOut += res.tokensOut;
         emit({ kind: 'call', taskId: t.id, tokensIn: res.tokensIn, tokensOut: res.tokensOut, cacheHit: res.cacheHit });
@@ -242,6 +243,15 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         }
         await Promise.all(writes);
         await clock.sleep(waitMs);
+        r.status = 'pending';
+        return;
+      }
+      if (e instanceof AiUnavailableError) {
+        // Làm lại không khỏi: dừng ngay, không tính lần thử, giữ lời nhắn cho người dùng.
+        r.attempt--;
+        await Promise.all(writes);
+        aiDetail ??= e.message;
+        stop ??= 'ai';
         r.status = 'pending';
         return;
       }

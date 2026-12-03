@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sha256, stableJson } from '../util';
 import { levelFor, runTeam, type TeamOptions } from './engine';
 import { MemoryStore } from './memory-store';
-import { RateLimitError, type AgentContext, type TeamTask } from './types';
+import { AiUnavailableError, RateLimitError, type AgentContext, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 
@@ -197,6 +197,32 @@ describe('runTeam', () => {
     expect(of(events, 'concurrency')).toMatchObject([{ from: 3, to: 2 }]);
     expect(clock.t).toBeGreaterThanOrEqual(5000);
     expect(of(events, 'retry')).toHaveLength(0);
+  });
+
+  it('AI không dùng được → tạm dừng ngay lý do ai kèm lời nhắn, không làm lại, chạy lại thì làm tiếp', async () => {
+    let calls = 0;
+    const store = new MemoryStore();
+    const a = task('a', [], { run: async () => { calls++; throw new AiUnavailableError('Claude Code chưa đăng nhập'); } });
+    const first = await go([a, task('b', [])], { concurrency: 1 }, store);
+    expect(calls).toBe(1);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'ai' });
+    expect(of(first.events, 'pause')).toMatchObject([{ reason: 'ai', detail: 'Claude Code chưa đăng nhập' }]);
+    expect(of(first.events, 'retry')).toHaveLength(0);
+    const again = await go([task('a', []), task('b', [])], {}, store);
+    expect(again.res.status).toBe('done');
+  });
+
+  it('llm nhận Agent, việc và nấc làm lại của lời gọi; lời gọi trúng cache không cộng token', async () => {
+    const seen: unknown[] = [];
+    const llm: TeamOptions['llm'] = async (req, who) => {
+      seen.push({ promptVersion: req.promptVersion, ...who });
+      return { text: '{}', tokensIn: 0, tokensOut: 0, cacheHit: true };
+    };
+    const a = task('a', [], { agent: 'critic', run: async (ctx) => { await ctx.call({ promptVersion: 'critic.v1', system: 's', user: 'u' }); return { v: 1 }; } });
+    const { res, events } = await go([a], { llm });
+    expect(seen).toEqual([{ promptVersion: 'critic.v1', agent: 'critic', taskId: 'a', level: 'normal' }]);
+    expect(of(events, 'call')).toMatchObject([{ cacheHit: true, tokensIn: 0 }]);
+    expect(res.tokensIn).toBe(0);
   });
 
   it('control.paused giữa chừng → paused user; chạy lần 2 không chạy lại việc đã done', async () => {
