@@ -1,6 +1,9 @@
 // Chọn editor để chạy AIPSO từ mã nguồn.
 // Thứ tự: cờ --vscode/--antigravity > biến AIPSO_EDITOR_EXE > editor đang mở terminal này > VS Code > Antigravity.
-import { join } from 'node:path';
+// Sản phẩm chỉ chạy trên Windows: luôn ghép đường dẫn kiểu Windows (kể cả khi test trên CI Linux).
+import { win32 } from 'node:path';
+
+const { join } = win32;
 
 function candidates(env) {
   const local = env.LOCALAPPDATA ?? '';
