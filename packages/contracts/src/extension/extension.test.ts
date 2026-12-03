@@ -9,6 +9,8 @@ import {
   PIPELINE_STEPS,
   ProjectFile,
   SCREEN_TITLE,
+  STEP_LABEL,
+  ScreenId,
   STORE_GITIGNORE,
   STORE_PATHS,
 } from './index.js';
@@ -33,6 +35,10 @@ const env = (overrides: Record<string, 'ok' | 'missing' | 'warn' | 'optional'>):
 describe('luồng 4 bước', () => {
   it('có đúng 4 bước theo thứ tự', () => {
     expect(PIPELINE_STEPS).toEqual(['analyze', 'design', 'scaffold', 'build']);
+  });
+  it('nhãn bước theo SRS', () => {
+    expect(STEP_LABEL.design).toBe('Kiến trúc và giao diện');
+    expect(STEP_LABEL.build).toBe('Build đủ chức năng');
   });
   it('nextStep trả bước đầu tiên chưa xong', () => {
     expect(nextStep({ analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' })).toBe('design');
@@ -92,6 +98,11 @@ describe('thông điệp webview', () => {
   });
   it('M3 và M8 mở tab riêng, có tiêu đề tiếng Việt', () => {
     expect(OWN_TAB_SCREENS).toEqual(['M3', 'M8']);
+  });
+  it('có M10 Bộ tri thức và M11 Duyệt giao diện', () => {
+    expect(ScreenId.options).toContain('M10');
+    expect(SCREEN_TITLE.M11).toBe('Duyệt giao diện');
+    expect(parseToExtension({ type: 'navigate', screen: 'M11' })).toEqual({ type: 'navigate', screen: 'M11' });
     expect(SCREEN_TITLE.M1).toBe('Dự án mới');
   });
 });

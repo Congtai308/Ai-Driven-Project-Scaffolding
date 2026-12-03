@@ -1,0 +1,55 @@
+# AIPSO – AI-driven Project Scaffolding Orchestrator
+
+Extension cho VS Code và Antigravity. Từ yêu cầu phần mềm, đội Agent AI phân tích yêu cầu, chọn kiến trúc phù hợp, thiết kế giao diện và dựng khung project chạy được theo best practice.
+
+## Yêu cầu
+
+- Windows 10 hoặc 11 (64-bit).
+- VS Code từ 1.107 hoặc Antigravity từ 2.6.
+- Node.js 22, Git 2.40 trở lên, Claude Code (đã đăng nhập) hoặc API key Anthropic. Extension kiểm tra và hướng dẫn cài khi thiếu.
+- Docker Desktop cho bước dựng khung và build; 16 GB RAM khi build với 3 worker.
+
+## Cài đặt từ file .vsix
+
+**VS Code:** mở khung Extensions, bấm `…` ở góc trên, chọn **Install from VSIX…** và chọn `aipso.vsix`. Hoặc chạy:
+
+```powershell
+code --install-extension aipso.vsix --force
+```
+
+**Antigravity:** Extensions, bấm `…`, chọn **Install from VSIX…** và chọn `aipso.vsix`.
+
+Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên trái.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| AIPSO: Dự án mới | Mở màn Dự án mới |
+| AIPSO: Tất cả dự án | Mở danh sách dự án |
+| AIPSO: Đội Agent | Mở tab Đội Agent |
+| AIPSO: Dashboard | Mở tab Dashboard |
+| AIPSO: Kiểm tra môi trường | Kiểm Git, Node, Claude Code, Docker, RAM, ổ đĩa, GitHub |
+| AIPSO: Đặt API key | Lưu API key Anthropic vào SecretStorage của editor |
+
+## Settings
+
+| Khóa | Mặc định | Ý nghĩa |
+|---|---|---|
+| `aipso.ai.mode` | `subscription` | `subscription`: dùng gói Claude đang đăng nhập. `apiKey`: dùng API key |
+| `aipso.models.preset` | `balanced` | Gói model nhanh: `saving`, `balanced`, `strongest` |
+| `aipso.models.<agent>` | xem Settings | Model riêng cho từng Agent: extract, spec, domain, accept, critic, arch, design, ux, fix, build |
+| `aipso.workers` | 3 | Số worker build song song (1–6) |
+| `aipso.backup.maxRuns` | 20 | Số lần chạy giữ bản sao `.aipso/` |
+| `aipso.backup.maxMB` | 500 | Dung lượng tối đa của bản sao (MB) |
+
+## Dữ liệu
+
+Dữ liệu của từng dự án nằm trong thư mục `.aipso/` của dự án đó. Không có bí mật trong `.aipso/`; API key nằm trong SecretStorage, quyền GitHub do editor giữ. Thư mục chưa được tin cậy (Workspace Trust) thì AIPSO chỉ cho xem, không chạy Agent.
+
+## Đóng gói từ mã nguồn
+
+```powershell
+npm ci
+npm run package:ext   # tạo apps/extension/dist/aipso.vsix
+```

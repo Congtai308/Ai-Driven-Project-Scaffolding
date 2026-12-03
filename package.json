@@ -15,7 +15,8 @@
     "packages/core",
     "apps/api",
     "apps/worker",
-    "apps/web"
+    "apps/web",
+    "apps/extension"
   ],
   "scripts": {
     "build:packages": "npm run build -w @aipco/blueprint -w @aipco/contracts -w @aipco/llm -w @aipco/db -w @aipco/core",
@@ -31,7 +32,8 @@
     "setup": "npm ci && npm run build && npm run db:up && npm run db:migrate",
     "prepare": "node scripts/install-hooks.mjs",
     "lint": "eslint .",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "package:ext": "npm run build:packages && npm run package -w aipso"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
