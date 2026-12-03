@@ -11,6 +11,7 @@
 | *(chưa có – Build Agent đang làm)* | | | | |
 
 ## 03/12/2026
+- **Agent tổng và bộ chạy đội Agent (S2-02, phần chung):** Agent tổng chạy bằng code theo SRS mục 2.2: kiểm kế hoạch (mỗi artifact một Agent ghi), đường găng, checkpoint theo mã băm đầu vào, cổng sau mỗi Agent, làm lại theo nấc FR-43 không giới hạn mặc định (chỉ dừng khi chạm ngân sách người dùng đặt), phiếu sửa tại nguồn tối đa 2 vòng, 429 thì chờ và giảm song song. Chạy ở tiến trình con, M3 hiển thị bước, cổng, việc, phiếu; lệnh chạy thử bằng Agent giả. File mô tả cách từng Agent hoạt động ở `docs/agents/`, sinh từ code (theo yêu cầu Tech Lead: mô tả cách Agent hoạt động để phân tích, không ghi nhật ký từng lần chạy).
 - **Khung extension `apps/extension` (nền chung):** cài bằng `.vsix` (engines ^1.107.0), 6 lệnh, Settings model riêng cho 10 Agent, lớp lưu trữ `.aipso/` (ghi tạm rồi đổi tên, kiểm zod, `run.lock` lấy lại lock của tiến trình đã chết), kiểm tra môi trường 9 thành phần, gồm đăng nhập Claude hoặc API key (chạy được `claude.cmd` trên Windows), khung bên điều hướng, tab chính dùng chung, tab riêng M3/M8, CSP chặt. Kiểu dữ liệu thêm M10, M11 và nhãn bước theo SRS. Test extension 37/37 đạt, contracts 16/16; độ phủ toàn repo 65% / 59% / 63% / 66%.
 - **Kiến trúc theo requirement và Agent UX/UI theo góp ý mentor (SRS mục 2.5, 2.6; UC-26; FR-63 đến FR-70; NFR-16).**
   - Agent Kiến trúc chọn mẫu kiến trúc theo quy mô, người sử dụng, tính chất nghiệp vụ; code chấm điểm, ghi ADR; Có điểm duyệt trình 2–3 mẫu kèm điểm (M3d).

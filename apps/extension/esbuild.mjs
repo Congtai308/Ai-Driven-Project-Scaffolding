@@ -1,4 +1,4 @@
-// Gộp extension thành một file CJS và webview thành một file IIFE; không thư viện native.
+// Gộp extension và tiến trình con đội Agent thành file CJS, webview thành một file IIFE; không thư viện native.
 // --production: thu gọn, không sourcemap. --watch: tự build lại khi sửa mã nguồn.
 import { execFileSync } from 'node:child_process';
 import { context } from 'esbuild';
@@ -18,6 +18,8 @@ const common = { bundle: true, minify: production, sourcemap: !production, logLe
 
 const ctxs = await Promise.all([
   context({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'], define: { __AIPSO_BUILD__: JSON.stringify(sha) } }),
+  // Tiến trình con chạy đội Agent (fork từ extension).
+  context({ ...common, entryPoints: ['src/runner/child-main.ts'], outfile: 'dist/runner.cjs', platform: 'node', format: 'cjs', target: 'node22' }),
   context({ ...common, entryPoints: ['src/webview/main.ts'], outfile: 'dist/webview.js', platform: 'browser', format: 'iife', target: 'es2022' }),
 ]);
 

@@ -9,7 +9,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['packages/*/src/**/*.ts', 'apps/{api,worker,extension}/src/**/*.ts'],
       // Phần gắn với VS Code API (đăng ký lệnh, tạo tab, webview) đo bằng test tích hợp chạy trong VS Code (NFR-08), không tính vào độ phủ đơn vị.
-      exclude: ['**/*.test.ts', '**/__fixtures__/**', '**/fixtures/**', '**/dist/**', 'apps/extension/src/extension.ts', 'apps/extension/src/panels/sidebar.ts', 'apps/extension/src/update/vscode-updater.ts', 'apps/extension/src/build.ts', 'apps/extension/src/webview/**'],
+      exclude: ['**/*.test.ts', '**/__fixtures__/**', '**/fixtures/**', '**/dist/**', 'apps/extension/src/extension.ts', 'apps/extension/src/panels/sidebar.ts', 'apps/extension/src/update/vscode-updater.ts', 'apps/extension/src/build.ts', 'apps/extension/src/runner/child-main.ts', 'apps/extension/src/webview/**'],
       reporter: ['text-summary', 'json-summary'],
       reportsDirectory: 'coverage',
       // Ngưỡng sàn sát dưới mức hiện tại (28/11/2026: 63% / 57% / 62% / 64%). Chỉ được nâng, không hạ.

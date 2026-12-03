@@ -43,6 +43,9 @@ function deps(trusted = true) {
     sendState: () => { calls.push('state'); },
     postError: (m) => { calls.push(`error:${m}`); },
     log: (m) => { calls.push(`log:${m}`); },
+    runDemo: () => { calls.push('runDemo'); },
+    pauseRun: () => { calls.push('pauseRun'); },
+    resumeRun: () => { calls.push('resumeRun'); },
   };
   return { d, calls };
 }
@@ -78,10 +81,18 @@ describe('routeMessage', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
-  it('đã tin cậy thì báo bộ chạy chưa có ở bản khung', async () => {
+  it('run.demo khi chưa tin cậy → báo lỗi, không chạy', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'run.demo' }, d);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/^error:.*Workspace Trust/);
+  });
+  it('đã tin cậy: run.demo, run.pause, run.resume gọi bộ chạy', async () => {
     const { d, calls } = deps(true);
+    await routeMessage({ type: 'run.demo' }, d);
     await routeMessage({ type: 'run.pause' }, d);
-    expect(calls).toEqual(['error:Bộ chạy chưa có ở bản khung']);
+    await routeMessage({ type: 'run.resume' }, d);
+    expect(calls).toEqual(['runDemo', 'pauseRun', 'resumeRun']);
   });
   it('ready gửi trạng thái, env.recheck chạy kiểm tra lại', async () => {
     const { d, calls } = deps();

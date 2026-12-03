@@ -1,0 +1,328 @@
+import {
+  artifactOf,
+  Ticket,
+  type EscalationLevel,
+  type PauseReason,
+  type PipelineStep,
+  type TeamRunStatus,
+  type StepState,
+  type TeamEvent,
+  type TeamEventInput,
+} from '@aipco/contracts';
+import { sha256, stableJson } from '../util';
+import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
+import { RateLimitError, type AgentContext, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
+
+/** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
+export interface TeamBudget {
+  maxTokens?: number;
+  maxMs?: number;
+  maxAttemptsPerTask?: number;
+}
+
+export interface TeamControl {
+  paused: boolean;
+}
+
+export interface TeamOptions {
+  runId: string;
+  tasks: TeamTask[];
+  store: RunStore;
+  clock: Clock;
+  /** Mặc định 'scaffold': dừng ở khung project chạy được. */
+  untilStep?: PipelineStep;
+  concurrency?: number;
+  budget?: TeamBudget;
+  maxTicketRounds?: number;
+  llm?: (req: CallRequest) => Promise<CallResult>;
+  control?: TeamControl;
+  onEvent?: (e: TeamEvent) => void;
+}
+
+export interface TeamResult {
+  status: TeamRunStatus;
+  tokensIn: number;
+  tokensOut: number;
+  pauseReason: PauseReason | null;
+}
+
+export function levelFor(attempt: number): EscalationLevel {
+  let level: EscalationLevel = 'normal';
+  for (const r of LEVEL_TABLE) if (attempt >= r.from) level = r.level;
+  return level;
+}
+
+type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; ticketRounds: number; stale: boolean };
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Agent tổng: điều phối đội Agent bằng code theo SRS mục 2.2 (xem docs/agents/orchestrator.md). */
+export async function runTeam(o: TeamOptions): Promise<TeamResult> {
+  const { clock, store, runId } = o;
+  const started = clock.now();
+  const iso = () => new Date(clock.now()).toISOString();
+  let seq = 0;
+  let tokensIn = 0;
+  let tokensOut = 0;
+  const emit = (e: TeamEventInput) => o.onEvent?.({ ...e, seq: ++seq, at: iso(), runId } as TeamEvent);
+  const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
+    if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
+    emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
+    return { status, tokensIn, tokensOut, pauseReason };
+  };
+
+  const untilStep = o.untilStep ?? 'scaffold';
+  emit({ kind: 'run.start', untilStep });
+  let tasks: TeamTask[];
+  try {
+    validatePlan(o.tasks);
+    tasks = inScope(o.tasks, untilStep);
+    validatePlan(tasks);
+  } catch (e) {
+    emit({ kind: 'task.fail', taskId: 'plan', reason: message(e) });
+    return end('failed', null);
+  }
+
+  const order = criticalOrder(tasks);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const prod = producerOf(tasks);
+  let limit = Math.max(1, o.concurrency ?? DEFAULT_CONCURRENCY);
+  const maxRounds = o.maxTicketRounds ?? MAX_TICKET_ROUNDS;
+  const budget = o.budget ?? {};
+  emit({ kind: 'plan', order, concurrency: limit });
+
+  const runs = new Map<string, TaskRun>(tasks.map((t) => [t.id, { status: 'pending', attempt: 0, problems: [], ticketRounds: 0, stale: false }]));
+  const st = (id: string) => runs.get(id)!;
+  const data = new Map<string, unknown>();
+  const hashes = new Map<string, string>();
+
+  // Phiếu cũ (lần chạy trước) vẫn còn hiệu lực.
+  const tickets: Ticket[] = [];
+  for (const f of await store.list('issues')) {
+    if (!f.endsWith('.json')) continue;
+    const t = await store.read(`issues/${f}`, Ticket).catch(() => null);
+    if (t) tickets.push(t);
+  }
+  let ticketNo = Math.max(0, ...tickets.map((t) => Number(t.id.slice(2))));
+  const openFor = (kind: string) => tickets.filter((t) => t.status === 'open' && t.artifact === kind);
+  const handled = new Set<string>();
+  let ticketsBlocked = false;
+
+  const stepState = new Map<PipelineStep, StepState>();
+  const setStep = (step: PipelineStep, state: StepState) => {
+    if (stepState.get(step) === state) return;
+    stepState.set(step, state);
+    emit({ kind: 'step', step, state });
+  };
+
+  let stop: PauseReason | null = null;
+  let fatal = false;
+  const checkBudget = () => {
+    if (budget.maxTokens !== undefined && tokensIn + tokensOut > budget.maxTokens) stop ??= 'budget';
+    if (budget.maxMs !== undefined && clock.now() - started > budget.maxMs) stop ??= 'budget';
+  };
+
+  const repend = (id: string) => {
+    const r = st(id);
+    if (r.status === 'running') r.stale = true;
+    else if (r.status === 'done') {
+      r.status = 'pending';
+      r.attempt = 0;
+      setStep(byId.get(id)!.step, 'running');
+    }
+  };
+
+  // Sửa tại nguồn: phiếu mở gửi một việc đã xong → việc đó và phần phụ thuộc chạy lại.
+  // Chạy sau mỗi việc, kể cả việc trượt cổng (Phản biện có thể vừa trượt vừa gửi phiếu).
+  const routeTickets = () => {
+    for (const tk of tickets) {
+      if (tk.status !== 'open' || handled.has(tk.id)) continue;
+      const owner = prod.get(tk.artifact);
+      if (!owner || st(owner.id).status !== 'done') continue;
+      const r = st(owner.id);
+      handled.add(tk.id);
+      if (r.ticketRounds < maxRounds) {
+        r.ticketRounds++;
+        tk.round = r.ticketRounds;
+        emit({ kind: 'ticket.route', ticketId: tk.id, toTask: owner.id });
+        repend(owner.id);
+        for (const d of downstreamOf(tasks, owner.id)) repend(d);
+      } else if (tk.severity === 'critical') ticketsBlocked = true;
+    }
+  };
+
+  const afterDone = (t: TeamTask) => {
+    if (tasks.filter((x) => x.step === t.step).every((x) => st(x.id).status === 'done')) setStep(t.step, 'done');
+    routeTickets();
+  };
+
+  async function runOne(t: TeamTask): Promise<void> {
+    const r = st(t.id);
+    if (!stepState.has(t.step) || stepState.get(t.step) === 'pending') setStep(t.step, 'running');
+    const inputs: Record<string, unknown> = {};
+    const inHashes: Record<string, string> = {};
+    for (const k of t.inputs) {
+      inputs[k] = data.get(k);
+      inHashes[k] = hashes.get(k)!;
+    }
+    const kind = t.output.kind;
+    const Art = artifactOf(t.output.schema);
+
+    // Checkpoint: đầu vào không đổi, dữ liệu không bị sửa tay, không còn phiếu mở → bỏ qua.
+    if (r.attempt === 0) {
+      const prev = await store.read(t.output.path, Art).catch(() => null);
+      if (prev && stableJson(prev.meta.inputs) === stableJson(inHashes) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length) {
+        data.set(kind, prev.data);
+        hashes.set(kind, prev.meta.hash);
+        r.status = 'done';
+        emit({ kind: 'task.skip', taskId: t.id, agent: t.agent, step: t.step });
+        afterDone(t);
+        return;
+      }
+    }
+
+    r.attempt++;
+    const level = levelFor(r.attempt);
+    emit({ kind: 'task.start', taskId: t.id, agent: t.agent, step: t.step, attempt: r.attempt, level });
+    const t0 = clock.now();
+    const writes: Promise<void>[] = [];
+    const ctx: AgentContext = {
+      runId,
+      taskId: t.id,
+      attempt: r.attempt,
+      level,
+      inputs,
+      feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
+      openTicket: (d: TicketDraft) => {
+        const owner = prod.get(d.artifact);
+        if (!owner) throw new Error(`Phiếu gửi artifact ${d.artifact} không có trong kế hoạch`);
+        const tk: Ticket = {
+          id: `T-${String(++ticketNo).padStart(3, '0')}`,
+          scope: 'agent',
+          fromAgent: t.agent,
+          toAgent: owner.agent,
+          fromModule: null,
+          toModule: null,
+          artifact: d.artifact,
+          severity: d.severity,
+          title: d.title,
+          detail: d.detail,
+          status: 'open',
+          round: 0,
+          createdAt: iso(),
+          closedAt: null,
+        };
+        tickets.push(tk);
+        writes.push(store.write(`issues/${tk.id}.json`, tk));
+        emit({ kind: 'ticket.open', ticket: tk });
+      },
+      call: async (req) => {
+        if (!o.llm) throw new Error('Chưa cấu hình AI cho bộ chạy');
+        const res = await o.llm(req);
+        tokensIn += res.tokensIn;
+        tokensOut += res.tokensOut;
+        emit({ kind: 'call', taskId: t.id, tokensIn: res.tokensIn, tokensOut: res.tokensOut, cacheHit: res.cacheHit });
+        return res;
+      },
+    };
+
+    let out: unknown;
+    let problems: string[] = [];
+    try {
+      out = await t.run(ctx);
+    } catch (e) {
+      if (e instanceof RateLimitError) {
+        // 429: chờ, giảm song song, không tính lần thử.
+        r.attempt--;
+        const waitMs = e.retryAfterMs ?? RATE_LIMIT_WAIT_MS;
+        emit({ kind: 'ratelimit', taskId: t.id, waitMs });
+        if (limit > 1) {
+          emit({ kind: 'concurrency', from: limit, to: limit - 1 });
+          limit--;
+        }
+        await Promise.all(writes);
+        await clock.sleep(waitMs);
+        r.status = 'pending';
+        return;
+      }
+      problems = [message(e)];
+    }
+    await Promise.all(writes);
+
+    // Cổng sau mỗi Agent: schema rồi hàm kiểm riêng.
+    if (!problems.length) {
+      const parsed = t.output.schema.safeParse(out);
+      if (!parsed.success) problems = parsed.error.issues.map((i) => `${i.path.length ? i.path.join('.') : '(gốc)'}: ${i.message}`);
+      else {
+        out = parsed.data;
+        problems = t.gate?.(out, inputs) ?? [];
+      }
+    }
+    emit({ kind: 'gate', taskId: t.id, gateId: t.gateId ?? null, passed: !problems.length, problems });
+
+    if (!problems.length) {
+      const hash = sha256(stableJson(out));
+      await store.write(t.output.path, {
+        meta: { kind, owner: t.agent, schemaVersion: t.output.schemaVersion ?? 1, inputs: inHashes, hash, runId, producedAt: iso() },
+        data: out,
+      });
+      data.set(kind, out);
+      hashes.set(kind, hash);
+      for (const tk of openFor(kind)) {
+        tk.status = 'closed';
+        tk.closedAt = iso();
+        await store.write(`issues/${tk.id}.json`, tk);
+        emit({ kind: 'ticket.close', ticketId: tk.id });
+      }
+      r.problems = [];
+      r.attempt = 0;
+      emit({ kind: 'task.done', taskId: t.id, durationMs: Math.max(0, clock.now() - t0), hash });
+      if (r.stale) {
+        r.stale = false;
+        r.status = 'pending';
+      } else {
+        r.status = 'done';
+        afterDone(t);
+      }
+    } else {
+      r.problems = problems;
+      r.status = 'pending';
+      if (budget.maxAttemptsPerTask !== undefined && r.attempt + 1 > budget.maxAttemptsPerTask) stop ??= 'budget';
+      else emit({ kind: 'retry', taskId: t.id, attempt: r.attempt + 1, level: levelFor(r.attempt + 1), reason: problems.join('; ') });
+      routeTickets();
+    }
+    checkBudget();
+  }
+
+  const running = new Map<string, Promise<void>>();
+  const ready = () =>
+    order
+      .map((id) => byId.get(id)!)
+      .filter((t) => st(t.id).status === 'pending' && t.inputs.every((k) => st(prod.get(k)!.id).status === 'done'));
+
+  for (;;) {
+    if (o.control?.paused) stop ??= 'user';
+    if (!stop && !fatal) {
+      for (const t of ready()) {
+        if (running.size >= limit) break;
+        st(t.id).status = 'running';
+        running.set(
+          t.id,
+          runOne(t)
+            .catch((e: unknown) => {
+              fatal = true;
+              emit({ kind: 'task.fail', taskId: t.id, reason: message(e) });
+            })
+            .finally(() => running.delete(t.id)),
+        );
+      }
+    }
+    if (!running.size) break;
+    await Promise.race(running.values());
+  }
+
+  if (fatal) return end('failed', null);
+  if (stop) return end('paused', stop);
+  if (ticketsBlocked) return end('paused', 'tickets');
+  return end('done', null);
+}

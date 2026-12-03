@@ -34,7 +34,8 @@
     "lint": "eslint .",
     "test:coverage": "vitest run --coverage",
     "package:ext": "npm run build:packages && npm run package -w aipso",
-    "dev:ext": "npm run dev -w aipso --"
+    "dev:ext": "npm run dev -w aipso --",
+    "agents:doc": "tsx packages/core/scripts/agents-doc.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

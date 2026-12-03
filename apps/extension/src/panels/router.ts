@@ -9,6 +9,9 @@ export type RouteDeps = {
   sendState: () => void;
   postError: (message: string) => void;
   log: (message: string) => void;
+  runDemo: () => void;
+  pauseRun: () => void;
+  resumeRun: () => void;
 };
 
 /** Xử lý thông điệp từ webview. Sai kiểu thì ghi log và bỏ qua, không ném lỗi. */
@@ -34,6 +37,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       await d.recheck();
       return;
     case 'run.pause':
+      d.pauseRun();
+      return;
+    case 'run.demo':
     case 'run.resume':
       try {
         assertTrusted(d.isTrusted());
@@ -41,7 +47,8 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
         d.postError((e as Error).message);
         return;
       }
-      d.postError('Bộ chạy chưa có ở bản khung');
+      if (msg.type === 'run.demo') d.runDemo();
+      else d.resumeRun();
       return;
   }
 }

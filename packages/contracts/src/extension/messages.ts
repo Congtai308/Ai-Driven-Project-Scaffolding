@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { EnvReport } from './env.js';
-import { ProjectFile, RunEvent } from './store.js';
+import { ProjectFile } from './store.js';
+import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
 export type ScreenId = z.infer<typeof ScreenId>;
@@ -32,6 +33,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('navigate'), screen: ScreenId }),
   z.object({ type: z.literal('openExternal'), url: LocalUrl }),
   z.object({ type: z.literal('env.recheck') }),
+  z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.resume') }),
 ]);
@@ -41,7 +43,7 @@ export type ToExtension = z.infer<typeof ToExtension>;
 export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state'), screen: ScreenId, project: ProjectFile.nullable(), env: EnvReport.nullable() }),
   z.object({ type: z.literal('env.report'), report: EnvReport }),
-  z.object({ type: z.literal('run.event'), event: RunEvent }),
+  z.object({ type: z.literal('run.snapshot'), snapshot: TeamSnapshot }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
 export type ToWebview = z.infer<typeof ToWebview>;
