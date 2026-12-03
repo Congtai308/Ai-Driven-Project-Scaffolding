@@ -1,7 +1,8 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { TeamSnapshot } from '@aipco/contracts';
+import type { AiStatus, TeamSnapshot } from '@aipco/contracts';
 import './style.css';
+import { renderAi } from './ai-view.js';
 import { renderTeam } from './team-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
@@ -11,6 +12,7 @@ type Incoming =
   | { type: 'env.report'; report: EnvReport }
   | { type: 'error'; message: string }
   | { type: 'run.snapshot'; snapshot: TeamSnapshot }
+  | { type: 'ai.status'; status: AiStatus }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -64,6 +66,17 @@ function envTable(report: EnvReport): HTMLElement {
 
 let env: EnvReport | null = null;
 let team: TeamSnapshot | null = null;
+let ai: AiStatus | null = null;
+
+function aiView(): HTMLElement {
+  const box = el('div', { class: 'ai-box' });
+  box.innerHTML = renderAi(ai);
+  box.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
+    if (b && !b.disabled) vscode.postMessage({ type: b.dataset.action });
+  });
+  return box;
+}
 
 function teamView(): HTMLElement {
   const box = el('section', { class: 'team-box' });
@@ -79,7 +92,7 @@ function screen(id: string): void {
   document.body.dataset.screen = id;
   const head = el('header', {}, el('h1', {}, TITLE[id] ?? id));
   if (id === 'M9') {
-    app.replaceChildren(head, env ? envTable(env) : el('p', { class: 'muted' }, 'Đang kiểm tra môi trường…'));
+    app.replaceChildren(head, env ? envTable(env) : el('p', { class: 'muted' }, 'Đang kiểm tra môi trường…'), aiView());
     return;
   }
   if (id === 'M3') {
@@ -101,6 +114,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'run.snapshot' && 'snapshot' in m) {
     team = m.snapshot;
     if (document.body.dataset.screen === 'M3') screen('M3');
+  } else if (m.type === 'ai.status' && 'status' in m) {
+    ai = m.status;
+    if (document.body.dataset.screen === 'M9') screen('M9');
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);

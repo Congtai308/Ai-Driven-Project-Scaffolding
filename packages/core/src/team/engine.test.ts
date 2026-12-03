@@ -235,6 +235,8 @@ describe('runTeam', () => {
     const first = await go(tasks(), { control });
     expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'user' });
     expect(ran).toEqual(['a']);
+    // Bước đang dở được ghi là tạm dừng, không để "đang làm".
+    expect(of(first.events, 'step').map((e) => `${e.step}:${e.state}`)).toEqual(['analyze:running', 'analyze:paused']);
     control.paused = false;
     const second = await go(tasks(), { control }, first.store);
     expect(second.res.status).toBe('done');

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EnvReport } from './env.js';
+import { AiStatus } from './models.js';
 import { ProjectFile } from './store.js';
 import { TeamSnapshot } from './team.js';
 
@@ -36,6 +37,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.resume') }),
+  z.object({ type: z.literal('ai.probe') }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -44,6 +46,7 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('state'), screen: ScreenId, project: ProjectFile.nullable(), env: EnvReport.nullable() }),
   z.object({ type: z.literal('env.report'), report: EnvReport }),
   z.object({ type: z.literal('run.snapshot'), snapshot: TeamSnapshot }),
+  z.object({ type: z.literal('ai.status'), status: AiStatus }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
 export type ToWebview = z.infer<typeof ToWebview>;

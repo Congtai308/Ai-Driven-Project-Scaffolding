@@ -43,3 +43,14 @@ describe('bảng năng lực model', () => {
     expect(strongerModel('khong-co')).toBeNull();
   });
 });
+
+describe('AiStatus', () => {
+  it('nhận trạng thái M9 với lần thử gần nhất; từ chối Agent lạ', async () => {
+    const { AiStatus } = await import('./models.js');
+    const base = { mode: 'subscription', preset: 'balanced', apiKeySet: false, errors: [], probe: null,
+      agents: [{ agent: 'spec', model: 'claude-sonnet-5-5', source: 'preset', level: 'ok', message: null }] };
+    expect(AiStatus.safeParse(base).success).toBe(true);
+    expect(AiStatus.safeParse({ ...base, probe: { state: 'ok', model: 'claude-haiku-5-5', provider: 'claude-code', tokensIn: 666, tokensOut: 4, durationMs: 3585, reply: 'OK', at: '2026-12-04T01:00:00.000Z' } }).success).toBe(true);
+    expect(AiStatus.safeParse({ ...base, agents: [{ ...base.agents[0], agent: 'orchestrator' }] }).success).toBe(false);
+  });
+});

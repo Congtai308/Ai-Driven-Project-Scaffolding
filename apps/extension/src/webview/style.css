@@ -103,3 +103,14 @@ td.hint { color: var(--vscode-descriptionForeground); }
 .team ul.tickets li { margin-bottom: 6px; }
 .team .note { border-left: 3px solid var(--warn); padding: 4px 10px; }
 .team h2 { font-size: 1.1em; margin: 16px 0 6px; }
+.team li.step.paused { border-top-color: var(--warn); }
+.team .usage { margin: 0 0 10px; font-variant-numeric: tabular-nums; }
+.team td:nth-child(n+7) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai { margin-top: 20px; }
+.ai .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ai .actions h2 { font-size: 1.1em; margin: 0 auto 0 0; }
+.ai code { font-family: var(--vscode-editor-font-family); }
+.ai .note { border-left: 3px solid var(--neg); padding: 4px 10px; }
+.scroll { overflow-x: auto; max-width: 100%; }
+.ai code { white-space: nowrap; }
+.ai .hint { min-width: 16em; }

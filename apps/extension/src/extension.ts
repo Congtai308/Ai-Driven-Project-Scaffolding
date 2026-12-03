@@ -3,7 +3,7 @@ import { statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import type { EnvReport, ScreenId, ToWebview } from '@aipco/contracts';
+import type { AiProbe, EnvReport, ScreenId, ToWebview } from '@aipco/contracts';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
@@ -39,12 +39,14 @@ export function activate(context: vscode.ExtensionContext): void {
       sendState: () => {
         reply(stateFor(screen));
         reply({ type: 'run.snapshot', snapshot: runner.snapshot });
+        void postAi(reply);
       },
       postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
       runDemo: () => runDemo(),
       pauseRun: () => runner.pause(),
       resumeRun: () => runDemo(),
+      testAi: () => testAi(),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
   const panels = new PanelManager(context, handle, stateFor);
@@ -63,10 +65,12 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     open('M3');
-    runner.start({ type: 'start', projectDir: join(context.globalStorageUri.fsPath, 'demo-project'), untilStep: 'scaffold', demo: true });
+    const keepRuns = vscode.workspace.getConfiguration('aipso').get<number>('backup.maxRuns') ?? 20;
+    runner.start({ type: 'start', projectDir: join(context.globalStorageUri.fsPath, 'demo-project'), untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
   };
-  /** Cấu hình AI từ Settings + SecretStorage; còn lỗi thì báo và trả undefined (không cho chạy, FR-26). */
-  const aiConfig = async () => {
+  /** Lần thử kết nối AI gần nhất, hiện trên M9. */
+  let aiProbe: AiProbe | null = null;
+  const readAi = async () => {
     const cfg = vscode.workspace.getConfiguration('aipso');
     const reader = {
       get: <T>(key: string) => cfg.get<T>(key),
@@ -75,9 +79,19 @@ export function activate(context: vscode.ExtensionContext): void {
         return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined;
       },
     };
-    const mode = cfg.get<string>('ai.mode');
-    const key = mode === 'apiKey' ? await context.secrets.get('aipso.anthropicApiKey') : undefined;
-    const r = readAiConfig(reader, key, join(context.globalStorageUri.fsPath, 'llm-cache'));
+    // Key chỉ đi vào cấu hình chạy ở chế độ apiKey (readAiConfig lo việc này); ở đây đọc để M9 báo đã lưu hay chưa.
+    const key = await context.secrets.get('aipso.anthropicApiKey');
+    return readAiConfig(reader, key, join(context.globalStorageUri.fsPath, 'llm-cache'));
+  };
+  /** Gửi khối "AI và model" cho M9 (UC-02 bước 5). */
+  const postAi = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
+    const r = await readAi();
+    send({ type: 'ai.status', status: { ...r.status, probe: aiProbe } });
+    return r;
+  };
+  /** Cấu hình AI để chạy; còn lỗi thì báo và trả undefined (không cho chạy, FR-26). */
+  const aiConfig = async () => {
+    const r = await postAi();
     for (const w of r.warnings) log.appendLine(`Cảnh báo model: ${w}`);
     if (r.errors.length) {
       void vscode.window.showErrorMessage(`AIPSO: ${r.errors.join(' ')}`);
@@ -88,14 +102,22 @@ export function activate(context: vscode.ExtensionContext): void {
   const testAi = async () => {
     const ai = await aiConfig();
     if (!ai) return;
+    aiProbe = { state: 'running', model: ai.models.extract };
+    await postAi();
     const res = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `AIPSO: đang thử kết nối AI bằng ${ai.models.extract}…` },
       () => runner.probe({ type: 'probe', ai }),
     );
+    const at = new Date().toISOString();
     if (res.type === 'error') {
+      aiProbe = { state: 'error', message: res.message, at };
+      await postAi();
       void vscode.window.showErrorMessage(`AIPSO: chưa kết nối được AI. ${res.message}`);
       return;
     }
+    const { type: _t, ...ok } = res;
+    aiProbe = { state: 'ok', ...ok, at };
+    await postAi();
     const src = res.provider === 'anthropic' ? 'API key' : 'gói Claude trên máy';
     void vscode.window.showInformationMessage(
       `AIPSO: kết nối AI được (${src}, ${res.model}). Trả lời "${res.reply}" sau ${(res.durationMs / 1000).toFixed(1)} giây, ${res.tokensIn} token vào, ${res.tokensOut} token ra.`,
@@ -109,6 +131,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const checkEnv = async () => {
     env = await runDoctor(defaultExec, await sysInfo(context.secrets));
     panels.post({ type: 'env.report', report: env });
+    await postAi();
   };
 
   context.subscriptions.push(
