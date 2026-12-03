@@ -7,6 +7,8 @@ export type ChildLike = {
   kill(): void;
 };
 
+export type ProbeReply = Extract<RunnerMessage, { type: 'probe' | 'error' }>;
+
 export type HostDeps = {
   fork: (script: string) => ChildLike;
   script: string;
@@ -55,6 +57,25 @@ export class RunnerHost {
     return true;
   }
 
+  /** Thử kết nối AI ở tiến trình con riêng, không ảnh hưởng lần chạy đang có. */
+  probe(cmd: Extract<RunnerCommand, { type: 'probe' }>): Promise<ProbeReply> {
+    return new Promise((resolve) => {
+      const child = this.d.fork(this.d.script);
+      let done = false;
+      const finish = (r: ProbeReply) => {
+        if (done) return;
+        done = true;
+        resolve(r);
+      };
+      child.on('message', (raw) => {
+        const r = RunnerMessage.safeParse(raw);
+        if (r.success && (r.data.type === 'probe' || r.data.type === 'error')) finish(r.data);
+      });
+      child.on('exit', (code) => finish({ type: 'error', message: `Bộ chạy dừng bất thường (mã ${code ?? 'không rõ'})` }));
+      child.send(cmd);
+    });
+  }
+
   pause(): void {
     this.#child?.send({ type: 'pause' } satisfies RunnerCommand);
   }
@@ -71,7 +92,7 @@ export class RunnerHost {
       this.d.post(this.#snapshot);
     } else if (m.type === 'done') {
       this.#finished = true;
-    } else {
+    } else if (m.type === 'error') {
       this.#finished = true;
       this.d.notify(`AIPSO: ${m.message}`);
     }

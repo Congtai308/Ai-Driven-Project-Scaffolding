@@ -23,6 +23,7 @@ const PAUSE: Record<string, string> = {
   user: 'Bạn đã tạm dừng',
   budget: 'Chạm ngân sách bạn đặt',
   tickets: 'Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết',
+  ai: 'AI chưa dùng được, làm lại cũng không khỏi',
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -43,7 +44,8 @@ export function renderTeam(s: TeamSnapshot): string {
         .map((t) => `<li><span>${esc(t.title)}</span> <span class="muted">gửi ${esc(AGENT_NAME[t.toAgent] ?? t.toAgent)}</span> <span class="chip ${t.status === 'closed' ? 'ok' : 'warn'}">${t.status === 'closed' ? 'Đã sửa' : 'Đang mở'}</span></li>`)
         .join('')}</ul>`
     : '<p class="muted">Chưa có phiếu.</p>';
-  const pause = s.status === 'paused' && s.pauseReason ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}</p>` : '';
+  const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
+  const pause = s.status === 'paused' && s.pauseReason ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}</p>` : '';
   return `<div class="team">
 <div class="actions"><span class="run-state">${RUN_STATE[s.status]}${s.tokens ? ` · ${s.tokens} token` : ''}</span>
 <button type="button" class="primary" data-action="run.demo">Chạy thử (Agent giả)</button>

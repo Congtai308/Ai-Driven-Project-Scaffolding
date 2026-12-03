@@ -56,6 +56,10 @@
       {
         "command": "aipso.runDemo",
         "title": "AIPSO: Chạy thử đội Agent (Agent giả)"
+      },
+      {
+        "command": "aipso.testAi",
+        "title": "AIPSO: Thử kết nối AI (1 lời gọi ngắn)"
       }
     ],
     "viewsContainers": {
@@ -193,6 +197,7 @@
   "dependencies": {
     "@aipco/contracts": "*",
     "@aipco/core": "*",
+    "@aipco/llm": "*",
     "zod": "4.6.7"
   },
   "devDependencies": {

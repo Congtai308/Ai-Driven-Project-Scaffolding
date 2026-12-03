@@ -1,5 +1,6 @@
 // Điểm vào của tiến trình con (dist/runner.cjs): extension fork file này để chạy đội Agent mà editor không bị đơ.
 import { RunnerCommand, type RunnerMessage } from '@aipco/contracts';
+import { probeAi } from './ai.js';
 import { startRun } from './child.js';
 
 const control = { paused: false };
@@ -15,7 +16,8 @@ process.on('message', (raw) => {
     control.paused = true;
     return;
   }
-  void startRun(r.data, { send, control }).finally(async () => {
+  const job = r.data.type === 'probe' ? probeAi(r.data.ai, send) : startRun(r.data, { send, control });
+  void job.finally(async () => {
     await Promise.all(pending);
     process.exit(0);
   });

@@ -32,6 +32,7 @@ Cài xong, biểu tượng AIPSO xuất hiện trên thanh hoạt động bên t
 | AIPSO: Kiểm tra môi trường | Kiểm Git, Node, Claude Code, đăng nhập Claude hoặc API key, Docker, RAM, ổ đĩa, GitHub |
 | AIPSO: Đặt API key | Lưu API key Anthropic vào SecretStorage của editor |
 | AIPSO: Kiểm tra bản mới | Kiểm bản thử nghiệm mới nhất trên GitHub Releases, tải, kiểm checksum và cài |
+| AIPSO: Thử kết nối AI (1 lời gọi ngắn) | Gọi AI một lượt ngắn bằng model của Agent Trích xuất (theo `aipso.ai.mode`: gói Claude trên máy hoặc API key) để kiểm cầu nối AI; báo model, thời gian và token. Model sai hoặc thiếu key thì báo lỗi, không tự đổi model |
 | AIPSO: Chạy thử đội Agent (Agent giả) | Mở M3 và chạy đội Agent bằng Agent giả (không gọi AI, không tốn token) để xem điều phối: cổng, làm lại, phiếu, tạm dừng và chạy tiếp. Dữ liệu chạy thử nằm trong globalStorage, không ghi vào workspace |
 
 ## Settings
