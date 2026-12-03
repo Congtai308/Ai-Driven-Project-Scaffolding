@@ -170,3 +170,4 @@ export const MetricsSummaryDto = z.object({
 export type MetricsSummaryDto = z.infer<typeof MetricsSummaryDto>;
 export type AgentMetricDto = z.infer<typeof AgentMetricDto>;
 export type GenerationMetricDto = z.infer<typeof GenerationMetricDto>;
+export * from './extension/index.js';
