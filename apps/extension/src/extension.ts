@@ -1,21 +1,61 @@
+import { statfs } from 'node:fs/promises';
+import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
+import type { EnvReport, ScreenId, ToWebview } from '@aipco/contracts';
+import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
+import { PanelManager } from './panels/panel-manager.js';
+import { routeMessage } from './panels/router.js';
+import { SidebarProvider } from './panels/sidebar.js';
 
-const COMMANDS: ReadonlyArray<[string, string]> = [
-  ['aipso.newProject', 'Dự án mới'],
-  ['aipso.openProjects', 'Tất cả dự án'],
-  ['aipso.openAgents', 'Đội Agent'],
-  ['aipso.openDashboard', 'Dashboard'],
-  ['aipso.checkEnv', 'Kiểm tra môi trường'],
-];
+const GB = 1024 ** 3;
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+async function sysInfo(): Promise<SysInfo> {
+  const dir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
+  const freeDiskGB = await statfs(dir).then((s) => round1((s.bavail * s.bsize) / GB), () => 0);
+  const githubSignedIn = await Promise.resolve(vscode.authentication.getSession('github', ['repo'], { silent: true })).then((s) => !!s, () => false);
+  return { totalMemGB: round1(totalmem() / GB), freeMemGB: round1(freemem() / GB), freeDiskGB, editorVersion: vscode.version, editorName: vscode.env.appName, githubSignedIn };
+}
 
 export function activate(context: vscode.ExtensionContext): void {
-  for (const [id, name] of COMMANDS) {
-    context.subscriptions.push(
-      vscode.commands.registerCommand(id, () => vscode.window.showInformationMessage(`AIPSO: ${name} – đang làm`)),
-    );
-  }
+  const log = vscode.window.createOutputChannel('AIPSO');
+  let env: EnvReport | null = null;
+  let current: ScreenId = 'M0';
+
+  const stateFor = (screen: ScreenId): ToWebview => ({ type: 'state', screen, project: null, env });
+  const handle = (raw: unknown, screen: ScreenId) =>
+    routeMessage(raw, {
+      isTrusted: () => vscode.workspace.isTrusted,
+      open: (s) => open(s),
+      openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
+      recheck: () => checkEnv(),
+      sendState: () => panels.post(stateFor(screen)),
+      postError: (message) => panels.post({ type: 'error', message }),
+      log: (m) => log.appendLine(m),
+    }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
+
+  const panels = new PanelManager(context, handle, stateFor);
+  const open = (screen: ScreenId) => {
+    current = screen;
+    panels.open(screen);
+  };
+  const checkEnv = async () => {
+    env = await runDoctor(defaultExec, await sysInfo());
+    panels.post({ type: 'env.report', report: env });
+  };
 
   context.subscriptions.push(
+    log,
+    panels,
+    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw) => handle(raw, current))),
+    vscode.commands.registerCommand('aipso.newProject', () => open('M1')),
+    vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
+    vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),
+    vscode.commands.registerCommand('aipso.openDashboard', () => open('M8')),
+    vscode.commands.registerCommand('aipso.checkEnv', async () => {
+      open('M9');
+      await checkEnv();
+    }),
     vscode.commands.registerCommand('aipso.setApiKey', async () => {
       const key = await vscode.window.showInputBox({
         title: 'AIPSO: Đặt API key',
