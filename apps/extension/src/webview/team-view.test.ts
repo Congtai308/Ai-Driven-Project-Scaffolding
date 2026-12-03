@@ -18,7 +18,7 @@ describe('renderTeam', () => {
     expect(html).toContain('Đang mở');
   });
   it('hiện "Làm lại" và nấc fix-from-log cho việc retrying', () => {
-    const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'design-menu': { agent: 'design', step: 'design', state: 'retrying', attempt: 2, level: 'fix-from-log', durationMs: 0 } } };
+    const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'design-menu': { agent: 'design', step: 'design', state: 'retrying', attempt: 2, level: 'fix-from-log', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } } };
     const html = renderTeam(s);
     expect(html).toContain('data-task="design-menu"');
     expect(html).toContain('Làm lại');
@@ -36,6 +36,20 @@ describe('renderTeam', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'ai', pauseDetail: 'Chạy "claude" rồi gõ /login <ngay>' });
     expect(html).toContain('AI chưa dùng được');
     expect(html).toContain('Chạy &quot;claude&quot; rồi gõ /login &lt;ngay&gt;');
+  });
+
+  it('mỗi việc hiện token vào, ra và số lần trúng cache; dòng tổng có tỉ lệ cache', () => {
+    const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 1200, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 } as const;
+    const html = renderTeam({ ...emptySnapshot(), status: 'done', tasks: { spec: task }, tokens: 13300, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 });
+    expect(html).toContain('<td>12.500</td><td>800</td><td>1/4</td>');
+    expect(html).toContain('12.500 token vào · 800 token ra · cache 1/4 lời gọi (25%)');
+  });
+
+  it('việc không gọi AI (Agent giả) hiện dấu gạch ở cột token', () => {
+    const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } as const;
+    const html = renderTeam({ ...emptySnapshot(), tasks: { spec: task } });
+    expect(html).toContain('<td>–</td><td>–</td><td>–</td>');
+    expect(html).not.toContain('lời gọi');
   });
 
   it('có các nút gửi run.demo, run.pause, run.resume', () => {

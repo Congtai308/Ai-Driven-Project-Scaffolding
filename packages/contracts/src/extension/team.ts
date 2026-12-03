@@ -90,7 +90,19 @@ export type TeamEventInput = DistributiveOmit<TeamEvent, 'seq' | 'at' | 'runId'>
 export const TaskState = z.enum(['waiting', 'running', 'done', 'skipped', 'retrying', 'failed']);
 export type TaskState = z.infer<typeof TaskState>;
 
-export const TaskView = z.object({ agent: AgentId, step: PipelineStep, state: TaskState, attempt: Int, level: EscalationLevel, durationMs: Int });
+/** tokensIn/Out, calls, cacheHits: cộng dồn mọi lần thử của việc trong lần chạy này (M3: token vào, ra, cache). */
+export const TaskView = z.object({
+  agent: AgentId,
+  step: PipelineStep,
+  state: TaskState,
+  attempt: Int,
+  level: EscalationLevel,
+  durationMs: Int,
+  tokensIn: Int,
+  tokensOut: Int,
+  calls: Int,
+  cacheHits: Int,
+});
 export type TaskView = z.infer<typeof TaskView>;
 
 /** Trạng thái đội Agent để vẽ M3; gộp từ dòng TeamEvent bằng reduceTeam. */
@@ -102,6 +114,10 @@ export const TeamSnapshot = z.object({
   tickets: z.array(Ticket),
   gates: z.partialRecord(GateId, z.boolean()),
   tokens: Int,
+  tokensIn: Int,
+  tokensOut: Int,
+  calls: Int,
+  cacheHits: Int,
   pauseReason: PauseReason.nullable(),
   /** Lời nhắn người dùng cần làm gì để chạy tiếp. */
   pauseDetail: z.string().nullable(),
@@ -110,8 +126,10 @@ export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
 export function emptySnapshot(): TeamSnapshot {
   const steps: StepStates = { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' };
-  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, pauseReason: null, pauseDetail: null };
+  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, pauseReason: null, pauseDetail: null };
 }
+
+const NO_TOKENS = { tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };
 
 /** Hàm thuần: trả snapshot mới, không sửa snapshot đầu vào. */
 export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
@@ -127,11 +145,15 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       next.pauseDetail = null;
       break;
     case 'task.skip':
-      next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'skipped', attempt: 0, level: 'normal', durationMs: 0 };
+      next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'skipped', attempt: 0, level: 'normal', durationMs: 0, ...NO_TOKENS };
       break;
     case 'task.start':
       next.status = 'running';
-      next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'running', attempt: e.attempt, level: e.level, durationMs: next.tasks[e.taskId]?.durationMs ?? 0 };
+      {
+        const cur = next.tasks[e.taskId];
+        const kept = cur ? { tokensIn: cur.tokensIn, tokensOut: cur.tokensOut, calls: cur.calls, cacheHits: cur.cacheHits } : NO_TOKENS;
+        next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'running', attempt: e.attempt, level: e.level, durationMs: cur?.durationMs ?? 0, ...kept };
+      }
       break;
     case 'task.done':
       patch(e.taskId, { state: 'done', durationMs: e.durationMs });
@@ -147,6 +169,14 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'call':
       next.tokens = s.tokens + e.tokensIn + e.tokensOut;
+      next.tokensIn = s.tokensIn + e.tokensIn;
+      next.tokensOut = s.tokensOut + e.tokensOut;
+      next.calls = s.calls + 1;
+      next.cacheHits = s.cacheHits + (e.cacheHit ? 1 : 0);
+      {
+        const cur = next.tasks[e.taskId];
+        if (cur) patch(e.taskId, { tokensIn: cur.tokensIn + e.tokensIn, tokensOut: cur.tokensOut + e.tokensOut, calls: cur.calls + 1, cacheHits: cur.cacheHits + (e.cacheHit ? 1 : 0) });
+      }
       break;
     case 'ticket.open':
       next.tickets = [...next.tickets.filter((t) => t.id !== e.ticket.id), e.ticket];
