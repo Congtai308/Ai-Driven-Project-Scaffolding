@@ -10,6 +10,10 @@ export type SysInfo = {
   editorVersion: string;
   editorName: string;
   githubSignedIn: boolean;
+  /** Settings aipso.ai.mode */
+  aiMode: 'subscription' | 'apiKey';
+  /** Đã có API key trong SecretStorage */
+  apiKeySet: boolean;
 };
 
 const NOT_FOUND = 127;
@@ -58,7 +62,31 @@ function check(id: EnvToolId, label: string, required: string, found: string | n
   return { id, label, required, found, status, installable, hint };
 }
 
-/** Kiểm 8 thành phần theo thứ tự hiển thị ở M9. Docker chỉ kiểm tra và báo, không cài. */
+/** Đăng nhập Claude (gói đang dùng) hoặc API key, tùy aipso.ai.mode. Không gọi AI nên không tốn token; không ghi email. */
+async function aiCheck(exec: Exec, sys: SysInfo, claudeInstalled: boolean): Promise<EnvCheck> {
+  const req = 'Đăng nhập Claude hoặc API key';
+  if (sys.aiMode === 'apiKey') {
+    return sys.apiKeySet
+      ? check('ai', 'Đăng nhập AI', req, 'API key đã lưu', 'ok', false, null)
+      : check('ai', 'Đăng nhập AI', req, null, 'missing', false, 'Chưa có API key. Chạy lệnh "AIPSO: Đặt API key".');
+  }
+  if (!claudeInstalled) return check('ai', 'Đăng nhập AI', req, null, 'missing', false, 'Cài Claude Code trước, rồi đăng nhập.');
+  const st = await exec('claude', ['auth', 'status', '--json']);
+  let info: { loggedIn?: unknown; authMethod?: unknown; subscriptionType?: unknown } = {};
+  try {
+    info = JSON.parse(st.stdout) as typeof info;
+  } catch {
+    info = {};
+  }
+  if (info.loggedIn === true) {
+    const plan = typeof info.subscriptionType === 'string' ? `, gói ${info.subscriptionType}` : '';
+    const via = typeof info.authMethod === 'string' ? info.authMethod : 'Claude';
+    return check('ai', 'Đăng nhập AI', req, `Đã đăng nhập (${via}${plan})`, 'ok', false, null);
+  }
+  return check('ai', 'Đăng nhập AI', req, null, 'missing', false, 'Chưa đăng nhập Claude. Mở terminal chạy "claude auth login", hoặc chọn dùng API key trong Settings.');
+}
+
+/** Kiểm 9 thành phần theo thứ tự hiển thị ở M9. Docker chỉ kiểm tra và báo, không cài. */
 export async function runDoctor(exec: Exec, sys: SysInfo, now: () => Date = () => new Date()): Promise<EnvReport> {
   const checks: EnvCheck[] = [];
 
@@ -78,7 +106,9 @@ export async function runDoctor(exec: Exec, sys: SysInfo, now: () => Date = () =
 
   const claude = await exec('claude', ['--version']);
   const cv = claude.code === 0 ? (show(version(claude.stdout)) ?? claude.stdout.trim()) : null;
-  checks.push(check('claude', 'Claude Code', 'Đã cài và đăng nhập', cv, claude.code === 0 ? 'ok' : 'missing', true, claude.code === 0 ? null : 'Chưa cài Claude Code. Bấm "Cài giúp tôi".'));
+  checks.push(check('claude', 'Claude Code', 'Đã cài', cv, claude.code === 0 ? 'ok' : 'missing', true, claude.code === 0 ? null : 'Chưa cài Claude Code. Bấm "Cài giúp tôi".'));
+
+  checks.push(await aiCheck(exec, sys, claude.code === 0));
 
   const info = await exec('docker', ['info', '--format', '{{.ServerVersion}}']);
   if (info.code === 0) {

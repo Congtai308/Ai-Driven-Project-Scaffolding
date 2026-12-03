@@ -10,11 +10,13 @@ import { SidebarProvider } from './panels/sidebar.js';
 const GB = 1024 ** 3;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-async function sysInfo(): Promise<SysInfo> {
+async function sysInfo(secrets: vscode.SecretStorage): Promise<SysInfo> {
   const dir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
   const freeDiskGB = await statfs(dir).then((s) => round1((s.bavail * s.bsize) / GB), () => 0);
   const githubSignedIn = await Promise.resolve(vscode.authentication.getSession('github', ['repo'], { silent: true })).then((s) => !!s, () => false);
-  return { totalMemGB: round1(totalmem() / GB), freeMemGB: round1(freemem() / GB), freeDiskGB, editorVersion: vscode.version, editorName: vscode.env.appName, githubSignedIn };
+  const aiMode = vscode.workspace.getConfiguration('aipso').get<string>('ai.mode') === 'apiKey' ? 'apiKey' : 'subscription';
+  const apiKeySet = !!(await secrets.get('aipso.anthropicApiKey'));
+  return { totalMemGB: round1(totalmem() / GB), freeMemGB: round1(freemem() / GB), freeDiskGB, editorVersion: vscode.version, editorName: vscode.env.appName, githubSignedIn, aiMode, apiKeySet };
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -40,7 +42,7 @@ export function activate(context: vscode.ExtensionContext): void {
     panels.open(screen);
   };
   const checkEnv = async () => {
-    env = await runDoctor(defaultExec, await sysInfo());
+    env = await runDoctor(defaultExec, await sysInfo(context.secrets));
     panels.post({ type: 'env.report', report: env });
   };
 
