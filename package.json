@@ -33,7 +33,8 @@
     "prepare": "node scripts/install-hooks.mjs",
     "lint": "eslint .",
     "test:coverage": "vitest run --coverage",
-    "package:ext": "npm run build:packages && npm run package -w aipso"
+    "package:ext": "npm run build:packages && npm run package -w aipso",
+    "dev:ext": "npm run dev -w aipso --"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
