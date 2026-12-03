@@ -6,6 +6,7 @@ import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
+import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -37,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
   const panels = new PanelManager(context, handle, stateFor);
+  registerUpdater(context, log);
   const open = (screen: ScreenId) => {
     current = screen;
     panels.open(screen);
