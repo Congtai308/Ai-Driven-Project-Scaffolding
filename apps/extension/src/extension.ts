@@ -23,14 +23,14 @@ export function activate(context: vscode.ExtensionContext): void {
   let current: ScreenId = 'M0';
 
   const stateFor = (screen: ScreenId): ToWebview => ({ type: 'state', screen, project: null, env });
-  const handle = (raw: unknown, screen: ScreenId) =>
+  const handle = (raw: unknown, screen: ScreenId, reply: (msg: ToWebview) => void) =>
     routeMessage(raw, {
       isTrusted: () => vscode.workspace.isTrusted,
       open: (s) => open(s),
       openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
       recheck: () => checkEnv(),
-      sendState: () => panels.post(stateFor(screen)),
-      postError: (message) => panels.post({ type: 'error', message }),
+      sendState: () => reply(stateFor(screen)),
+      postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
@@ -47,7 +47,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     log,
     panels,
-    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw) => handle(raw, current))),
+    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw, reply) => handle(raw, current, reply))),
     vscode.commands.registerCommand('aipso.newProject', () => open('M1')),
     vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
     vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),

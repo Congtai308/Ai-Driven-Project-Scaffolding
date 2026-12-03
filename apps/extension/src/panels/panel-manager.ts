@@ -23,7 +23,7 @@ export class PanelManager implements vscode.Disposable {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly onMessage: (raw: unknown, screen: ScreenId) => void,
+    private readonly onMessage: (raw: unknown, screen: ScreenId, reply: (msg: ToWebview) => void) => void,
     private readonly stateFor: (screen: ScreenId) => ToWebview,
   ) {}
 
@@ -46,7 +46,8 @@ export class PanelManager implements vscode.Disposable {
     const entry: Entry = { panel, screen };
     this.#panels.set(panelKey, entry);
     panel.webview.html = webviewHtml(panel.webview, this.context.extensionUri, screen);
-    panel.webview.onDidReceiveMessage((raw) => this.onMessage(raw, entry.screen), undefined, this.context.subscriptions);
+    const reply = (msg: ToWebview) => void panel.webview.postMessage(msg);
+    panel.webview.onDidReceiveMessage((raw) => this.onMessage(raw, entry.screen, reply), undefined, this.context.subscriptions);
     panel.onDidDispose(() => this.#panels.delete(panelKey), undefined, this.context.subscriptions);
   }
 
