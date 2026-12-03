@@ -68,18 +68,6 @@ export const RunEvent = z.object({
 });
 export type RunEvent = z.infer<typeof RunEvent>;
 
-/** .aipso/issues/<id>.json – phiếu lỗi chéo module (worker được ghi). */
-export const IssueTicket = z.object({
-  id: z.string().min(1),
-  fromModule: z.string().min(1),
-  toModule: z.string().min(1),
-  title: z.string().min(1),
-  detail: z.string(),
-  status: z.enum(['open', 'closed']),
-  createdAt: IsoDate,
-});
-export type IssueTicket = z.infer<typeof IssueTicket>;
-
 /** .aipso/modules/<tên>/module.json */
 export const ModuleFile = z.object({
   name: z.string().min(1),
@@ -116,6 +104,7 @@ export const STORE_PATHS = {
   events: (id: string) => `runs/${id}/events.jsonl`,
   report: (id: string) => `runs/${id}/report.json`,
   module: (name: string) => `modules/${name}/module.json`,
+  /** Phiếu (kiểu Ticket trong team.ts). */
   issue: (id: string) => `issues/${id}.json`,
 } as const;
 
