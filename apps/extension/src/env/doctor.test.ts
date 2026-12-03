@@ -14,18 +14,19 @@ const healthy: Record<string, Out> = {
   'node --version': ok('v22.21.1\n'),
   'git --version': ok('git version 2.47.0.windows.2\n'),
   'claude --version': ok('2.4.1 (Claude Code)\n'),
+  'claude auth status --json': ok('{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"pro","email":"a@b.c"}'),
   'docker --version': ok('Docker version 29.1.2, build abc\n'),
   'docker info --format {{.ServerVersion}}': ok('29.1.2\n'),
 };
-const sys: SysInfo = { totalMemGB: 16, freeMemGB: 7.8, freeDiskGB: 120, editorVersion: '1.108.2', editorName: 'Visual Studio Code', githubSignedIn: true };
+const sys: SysInfo = { totalMemGB: 16, freeMemGB: 7.8, freeDiskGB: 120, editorVersion: '1.108.2', editorName: 'Visual Studio Code', githubSignedIn: true, aiMode: 'subscription', apiKeySet: false };
 const now = () => new Date('2026-12-03T08:00:00.000Z');
 const pick = async (map: Record<string, Out>, s: SysInfo, id: string): Promise<EnvCheck> =>
   (await runDoctor(fakeExec(map), s, now)).checks.find((c) => c.id === id)!;
 
 describe('runDoctor', () => {
-  it('đủ 8 mục theo đúng thứ tự', async () => {
+  it('đủ 9 mục theo đúng thứ tự', async () => {
     const r = await runDoctor(fakeExec(healthy), sys, now);
-    expect(r.checks.map((c) => c.id)).toEqual(['editor', 'node', 'git', 'claude', 'docker', 'ram', 'disk', 'github']);
+    expect(r.checks.map((c) => c.id)).toEqual(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'ram', 'disk', 'github']);
     expect(r.checkedAt).toBe('2026-12-03T08:00:00.000Z');
     expect(r.checks.every((c) => c.status === 'ok')).toBe(true);
   });
@@ -66,6 +67,36 @@ describe('runDoctor', () => {
   it('editor cũ hơn 1.107 thì thiếu', async () => {
     expect((await pick(healthy, { ...sys, editorVersion: '1.106.3' }, 'editor')).status).toBe('missing');
     expect((await pick(healthy, { ...sys, editorVersion: '1.107.0' }, 'editor')).status).toBe('ok');
+  });
+
+  it('đã đăng nhập Claude thì đạt, không lộ email', async () => {
+    const c = await pick(healthy, sys, 'ai');
+    expect(c.status).toBe('ok');
+    expect(c.found).toContain('pro');
+    expect(JSON.stringify(c)).not.toContain('a@b.c');
+  });
+
+  it('chưa đăng nhập Claude thì thiếu, hướng dẫn đăng nhập', async () => {
+    const c = await pick({ ...healthy, 'claude auth status --json': { code: 1, stdout: '{"loggedIn":false}', stderr: '' } }, sys, 'ai');
+    expect(c.status).toBe('missing');
+    expect(c.hint).toContain('claude auth login');
+  });
+
+  it('kết quả đăng nhập không đọc được thì thiếu', async () => {
+    expect((await pick({ ...healthy, 'claude auth status --json': ok('rác') }, sys, 'ai')).status).toBe('missing');
+  });
+
+  it('chưa cài Claude Code thì báo cài trước', async () => {
+    const c = await pick({ ...healthy, 'claude --version': notFound, 'claude auth status --json': notFound }, sys, 'ai');
+    expect(c.status).toBe('missing');
+    expect(c.hint).toContain('Cài Claude Code');
+  });
+
+  it('dùng API key: có key thì đạt, chưa có thì thiếu', async () => {
+    expect((await pick(healthy, { ...sys, aiMode: 'apiKey', apiKeySet: true }, 'ai')).status).toBe('ok');
+    const c = await pick(healthy, { ...sys, aiMode: 'apiKey', apiKeySet: false }, 'ai');
+    expect(c.status).toBe('missing');
+    expect(c.hint).toContain('Đặt API key');
   });
 
   it('chưa đăng nhập GitHub thì không bắt buộc', async () => {

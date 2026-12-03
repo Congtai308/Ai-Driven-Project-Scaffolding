@@ -60,6 +60,11 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'navigate', screen: 'M6' }, d);
     expect(calls).toEqual(['open:M6']);
   });
+  it('mở M9 thì chạy kiểm tra môi trường', async () => {
+    const { d, calls } = deps();
+    await routeMessage({ type: 'navigate', screen: 'M9' }, d);
+    expect(calls).toEqual(['open:M9', 'recheck']);
+  });
   it('chỉ mở website localhost', async () => {
     const { d, calls } = deps();
     await routeMessage({ type: 'openExternal', url: 'http://localhost:3000' }, d);
