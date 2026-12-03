@@ -169,10 +169,10 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     name: 'Agent UX/UI',
     role: 'Chọn hệ thiết kế, vẽ mockup các trang chính, tự chụp và sửa, trình 2–3 hướng phong cách cho người dùng duyệt.',
     engine: 'llm',
-    reads: ['acceptance', 'spec'],
+    reads: ['acceptance', 'spec', 'review'],
     writes: ['ui'],
     flow: [
-      'Đọc luồng màn hình (Tiêu chí chấp nhận), loại hệ thống và phong cách (Spec).',
+      'Sau G1, đọc luồng màn hình (Tiêu chí chấp nhận), loại hệ thống và phong cách (Spec).',
       'Chọn hệ thiết kế từ gói skill đóng sẵn (không Python, không mạng).',
       'Vẽ mockup HTML các trang chính với dữ liệu mẫu.',
       'Tự chụp ở 390, 768, 1440 px; kiểm tương phản WCAG 2.2 AA, bàn phím, responsive, vùng bấm; sửa.',

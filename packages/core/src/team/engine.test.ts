@@ -158,6 +158,24 @@ describe('runTeam', () => {
     expect(JSON.parse(store.files.get('issues/T-001.json')!)).toMatchObject({ status: 'closed', fromAgent: 'critic', toAgent: 'spec', scope: 'agent' });
   });
 
+  it('phiếu do việc trượt cổng mở ra vẫn được chuyển cho Agent sở hữu', async () => {
+    const spec = task('spec', [], { run: async (ctx) => ({ v: ctx.feedback.length ? 2 : 1 }) });
+    const critic = task('review', ['spec'], {
+      agent: 'critic',
+      gate: (d) => ((d as { v: number }).v < 1 ? ['điểm thấp'] : []),
+      run: async (ctx) => {
+        if ((ctx.inputs.spec as { v: number }).v === 1) {
+          ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'mâu thuẫn', detail: '' });
+          return { v: 0 };
+        }
+        return { v: 1 };
+      },
+    });
+    const { res, events } = await go([spec, critic], { budget: { maxAttemptsPerTask: 5 } });
+    expect(res.status).toBe('done');
+    expect(of(events, 'ticket.route')).toMatchObject([{ toTask: 'spec' }]);
+  });
+
   it('phiếu critical quá 2 vòng → paused tickets', async () => {
     let n = 0;
     const spec = task('spec', [], { run: async () => ({ v: n++ }) });

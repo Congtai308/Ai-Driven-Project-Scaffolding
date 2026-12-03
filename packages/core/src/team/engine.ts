@@ -132,9 +132,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     }
   };
 
-  const afterDone = (t: TeamTask) => {
-    if (tasks.filter((x) => x.step === t.step).every((x) => st(x.id).status === 'done')) setStep(t.step, 'done');
-    // Sửa tại nguồn: phiếu mở gửi một việc đã xong → việc đó và phần phụ thuộc chạy lại.
+  // Sửa tại nguồn: phiếu mở gửi một việc đã xong → việc đó và phần phụ thuộc chạy lại.
+  // Chạy sau mỗi việc, kể cả việc trượt cổng (Phản biện có thể vừa trượt vừa gửi phiếu).
+  const routeTickets = () => {
     for (const tk of tickets) {
       if (tk.status !== 'open' || handled.has(tk.id)) continue;
       const owner = prod.get(tk.artifact);
@@ -149,6 +149,11 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         for (const d of downstreamOf(tasks, owner.id)) repend(d);
       } else if (tk.severity === 'critical') ticketsBlocked = true;
     }
+  };
+
+  const afterDone = (t: TeamTask) => {
+    if (tasks.filter((x) => x.step === t.step).every((x) => st(x.id).status === 'done')) setStep(t.step, 'done');
+    routeTickets();
   };
 
   async function runOne(t: TeamTask): Promise<void> {
@@ -284,6 +289,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       r.status = 'pending';
       if (budget.maxAttemptsPerTask !== undefined && r.attempt + 1 > budget.maxAttemptsPerTask) stop ??= 'budget';
       else emit({ kind: 'retry', taskId: t.id, attempt: r.attempt + 1, level: levelFor(r.attempt + 1), reason: problems.join('; ') });
+      routeTickets();
     }
     checkBudget();
   }

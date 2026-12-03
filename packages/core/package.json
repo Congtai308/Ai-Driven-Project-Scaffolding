@@ -20,6 +20,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./team": {
+      "import": {
+        "types": "./dist/team.d.ts",
+        "default": "./dist/team.js"
+      },
+      "require": {
+        "types": "./dist/team.d.cts",
+        "default": "./dist/team.cjs"
+      }
     }
   },
   "files": [

@@ -12,7 +12,7 @@ LLM (model chọn riêng)
 
 ## Đọc
 
-`acceptance`, `spec`
+`acceptance`, `spec`, `review`
 
 ## Ghi (chỉ Agent này được ghi)
 
@@ -20,7 +20,7 @@ LLM (model chọn riêng)
 
 ## Luồng xử lý
 
-1. Đọc luồng màn hình (Tiêu chí chấp nhận), loại hệ thống và phong cách (Spec).
+1. Sau G1, đọc luồng màn hình (Tiêu chí chấp nhận), loại hệ thống và phong cách (Spec).
 2. Chọn hệ thiết kế từ gói skill đóng sẵn (không Python, không mạng).
 3. Vẽ mockup HTML các trang chính với dữ liệu mẫu.
 4. Tự chụp ở 390, 768, 1440 px; kiểm tương phản WCAG 2.2 AA, bàn phím, responsive, vùng bấm; sửa.
