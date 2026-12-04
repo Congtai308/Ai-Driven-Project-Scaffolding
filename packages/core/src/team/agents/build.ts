@@ -18,7 +18,7 @@ import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
 import { validateBlueprint } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
-import type { TeamInput } from './analysis';
+import { bannedIn, type TeamInput } from './analysis';
 import { answerMap, projectInput, toAnalysis } from './convert';
 
 /** Thiết kế module: phần dữ liệu và giao diện của bộ khung, kèm kết quả phân tích đã chuyển dạng. */
@@ -69,7 +69,9 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     gate: (d, inputs) => {
       const pack = loadComposedPack(PACK_ID, packsDir);
       const issues = validateBlueprint(blueprintOf(input, inputs as DesignInputs, d, pack.version));
-      return issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`);
+      // Chữ Validator gói cấm (vào FRONTEND.md, API.md, DATABASE.md): bắt ngay ở G2 để Thiết kế viết lại.
+      const banned = bannedIn({ data: d.data, iface: d.iface }).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
+      return [...issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...banned];
     },
     run: async (ctx) => {
       const i = ctx.inputs as DesignInputs;

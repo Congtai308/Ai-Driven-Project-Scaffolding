@@ -44,11 +44,15 @@ function defaultRun(bin: string, timeoutMs: number): ClaudeCodeRun {
 
 const LOGIN = /not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|oauth token/i;
 const LIMIT = /usage limit|rate.?limit|\b429\b/i;
+/** "You've hit your 5-hour limit · resets 1:40pm", "You've hit your weekly limit · resets Mon 9am". */
+const PLAN_LIMIT = /hit your [\w -]{0,20}limit/i;
 const MODEL = /issue with the selected model|model.{0,40}(not found|not available|not exist|invalid)|not have access|\b404\b/i;
 
 /** Đổi lỗi của CLI thành lỗi có kiểu. CLI chỉ báo bằng chữ nên phải dò mẫu chữ. */
 function classify(text: string): Error {
   const short = text.trim().slice(0, 300);
+  // Hết hạn mức 5 giờ hoặc tuần của gói: chờ hàng giờ, làm lại không khỏi → tạm dừng, báo giờ mở lại.
+  if (PLAN_LIMIT.test(text)) return new LlmUnavailableError(`Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`);
   if (LIMIT.test(text)) {
     // "Claude AI usage limit reached|<giờ mở lại, giây epoch>"
     const reset = /usage limit reached\|(\d{9,})/i.exec(text);
