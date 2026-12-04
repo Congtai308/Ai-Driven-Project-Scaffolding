@@ -26,6 +26,8 @@ export type RouteDeps = {
   /** M2: lưu bộ chức năng, câu trả lời, khóa stack rồi chạy tiếp. */
   confirmM2: (features: Feature[], answers: Record<string, string>) => void | Promise<void>;
   approveDesign: () => void | Promise<void>;
+  /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
+  ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string) => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
 };
 
@@ -94,6 +96,15 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'design.approve':
       if (!trusted(d)) return;
       await d.approveDesign();
+      return;
+    case 'ui.choose':
+    case 'ui.request':
+    case 'ui.approve':
+      if (!trusted(d)) return;
+      await d.ui(msg.type === 'ui.choose' ? 'choose' : msg.type === 'ui.request' ? 'request' : 'approve', msg.type === 'ui.choose' ? msg.direction : msg.type === 'ui.request' ? msg.text : undefined);
+      return;
+    case 'ui.openBrowser':
+      await d.ui('openBrowser');
       return;
     case 'result.open':
       await d.openResult(msg.target);

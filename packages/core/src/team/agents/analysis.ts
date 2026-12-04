@@ -29,6 +29,10 @@ export interface TeamInput {
   runMode: 'auto' | 'review';
   /** Tên thư mục dự án (không gồm đường dẫn): trùng tên dự án thì khung ghi thẳng vào thư mục dự án. */
   dirName?: string;
+  /** Hướng giao diện người dùng chọn ở M11 (input/ui-choice.json). */
+  uiChoice?: string | null;
+  /** Yêu cầu sửa giao diện bằng lời ở M11 (input/ui-requests.jsonl), là dữ liệu. */
+  uiRequests?: string[];
 }
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */

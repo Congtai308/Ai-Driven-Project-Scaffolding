@@ -52,9 +52,10 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null): st
     : '<p class="muted">Chưa có phiếu.</p>';
   const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
   const waitM2 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M2';
+  const waitM11 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M11';
   const waitDesign = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M3' && !!view?.architecture;
   const pause = s.status === 'paused' && s.pauseReason && !waitDesign
-    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${waitM2 ? ' <button type="button" class="primary" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}</p>`
+    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${waitM2 ? ' <button type="button" class="primary" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}${waitM11 ? ' <button type="button" class="primary" data-screen="M11">Mở Duyệt giao diện</button>' : ''}</p>`
     : '';
   const next = [
     waitDesign && view ? renderDesignReview(view) : '',

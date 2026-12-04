@@ -261,3 +261,32 @@ meter { width: 100%; min-width: 120px; height: 10px; }
 .sw-toi-gian { background: linear-gradient(90deg, #1d1d1f 60%, #7fd1a8 60%); }
 .extracted summary h2 { display: inline; font-size: 15px; }
 .extracted { margin: 0 0 14px; }
+
+/* M11 Duyệt giao diện (FR-69) */
+.m11-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.m11-head h2 { margin: 0; }
+.m11-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.m11-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; margin-top: 16px; align-items: start; }
+.m11 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.m11 .tab { border-radius: 999px; padding: 4px 14px; }
+.m11 .tab.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.m11-shots { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; align-items: start; }
+.m11-shots img { width: 100%; display: block; border: 1px solid var(--vscode-panel-border); border-radius: 6px; }
+.m11-request { display: flex; gap: 8px; align-items: flex-end; margin-top: 12px; }
+.m11-request label { flex: 1; display: grid; gap: 4px; }
+.m11-request textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.m11-side h3 { margin: 0 0 8px; }
+.dirs { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.dir { border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 12px; }
+.dir.on { border-color: var(--vscode-focusBorder); }
+.dir-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.swatches { display: flex; gap: 6px; margin: 8px 0 4px; }
+.dir p { margin: 4px 0 8px; }
+.ui-block img { width: 100%; max-width: 720px; display: block; border: 1px solid var(--vscode-panel-border); border-radius: 6px; margin: 8px 0; }
+@media (max-width: 900px) {
+  .m11-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .m11-shots { grid-template-columns: 1fr; }
+  .m11-request { flex-direction: column; align-items: stretch; }
+}

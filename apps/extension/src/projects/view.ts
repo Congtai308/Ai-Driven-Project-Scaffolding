@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   Answers,
@@ -7,6 +7,8 @@ import {
   ArchReview,
   ArchitectureDoc,
   artifactOf,
+  UiDirections,
+  UiDoc,
   Confirmed,
   Extracted,
   ProjectFile,
@@ -46,6 +48,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     review: (await art(store, ARTIFACT_PATHS.review, QualityReview))?.data ?? null,
     architecture: (await art(store, ARTIFACT_PATHS.architecture, ArchitectureDoc))?.data ?? null,
     archReview: (await art(store, ARTIFACT_PATHS.archReview, ArchReview))?.data ?? null,
+    ...(await uiView(store, approvals)),
     designHash: design?.meta.hash ?? null,
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
     scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
@@ -67,9 +70,49 @@ export async function saveM2(dir: string, features: Feature[], answers: Record<s
 }
 
 /** Duyệt thiết kế hiện tại (điểm duyệt FR-42). */
+/** Ghi một mục duyệt, giữ nguyên các mục khác (duyệt thiết kế không xóa duyệt giao diện và ngược lại). */
+async function approve(store: AipsoStore, key: 'design' | 'ui', hash: string, now: Date): Promise<void> {
+  const prev = (await store.readJson(ARTIFACT_PATHS.approvals, Approvals).catch(() => null)) ?? {};
+  await store.writeJson(ARTIFACT_PATHS.approvals, { ...prev, [key]: { hash, approvedAt: now.toISOString() } });
+}
+
 export async function approveDesign(dir: string, now: Date): Promise<void> {
   const store = new AipsoStore(dir);
   const design = await store.readJson(ARTIFACT_PATHS.design, artifactOf(z.unknown())).catch(() => null);
   if (!design) throw new Error('Chưa có thiết kế để duyệt.');
-  await store.writeJson(ARTIFACT_PATHS.approvals, { design: { hash: design.meta.hash, approvedAt: now.toISOString() } });
+  await approve(store, 'design', design.meta.hash, now);
+}
+
+/** M11 "Duyệt giao diện": gắn với bản ui.json đang xem (mã băm artifact). */
+export async function approveUi(dir: string, now: Date): Promise<void> {
+  const store = new AipsoStore(dir);
+  const ui = await store.readJson(ARTIFACT_PATHS.ui, artifactOf(z.unknown())).catch(() => null);
+  if (!ui) throw new Error('Chưa có giao diện để duyệt.');
+  await approve(store, 'ui', ui.meta.hash, now);
+}
+
+/** M11: chọn hướng phong cách. */
+export async function chooseUi(dir: string, direction: string): Promise<void> {
+  await new AipsoStore(dir).writeJson(STORE_PATHS.uiChoice, { direction });
+}
+
+/** M11: yêu cầu sửa giao diện bằng lời (là dữ liệu cho Agent UX/UI). */
+export async function requestUi(dir: string, text: string, now: Date): Promise<void> {
+  await new AipsoStore(dir).appendJsonl(STORE_PATHS.uiRequests, { text, at: now.toISOString() });
+}
+
+/** Giao diện cho M11/M4: ui.json (hoặc 3 hướng khi chưa chọn), ảnh chụp dạng data URI (CSP cho phép img-src data:). */
+async function uiView(store: AipsoStore, approvals: Approvals | null) {
+  const full = await art(store, ARTIFACT_PATHS.ui, UiDoc);
+  const dirs = full ? null : await art(store, ARTIFACT_PATHS.uiDirection, UiDirections);
+  const ui: UiDoc | null = full?.data ?? (dirs ? { ...dirs.data, chosen: null } : null);
+  if (!ui) return { ui: null };
+  const uiShots: Record<string, string> = {};
+  for (const p of ui.pages) {
+    for (const s of p.check.shots.filter((x) => x.w !== 768)) {
+      const bytes = await readFile(join(store.root, 'design/ui', s.path)).catch(() => null);
+      if (bytes) uiShots[s.path] = `data:image/jpeg;base64,${bytes.toString('base64')}`;
+    }
+  }
+  return { ui, uiShots, uiApproved: !!full && approvals?.ui?.hash === full.hash };
 }

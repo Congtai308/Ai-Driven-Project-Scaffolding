@@ -37,3 +37,13 @@ describe('formFromDraft', () => {
     expect(!r.ok && Object.keys(r.errors).sort()).toEqual(['budgetMinutes', 'budgetTokens']);
   });
 });
+
+describe('tên đề tài có ký tự đặc biệt (chặn từ đầu vào M1)', () => {
+  it('lỗi hiện ngay ô tên, nêu ký tự được phép', async () => {
+    const { PROJECT_NAME_RULE } = await import('@aipco/contracts');
+    const r = formFromDraft(draft({ name: 'Quán <Cà phê> & "Mộc"' }), 'D:/du-an', []);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.name).toBe(PROJECT_NAME_RULE);
+  });
+});

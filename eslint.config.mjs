@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/coverage/**', '.golden/**', 'runs/**', 'artifacts/**', 'stack-packs/**/files/**', 'docs/**', '.superpowers/**', '.taste-skill/**'],
+    ignores: ['**/dist/**', '**/coverage/**', '.golden/**', 'runs/**', 'artifacts/**', 'stack-packs/**/files/**', 'docs/**', '.superpowers/**', '.taste-skill/**', 'apps/extension/skills/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

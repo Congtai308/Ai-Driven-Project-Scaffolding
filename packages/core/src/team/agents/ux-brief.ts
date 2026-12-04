@@ -1,0 +1,91 @@
+import { ARTIFACT_PATHS, UiBrief, type Acceptance, type DomainModel, type Proposal, type SpecDoc, type TopicFile } from '@aipco/contracts';
+import type { TeamTask } from '../types';
+
+const MAX_PAGES = 6;
+
+/** "/don-cua-toi" → "don-cua-toi"; bỏ ký tự không phải chữ thường hoặc dấu - (mã trang kebab-case). */
+const pageId = (path: string) =>
+  path
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'trang';
+
+/**
+ * Trang chính từ luồng màn hình của Tiêu chí chấp nhận (không AI): mỗi bước dạng đường dẫn là một trang, gắn requirement
+ * có `fe` trỏ tới đường dẫn đó (không có thì requirement của vai trò). Luồng không có đường dẫn: mỗi vai trò một trang.
+ */
+export function pickPages(acc: Acceptance, spec: SpecDoc, domain: DomainModel): UiBrief['pages'] {
+  const reqs = spec.requirements;
+  const pages: UiBrief['pages'] = [];
+  const seen = new Set<string>();
+  for (const f of acc.flows) {
+    for (const step of f.steps) {
+      const path = step.match(/\/[\p{L}\p{N}/_:-]*/u)?.[0];
+      if (!path || path === '/') continue;
+      const id = pageId(path);
+      if (seen.has(id)) continue;
+      const own = reqs.filter((r) => new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}/_-])`, 'u').test(r.fe));
+      const picked = own.length ? own : reqs.filter((r) => r.roles.includes(f.role));
+      if (!picked.length) continue;
+      seen.add(id);
+      pages.push({ id, name: picked[0]!.title, role: f.role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [] });
+    }
+  }
+  if (!pages.length) {
+    const roles = [...new Set(reqs.flatMap((r) => r.roles))].filter((c) => domain.roles.some((x) => x.code === c));
+    for (const role of roles) {
+      const picked = reqs.filter((r) => r.roles.includes(role));
+      const id = pageId(picked[0]!.title);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      pages.push({ id, name: picked[0]!.title, role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [] });
+    }
+  }
+  return pages.slice(0, MAX_PAGES);
+}
+
+/** Giá trị mẫu theo kiểu trường của mô hình nghiệp vụ (tiền 35.000đ, giờ 24h, enum lấy giá trị đầu). */
+function sampleValue(f: DomainModel['entities'][number]['fields'][number]): string {
+  switch (f.type) {
+    case 'money': return '35.000đ';
+    case 'int': return '2';
+    case 'bool': return 'Có';
+    case 'datetime': return '09:45';
+    case 'enum': return (f.rule.replace(/^[^:]*:/, '').split(/[,;]/)[0] ?? '').trim() || f.label;
+    case 'ref': return f.rule.match(/ENT-[A-Z][A-Z0-9_]*/)?.[0] ?? f.label;
+    default: return f.label;
+  }
+}
+
+/** Phần giao diện cần, rút từ phân tích. Không chứa câu chữ dài của requirement nên đổi câu chữ không làm vẽ lại. */
+export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposal: Proposal, spec: SpecDoc, domain: DomainModel, acc: Acceptance): UiBrief {
+  return UiBrief.parse({
+    projectName: topic.name,
+    systemType: proposal.systemType,
+    uiStyle: topic.uiStyle,
+    roles: domain.roles.map((r) => ({ code: r.code, name: r.name, kind: r.kind })),
+    pages: pickPages(acc, spec, domain),
+    sample: Object.fromEntries(domain.entities.map((e) => [e.code, Object.fromEntries(e.fields.map((f) => [f.name, sampleValue(f)]))])),
+  });
+}
+
+/**
+ * Phần code của Agent UX/UI: bản tóm tắt giao diện. Đọc `review` nên chỉ chạy khi phân tích đã qua G1 và hết vòng phiếu
+ * (Agent tổng định tuyến phiếu ngay khi Phản biện xong, kéo các việc phía sau về chờ).
+ */
+export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTask<UiBrief> {
+  return {
+    id: 'ui-brief',
+    agent: 'ux',
+    step: 'design',
+    inputs: ['proposal', 'spec', 'domain', 'acceptance', 'review'],
+    output: { kind: 'uiBrief', path: ARTIFACT_PATHS.uiBrief, schema: UiBrief },
+    run: async (ctx) => {
+      const i = ctx.inputs as { proposal: Proposal; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance };
+      return buildUiBrief(topic, i.proposal, i.spec, i.domain, i.acceptance);
+    },
+  };
+}

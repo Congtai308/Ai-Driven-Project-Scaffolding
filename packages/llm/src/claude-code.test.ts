@@ -92,3 +92,30 @@ describe('ClaudeCodeProvider', () => {
     expect(p.model).toBe('claude-code');
   });
 });
+
+describe('ClaudeCodeProvider gửi ảnh (Agent UX/UI tự nhìn mockup)', () => {
+  const img = { mediaType: 'image/jpeg' as const, base64: 'QUJD' };
+  const stream = (over: Record<string, unknown> = {}) => [JSON.stringify({ type: 'system', subtype: 'init' }), okJson(over)].join('\n');
+
+  it('có ảnh: stdin là một dòng stream-json với khối text và image, đọc dòng result cuối', async () => {
+    const f = fakeRun(stream({ result: '<notes>x</notes>' }));
+    const r = await new ClaudeCodeProvider({ run: f.run }).complete({ system: 's', user: 'XEM ANH', maxTokens: 64000, images: [img] });
+    const { args, stdin } = f.calls[0]!;
+    const val = (k: string) => args[args.indexOf(k) + 1];
+    expect(val('--input-format')).toBe('stream-json');
+    expect(val('--output-format')).toBe('stream-json');
+    expect(args).toContain('--verbose');
+    const msg = JSON.parse(stdin.trim());
+    expect(msg).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'XEM ANH' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } }] } });
+    expect(r.text).toBe('<notes>x</notes>');
+    expect(r.outputTokens).toBe(15);
+  });
+
+  it('không ảnh: giữ đường cũ --output-format json, user qua stdin nguyên văn', async () => {
+    const f = fakeRun(okJson());
+    await new ClaudeCodeProvider({ run: f.run }).complete({ system: 's', user: 'u', maxTokens: 10, images: [] });
+    const { args, stdin } = f.calls[0]!;
+    expect(args).not.toContain('--input-format');
+    expect(stdin).toBe('u');
+  });
+});

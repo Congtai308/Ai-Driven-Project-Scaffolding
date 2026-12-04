@@ -47,7 +47,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
   if (!r.success) {
     for (const i of r.error.issues) {
       const key = FIELD[i.path.join('.')] ?? i.path.join('.');
-      if (key === 'name') errors.name ??= 'Tên đề tài cần 2–80 ký tự';
+      if (key === 'name') errors.name ??= i.message;
       else if (key === 'description') errors.description ??= 'Mô tả ngắn cần 10–4000 ký tự';
       else if (key === 'dir') errors.dir ??= 'Chọn thư mục dự án';
       else if (key === 'docs') errors.docs ??= 'Chọn ít nhất một tài liệu yêu cầu';
