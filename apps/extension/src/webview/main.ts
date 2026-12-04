@@ -236,7 +236,10 @@ function m2View(): HTMLElement {
     if (!b || b.disabled || !m2d || !view?.proposal) return;
     const added = box.querySelector<HTMLTextAreaElement>('[data-added]');
     if (added) m2d.added = added.value;
-    if (b.dataset.action === 'm2.suggest') {
+    if (b.dataset.action === 'm2.all' || b.dataset.action === 'm2.none') {
+      m2d.removed = b.dataset.action === 'm2.all' ? [] : view.proposal.data.features.map((f) => f.id);
+      screen('M2');
+    } else if (b.dataset.action === 'm2.suggest') {
       for (const q of view.proposal.data.questions) m2d.answers[q.id] = q.suggested;
       screen('M2');
     } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true });

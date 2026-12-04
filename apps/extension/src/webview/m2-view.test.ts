@@ -52,6 +52,16 @@ describe('M2 Chức năng & hỏi lại', () => {
     expect(html).toContain('class="off"');
   });
 
+  it('có nút chọn tất cả và bỏ chọn tất cả; đang giữ hết thì nút chọn tất cả bị khóa', () => {
+    const v = view();
+    const all = renderM2(v, m2Draft(v));
+    expect(all).toMatch(/data-action="m2.all" disabled/);
+    expect(all).toContain('data-action="m2.none"');
+    const none = renderM2(v, { ...m2Draft(v)!, removed: ['F01', 'F02'] });
+    expect(none).toMatch(/data-action="m2.none" disabled/);
+    expect(none).not.toMatch(/data-action="m2.all" disabled/);
+  });
+
   it('chưa có đề xuất: hướng về màn Dự án', () => {
     expect(renderM2(view({ proposal: null }), null)).toContain('chưa đề xuất');
     expect(renderM2(null, null)).toContain('Chưa chọn dự án');
