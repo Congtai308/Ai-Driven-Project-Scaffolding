@@ -48,7 +48,8 @@ export async function inspectPage(o: InspectOptions): Promise<PageCheck> {
   if (!o.browser) throw new AiUnavailableError(NO_BROWSER);
   mkdirSync(o.outDir, { recursive: true });
   const scripts = join(o.skillsDir, 'taste/scripts');
-  const env = { ...process.env, CHROME_PATH: o.browser, TASTE_SKILL_TMP: o.outDir };
+  // Trong VS Code, process.execPath là Electron: ELECTRON_RUN_AS_NODE để chạy script như Node.
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', CHROME_PATH: o.browser, TASTE_SKILL_TMP: o.outDir };
   const mode = o.kind === 'app' ? ['--app'] : [];
   const opts = { cwd: o.cwd ?? o.outDir, env, timeout: 180_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true };
 

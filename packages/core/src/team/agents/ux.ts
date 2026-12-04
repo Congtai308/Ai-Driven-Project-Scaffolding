@@ -68,7 +68,8 @@ async function deal(o: UxOptions, brief: UiBrief): Promise<Dealt[]> {
   const draw = join(o.skillsDir, 'taste/scripts/draw.mjs');
   const seed = seedOf(brief);
   const base = ['--app', '--kind', drawKind(brief.systemType), '--brief', `${brief.projectName}: ${brief.systemType}; ${page.purpose}`, '--screens', screenFor(brief, page), '--theme', 'light', '--seed', String(seed)];
-  const env = { ...process.env, TASTE_SKILL_HISTORY: join(work, 'history.json') };
+  // Trong VS Code, process.execPath là Electron: ELECTRON_RUN_AS_NODE để chạy script như Node, không mở cửa sổ editor.
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASTE_SKILL_HISTORY: join(work, 'history.json') };
   const opts = { cwd: work, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true };
   const list = (await run(process.execPath, [draw, ...base, '--options', '3', '--out', join(work, 'options')], opts)).stdout;
   const ids = [...list.matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
