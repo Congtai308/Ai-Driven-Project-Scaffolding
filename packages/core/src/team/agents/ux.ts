@@ -122,7 +122,7 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
     check = await measure();
   }
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
-  return { id: page.id, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+  return { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
 }
 
 const kbCache = new Map<string, Kb>();

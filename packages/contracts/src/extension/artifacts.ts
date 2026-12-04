@@ -382,6 +382,8 @@ export type UiDirection = z.infer<typeof UiDirection>;
 
 export const UiPage = z.object({
   id: ModuleId,
+  /** Tên trang hiện ở tab M11 (từ ui-brief). Mặc định rỗng để đọc được dữ liệu cũ. */
+  name: z.string().default(''),
   direction: ModuleId,
   /** Đường dẫn trong .aipso/design/ui/. */
   html: z.string().min(1),

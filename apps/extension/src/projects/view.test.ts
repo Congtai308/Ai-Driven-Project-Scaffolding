@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Answers, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
-import { approveDesign, readProjectView, saveM2 } from './view.js';
+import { approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './view.js';
 
 let dir: string;
 let store: AipsoStore;
@@ -50,5 +50,46 @@ describe('readProjectView, saveM2, approveDesign', () => {
     expect((await readProjectView(dir))?.designApproved).toBe(false);
     await approveDesign(dir, now);
     expect(await readProjectView(dir)).toMatchObject({ designHash: H('c'), designApproved: true });
+  });
+});
+
+describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa, duyệt giao diện', () => {
+  const dir1 = { id: 'achromatic-ledger', name: 'Sổ cái', idea: 'Dải giờ lấy', seed: 1, kind: 'app', tokens: { colors: { ground: '#f4f3f1' }, font: 'Geist', radius: 8, gap: 12 } };
+  const page = { id: 'menu', direction: 'achromatic-ledger', html: 'mockups/achromatic-ledger/menu.html', check: { shots: [{ w: 1440, path: 'work/achromatic-ledger/menu/desktop-fold.jpg' }], fails: [], warns: [], primaryAboveFold: true, consoleErrors: [] }, rounds: 0, notes: '' };
+  const ui = { directions: [dir1], recommended: 'achromatic-ledger', reason: 'r', chosen: 'achromatic-ledger', pages: [page] };
+
+  it('đọc ui.json và ảnh chụp thành data URI cho webview', async () => {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    await mkdir(join(store.root, 'design/ui/work/achromatic-ledger/menu'), { recursive: true });
+    await writeFile(join(store.root, 'design/ui/work/achromatic-ledger/menu/desktop-fold.jpg'), Buffer.from('JPG'));
+    await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('c')), data: ui });
+    const v = await readProjectView(dir);
+    expect(v?.ui?.chosen).toBe('achromatic-ledger');
+    expect(v?.uiShots?.['work/achromatic-ledger/menu/desktop-fold.jpg']).toBe(`data:image/jpeg;base64,${Buffer.from('JPG').toString('base64')}`);
+    expect(v?.uiApproved).toBe(false);
+  });
+
+  it('chọn hướng ghi input/ui-choice.json; yêu cầu sửa nối vào input/ui-requests.jsonl', async () => {
+    await chooseUi(dir, 'achromatic-ledger');
+    await requestUi(dir, 'Nút đặt to hơn', now);
+    await requestUi(dir, 'Thêm ảnh món', now);
+    const { readFile } = await import('node:fs/promises');
+    expect(JSON.parse(await readFile(join(store.root, STORE_PATHS.uiChoice), 'utf8'))).toEqual({ direction: 'achromatic-ledger' });
+    const lines = (await readFile(join(store.root, STORE_PATHS.uiRequests), 'utf8')).trim().split('\n').map((l) => JSON.parse(l).text);
+    expect(lines).toEqual(['Nút đặt to hơn', 'Thêm ảnh món']);
+  });
+
+  it('duyệt giao diện ghi mã băm ui.json và giữ nguyên phần duyệt thiết kế (không ghi đè)', async () => {
+    await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('c')), data: ui });
+    await store.writeJson(ARTIFACT_PATHS.design, { meta: meta('design', H('d')), data: {} });
+    await approveDesign(dir, now);
+    await approveUi(dir, now);
+    const a = JSON.parse((await (await import('node:fs/promises')).readFile(join(store.root, ARTIFACT_PATHS.approvals), 'utf8')));
+    expect(a.design.hash).toBe(H('d'));
+    expect(a.ui.hash).toBe(H('c'));
+    await approveDesign(dir, now);
+    const b = JSON.parse((await (await import('node:fs/promises')).readFile(join(store.root, ARTIFACT_PATHS.approvals), 'utf8')));
+    expect(b.ui.hash).toBe(H('c'));
+    expect((await readProjectView(dir))?.uiApproved).toBe(true);
   });
 });

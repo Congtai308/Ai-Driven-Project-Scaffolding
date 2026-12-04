@@ -3,12 +3,13 @@ import { readdir, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
+import { findBrowser } from '@aipco/core/team';
 import { LLM_MODELS, MODEL_PRESETS, ProjectFile, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
-import { approveDesign, readProjectView, saveM2 } from './projects/view.js';
+import { approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
@@ -28,7 +29,7 @@ async function sysInfo(secrets: vscode.SecretStorage): Promise<SysInfo> {
   const githubSignedIn = await Promise.resolve(vscode.authentication.getSession('github', ['repo'], { silent: true })).then((s) => !!s, () => false);
   const aiMode = vscode.workspace.getConfiguration('aipso').get<string>('ai.mode') === 'apiKey' ? 'apiKey' : 'subscription';
   const apiKeySet = !!(await secrets.get('aipso.anthropicApiKey'));
-  return { totalMemGB: round1(totalmem() / GB), freeMemGB: round1(freemem() / GB), freeDiskGB, editorVersion: vscode.version, editorName: vscode.env.appName, githubSignedIn, aiMode, apiKeySet };
+  return { totalMemGB: round1(totalmem() / GB), freeMemGB: round1(freemem() / GB), freeDiskGB, editorVersion: vscode.version, editorName: vscode.env.appName, githubSignedIn, aiMode, apiKeySet, browserPath: findBrowser() };
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -69,6 +70,17 @@ export function activate(context: vscode.ExtensionContext): void {
       }),
       approveDesign: () => withActive(async (dir) => {
         await approveDesign(dir, new Date());
+        await runProject(dir);
+      }),
+      ui: (action, value) => withActive(async (dir) => {
+        if (action === 'openBrowser') {
+          const index = join(dir, '.aipso', 'design', 'ui', 'index.html');
+          await vscode.env.openExternal(vscode.Uri.file(index));
+          return;
+        }
+        if (action === 'choose') await chooseUi(dir, value!);
+        else if (action === 'request') await requestUi(dir, value!, new Date());
+        else await approveUi(dir, new Date());
         await runProject(dir);
       }),
       openResult: (target) => withActive(async (dir) => {
@@ -302,7 +314,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
     } else if (screen === 'M9') await postAi(send);
-    else if (screen === 'M2' || screen === 'M3' || screen === 'M4') await postView(send);
+    else if (screen === 'M2' || screen === 'M3' || screen === 'M4' || screen === 'M11') await postView(send);
   };
 
   // Chạy thử bằng Agent giả: dự án nằm trong globalStorage, không ghi vào workspace. Chạy tiếp cũng là lệnh này (checkpoint bỏ qua phần đã đạt).
@@ -330,7 +342,7 @@ export function activate(context: vscode.ExtensionContext): void {
     activeDir = dir;
     open('M3');
     await postView();
-    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')) });
+    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills') });
   };
   /** Lần thử kết nối AI gần nhất, hiện trên M9. */
   let aiProbe: AiProbe | null = null;

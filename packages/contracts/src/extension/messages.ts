@@ -55,6 +55,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('design.approve') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
+  /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
+  z.object({ type: z.literal('ui.choose'), direction: z.string().regex(/^[a-z][a-z-]*$/) }),
+  z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000) }),
+  z.object({ type: z.literal('ui.approve') }),
+  z.object({ type: z.literal('ui.openBrowser') }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -115,6 +120,8 @@ export const ProjectView = z.object({
   ui: UiDoc.nullable().optional(),
   /** Ảnh chụp: đường dẫn trong .aipso/design/ui → URI webview (extension điền). */
   uiShots: z.record(z.string(), z.string()).optional(),
+  /** Người dùng đã bấm "Duyệt giao diện" cho bản ui.json hiện tại. */
+  uiApproved: z.boolean().optional(),
   designHash: z.string().nullable(),
   designApproved: z.boolean(),
   scaffold: ScaffoldReport.nullable(),

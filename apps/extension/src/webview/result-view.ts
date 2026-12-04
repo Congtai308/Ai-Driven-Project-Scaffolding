@@ -102,7 +102,21 @@ export function renderResult(v: ProjectView | null): string {
 ${issues}
 <div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
 <p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
+${renderUi(v)}
 ${renderQuality(v)}
 ${renderArchitecture(v)}
 </div>`;
+}
+
+/** Khối giao diện trên M4: ảnh trang đầu của hướng đã chọn, trạng thái duyệt, mở M11. */
+export function renderUi(v: ProjectView): string {
+  const ui = v.ui;
+  if (!ui?.chosen) return '';
+  const first = ui.pages.find((p) => p.direction === ui.chosen);
+  const path = first?.check.shots.find((x) => x.w === 1440)?.path;
+  const src = path ? v.uiShots?.[path] : undefined;
+  const name = ui.directions.find((d) => d.id === ui.chosen)?.name ?? ui.chosen;
+  return `<section class="card ui-block"><h2>${v.uiApproved ? 'Giao diện đã duyệt' : 'Giao diện chờ duyệt'}: ${esc(name)}</h2>
+${src ? `<img src="${esc(src)}" alt="Trang ${esc(first!.id)} ở 1440 px">` : ''}
+<p class="muted">${ui.pages.filter((p) => p.direction === ui.chosen).length} trang mockup.</p><button type="button" data-screen="M11">Xem ở Duyệt giao diện</button></section>`;
 }

@@ -9,6 +9,7 @@ import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
+import { renderM11 } from './m11-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -247,6 +248,31 @@ function m2View(): HTMLElement {
   return box;
 }
 
+/* M11 Duyệt giao diện */
+let m11Tab: string | null = null;
+function m11View(): HTMLElement {
+  const box = el('section', { class: 'm11-box' });
+  box.innerHTML = renderM11(view, m11Tab);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const tab = t.closest<HTMLButtonElement>('button[data-tab]');
+    if (tab) {
+      m11Tab = tab.dataset.tab!;
+      return screen('M11');
+    }
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (b?.dataset.action === 'ui.choose') post({ type: 'ui.choose', direction: b.dataset.direction! });
+    else if (b?.dataset.action === 'ui.approve') post({ type: 'ui.approve' });
+    else if (b?.dataset.action === 'ui.openBrowser') post({ type: 'ui.openBrowser' });
+  });
+  box.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = (new FormData(e.target as HTMLFormElement).get('ui-request') ?? '').toString().trim();
+    if (text.length >= 3) post({ type: 'ui.request', text });
+  });
+  return box;
+}
+
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
@@ -290,6 +316,10 @@ function screen(id: string): void {
     app.replaceChildren(head, resultView());
     return;
   }
+  if (id === 'M11') {
+    app.replaceChildren(head, m11View());
+    return;
+  }
   if (id === 'M7') {
     app.replaceChildren(el('header', {}, el('h1', {}, 'Usage & hạn mức AI')), usageView());
     return;
@@ -326,7 +356,7 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     if (view?.proposal && m2d?.hash !== view.proposal.hash) m2d = m2Draft(view);
     else if (!view?.proposal) m2d = null;
     const cur = document.body.dataset.screen;
-    if (cur === 'M2' || cur === 'M3' || cur === 'M4') screen(cur);
+    if (cur === 'M2' || cur === 'M3' || cur === 'M4' || cur === 'M11') screen(cur);
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);
