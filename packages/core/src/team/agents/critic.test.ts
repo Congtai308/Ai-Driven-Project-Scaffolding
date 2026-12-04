@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { G1_THRESHOLD, type CriticIssue } from '@aipco/contracts';
 import type { AgentContext } from '../types';
 import { planArchitecture } from './arch';
-import { archStressTask, cleanIssues, CRITIC_PROMPTS, criticTask, scoreQuality } from './critic';
+import { archStressTask, cleanIssues, CRITIC_MAX_PER_BATCH, CRITIC_PROMPTS, criticTask, scoreQuality } from './critic';
 import { sample } from './fixtures';
 
 describe('scoreQuality (chấm 29148 bằng code)', () => {
@@ -155,6 +155,14 @@ describe('criticTask (FR-52: AI đọc theo bảng tiêu chí)', () => {
     expect(tickets[0]).toMatchObject({ artifact: 'spec', severity: 'critical' });
     expect(tickets[0]!.detail).toContain('từ mơ hồ');
     expect(tickets[0]!.detail).toContain('Thiếu bước xác nhận');
+  });
+
+  it('mỗi lô giữ tối đa 10 lỗ hổng, nặng trước (chạy thật: 17 mục cho 2 requirement làm đội Agent sửa vòng vòng)', async () => {
+    const many = Array.from({ length: 14 }, (_, k) => issue({ target: k % 2 ? 'R01' : 'R02', severity: k === 13 ? 'critical' : 'minor', message: `Lỗ hổng ${k}` }));
+    const { ctx } = fakeCtx(inputsOf(), () => ({ issues: many }));
+    const r = await criticTask().run(ctx);
+    expect(r.issues).toHaveLength(CRITIC_MAX_PER_BATCH);
+    expect(r.issues[0]).toMatchObject({ severity: 'critical', message: 'Lỗ hổng 13' });
   });
 
   it('đề lớn chia lô 15 requirement, mỗi lô chỉ mang kịch bản của lô đó, các lô cùng chạy', async () => {

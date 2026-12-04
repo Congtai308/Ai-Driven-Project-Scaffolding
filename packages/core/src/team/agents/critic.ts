@@ -122,12 +122,14 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
 
 /** Số dòng tối đa ghi vào một phiếu (phiếu dài thì prompt sửa dài). */
 const MAX_PER_TICKET = 20;
+/** Số lỗ hổng tối đa giữ lại mỗi lô (nặng trước): nhiều quá thì đội Agent sửa vòng vòng (chạy thật 04/12: 17 mục cho 2 requirement). */
+export const CRITIC_MAX_PER_BATCH = 10;
 /** Số requirement mỗi lượt AI đọc (FR-52); đề lớn chia lô, các lô chạy song song. */
 export const CRITIC_BATCH = 15;
 
 /** Phiên bản prompt Agent Phản biện (đổi prompt thì tăng). */
 export const CRITIC_PROMPTS = {
-  review: 'critic-review.v1',
+  review: 'critic-review.v2',
   stress: 'critic-stress.v1',
 } as const;
 
@@ -136,7 +138,8 @@ const SEVERITY_RANK = { critical: 0, major: 1, minor: 2 } as const;
 
 const REVIEW_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, đội Agent phân tích yêu cầu và dựng khung dự án web.
 Bạn đóng vai khách hàng khó tính và người kiểm thử: đọc requirement do Agent khác viết và tìm lỗ hổng TRƯỚC khi thiết kế.
-Điểm 29148 đã do code chấm; bạn KHÔNG chấm điểm, chỉ tìm lỗ hổng mà code không thấy, theo bảng tiêu chí:
+Điểm 29148 đã do code chấm; bạn KHÔNG chấm điểm, chỉ tìm lỗ hổng mà code không thấy, theo bảng tiêu chí.
+VIỆC ĐẦU TIÊN: so mọi con số và giới hạn của cùng một đại lượng (số lượng, độ dài, thời gian, số tiền, số lần) giữa requirement (flow, constraints, errors), quy tắc BR, trường entity và kịch bản AC. Lệch nhau dù một chút là contradiction mức critical, ghi rõ hai giá trị.
 - contradiction (Mâu thuẫn): hai requirement, quy tắc BR, vòng đời ST hoặc kịch bản nói ngược nhau (ví dụ R07 cho hủy đơn đã pha, ST-ORDER không có chuyển từ "Đang pha" sang "Đã hủy").
 - missing (Thiếu): luồng thiếu bước, thiếu trường hợp lỗi hiển nhiên, thiếu dữ liệu để làm (trường, quyền, trạng thái), câu trả lời định hướng chưa được phản ánh.
 - infeasible (Khó khả thi): đòi hỏi vượt khung web React · NestJS · PostgreSQL thông thường hoặc mâu thuẫn với yêu cầu phi chức năng.
@@ -149,7 +152,9 @@ Quy tắc:
 - target là ĐÚNG MỘT mã có trong dữ liệu: R.., F.., ROLE-.., ENT-.., BR-.., ST-.., AC-R..-n. Không bịa mã.
 - owner là Agent sở hữu phần cần sửa: "spec" (requirement, chức năng, NFR), "domain" (vai trò, quyền, entity, BR, ST), "acceptance" (kịch bản AC, luồng màn hình).
 - message nói rõ lỗ hổng bằng tiếng Việt, có trích mã liên quan; suggestion nói cách sửa cụ thể (con số, trạng thái, thông báo nguyên văn).
-- Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Không có lỗ hổng thì trả issues rỗng. Tối đa 30 mục, ưu tiên mức nặng.
+- KHÔNG ghi phần khung project tự sinh sẵn: mật khẩu băm, trường đăng nhập và vai trò của tài khoản, id, thời điểm tạo/sửa, phiên đăng nhập, đăng xuất, phân trang, kiểm tra kiểu dữ liệu cơ bản (để trống, sai kiểu) đã có trong khung.
+- KHÔNG đề xuất chức năng mới ngoài bộ chức năng đã chốt (chucNang); thiếu chức năng thì chỉ ghi khi requirement đã chốt không làm được nếu thiếu nó.
+- Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Không có lỗ hổng thì trả issues rỗng. Tối đa 10 mục, chỉ giữ chỗ người làm thật sự phải đoán, nặng trước.
 - "phanCanDoc" là các requirement của lượt này; "tatCaRequirement" chỉ để đối chiếu mâu thuẫn chéo, chỉ ghi lỗ hổng có liên quan tới phanCanDoc.`;
 
 const STRESS_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, kiểm sức chịu của kiến trúc trước cổng G2 (FR-55).
@@ -267,10 +272,11 @@ export function criticTask(): TeamTask<QualityReview> {
         batches.map((b) => {
           const ids = new Set(b.map((x) => x.id));
           const noted = r.findings.filter((f) => ids.has(f.target)).map((f) => f.message);
-          return askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted), maxTokens: 8_000 });
+          return askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted) });
         }),
       );
-      const issues = cleanIssues(answers.flatMap((a) => a.issues), knownTargets(i.confirmed, i.spec, i.domain, i.acceptance));
+      const known = knownTargets(i.confirmed, i.spec, i.domain, i.acceptance);
+      const issues = cleanIssues(answers.flatMap((a) => cleanIssues(a.issues, known).slice(0, CRITIC_MAX_PER_BATCH)), known);
       const ticketsOpened = openTickets(ctx, r, issues);
       return { ...r, issues, ticketsOpened };
     },
@@ -298,7 +304,6 @@ export function archStressTask(): TeamTask<ArchReview> {
         promptVersion: CRITIC_PROMPTS.stress,
         system: STRESS_SYSTEM,
         schema: ArchStressAi,
-        maxTokens: 8_000,
         data: {
           mauKienTruc: arch.pattern,
           module: arch.modules.map((m) => ({
