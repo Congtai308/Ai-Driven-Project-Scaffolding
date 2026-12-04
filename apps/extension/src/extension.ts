@@ -8,6 +8,7 @@ import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
+import { approveDesign, readProjectView, saveM2 } from './projects/view.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
@@ -51,7 +52,7 @@ export function activate(context: vscode.ExtensionContext): void {
       log: (m) => log.appendLine(m),
       runDemo: () => runDemo(),
       pauseRun: () => runner.pause(),
-      resumeRun: () => runDemo(),
+      resumeRun: () => (activeDir ? runProject(activeDir) : runDemo()),
       testAi: () => testAi(),
       setKey: async () => {
         await vscode.commands.executeCommand('aipso.setApiKey');
@@ -62,6 +63,19 @@ export function activate(context: vscode.ExtensionContext): void {
       m1: (action) => m1Pick(action, reply),
       createProject: (draft) => createFromDraft(draft, reply),
       saveLimits: (l) => saveLimits(l),
+      confirmM2: (features, answers) => withActive(async (dir) => {
+        await saveM2(dir, features, answers, new Date());
+        await runProject(dir);
+      }),
+      approveDesign: () => withActive(async (dir) => {
+        await approveDesign(dir, new Date());
+        await runProject(dir);
+      }),
+      openResult: (target) => withActive(async (dir) => {
+        if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(dir, 'PROMPT.md')));
+        else if (vscode.workspace.workspaceFolders?.some((f) => sameDir(f.uri.fsPath, dir))) await vscode.commands.executeCommand('workbench.view.explorer');
+        else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), { forceNewWindow: true });
+      }),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
   const panels = new PanelManager(context, handle, stateFor);
@@ -73,17 +87,36 @@ export function activate(context: vscode.ExtensionContext): void {
     log: (m) => log.appendLine(m),
     notify: (m) => void vscode.window.showWarningMessage(m),
     // Sau mỗi lần chạy: sao lưu .aipso/ của dự án thật (mục 6.2), cập nhật hạn mức và M0.
-    onDone: (_status, cmd) => {
+    onDone: (status, cmd) => {
       void (async () => {
         if (!sameDir(cmd.projectDir, demoDir)) await backup(cmd.projectDir).catch((e: unknown) => log.appendLine(`Sao lưu lỗi: ${(e as Error).message}`));
         await usage();
         await screenData('M0');
+        if (cmd.demo) return;
+        // Đội Agent thật: chờ bạn ở M2 thì mở M2; xong khung thì mở M4 Kết quả.
+        await postView();
+        const snap = runner.snapshot;
+        if (status === 'paused' && snap.pauseReason === 'review' && snap.pauseScreen === 'M2') open('M2');
+        else if (status === 'done') open('M4');
       })();
     },
   });
   const globalDir = context.globalStorageUri.fsPath;
   const demoDir = join(globalDir, 'demo-project');
   const registry = new ProjectRegistry(globalDir);
+  /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
+  let activeDir: string | null = null;
+  const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
+    send({ type: 'project.view', view: activeDir ? await readProjectView(activeDir) : null });
+  };
+  const withActive = async (f: (dir: string) => Promise<void>) => {
+    if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
+    try {
+      await f(activeDir);
+    } catch (e) {
+      void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
+    }
+  };
   const aipsoVersion = String((context.extension.packageJSON as { version?: string }).version ?? '0.0.0');
 
   /* ---------- M7 Usage và hạn mức (UC-11) ---------- */
@@ -183,13 +216,9 @@ export function activate(context: vscode.ExtensionContext): void {
       m1Docs = [];
       const wrote = await writeModelSettings(created.dir, r.form.preset, r.form.models);
       if (!wrote) log.appendLine(`Dự án ${created.dir} không phải thư mục đang mở: model chọn ở M1 chưa ghi vào Settings của workspace.`);
-      open('M0');
       await screenData('M0');
-      const pick = await vscode.window.showInformationMessage(
-        `AIPSO: đã tạo dự án "${r.form.topic.name}". Spec Agent sẽ đề xuất chức năng khi có đội Agent thật (làm theo sheet).`,
-        ...(vscode.workspace.workspaceFolders?.some((f) => sameDir(f.uri.fsPath, created.dir)) ? [] : ['Mở thư mục']),
-      );
-      if (pick === 'Mở thư mục') await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(created.dir), { forceNewWindow: true });
+      // "Đề xuất chức năng": tạo xong thì đội Agent bắt đầu, Spec Agent đề xuất trước (UC-04 bước 7).
+      await runProject(created.dir);
     } catch (e) {
       if (e instanceof ProjectExistsError) {
         const p = await new AipsoStore(e.dir).readJson(STORE_PATHS.project, ProjectFile);
@@ -238,9 +267,8 @@ export function activate(context: vscode.ExtensionContext): void {
         else void vscode.window.showWarningMessage('AIPSO: thư mục này không chứa dự án đó (khác id trong .aipso/project.json).');
       }
     } else if (action === 'restore') await restore(id, entry.dir);
-    else if (!(await limitBlocks())) {
-      void vscode.window.showInformationMessage('AIPSO: đội Agent thật chưa có trong bản này (làm theo sheet). Dùng "Chạy thử đội Agent" để xem điều phối.');
-    }
+    else if (action === 'build') void vscode.window.showInformationMessage('AIPSO: bước "Build đủ chức năng" chưa có trong bản POC. Khung đã ở thư mục dự án; mở PROMPT.md để build bằng Claude Code.');
+    else await runProject(entry.dir);
     await screenData('M0');
   };
   /** Mở thư mục đã có .aipso/ thì thêm vào chỉ mục; mất .aipso/ mà còn bản sao thì hỏi khôi phục (UC-13). */
@@ -250,6 +278,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const p = await new AipsoStore(dir).readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
       if (p) {
         await registry.upsert({ id: p.id, name: p.name, dir });
+        activeDir ??= dir;
         continue;
       }
       const known = await registry.findByDir(dir);
@@ -268,10 +297,13 @@ export function activate(context: vscode.ExtensionContext): void {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
     } else if (screen === 'M9') await postAi(send);
+    else if (screen === 'M2' || screen === 'M3' || screen === 'M4') await postView(send);
   };
 
   // Chạy thử bằng Agent giả: dự án nằm trong globalStorage, không ghi vào workspace. Chạy tiếp cũng là lệnh này (checkpoint bỏ qua phần đã đạt).
   const runDemo = async () => {
+    activeDir = null;
+    await postView();
     if (!vscode.workspace.isTrusted) {
       void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
       return;
@@ -280,6 +312,20 @@ export function activate(context: vscode.ExtensionContext): void {
     open('M3');
     const keepRuns = vscode.workspace.getConfiguration('aipso').get<number>('backup.maxRuns') ?? 20;
     runner.start({ type: 'start', projectDir: demoDir, untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
+  };
+  /** Chạy đội Agent thật trên thư mục dự án (bản POC theo SRS); chạy tiếp cũng là lệnh này (checkpoint). */
+  const runProject = async (dir: string) => {
+    if (!vscode.workspace.isTrusted) {
+      void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
+      return;
+    }
+    if (await limitBlocks()) return;
+    const ai = await aiConfig();
+    if (!ai) return;
+    activeDir = dir;
+    open('M3');
+    await postView();
+    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')) });
   };
   /** Lần thử kết nối AI gần nhất, hiện trên M9. */
   let aiProbe: AiProbe | null = null;

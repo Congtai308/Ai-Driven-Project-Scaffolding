@@ -1,5 +1,6 @@
 // Màn M3 (Đội Agent) vẽ từ TeamSnapshot. Chỉ import kiểu để webview không phải gộp zod.
-import type { GateId, PipelineStep, TeamSnapshot } from '@aipco/contracts';
+import type { GateId, PipelineStep, ProjectView, TeamSnapshot } from '@aipco/contracts';
+import { renderDesignReview, renderQuality } from './result-view.js';
 
 /** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
 export const STEP_NAMES: Record<PipelineStep, string> = {
@@ -24,6 +25,7 @@ const PAUSE: Record<string, string> = {
   budget: 'Chạm ngân sách bạn đặt',
   tickets: 'Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết',
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
+  review: 'Chờ bạn xác nhận',
 };
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -32,7 +34,8 @@ const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const dash = (n: number) => (n ? num(n) : '–');
 const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(1).replace('.', ',')} giây` : '–');
 
-export function renderTeam(s: TeamSnapshot): string {
+/** view: dự án thật đang chạy (điểm duyệt, điểm chất lượng); không có khi chạy thử bằng Agent giả. */
+export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null): string {
   const steps = STEPS.map((st) => `<li class="step ${s.steps[st]}"><b>${esc(STEP_NAMES[st])}</b> · ${esc(STEP_STATE[s.steps[st]] ?? s.steps[st])}</li>`).join('');
   const gates = GATES.map((g) => {
     const v = s.gates[g];
@@ -48,16 +51,26 @@ export function renderTeam(s: TeamSnapshot): string {
         .join('')}</ul>`
     : '<p class="muted">Chưa có phiếu.</p>';
   const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
-  const pause = s.status === 'paused' && s.pauseReason ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}</p>` : '';
+  const waitM2 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M2';
+  const waitDesign = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M3' && !!view?.architecture;
+  const pause = s.status === 'paused' && s.pauseReason && !waitDesign
+    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${waitM2 ? ' <button type="button" class="primary" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}</p>`
+    : '';
+  const next = [
+    waitDesign && view ? renderDesignReview(view) : '',
+    s.status === 'done' && view?.scaffold ? '<p class="note ok" role="status">Đã dựng xong khung project. <button type="button" class="primary" data-screen="M4">Xem kết quả</button></p>' : '',
+  ].join('');
+  const quality = view?.review ? renderQuality(view) : '';
   const usage = s.calls
     ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`
     : '';
   return `<div class="team">
 <div class="actions"><span class="run-state">${RUN_STATE[s.status]}</span>
-<button type="button" class="primary" data-action="run.demo">Chạy thử (Agent giả)</button>
+<button type="button" data-action="run.demo">Chạy thử (Agent giả)</button>
 <button type="button" data-action="run.pause">Tạm dừng</button>
 <button type="button" data-action="run.resume">Chạy tiếp</button></div>
 ${pause}
+${next}
 ${usage}
 <ol class="steps">${steps}</ol>
 <p class="gates">${gates}</p>
@@ -65,5 +78,6 @@ ${usage}
 <tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div>
 <h2>Phiếu</h2>
 ${tickets}
+${quality}
 </div>`;
 }

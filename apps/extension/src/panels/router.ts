@@ -1,4 +1,4 @@
-import { parseToExtension, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
+import { parseToExtension, type Feature, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
 
 type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
@@ -23,6 +23,10 @@ export type RouteDeps = {
   m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   saveLimits: (limits: UsageLimits) => void | Promise<void>;
+  /** M2: lưu bộ chức năng, câu trả lời, khóa stack rồi chạy tiếp. */
+  confirmM2: (features: Feature[], answers: Record<string, string>) => void | Promise<void>;
+  approveDesign: () => void | Promise<void>;
+  openResult: (target: 'folder' | 'prompt') => void | Promise<void>;
 };
 
 /** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */
@@ -82,6 +86,17 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'limits.save':
       await d.saveLimits(msg.limits);
+      return;
+    case 'm2.confirm':
+      if (!trusted(d)) return;
+      await d.confirmM2(msg.features, msg.answers);
+      return;
+    case 'design.approve':
+      if (!trusted(d)) return;
+      await d.approveDesign();
+      return;
+    case 'result.open':
+      await d.openResult(msg.target);
       return;
     case 'run.pause':
       d.pauseRun();

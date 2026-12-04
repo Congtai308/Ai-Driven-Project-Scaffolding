@@ -32,8 +32,16 @@ export type Feature = z.infer<typeof Feature>;
 export const FeatureList = z.object({ features: z.array(Feature) });
 export type FeatureList = z.infer<typeof FeatureList>;
 
-/** .aipso/input/answers.json */
-export const Answers = z.object({ answers: z.record(z.string(), z.string()), stackLocked: z.boolean() });
+/**
+ * .aipso/input/answers.json: người dùng xác nhận ở M2 (câu trả lời làm rõ và khóa stack, FR-04, FR-06).
+ * proposalHash: đề xuất đã xem; Spec Agent đề xuất lại thì phải xác nhận lại.
+ */
+export const Answers = z.object({
+  answers: z.record(z.string(), z.string()),
+  stackLocked: z.boolean(),
+  proposalHash: z.string(),
+  confirmedAt: IsoDate,
+});
 export type Answers = z.infer<typeof Answers>;
 
 /** .aipso/runs/<id>/run.json */

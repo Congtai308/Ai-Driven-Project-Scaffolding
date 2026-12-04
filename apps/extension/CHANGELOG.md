@@ -1,6 +1,10 @@
 # Nhật ký thay đổi
 
 ## Chưa phát hành
+- Đội Agent thật (bản POC theo SRS): "Đề xuất chức năng" ở M1/M0 chạy Spec Agent đề xuất chức năng và câu hỏi, viết requirements, Mô hình nghiệp vụ, Tiêu chí chấp nhận, Phản biện chấm 29148 (cổng G1 ≥ 85), Kiến trúc chọn mẫu và chia module, Thiết kế module, Dựng khung ghi thẳng vào thư mục dự án khi Validator 0 lỗi (không ghi đè file có sẵn của bạn).
+- M2 Chức năng & hỏi lại: bỏ hoặc thêm chức năng, trả lời câu hỏi định hướng ("Dùng hết đề xuất"), khóa stack, xác nhận và chạy tiếp. Chế độ "Có điểm duyệt" dừng ở M2 và sau Thiết kế (nút "Duyệt thiết kế và dựng khung" trên M3).
+- M4 Kết quả: số requirement, module, bảng, API, trang, file khung; Validator; điểm chất lượng requirement; kiến trúc; mở PROMPT.md hoặc thư mục dự án.
+- Ngân sách token và thời gian đặt ở M1 được áp dụng khi chạy; mỗi việc thử tối đa 4 lần rồi tạm dừng.
 - Tự kiểm và cài bản thử nghiệm mới từ GitHub Releases, có kiểm checksum.
 - Kiểm đăng nhập Claude hoặc API key ở màn Kiểm tra môi trường.
 - Máy 16 GB báo 15,x GB vẫn đạt mục RAM.

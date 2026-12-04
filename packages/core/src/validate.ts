@@ -119,7 +119,8 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
 }
 
 /* ------------------------------------------------------------ 2. Gói đầu ra */
-const AMBIGUOUS = /\bTBD\b|\bTODO\b|tùy chọn|nếu cần|v\.v\./i;
+/** Chữ mơ hồ bị cấm trong tài liệu gói (Zero-Question). Đội Agent extension dùng lại để chặn ngay tại Agent viết ra. */
+export const AMBIGUOUS = /\bTBD\b|\bTODO\b|tùy chọn|nếu cần|v\.v\./i;
 const SECRETS: Array<[string, RegExp]> = [
   ['openai/anthropic key', /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/],
   ['AWS key', /\bAKIA[0-9A-Z]{16}\b/],

@@ -3,7 +3,8 @@ import { EnvReport } from './env.js';
 import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
-import { ProjectFile } from './store.js';
+import { Feature, ProjectFile } from './store.js';
+import { ArchitectureDoc, Confirmed, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
@@ -48,6 +49,12 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Bản nháp form M1; extension kiểm lại bằng NewProjectForm. */
   z.object({ type: z.literal('m1.create'), draft: z.record(z.string(), z.unknown()) }),
   z.object({ type: z.literal('limits.save'), limits: UsageLimits }),
+  /** M2: chốt bộ chức năng, câu trả lời và khóa stack (FR-04, FR-06) rồi chạy tiếp. */
+  z.object({ type: z.literal('m2.confirm'), features: z.array(Feature).min(1), answers: z.record(z.string(), z.string()), stackLocked: z.literal(true) }),
+  /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
+  z.object({ type: z.literal('design.approve') }),
+  /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
+  z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt']) }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -61,6 +68,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
+  /** Dự án đang làm việc (M2, M3, M4); null khi chưa chọn dự án. */
+  z.object({ type: z.literal('project.view'), view: z.lazy(() => ProjectView).nullable() }),
 ]);
 export type ToWebview = z.infer<typeof ToWebview>;
 
@@ -87,3 +96,21 @@ export const NewProjectState = z.object({
   errors: z.record(z.string(), z.string()),
 });
 export type NewProjectState = z.infer<typeof NewProjectState>;
+
+/** Dữ liệu dự án đang làm việc cho M2 (đề xuất, câu hỏi), M3 (điểm duyệt thiết kế) và M4 (kết quả). */
+export const ProjectView = z.object({
+  dir: z.string(),
+  name: z.string(),
+  runMode: z.enum(['auto', 'review']),
+  /** Đề xuất của Spec Agent và mã băm (M2 gửi lại để biết đã xem đúng bản). */
+  proposal: z.object({ hash: z.string(), data: Proposal }).nullable(),
+  confirmed: Confirmed.nullable(),
+  /** Câu trả lời đã lưu ở input/answers.json (khớp đề xuất hiện tại). */
+  answers: z.record(z.string(), z.string()).nullable(),
+  review: QualityReview.nullable(),
+  architecture: ArchitectureDoc.nullable(),
+  designHash: z.string().nullable(),
+  designApproved: z.boolean(),
+  scaffold: ScaffoldReport.nullable(),
+});
+export type ProjectView = z.infer<typeof ProjectView>;
