@@ -79,7 +79,11 @@ for (const s of SKILLS) {
     const dest = !to0 ? rel : to0.endsWith('/') ? to0 + rel.split('/').pop() : to0;
     const to = join(OUT, s.id, dest);
     mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(join(s.src, rel), to);
+    // File chữ chuẩn LF (R-GEN; git lưu LF nên mã băm phải tính trên LF), file nhị phân chép nguyên.
+    if (/.(md|txt|json|csv|mjs|js|css|html)$|LICENSE/.test(rel)) writeFileSync(to, readFileSync(join(s.src, rel), 'utf8').replace(/
+/g, '
+'));
+    else copyFileSync(join(s.src, rel), to);
     files.push({ path: `${s.id}/${dest}`, skill: s.id, sha256: createHash('sha256').update(readFileSync(to)).digest('hex') });
   }
 }
@@ -96,5 +100,7 @@ const notices = [
   '',
   ...SKILLS.flatMap((s) => [`## ${s.name}`, '', `Tác giả: ${s.author}. Giấy phép: ${s.license}.`, '', '```', readFileSync(join(s.src, s.licenseFile), 'utf8').trim(), '```', '']),
 ].join('\n');
-writeFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), notices);
+writeFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), notices.replace(/
+/g, '
+'));
 console.log(`Đã đóng gói ${files.length} file của ${SKILLS.length} skill vào ${relative(process.cwd(), OUT) || OUT}`);
