@@ -30,172 +30,172 @@
     {
       "path": "taste/LICENSE",
       "skill": "taste",
-      "sha256": "3c9f63518df3378772203cc64d38d9e381d2a4723b93d2c3849b2bf3d464de0c"
+      "sha256": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df"
     },
     {
       "path": "taste/SKILL.md",
       "skill": "taste",
-      "sha256": "a2adda18568ae014f602e42b0727fb2e4b852f109d722b9f1e3067069d5c46ea"
+      "sha256": "3435ed963b15a1b6447746ec8844ab2cd38d8d2e8ead3451937f42df01e408c4"
     },
     {
       "path": "taste/assets/app.css",
       "skill": "taste",
-      "sha256": "a7ae6a5f4efb53f0eaf944d05b85cace394d4c985cc37d919d609776d8660a52"
+      "sha256": "16518c3a999fb81b2698137f1f743128c189272e8b1d411c4b02598c6755b67f"
     },
     {
       "path": "taste/assets/base.css",
       "skill": "taste",
-      "sha256": "d4f2e1681832fd8184d58717ac95c1e0b004705f4661f096ddf90143865ec373"
+      "sha256": "aa6ea21613c79e06e06dea3d33200c78590c89b0346bb976ec07947bb45ceafa"
     },
     {
       "path": "taste/assets/base.js",
       "skill": "taste",
-      "sha256": "d91500dacc88b093a35d54c6e1d55113c63be7664f64a3f75f1b50706b2dda13"
+      "sha256": "8d50416125596b84c0083d5d5ffba09add57db4b06cbf0eedac2d4999b7653bc"
     },
     {
       "path": "taste/assets/charts.js",
       "skill": "taste",
-      "sha256": "5291a21a1bf993a5938c12637a8fb72f8b2541166caac226cfaf2589b124d758"
+      "sha256": "a7e916594729576b7c7e37048a68508a3243fe8fbc9654775cd245232e9f8100"
     },
     {
       "path": "taste/library/app.json",
       "skill": "taste",
-      "sha256": "63e44887c523683973d3b59b25a39b7c6a7fa3794fb850f78ecb1fa7b5c58f62"
+      "sha256": "3678ccbe1e8d05feff6d4f07fa16a0d610aefeea5e697e842a876713ba763cf5"
     },
     {
       "path": "taste/library/directions.json",
       "skill": "taste",
-      "sha256": "535163a2341d38a2372981a3634ca33f43ce80ee10da7eda259bc646f82f3f95"
+      "sha256": "d71e3824af33a92d9e1ca543e17f80baa5b7a30c815df5125cfe3300a14892c1"
     },
     {
       "path": "taste/library/heroes.json",
       "skill": "taste",
-      "sha256": "fc8f810dbf3bcf20f232903e3e973261a38929c6e7e689291181352b8210ac07"
+      "sha256": "98d5e01104412a5fb27936f9c686f3bc0a5f76ce0793186d3de46b982c65b172"
     },
     {
       "path": "taste/library/motions.json",
       "skill": "taste",
-      "sha256": "2f1b6750397a4081620b92d354c20b556b5062d0ef32f1013929537e6dba7bfd"
+      "sha256": "51815dd09a823c829897f99ed9ea7dc5c35bd305ac989b8a0632ea6d42a3f08b"
     },
     {
       "path": "taste/library/palettes.json",
       "skill": "taste",
-      "sha256": "74c88b35340234c56f21954be5b54592f374963936613052fa0579cf14266d84"
+      "sha256": "a14be9f45baba848c53436f4aa44eb4f1925ad3e232c5d1dcddf4f565661a525"
     },
     {
       "path": "taste/library/photos.json",
       "skill": "taste",
-      "sha256": "62faa2263a02d02b0dac2fa54829aa7290e80a286d32b75d1831a111a46e6486"
+      "sha256": "8fc3b76bca90f44675bd99d99bb4ce95b0756c6c5d4141b7e917d11d90e61520"
     },
     {
       "path": "taste/library/sections.json",
       "skill": "taste",
-      "sha256": "6d15b05951d022598dcef68263d9cbb1c969658794c8c20fbcbceb5a7201e685"
+      "sha256": "7c2c8a470a22501176948661f803434db8c542a511281752c717252de80c1ad8"
     },
     {
       "path": "taste/library/sites.json",
       "skill": "taste",
-      "sha256": "cfc5d68a8e3c06ca65f042c376f844ea5b0c1810809da2589779774a94e7f525"
+      "sha256": "a2bc4d0cff8ebff481f0dfd4879c106d5e1e16cb3122f9ab3702184a5e1f3502"
     },
     {
       "path": "taste/library/type.json",
       "skill": "taste",
-      "sha256": "6eb96a60a1c85ce02e7bfe71b61d6a9881c84e85014bd28a1d927bfbc0f3fc7c"
+      "sha256": "dbabf41a468775cf6cc5ea5f3c898b0663293822e167b72b02feba1ef03ebf37"
     },
     {
       "path": "taste/references/app-screens.md",
       "skill": "taste",
-      "sha256": "84b4bd52e47e3f2b6a6e90767866e9a9059a99589e43544f5344d54bf5ae8b0c"
+      "sha256": "55e937ec30de605b53a11310b446f328a3ce7403de24fff008920a00be1a5ed4"
     },
     {
       "path": "taste/references/colour.md",
       "skill": "taste",
-      "sha256": "fa634ab3a4e0f9159b12c1d5450f708e1baec2d4285dd05999c758da9d70bbc1"
+      "sha256": "6556bcc7eed48b7bc2d0d281c28bf57c1b75e94d7ca0bde49f5d9df8c6a09351"
     },
     {
       "path": "taste/references/copy.md",
       "skill": "taste",
-      "sha256": "6de6cef4451a98660b4a4641d2c5f79f5281c18cd11016ef321d4a56e6c9cee2"
+      "sha256": "676edbe75d5f3cfd8a793010ea9f730525ae074b231a674c2426264d3398262e"
     },
     {
       "path": "taste/references/critique.md",
       "skill": "taste",
-      "sha256": "8fd1487c3ea43ba9877ab508db2833cc8dff7b59a2f962eb298ef0534598ed76"
+      "sha256": "9c2f4392674530b3f02ac529fba53d82ab37b85f401c4c1989fbe98d6217f0b4"
     },
     {
       "path": "taste/references/imagery.md",
       "skill": "taste",
-      "sha256": "997e995bbd8e2d1b98b0c5b6c39baa992beb60abc33a8267585f15f70f1d6c15"
+      "sha256": "518def6b2c643b295e13e66b09b66f2e3fc1421d3cf6c7dbb1dc749097ad2ad9"
     },
     {
       "path": "taste/references/layout.md",
       "skill": "taste",
-      "sha256": "f14a8a9c1c58d98be971c803ffb8ef91cfc4e5a873ee888d9c7fceefa547e664"
+      "sha256": "40080640719b07737afb94a8868afef87767a1ab4892814d9b6882e2d283453b"
     },
     {
       "path": "taste/references/motion.md",
       "skill": "taste",
-      "sha256": "52149b254d400513bf27d21e681e9c18bda806cbb04bbd0ace659bf1c454d213"
+      "sha256": "79f94d8469898d2bf6186c198ad86ddf691a67c6536eaec36a4ec101285d9a37"
     },
     {
       "path": "taste/references/research.md",
       "skill": "taste",
-      "sha256": "b52b2939a2196c201b4e4b6811728c2a6e0c54c79b0a603db72456debc62b12a"
+      "sha256": "83433646a352cae588591e05bc0a75fe1deadff55ede8851bc8dd5dd483adfc5"
     },
     {
       "path": "taste/references/scenes.md",
       "skill": "taste",
-      "sha256": "765f1cc2b1e79e16a171737f8bdd47636d01c7d74ecd5a4b29cc5dedea3f6605"
+      "sha256": "733ac7258a1a28f2f6ae8205bc36ba66c563594ad0a2e2f829c5eaaba3199a61"
     },
     {
       "path": "taste/references/tells.md",
       "skill": "taste",
-      "sha256": "a591b54f3a75722910f4c3dda5a420966f8b49a359628f30281929a8a91fe732"
+      "sha256": "8e6de4411c43d3108f832b3f33bb1a2a838148a72b92a176df893b67d99a0da9"
     },
     {
       "path": "taste/references/type.md",
       "skill": "taste",
-      "sha256": "2419a8fb73ba97ae2ea81aa361a6ec6b95da64641fe1830e6937bb5b73f54168"
+      "sha256": "6353ff1d0ce2f9913628c88fbcb7dad3cc3877e61196848bce99e33a17d20611"
     },
     {
       "path": "taste/scripts/draw.mjs",
       "skill": "taste",
-      "sha256": "5dda04dc79b790972be0b3b5c11f1663e0ab1d2f27ff36c70be5cc2f7deb6932"
+      "sha256": "6c2047d207d2400d3b099956dfe2ac306203b614246e66bc8760212a7f797dbf"
     },
     {
       "path": "taste/scripts/inspect.mjs",
       "skill": "taste",
-      "sha256": "89f778805f33c81059a7158a5e06aee72699f0711a8ebe71ca84379f6cf37008"
+      "sha256": "c0d7366f789b3f594787b37a525d1d7096104a499aac8a97ae04b405046cf02c"
     },
     {
       "path": "taste/scripts/lib/app-draw.mjs",
       "skill": "taste",
-      "sha256": "952a381279c89bffb4c541844725e21a88ee6a9620a878d9c8b6c7fdb97ef5f7"
+      "sha256": "aa0802d341d19b53ec14ec21746e428be49a8ec3ed7b30253194105fc18a8df6"
     },
     {
       "path": "taste/scripts/lib/cdp.mjs",
       "skill": "taste",
-      "sha256": "33fd60f0efe967d25643cfe6920ff2543da285b6bf85f3d991f65d753a06d655"
+      "sha256": "320fb75c6454a97b88458e5c33559a1188042aa0041bd5eff53455900236c88a"
     },
     {
       "path": "taste/scripts/lib/inspection-files.mjs",
       "skill": "taste",
-      "sha256": "4b1861006d1bacd015bd105ebf51ab47ecd7ae3b529c7179d8dd0da2209b7cb4"
+      "sha256": "5635c0d5fbe0f5bd012e58534bcd554ff7440a4e5c724a61a61c476c7f42e918"
     },
     {
       "path": "taste/scripts/lib/probe.mjs",
       "skill": "taste",
-      "sha256": "b022ff56f74fa1f0e004b9f0ba58d3f4ad4254cf65cf3ca50fee08fd5f27215a"
+      "sha256": "a5a17df891e438f55f196d8233601c3c79c873755f442c1ac5c3568de4e6bb48"
     },
     {
       "path": "taste/scripts/lib/rules.mjs",
       "skill": "taste",
-      "sha256": "d1c54989b55b433533693eb72f5f72bf100b0f873c728e251d4ad750d602694e"
+      "sha256": "8244aa9f53e77a59a562410310414e6b1a0f0cf002ce8f5aa792740b7f0149bf"
     },
     {
       "path": "taste/scripts/lint.mjs",
       "skill": "taste",
-      "sha256": "5ea16dac38742505ddea95d65f7d8029e6f9590718ad07a0343426e99250af4e"
+      "sha256": "05f2fae2f56fc051b539cdbacb43a6f78fbbfb9644bb74aa11be472ff12dcaf5"
     },
     {
       "path": "frontend-design/LICENSE.txt",
@@ -210,7 +210,7 @@
     {
       "path": "ui-ux-pro-max/LICENSE",
       "skill": "ui-ux-pro-max",
-      "sha256": "1b8bd455510cc1f6f9bd510ffe2ec372d1c51fe0e082ddfee8b41825fb7aa055"
+      "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014"
     },
     {
       "path": "ui-ux-pro-max/data/app-interface.csv",
@@ -285,7 +285,7 @@
     {
       "path": "ui-ux-pro-max/fixtures/relevance-baseline.json",
       "skill": "ui-ux-pro-max",
-      "sha256": "f1cab931dc0fe61c8e668fbf8b16ae0d3a7374fc9db3481b49624e42aa8a4097"
+      "sha256": "0df200fc54c1cb97a52d6775e7f501509163cea8f8b73fd7268429bc1f835afe"
     },
     {
       "path": "ui-ux-pro-max/fixtures/relevance-cases.json",
@@ -295,12 +295,12 @@
     {
       "path": "web-quality/LICENSE",
       "skill": "web-quality",
-      "sha256": "31a37fa17cfa0d529038a3a49a36962f9d5b5a302bf33b4b4787da84ecdb4f0a"
+      "sha256": "c122223ac43e86421958e18623979942c21b642951e2e3736dcb63eff13587c3"
     },
     {
       "path": "web-quality/accessibility/SKILL.md",
       "skill": "web-quality",
-      "sha256": "5f96552e41db945f7672deee9b9aa307eb5b72d950f29a52b87b07114ad95b11"
+      "sha256": "267fb2a0707d6142f2871f22688203a42ba21291a2aa200fb740936e41362b5d"
     }
   ]
 }
