@@ -96,6 +96,9 @@ export const STORE_PATHS = {
   topic: 'input/topic.json',
   features: 'input/features.json',
   answers: 'input/answers.json',
+  runOptions: 'input/run-options.json',
+  /** Tài liệu yêu cầu người dùng đưa vào (UC-04 bước 3). */
+  docs: 'input/docs',
   metrics: 'metrics/summary.json',
   lock: 'run.lock',
   tmp: 'tmp',

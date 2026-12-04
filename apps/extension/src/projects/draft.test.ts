@@ -1,0 +1,39 @@
+import { MODEL_PRESETS } from '@aipco/contracts';
+import { describe, expect, it } from 'vitest';
+import { formFromDraft } from './draft.js';
+
+const draft = (over: Record<string, unknown> = {}) => ({
+  name: '  Quán Cà Phê Online ', description: 'Website cho quán cà phê: khách xem menu, đặt món.', sourceKind: 'knowledge', system: 'Bán hàng đồ uống',
+  uiStyle: 'am-cung', autoUi: false, runMode: 'auto', budgetTokens: '', budgetMinutes: '90', workers: '3', buildAfterScaffold: true,
+  preset: 'balanced', models: { ...MODEL_PRESETS.balanced, build: 'claude-opus-5-5' }, ...over,
+});
+
+describe('formFromDraft', () => {
+  it('đổi chuỗi số thành số, ô trống thành null (không giới hạn), cắt khoảng trắng, chỉ giữ model khác gói', () => {
+    const r = formFromDraft(draft(), 'D:/p', []);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.form.topic.name).toBe('Quán Cà Phê Online');
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true });
+    expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
+    expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
+  });
+
+  it('nguồn tài liệu dùng đường dẫn extension giữ (từ hộp thoại), không lấy từ webview', () => {
+    const r = formFromDraft(draft({ sourceKind: 'docs', paths: ['C:/Windows/win.ini'] }), 'D:/p', ['D:/docs/SRS.docx']);
+    expect(r.ok && r.form.source).toEqual({ kind: 'docs', paths: ['D:/docs/SRS.docx'] });
+  });
+
+  it('lỗi gắn theo ô: tên quá ngắn, mô tả quá ngắn, chưa chọn thư mục, chưa chọn tài liệu, model lạ', () => {
+    const r = formFromDraft(draft({ name: 'Q', description: 'ngắn', sourceKind: 'docs', models: { ...MODEL_PRESETS.balanced, spec: 'gpt-x' } }), null, []);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(Object.keys(r.errors).sort()).toEqual(['description', 'dir', 'docs', 'models.spec', 'name']);
+    expect(r.errors.name).toMatch(/2/);
+  });
+
+  it('ngân sách âm hoặc chữ → lỗi ở ô ngân sách', () => {
+    const r = formFromDraft(draft({ budgetTokens: '-5', budgetMinutes: 'abc' }), 'D:/p', []);
+    expect(!r.ok && Object.keys(r.errors).sort()).toEqual(['budgetMinutes', 'budgetTokens']);
+  });
+});

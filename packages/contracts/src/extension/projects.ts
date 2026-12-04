@@ -1,0 +1,82 @@
+import { z } from 'zod';
+import { ModelPreset } from './models.js';
+import { StepStates } from './steps.js';
+
+const IsoDate = z.iso.datetime();
+
+/** Một dự án trong chỉ mục globalStorage/projects.json (FR-25). */
+export const ProjectIndexEntry = z.object({
+  id: z.uuid(),
+  name: z.string().min(1),
+  dir: z.string().min(1),
+  addedAt: IsoDate,
+  lastOpenedAt: IsoDate,
+});
+export type ProjectIndexEntry = z.infer<typeof ProjectIndexEntry>;
+
+export const ProjectIndex = z.object({ projects: z.array(ProjectIndexEntry) });
+export type ProjectIndex = z.infer<typeof ProjectIndex>;
+
+/** Trạng thái hiện trên M0. missing: thư mục hoặc .aipso/ không còn. */
+export const AIPSO_PROJECT_STATUSES = ['new', 'running', 'paused', 'done', 'failed', 'missing'] as const;
+export const AipsoProjectStatus = z.enum(AIPSO_PROJECT_STATUSES);
+export type AipsoProjectStatus = z.infer<typeof AipsoProjectStatus>;
+
+/** Một dòng M0. */
+export const ProjectSummary = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  dir: z.string(),
+  status: AipsoProjectStatus,
+  steps: StepStates.nullable(),
+  lastRun: z
+    .object({ id: z.string(), status: z.enum(['running', 'done', 'paused', 'failed']), at: IsoDate, tokens: z.number().int().nonnegative() })
+    .nullable(),
+  /** Việc người dùng cần làm tiếp (UC-03 bước 3), null nếu không có. */
+  next: z.string().nullable(),
+  updatedAt: IsoDate,
+  /** Còn bản sao trong globalStorage (dùng khi thư mục mất .aipso/). */
+  hasBackup: z.boolean(),
+});
+export type ProjectSummary = z.infer<typeof ProjectSummary>;
+
+/** .aipso/input/topic.json (UC-04). */
+export const TopicFile = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(4000),
+  source: z.discriminatedUnion('kind', [
+    /** Tài liệu yêu cầu đã chép vào .aipso/input/docs/ */
+    z.object({ kind: z.literal('docs'), files: z.array(z.string().min(1)).min(1) }),
+    z.object({ kind: z.literal('knowledge'), system: z.string().trim().min(1).max(80) }),
+  ]),
+  uiStyle: z.enum(['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']),
+  /** "Tự dùng giao diện đề xuất": không dừng ở M11. */
+  autoUi: z.boolean(),
+});
+export type TopicFile = z.infer<typeof TopicFile>;
+
+/** .aipso/input/run-options.json: cách chạy và ngân sách người dùng đặt (để trống = không giới hạn). */
+export const RunOptions = z.object({
+  runMode: z.enum(['auto', 'review']),
+  budgetTokens: z.number().int().positive().nullable(),
+  budgetMinutes: z.number().int().positive().nullable(),
+  workers: z.number().int().min(1).max(6),
+  buildAfterScaffold: z.boolean(),
+});
+export type RunOptions = z.infer<typeof RunOptions>;
+
+/** Form M1 gửi lên extension; extension kiểm lại bằng schema này. */
+export const NewProjectForm = z.object({
+  topic: TopicFile.omit({ source: true }),
+  source: z.discriminatedUnion('kind', [
+    /** Đường dẫn tuyệt đối người dùng chọn qua hộp thoại của editor. */
+    z.object({ kind: z.literal('docs'), paths: z.array(z.string().min(1)).min(1, 'Chọn ít nhất một tài liệu yêu cầu') }),
+    z.object({ kind: z.literal('knowledge'), system: z.string().trim().min(1).max(80) }),
+  ]),
+  dir: z.string().min(1, 'Chọn thư mục dự án'),
+  run: RunOptions,
+  preset: ModelPreset,
+  /** Model người dùng đổi so với gói nhanh. */
+  models: z.record(z.string(), z.string().min(1)),
+});
+export type NewProjectForm = z.infer<typeof NewProjectForm>;
