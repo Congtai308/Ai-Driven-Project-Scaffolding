@@ -1,25 +1,22 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, normalize, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import {
   Answers,
   Approvals,
   ARTIFACT_PATHS,
   FeatureList,
   RunOptions,
+  sourceTextPath,
   STORE_PATHS,
   TopicFile,
   type ProjectFile,
 } from '@aipco/contracts';
-import type { ScaffoldWriter, TeamBudget, TeamInput } from '@aipco/core/team';
+import { toSource, type ScaffoldWriter, type TeamBudget, type TeamInput } from '@aipco/core/team';
 import { z } from 'zod';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 
-/** Mỗi tài liệu đưa vào prompt tối đa bấy nhiêu ký tự. */
-export const MAX_DOC_CHARS = 60_000;
 /** Mỗi việc thử tối đa bấy nhiêu lần trước khi tạm dừng (chặn tốn token vô hạn khi làm lại mãi không đạt). */
 export const MAX_ATTEMPTS_PER_TASK = 4;
-/** Đọc được nội dung; Word/PDF để Agent Trích xuất (làm theo sheet). */
-const TEXT_DOCS = new Set(['.md', '.markdown', '.txt']);
 
 async function optional<T>(store: AipsoStore, rel: string, schema: z.ZodType<T>): Promise<T | null> {
   try {
@@ -42,9 +39,13 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
   const run = await optional(store, STORE_PATHS.runOptions, RunOptions);
   const docs: TeamInput['docs'] = [];
   if (topic.source.kind === 'docs') {
+    // Chuyển tài liệu (Word, PDF có lớp chữ, Markdown) sang văn bản có vị trí cho Agent Trích xuất (UC-20),
+    // lưu bản văn bản vào .aipso/input/sources/ để người dùng đối chiếu nguồn.
     for (const name of topic.source.files) {
-      const text = TEXT_DOCS.has(extname(name).toLowerCase()) ? (await readFile(join(store.root, STORE_PATHS.docs, name), 'utf8').catch(() => '')).slice(0, MAX_DOC_CHARS) : '';
-      docs.push({ name, text });
+      const bytes = await readFile(join(store.root, STORE_PATHS.docs, name)).catch(() => null);
+      const source = bytes ? await toSource(name, bytes) : { name, blocks: [], text: '', problem: `${name}: không đọc được tài liệu. Kiểm tra file có mở được không rồi đưa lại.` };
+      if (source.text) await store.writeText(sourceTextPath(name), source.text);
+      docs.push(source);
     }
   }
   return {

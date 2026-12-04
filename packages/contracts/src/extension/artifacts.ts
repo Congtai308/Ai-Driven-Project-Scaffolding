@@ -13,6 +13,44 @@ const EntCode = z.string().regex(/^ENT-[A-Z][A-Z0-9_]*$/, 'Mã entity dạng ENT
 const ModuleId = z.string().regex(/^[a-z][a-z-]*$/, 'Mã module kebab-case, chỉ chữ thường và dấu -');
 export const Priority = z.enum(['Must', 'Should', 'Could']);
 
+/* ------------------------------------------------------------ Agent Trích xuất (FR-44, FR-61, UC-20) */
+
+export const EXTRACT_FLAGS = ['ambiguous', 'conflict', 'missing'] as const;
+export const EXTRACT_FLAG_LABEL: Record<(typeof EXTRACT_FLAGS)[number], string> = { ambiguous: 'Mơ hồ', conflict: 'Mâu thuẫn', missing: 'Còn thiếu' };
+
+/** Một yêu cầu Agent Trích xuất đọc được trong một phần tài liệu, kèm vị trí và câu trích nguyên văn. */
+export const ExtractedDraft = z.object({
+  role: Text,
+  action: Text,
+  data: z.array(Text).default([]),
+  constraints: z.array(Text).default([]),
+  /** Đúng một vị trí có trong phần tài liệu: "đoạn 12", "trang 3, dòng 4". */
+  loc: Text,
+  /** Câu trích nguyên văn từ tài liệu (để kiểm nguồn, không bịa). */
+  quote: Text,
+  flags: z.array(z.enum(EXTRACT_FLAGS)).default([]),
+  note: z.string().default(''),
+});
+export type ExtractedDraft = z.infer<typeof ExtractedDraft>;
+
+/** spec/extract/P01.json: kết quả trích của một phần tài liệu. */
+export const ExtractedPart = z.object({ items: z.array(ExtractedDraft) });
+export type ExtractedPart = z.infer<typeof ExtractedPart>;
+
+export const ExtractedItem = ExtractedDraft.omit({ loc: true }).extend({
+  id: z.string().regex(/^X\d{2,}$/, 'Mã yêu cầu trích dạng X01'),
+  source: z.object({ file: Text, section: z.string().default(''), loc: Text }),
+});
+export type ExtractedItem = z.infer<typeof ExtractedItem>;
+
+/** spec/extracted.json: yêu cầu trích từ mọi tài liệu, đã bỏ trùng, đánh dấu mâu thuẫn (UC-20 bước 3). */
+export const Extracted = z.object({
+  items: z.array(ExtractedItem),
+  conflicts: z.array(z.object({ items: z.array(z.string()).min(1), note: Text })).default([]),
+  sources: z.array(z.object({ file: Text, blocks: z.number().int().nonnegative(), parts: z.number().int().nonnegative(), problem: z.string().optional() })),
+});
+export type Extracted = z.infer<typeof Extracted>;
+
 /* ------------------------------------------------------------ Spec Agent: đề xuất (FR-02, FR-04, FR-46, FR-49) */
 
 export const Question = z
@@ -207,6 +245,7 @@ export type Approvals = z.infer<typeof Approvals>;
 
 /** Đường dẫn artifact trong .aipso/ (theo SRS mục 6.3). */
 export const ARTIFACT_PATHS = {
+  extracted: 'spec/extracted.json',
   proposal: 'spec/proposal.json',
   spec: 'spec/spec.json',
   domain: 'spec/domain.json',
@@ -219,3 +258,8 @@ export const ARTIFACT_PATHS = {
   scaffold: 'design/scaffold.json',
   approvals: 'input/approvals.json',
 } as const;
+
+/** Kết quả trích của một phần tài liệu: spec/extract/P01.json. */
+export const extractPartPath = (partId: string) => `spec/extract/${partId}.json`;
+/** Bản văn bản có vị trí của tài liệu gốc (UC-20 hậu điều kiện): input/sources/SRS.docx.md. */
+export const sourceTextPath = (file: string) => `input/sources/${file}.md`;

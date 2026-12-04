@@ -25,13 +25,19 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 describe('loadTeamInput', () => {
-  it('đọc đề tài, tài liệu .md, cách chạy và ngân sách; Word chưa đọc nội dung', async () => {
+  it('đọc đề tài, tài liệu (chuyển sang văn bản có vị trí, ghi input/sources/), cách chạy và ngân sách', async () => {
     await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'docs', files: ['SRS.md', 'PRD.docx'] }, uiStyle: 'am-cung', autoUi: true });
     await mkdir(join(store.root, STORE_PATHS.docs), { recursive: true });
     await writeFile(join(store.root, STORE_PATHS.docs, 'SRS.md'), '# Đặt món\nKhách đặt món tại bàn.');
     await store.writeJson(STORE_PATHS.runOptions, { runMode: 'review', budgetTokens: 500000, budgetMinutes: 30, workers: 3, buildAfterScaffold: false });
     const r = await loadTeamInput(store, project);
-    expect(r.input.docs).toEqual([{ name: 'SRS.md', text: '# Đặt món\nKhách đặt món tại bàn.' }, { name: 'PRD.docx', text: '' }]);
+    expect(r.input.docs.map((d) => [d.name, d.blocks.length, d.problem ?? ''])).toEqual([
+      ['SRS.md', 2, ''],
+      // Có trong danh sách nhưng thiếu file: báo người dùng, không làm hỏng lần chạy.
+      ['PRD.docx', 0, 'PRD.docx: không đọc được tài liệu. Kiểm tra file có mở được không rồi đưa lại.'],
+    ]);
+    // Bản văn bản có vị trí (UC-20 hậu điều kiện).
+    expect(await readFile(join(store.root, 'input', 'sources', 'SRS.md.md'), 'utf8')).toBe('# ⟦dòng 1⟧ Đặt món\n⟦dòng 2⟧ Khách đặt món tại bàn.');
     expect(r.input.runMode).toBe('review');
     expect(r.budget).toEqual({ maxTokens: 500000, maxMs: 30 * 60_000, maxAttemptsPerTask: MAX_ATTEMPTS_PER_TASK });
     expect(r.approvals).toEqual({});

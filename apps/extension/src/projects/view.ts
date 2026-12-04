@@ -7,6 +7,7 @@ import {
   ArchitectureDoc,
   artifactOf,
   Confirmed,
+  Extracted,
   ProjectFile,
   Proposal,
   QualityReview,
@@ -46,6 +47,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     designHash: design?.meta.hash ?? null,
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
     scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
+    extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
   };
 }
 

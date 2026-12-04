@@ -77,6 +77,32 @@ describe('M2 Chức năng & hỏi lại', () => {
   });
 });
 
+describe('M2: yêu cầu Agent Trích xuất đọc từ tài liệu (UC-20)', () => {
+  it('tóm tắt số yêu cầu, chỗ mâu thuẫn, file không đọc được; có dẫn nguồn', () => {
+    const v = view({
+      extracted: {
+        items: [
+          { id: 'X01', role: 'Khách', action: 'Đặt món <tại bàn>', data: [], constraints: ['Tối đa 20 món'], quote: 'Khách đặt món', flags: ['conflict'], note: '', source: { file: 'SRS.docx', section: 'Đặt món', loc: 'đoạn 4' } },
+          { id: 'X02', role: 'Khách', action: 'Đặt món tại bàn', data: [], constraints: ['Tối đa 10 món'], quote: 'Khách đặt món', flags: ['conflict'], note: '', source: { file: 'Bien-ban.pdf', section: '', loc: 'trang 2, dòng 3' } },
+        ],
+        conflicts: [{ items: ['X01', 'X02'], note: 'Ràng buộc khác: 20 món / 10 món' }],
+        sources: [
+          { file: 'SRS.docx', blocks: 40, parts: 2 },
+          { file: 'Bien-ban.pdf', blocks: 12, parts: 1 },
+          { file: 'scan.pdf', blocks: 0, parts: 0, problem: 'scan.pdf: PDF không có lớp chữ (ảnh chụp hoặc bản quét).' },
+        ],
+      },
+    });
+    const html = renderM2(v, m2Draft(v));
+    expect(html).toContain('Yêu cầu trích từ tài liệu');
+    expect(html).toContain('2 yêu cầu từ 2 tài liệu');
+    expect(html).toContain('Đặt món &lt;tại bàn&gt;');
+    expect(html).toContain('SRS.docx · đoạn 4');
+    expect(html).toContain('Ràng buộc khác: 20 món / 10 món');
+    expect(html).toContain('scan.pdf: PDF không có lớp chữ');
+  });
+});
+
 describe('M3 điểm duyệt và M4 kết quả', () => {
   const arch: ProjectView['architecture'] = {
     pattern: 'modular-monolith',

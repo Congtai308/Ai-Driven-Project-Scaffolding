@@ -20,14 +20,14 @@ LLM (model chọn riêng)
 
 ## Luồng xử lý
 
-1. Đọc tài liệu người dùng đưa (Word, Markdown; PDF có lớp chữ là Should).
-2. Chia tài liệu thành phần, trích từng yêu cầu kèm vị trí nguồn (file, mục, đoạn).
-3. Đánh dấu chỗ mâu thuẫn hoặc mơ hồ giữa các phần.
-4. Ghi extracted.json.
+1. Code chuyển tài liệu (Word .docx, PDF có lớp chữ, Markdown) sang văn bản có vị trí (đoạn, bảng, trang, dòng), ghi input/sources/; PDF ảnh chụp, .doc cũ thì báo người dùng.
+2. Agent tổng chia văn bản theo đề mục, tối đa 12.000 ký tự mỗi phần; mỗi phần một lượt trích chạy song song.
+3. Trích từng yêu cầu: vai trò, việc, dữ liệu, ràng buộc, vị trí và câu trích nguyên văn; đánh dấu mơ hồ, mâu thuẫn, còn thiếu.
+4. Gộp bằng code: mã X01…, bỏ trùng, cùng việc khác ràng buộc thì giữ cả hai và đánh dấu mâu thuẫn; ghi extracted.json cho Spec Agent.
 
 ## Cổng kiểm
 
-- Đúng schema, yêu cầu nào cũng có vị trí nguồn, chỗ mâu thuẫn được đánh dấu.
+- Đúng schema; vị trí của mỗi yêu cầu có trong phần đã đọc; câu trích có nguyên văn trong tài liệu (không bịa nguồn).
 
 ## Khi trượt
 

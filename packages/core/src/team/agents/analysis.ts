@@ -3,7 +3,9 @@ import {
   ARTIFACT_PATHS,
   Confirmed,
   DomainModel,
+  EXTRACT_FLAG_LABEL,
   Proposal,
+  type Extracted,
   SpecDoc,
   type Answers,
   type FeatureList,
@@ -12,14 +14,15 @@ import {
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
 import { llmTask } from '../llm-task';
+import type { Source } from '../sources';
 import { AwaitUserError, type TeamTask } from '../types';
 
 /** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
 export interface TeamInput {
   projectId: string;
   topic: TopicFile;
-  /** Nội dung tài liệu yêu cầu đọc được (đã cắt gọn); tài liệu chưa đọc được thì text rỗng. */
-  docs: { name: string; text: string }[];
+  /** Tài liệu yêu cầu đã chuyển sang văn bản có vị trí (Word, PDF, Markdown); không đọc được thì có `problem`. */
+  docs: Source[];
   /** Bộ chức năng người dùng sửa ở M2. */
   features: FeatureList | null;
   answers: Answers | null;
@@ -54,9 +57,28 @@ export function bannedIn(data: unknown, path = ''): string[] {
 }
 const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
 
-const topicData = (input: TeamInput) => ({
+/** Đầu vào "Từ tài liệu yêu cầu": Spec Agent đọc yêu cầu Agent Trích xuất đã trích (có dẫn nguồn), không đọc toàn văn. */
+export const fromDocs = (input: TeamInput) => input.topic.source.kind === 'docs';
+
+/** Yêu cầu đã trích, dạng gọn để đưa vào prompt (mã X, nguồn "file vị trí", cờ mơ hồ/mâu thuẫn). */
+function extractedData(x: Extracted) {
+  return {
+    yeuCau: x.items.map((i) => ({
+      ma: i.id,
+      vaiTro: i.role,
+      viec: i.action,
+      ...(i.data.length ? { duLieu: i.data } : {}),
+      ...(i.constraints.length ? { rangBuoc: i.constraints } : {}),
+      nguon: `${i.source.file} ${i.source.loc}`,
+      ...(i.flags.length ? { danhDau: i.flags.map((f) => EXTRACT_FLAG_LABEL[f]), ghiChu: i.note } : {}),
+    })),
+    ...(x.conflicts.length ? { mauThuan: x.conflicts } : {}),
+  };
+}
+
+const topicData = (input: TeamInput, inputs: Record<string, unknown> = {}) => ({
   deTai: { ten: input.topic.name, moTa: input.topic.description },
-  nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: input.topic.source.system } : { taiLieu: input.docs },
+  nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: input.topic.source.system } : { taiLieu: extractedData(inputs.extracted as Extracted) },
 });
 
 /** Spec Agent, lượt 1: đề xuất bộ chức năng, lộ trình và câu hỏi định hướng (FR-02, FR-04, FR-46, FR-49). */
@@ -65,12 +87,12 @@ export function proposeTask(input: TeamInput): TeamTask<Proposal> {
     id: 'propose',
     agent: 'spec',
     step: 'analyze',
-    inputs: [],
+    inputs: fromDocs(input) ? ['extracted'] : [],
     output: { kind: 'proposal', path: ARTIFACT_PATHS.proposal, schema: Proposal },
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.propose,
     maxTokens: 16_000,
-    pick: () => topicData(input),
+    pick: (i) => topicData(input, i),
     system: `${COMMON}
 
 VAI TRÒ: Spec Agent, lượt đề xuất.
@@ -116,7 +138,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
-    inputs: ['proposal', 'confirmed'],
+    inputs: ['proposal', 'confirmed', ...(fromDocs(input) ? ['extracted'] : [])],
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.spec,
@@ -124,7 +146,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     pick: (i) => {
       const p = i.proposal as Proposal;
       const c = i.confirmed as Confirmed;
-      return { ...topicData(input), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap };
+      return { ...topicData(input, i), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap };
     },
     system: `${COMMON}
 
