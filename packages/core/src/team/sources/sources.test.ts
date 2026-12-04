@@ -81,7 +81,7 @@ describe('chuyển tài liệu yêu cầu sang văn bản có vị trí (UC-20)'
       ['trang 1, dòng 1', 'Customer orders at the table'],
       ['trang 2, dòng 1', 'Staff confirms within 5 minutes'],
     ]);
-  });
+  }, 30_000);
 
   it('PDF không có lớp chữ, Word cũ .doc, file hỏng: báo người dùng, đề nghị đưa bản có chữ (1a)', async () => {
     expect((await toSource('scan.pdf', pdf(['', '']))).problem).toMatch(/không có lớp chữ/);

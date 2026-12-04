@@ -7,7 +7,8 @@ import { AiUnavailableError } from '../types';
 import { findBrowser, inspectPage } from './browser';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '../../../../../apps/extension/skills');
-const browser = findBrowser();
+// Chụp thật chỉ chạy trên Windows (sản phẩm chỉ hỗ trợ Windows; Chrome trên Linux CI không khởi động được khi thiếu sandbox).
+const browser = process.platform === 'win32' ? findBrowser() : null;
 
 const page = (body: string, css = '') => `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Quán cà phê Mộc</title><style>body{font:16px/1.5 system-ui;margin:0;padding:24px;color:#111;background:#fff}${css}</style></head><body><h1>Đặt món</h1>${body}</body></html>`;
 

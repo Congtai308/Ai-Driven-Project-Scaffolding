@@ -54,10 +54,10 @@ export async function inspectPage(o: InspectOptions): Promise<PageCheck> {
   const opts = { cwd: o.cwd ?? o.outDir, env, timeout: 180_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true };
 
   // inspect.mjs thoát mã khác 0 khi có FAIL: vẫn đọc report.json.
-  await run(process.execPath, [join(scripts, 'inspect.mjs'), ...mode, o.htmlPath, '--out', o.outDir], opts).catch((e: { stdout?: string }) => e);
+  const insp = (await run(process.execPath, [join(scripts, 'inspect.mjs'), ...mode, o.htmlPath, '--out', o.outDir], opts).catch((e: { stdout?: string; stderr?: string }) => e)) as { stderr?: string };
   const lint = (await run(process.execPath, [join(scripts, 'lint.mjs'), ...mode, o.htmlPath], opts).catch((e: { stdout?: string }) => e)) as { stdout?: string };
   const reportPath = join(o.outDir, 'report.json');
-  if (!existsSync(reportPath)) throw new Error(`inspect.mjs không ghi báo cáo cho ${o.htmlPath}`);
+  if (!existsSync(reportPath)) throw new Error(`inspect.mjs không ghi báo cáo cho ${o.htmlPath}: ${(insp.stderr ?? '').trim().slice(-400) || 'không có thông báo lỗi'}`);
   const report = JSON.parse(readFileSync(reportPath, 'utf8')) as { findings: Finding[] };
   const line = (f: Finding) => `${f.id}: ${(f.message ?? '').slice(0, 200)}`;
   const lintLevel = (lint.stdout ?? '').split(/\n(?=FAIL|WARN)/);
