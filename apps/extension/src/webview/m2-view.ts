@@ -41,6 +41,27 @@ export function m2Features(v: ProjectView, d: M2Draft): Feature[] {
 
 const PRIORITY: Record<string, [string, string]> = { Must: ['ok', 'Bắt buộc'], Should: ['info', 'Nên có'], Could: ['optional', 'Có thể'] };
 
+const FLAG: Record<string, string> = { ambiguous: 'Mơ hồ', conflict: 'Mâu thuẫn', missing: 'Còn thiếu' };
+
+/** Yêu cầu Agent Trích xuất đọc từ tài liệu (UC-20): số lượng, dẫn nguồn, chỗ mâu thuẫn, file không đọc được (1a). */
+export function renderExtracted(v: ProjectView): string {
+  const x = v.extracted;
+  if (!x) return '';
+  const read = x.sources.filter((s) => !s.problem);
+  const problems = x.sources.filter((s) => s.problem).map((s) => `<li>${esc(s.problem!)}</li>`).join('');
+  const rows = x.items
+    .map(
+      (i) =>
+        `<tr><th scope="row">${esc(i.id)}</th><td>${esc(i.role)}</td><td>${esc(i.action)}${i.constraints.length ? `<br><span class="muted">${esc(i.constraints.join('; '))}</span>` : ''}</td><td><span class="muted">${esc(i.source.file)} · ${esc(i.source.loc)}</span></td><td>${i.flags.map((f) => `<span class="chip ${f === 'conflict' ? 'missing' : 'optional'}">${FLAG[f] ?? f}</span>`).join(' ')}</td></tr>`,
+    )
+    .join('');
+  const conflicts = x.conflicts.length ? `<p class="note" role="status">Chỗ mâu thuẫn trong tài liệu: ${x.conflicts.map((c) => `${c.items.join(', ')}: ${esc(c.note)}`).join(' · ')}. Spec Agent sẽ hỏi bạn ở phần câu hỏi bên dưới.</p>` : '';
+  return `<details class="extracted"${problems || x.conflicts.length ? ' open' : ''}><summary><h2>Yêu cầu trích từ tài liệu <span class="muted">(${x.items.length} yêu cầu từ ${read.length} tài liệu)</span></h2></summary>
+${problems ? `<div class="note bad" role="alert"><p>Không đọc được:</p><ul>${problems}</ul></div>` : ''}
+${conflicts}
+<div class="scroll"><table><thead><tr><th scope="col">Mã</th><th scope="col">Vai trò</th><th scope="col">Yêu cầu</th><th scope="col">Nguồn</th><th scope="col">Đánh dấu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+
 export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   if (!v.proposal || !d) {
@@ -64,11 +85,13 @@ export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
     })
     .join('');
   const roadmap = p.roadmap.length ? `<h2>Lộ trình giai đoạn sau</h2><ul>${p.roadmap.map((r) => `<li>${esc(r.name)}${r.description ? ` <span class="muted">· ${esc(r.description)}</span>` : ''}</li>`).join('')}</ul>` : '';
+  const extracted = renderExtracted(v);
   const can = d.locked && kept.length > 0;
   const done = v.confirmed?.by === 'user' && v.answers ? '<p class="note ok" role="status">Bạn đã xác nhận bản này. Sửa rồi xác nhận lại thì đội Agent làm lại từ bước viết requirements.</p>' : '';
   return `<form class="m2" novalidate>
 <p class="lead"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
 ${done}
+${extracted}
 <div class="actions"><h2>Bộ chức năng đề xuất <span class="muted">(giữ ${kept.length}/${p.features.length + kept.length - p.features.filter((f) => !d.removed.includes(f.id)).length} chức năng)</span></h2>
 <span><button type="button" data-action="m2.all"${d.removed.length ? '' : ' disabled'}>Chọn tất cả</button> <button type="button" data-action="m2.none"${d.removed.length === p.features.length ? ' disabled' : ''}>Bỏ chọn tất cả</button></span></div>
 <div class="scroll"><table><thead><tr><th scope="col"><span class="sr-only">Giữ</span></th><th scope="col">Chức năng</th><th scope="col">Module</th><th scope="col">Mức</th></tr></thead><tbody>${rows}</tbody></table></div>

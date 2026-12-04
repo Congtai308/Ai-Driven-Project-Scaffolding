@@ -259,3 +259,5 @@ meter { width: 100%; min-width: 120px; height: 10px; }
 .sw-doanh-nghiep { background: linear-gradient(90deg, #e8eef7 60%, #2f6db5 60%); }
 .sw-am-cung { background: linear-gradient(90deg, #f3e7da 60%, #7a4a24 60%); }
 .sw-toi-gian { background: linear-gradient(90deg, #1d1d1f 60%, #7fd1a8 60%); }
+.extracted summary h2 { display: inline; font-size: 15px; }
+.extracted { margin: 0 0 14px; }

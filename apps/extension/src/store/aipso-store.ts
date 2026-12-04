@@ -63,6 +63,11 @@ export class AipsoStore {
     await this.#writeText(rel, `${JSON.stringify(data, null, 2)}\n`);
   }
 
+  /** Ghi văn bản (vd. bản văn bản của tài liệu yêu cầu trong input/sources/), cùng cách ghi an toàn. */
+  async writeText(rel: string, text: string): Promise<void> {
+    await this.#writeText(rel, text);
+  }
+
   /** Tên file (không gồm thư mục con) trong một thư mục của .aipso/; [] khi chưa có thư mục. */
   async list(relDir: string): Promise<string[]> {
     try {
