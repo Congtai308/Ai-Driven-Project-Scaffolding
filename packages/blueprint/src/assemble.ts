@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { findCombo } from './catalog';
 import { DataDesign, InterfaceDesign, ProjectInput, RequirementAnalysis, TestPlan } from './partials';
-import { Blueprint, type ArchitectureChoice, type Clarification, type Lifecycle, type NfrTrace, type RuntimeConfig } from './schema';
+import { Blueprint, type ArchitectureChoice, type Clarification, type Lifecycle, type NfrTrace, type RoadmapPlan, type RuntimeConfig } from './schema';
 
 export interface BlueprintParts {
   input: ProjectInput;
@@ -12,7 +12,7 @@ export interface BlueprintParts {
   tests: z.input<typeof TestPlan>;
   packVersion: string;
   /** Đội Agent extension: kiến trúc đã chọn, cấu hình từ NFR, vòng đời trạng thái. */
-  extra?: { architecture?: ArchitectureChoice; runtimeConfig?: z.input<typeof RuntimeConfig>; nfrTrace?: NfrTrace[]; lifecycles?: Lifecycle[] };
+  extra?: { architecture?: ArchitectureChoice; runtimeConfig?: z.input<typeof RuntimeConfig>; nfrTrace?: NfrTrace[]; lifecycles?: Lifecycle[]; roadmap?: RoadmapPlan[] };
 }
 
 /** Ghép đầu ra các Agent thành một Blueprint duy nhất, đã khóa stack (R-LOCK-2). */

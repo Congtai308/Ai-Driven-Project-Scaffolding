@@ -194,6 +194,7 @@ function renderModule(bp: Blueprint, m: Module): string {
     ` * Module "${m.name}" – ${m.responsibility}`,
     ` * Requirement: ${m.requirements.join(', ') || '—'} · Entity: ${m.entities.join(', ') || '—'} · Phụ thuộc: ${m.dependsOn.join(', ') || '—'}`,
     ...lcs.map((l) => ` * Vòng đời ${l.code}: ${lifecycleFile(l).replace(`backend/src/modules/${m.id}/`, './')}`),
+    ...bp.roadmap.filter((r) => r.modules?.length === 1 && r.modules[0] === m.id).map((r) => ` * Chừa chỗ cho lộ trình: ${r.name} (giai đoạn sau, chưa làm – docs/ARCHITECTURE.md mục 7)`),
     ' * Controller, service, DTO của module đặt trong thư mục này (docs/ARCHITECTURE.md mục 2). DO AIPSO SINH.',
     ' */',
     '@Module({})',

@@ -305,6 +305,9 @@ export const Lifecycle = z.object({
   transitions: z.array(z.object({ from: z.string(), to: z.string(), by: z.string(), requirement: z.string() })).default([]),
 });
 
+/** Chức năng lộ trình (FR-49): chưa làm ở bản này, kiến trúc chừa chỗ (module sẽ chứa nó). */
+export const RoadmapPlan = z.object({ name: z.string(), description: z.string().default(''), modules: z.array(z.string()).default([]), plan: z.string() });
+
 /* ---------------------------------------------------------------- Blueprint */
 export const Blueprint = z.object({
   schemaVersion: z.literal(1),
@@ -340,6 +343,7 @@ export const Blueprint = z.object({
   runtimeConfig: RuntimeConfig.default(RuntimeConfig.parse({})),
   nfrTrace: z.array(NfrTrace).default([]),
   lifecycles: z.array(Lifecycle).default([]),
+  roadmap: z.array(RoadmapPlan).default([]),
 });
 
 export type Blueprint = z.infer<typeof Blueprint>;
@@ -364,3 +368,4 @@ export type ArchitectureChoice = z.infer<typeof ArchitectureChoice>;
 export type RuntimeConfig = z.infer<typeof RuntimeConfig>;
 export type NfrTrace = z.infer<typeof NfrTrace>;
 export type Lifecycle = z.infer<typeof Lifecycle>;
+export type RoadmapPlan = z.input<typeof RoadmapPlan>;

@@ -29,7 +29,8 @@ export function renderRequirements({ bp }: DocCtx): string {
     `- **Mục tiêu:** ${p.goal}`,
     `- **Vai trò:** ${bp.roles.map((r) => `${code(r.id)} (${r.name} – ${r.description})`).join(', ')}`,
   ];
-  if (p.outOfScope.length) out.push(`- **Ngoài phạm vi:** ${p.outOfScope.join(', ')}`);
+  if (bp.roadmap.length) out.push(`- **Lộ trình giai đoạn sau (chưa làm, kiến trúc đã chừa chỗ – docs/ARCHITECTURE.md mục 7):** ${bp.roadmap.map((r) => r.name).join(', ')}`);
+  else if (p.outOfScope.length) out.push(`- **Ngoài phạm vi:** ${p.outOfScope.join(', ')}`);
   out.push('', '## 2. Danh sách yêu cầu', '', table(['ID', 'Tên', 'Vai trò', 'Ưu tiên'], bp.requirements.map((r) => [r.id, r.title, r.roles.join(', '), r.priority])), '', '## 3. Chi tiết');
   for (const r of bp.requirements) {
     out.push('', `### ${r.id} – ${r.title}`, `- **Mô tả:** ${r.description}`, '- **Luồng:**', ...r.flow.map((f, i) => `  ${i + 1}. ${f}`));
@@ -343,6 +344,15 @@ export function renderArchitecture({ bp, pack }: DocCtx): string {
   );
   if (bp.nfrTrace.length) {
     out.push('', '**Truy vết yêu cầu phi chức năng → cấu hình:**', '', table(['NFR', 'Yêu cầu', 'Số đo', 'Cấu hình', 'Giá trị / lý do'], bp.nfrTrace.map((t) => [t.id, t.statement, t.metric, t.setting ? code(t.setting) : '—', t.setting ? t.value : t.reason])));
+  }
+  if (bp.roadmap.length) {
+    out.push(
+      '',
+      '## 7. Lộ trình mở rộng (chừa chỗ, FR-49)',
+      'Chức năng giai đoạn sau chưa làm ở bản này: không tạo bảng, API, trang trước. Khi làm, thêm theo cột "Chỗ trong kiến trúc" và quy tắc thêm module trong ADR (`DECISIONS.md`).',
+      '',
+      table(['Chức năng', 'Mô tả', 'Chỗ trong kiến trúc'], bp.roadmap.map((r) => [r.name, r.description || '—', r.plan])),
+    );
   }
   return out.join('\n');
 }

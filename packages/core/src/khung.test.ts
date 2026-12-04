@@ -25,6 +25,10 @@ function tailored(): Blueprint {
         { id: 'NFR-03', statement: 'Giới hạn đăng ký', metric: 'Tối đa 10 yêu cầu trong 1 phút', setting: 'RATE_LIMIT', value: '10 yêu cầu / 60 giây · /auth/register', reason: '' },
         { id: 'NFR-04', statement: 'API nhanh', metric: 'p95 < 800 ms', setting: '', value: '', reason: 'Số đo hiệu năng: đo khi build và nghiệm thu, không phải cấu hình' },
       ],
+      roadmap: [
+        { name: 'Tích điểm thành viên', description: 'Cộng điểm theo đơn', modules: ['orders'], plan: 'Gắn vào module orders (dùng chung dữ liệu, không thêm module)' },
+        { name: 'Blog thời trang', description: '', modules: [], plan: 'Module mới, phụ thuộc auth' },
+      ],
       lifecycles: [
         {
           code: 'ST-ORDER',
@@ -66,6 +70,14 @@ describe('khung may đo theo kết quả phân tích và thiết kế', () => {
       expect(cls).toContain(m.requirements.join(', '));
       expect(app).toContain(`./modules/${m.id}/${m.id}.module`);
     }
+  });
+
+  it('chừa chỗ cho chức năng lộ trình (FR-49): ARCHITECTURE.md và module sẽ chứa nó, không tạo bảng trước', () => {
+    const arch = files.get('docs/ARCHITECTURE.md')!;
+    expect(arch).toContain('## 7. Lộ trình mở rộng (chừa chỗ, FR-49)');
+    expect(arch).toContain('| Tích điểm thành viên | Cộng điểm theo đơn | Gắn vào module orders (dùng chung dữ liệu, không thêm module) |');
+    expect(files.get('backend/src/modules/orders/orders.module.ts')).toContain('Chừa chỗ cho lộ trình: Tích điểm thành viên');
+    expect(files.get('docs/REQUIREMENTS.md')).toContain('Tích điểm thành viên');
   });
 
   it('vòng đời trạng thái thành hàm kiểm tra chuyển hợp lệ, có mã ST- và requirement', () => {

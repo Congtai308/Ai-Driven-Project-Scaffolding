@@ -31,7 +31,7 @@ function shopvn() {
     summary: f.analysis.project.summary,
     goal: f.analysis.project.goal,
     features,
-    roadmap: [],
+    roadmap: [{ name: 'Tích điểm thành viên', description: 'Cộng điểm theo đơn hàng', dependsOn: ['F06'] }],
     questions: f.analysis.clarifications.map((c, i) => ({ id: `Q${i + 1}`, question: c.question, why: '', options: c.options, suggested: c.default })),
   };
   const spec: SpecDoc = {
@@ -136,6 +136,9 @@ describe('đội Agent POC theo SRS', () => {
     expect(bao).toMatch(/\| Điểm chất lượng ISO\/IEC\/IEEE 29148 \| \d+\/100/);
     expect(bao).toContain(`| Bảng dữ liệu | ${FIXTURES.ecommerce.data.entities.length} |`);
     expect(bao).toContain('Agent Kiến trúc');
+    // Lộ trình (FR-49): kiến trúc chừa chỗ, có trong báo cáo và ARCHITECTURE.md, không tạo bảng trước.
+    expect(bao).toMatch(/\| Tích điểm thành viên \| Cộng điểm theo đơn hàng \| Gắn vào module [a-z-]+ \(dùng chung dữ liệu/);
+    expect(s.written.get('shopvn/docs/ARCHITECTURE.md')).toContain('## 7. Lộ trình mở rộng (chừa chỗ, FR-49)');
     const review = JSON.parse(store.files.get('spec/review.json')!).data;
     expect(review.score).toBeGreaterThanOrEqual(85);
     expect(JSON.parse(store.files.get('spec/confirmed.json')!).data.by).toBe('auto');

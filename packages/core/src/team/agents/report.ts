@@ -81,6 +81,7 @@ export function renderScaffoldReport(i: ReportInputs): string {
       ['Tiêu chí chấp nhận', `${acceptance.scenarios.length} kịch bản Given/When/Then, ${acceptance.flows.length} luồng màn hình`, 'Agent Tiêu chí chấp nhận', '`.aipso/spec/acceptance.json`'],
       ['Phản biện', `Điểm ${Math.round(review.score)}/100, ${review.findings.length} phát hiện, ${review.ticketsOpened} phiếu sửa tại nguồn`, 'Agent Phản biện (chấm bằng code)', '`.aipso/spec/review.json`'],
       ['Kiến trúc', `${ARCH_LABEL[arch.pattern]}, ${arch.modules.length} module, ADR-001`, 'Agent Kiến trúc', '`docs/ARCHITECTURE.md`, `DECISIONS.md`'],
+      ['Lộ trình (chừa chỗ)', `${bp.roadmap.length} chức năng giai đoạn sau, đã xếp module sẽ chứa, chưa tạo bảng/API/trang`, 'Spec Agent đề xuất; Agent Kiến trúc chừa chỗ', '`docs/ARCHITECTURE.md` mục 7'],
       ['Dữ liệu', `${bp.entities.length} bảng, ${bp.enums.length} enum, ${bp.seed.accounts.length} tài khoản dùng thử; lấy đúng Mô hình nghiệp vụ`, 'Agent Thiết kế module (không thiết kế lại entity)', '`docs/DATABASE.md`, `backend/prisma/schema.prisma`'],
       ['API', `${bp.endpoints.length} endpoint theo module, lỗi nguyên văn`, 'Agent Thiết kế module', '`docs/API.md`'],
       ['Giao diện', `${bp.pages.length} trang, router lazy, trang rỗng đúng tên`, 'Agent Thiết kế module', '`docs/FRONTEND.md`, `frontend/src/router.tsx`'],
@@ -96,6 +97,9 @@ export function renderScaffoldReport(i: ReportInputs): string {
     '',
     'Toàn văn ADR: `DECISIONS.md`.',
     '',
+    ...(bp.roadmap.length
+      ? ['### Lộ trình giai đoạn sau (chừa chỗ, FR-49)', '', table(['Chức năng', 'Mô tả', 'Chỗ trong kiến trúc'], bp.roadmap.map((r) => [r.name, r.description || '—', r.plan])), '']
+      : []),
     '## 4. Chất lượng requirement (ISO/IEC/IEEE 29148)',
     '',
     table(['Tiêu chí', 'Điểm'], QUALITY_CRITERIA.map((c) => [QUALITY_LABEL[c], `${Math.round(review.byCriterion[c] ?? 0)}/100`])),

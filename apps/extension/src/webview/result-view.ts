@@ -45,6 +45,7 @@ export function renderArchitecture(v: ProjectView): string {
   return `<section class="card arch"><h2>Kiến trúc: ${esc(ARCH_NAMES[a.pattern] ?? a.pattern)}</h2>
 <ul class="scores">${top.map((s) => `<li><b>${esc(ARCH_NAMES[s.pattern] ?? s.pattern)}</b> ${s.score} điểm <span class="muted">${esc(s.reasons.join('; '))}</span></li>`).join('')}</ul>
 <div class="scroll"><table><thead><tr><th scope="col">Module</th><th scope="col">Requirement</th><th scope="col">Entity</th><th scope="col">Phụ thuộc</th></tr></thead><tbody>${modules}</tbody></table></div>
+${a.roadmap.length ? `<h3>Lộ trình giai đoạn sau (chừa chỗ)</h3><ul>${a.roadmap.map((r) => `<li><b>${esc(r.name)}</b> <span class="muted">${esc(r.plan)}</span></li>`).join('')}</ul>` : ''}
 <p class="muted">Hợp đồng chung <code>${esc(a.contractHash)}</code></p></section>`;
 }
 

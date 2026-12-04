@@ -82,7 +82,14 @@ function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, packVer
     iface: d.iface,
     tests: { tests: [] },
     packVersion,
-    extra: { architecture: architectureChoice(i.architecture), runtimeConfig: config, nfrTrace: trace, lifecycles },
+    extra: {
+      architecture: architectureChoice(i.architecture),
+      runtimeConfig: config,
+      nfrTrace: trace,
+      lifecycles,
+      // Lộ trình (FR-49): Agent Kiến trúc đã chừa chỗ; mô tả lấy từ đề xuất của Spec Agent.
+      roadmap: i.architecture.roadmap.map((r) => ({ ...r, description: i.proposal.roadmap.find((x) => x.name === r.name)?.description ?? '' })),
+    },
   });
 }
 
