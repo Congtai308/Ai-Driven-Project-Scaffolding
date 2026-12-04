@@ -4,7 +4,7 @@
 
 ## Vai trò
 
-Chọn hệ thiết kế, vẽ mockup các trang chính, tự chụp và sửa, trình 2–3 hướng phong cách cho người dùng duyệt.
+Vẽ mockup HTML các trang chính theo bộ skill thiết kế đóng gói sẵn (taste, frontend-design, ui-ux-pro-max, accessibility) và 10 quy tắc AIPSO, tự chụp bằng Edge/Chrome có sẵn, nhìn ảnh để sửa, trình 3 hướng phong cách cho người dùng duyệt.
 
 ## Chạy bằng
 
@@ -12,23 +12,23 @@ LLM (model chọn riêng)
 
 ## Đọc
 
-`acceptance`, `spec`, `review`
+`uiBrief`
 
 ## Ghi (chỉ Agent này được ghi)
 
-`ui`
+`uiDirection`, `ui`
 
 ## Luồng xử lý
 
-1. Sau G1, đọc luồng màn hình (Tiêu chí chấp nhận), loại hệ thống và phong cách (Spec).
-2. Chọn hệ thiết kế từ gói skill đóng sẵn (không Python, không mạng).
-3. Vẽ mockup HTML các trang chính với dữ liệu mẫu.
-4. Tự chụp ở 390, 768, 1440 px; kiểm tương phản WCAG 2.2 AA, bàn phím, responsive, vùng bấm; sửa.
-5. Trình 2–3 hướng phong cách ở M11 cho người dùng duyệt (trừ khi bật "Tự dùng giao diện đề xuất").
+1. Code rút bản tóm tắt giao diện (ui-brief) từ spec, mô hình nghiệp vụ, tiêu chí chấp nhận: vai trò, luồng màn hình, trường, trạng thái, tên dự án. Chỉ chạy khi phân tích đã ổn định (G1 đạt, không còn phiếu mở). Đổi câu chữ requirement không đổi ui-brief nên không vẽ lại.
+2. Code chia 3 hướng bằng draw.mjs của taste và tra ui-ux-pro-max (bảng màu, cặp font, quy tắc UX theo loại sản phẩm) bằng TypeScript; AI viết ý tưởng mỗi hướng và chọn hướng đề xuất kèm một câu lý do.
+3. Vẽ trang đại diện ở 3 hướng (song song): nguyên văn skill bước vẽ + 10 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.
+4. Code chụp 390, 768, 1440 px và đo bằng inspect.mjs + cổng AIPSO (tên dự án, hình từng đối tượng, nút chính trong màn đầu, đủ requirement của trang, số liệu khớp). Trượt thì gửi ảnh + báo cáo đo cho AI sửa (bước tự rà chỉ nạp skill rà soát), tối đa 2 vòng.
+5. Dừng ở M11: người dùng xem ảnh trong webview hoặc mở trình duyệt, chọn hướng hoặc gõ yêu cầu sửa (yêu cầu là dữ liệu, không bỏ quy tắc); vẽ các trang còn lại theo hướng đã chọn, sửa theo phần đổi (gửi HTML cũ + thay đổi).
 
 ## Cổng kiểm
 
-- Mockup đủ các trang chính, đạt kiểm tương phản và responsive; người dùng đã duyệt.
+- inspect.mjs 0 FAIL ở 3 kích thước; đạt cổng AIPSO; người dùng đã duyệt (trừ khi bật "Tự dùng giao diện đề xuất").
 
 ## Khi trượt
 
@@ -40,7 +40,7 @@ LLM (model chọn riêng)
 
 ## Song song
 
-Song song với Agent Kiến trúc.
+3 hướng vẽ song song; song song với Agent Kiến trúc.
 
 ## Mục SRS
 

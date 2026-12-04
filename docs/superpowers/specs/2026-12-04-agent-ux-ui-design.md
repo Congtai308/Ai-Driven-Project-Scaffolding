@@ -173,3 +173,17 @@ Cùng đề `examples/cafe-20.json`, cùng hướng `achromatic-ledger` (seed 18
 | Kém | Không hình, nút chính dưới nếp gập, tự đổi tên quán | Thiếu topping, lần đầu số đếm lệch |
 
 Ảnh và file: `scratchpad/spike/compare.html` (máy tác giả, không đưa vào repo). Tech Lead chọn A kèm bộ quy tắc mục 4b.
+
+### Lần thử lại sau khi thêm skill theo bước và 10 quy tắc (Task 2, 04/12) – Tech Lead: "đạt, design rất đẹp"
+
+| | A mới (Sonnet 5.5) | B | A cũ |
+|---|---|---|---|
+| Hình riêng từng món | Có (ly vẽ theo màu nước, đá, topping) | Có | Không |
+| Size và topping | Có | Thiếu topping | Có |
+| Nút chính trong màn đầu 1440 px | Có | Có | Không |
+| Yếu tố riêng (dải giờ lấy) ở chỗ đọc đầu | Có | Có | Không |
+| Đúng tên dự án | Có | Có | Tự đặt "Hẻm 24" |
+| inspect.mjs lượt 1 | 0 FAIL, 0 WARN | cần 2 vòng | 2 FAIL, 5 WARN |
+| Token 1 trang | vẽ 53.281 vào / 27.541 ra (3,1 phút); sửa có ảnh 47.667 / 17.037 (1,5 phút); tổng ≈ 101k / 44,6k | ước 600–900k vào (không đo riêng) | 117k / 42k |
+
+Bài học đã đưa vào code: (1) trần token ra 32k làm Claude CLI viết tiếp sang lượt mới và mất khối html → bước vẽ dùng 64k; (2) quy tắc đầy đủ khiến AI chép cả menu 30 món → quy tắc 7 giới hạn dữ liệu mẫu 8–12 dòng; (3) bước tự rà chỉ nạp skill rà soát (system 84k ký tự thay vì 146k) nên rẻ hơn 30% mà vẫn sửa đúng lỗi thấy trên ảnh.
