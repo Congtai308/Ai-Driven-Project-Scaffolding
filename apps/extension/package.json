@@ -203,8 +203,14 @@
         },
         "aipso.limit.onLimit": {
           "type": "string",
-          "enum": ["pause", "warn"],
-          "enumDescriptions": ["Hết hạn mức thì không cho chạy mới", "Chỉ cảnh báo"],
+          "enum": [
+            "pause",
+            "warn"
+          ],
+          "enumDescriptions": [
+            "Hết hạn mức thì không cho chạy mới",
+            "Chỉ cảnh báo"
+          ],
           "default": "pause",
           "description": "Khi chạm hạn mức tháng."
         },
@@ -228,7 +234,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "watch": "node esbuild.mjs --watch",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "skills:bundle": "node scripts/bundle-skills.mjs"
   },
   "dependencies": {
     "@aipco/contracts": "*",
