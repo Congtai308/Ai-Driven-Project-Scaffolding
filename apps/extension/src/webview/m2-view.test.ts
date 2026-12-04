@@ -1,7 +1,7 @@
-import { ARCH_LABEL, QUALITY_LABEL, type ProjectView } from '@aipco/contracts';
+import { ARCH_LABEL, CRITIC_KIND_LABEL, QUALITY_LABEL, STRESS_LABEL, type ProjectView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { m2Draft, m2Features, renderM2 } from './m2-view.js';
-import { ARCH_NAMES, CRITERIA_NAMES, renderResult } from './result-view.js';
+import { ARCH_NAMES, CRITERIA_NAMES, ISSUE_KIND_NAMES, STRESS_NAMES, renderResult } from './result-view.js';
 import { renderTeam } from './team-view.js';
 import { emptySnapshot } from '@aipco/contracts';
 
@@ -116,6 +116,8 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
   it('nhãn kiến trúc và tiêu chí khớp contracts', () => {
     expect(ARCH_NAMES).toEqual(ARCH_LABEL);
     expect(CRITERIA_NAMES).toEqual(QUALITY_LABEL);
+    expect(ISSUE_KIND_NAMES).toEqual(CRITIC_KIND_LABEL);
+    expect(STRESS_NAMES).toEqual(STRESS_LABEL);
   });
 
   it('M3 chờ duyệt thiết kế: hiện kiến trúc và nút Duyệt; chờ M2 thì có nút mở M2', () => {
@@ -135,7 +137,7 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     const html = renderResult(
       view({
         architecture: arch,
-        review: { score: 92.5, byCriterion: { unambiguous: 100, singular: 90, verifiable: 85, traceable: 95, complete: 92.5 }, findings: [], ticketsOpened: 0 },
+        review: { score: 92.5, byCriterion: { unambiguous: 100, singular: 90, verifiable: 85, traceable: 95, complete: 92.5 }, findings: [], issues: [], ticketsOpened: 0 },
         scaffold: { slug: 'quan-ca-phe', files: 1234, counts: { requirements: 12, entities: 6, endpoints: 30, pages: 14, modules: 4 }, validator: { errors: 0, warnings: 2, issues: [] }, outDir: 'quan-ca-phe' },
       }),
     );
@@ -149,5 +151,27 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     expect(html).not.toContain('style=');
     // Khung nằm trong thư mục con mang tên dự án.
     expect(html).toContain('D:\\du-an\\quan-ca-phe\\quan-ca-phe</code>');
+  });
+
+  it('M4: lỗ hổng Phản biện tìm bằng AI (FR-52) và kết luận sức chịu kiến trúc (FR-55), có thoát HTML', () => {
+    const html = renderResult(
+      view({
+        architecture: arch,
+        archReview: { items: [{ name: 'Tích điểm', verdict: 'core-change', modules: ['orders'], coreChanges: [{ owner: 'domain', target: 'ENT-ORDER', change: 'Thêm trường <tổng tiền>' }], note: '' }], ticketsOpened: 1 },
+        review: {
+          score: 92.5,
+          byCriterion: { unambiguous: 100, singular: 90, verifiable: 85, traceable: 95, complete: 92.5 },
+          findings: [],
+          issues: [{ target: 'R02', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'R02 <mâu thuẫn> BR-01', suggestion: '' }],
+          ticketsOpened: 1,
+        },
+        scaffold: { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' },
+      }),
+    );
+    expect(html).toContain('1 lỗ hổng AI tìm ra, 1 phiếu đã gửi Agent sở hữu');
+    expect(html).toContain('Mâu thuẫn · nghiêm trọng');
+    expect(html).toContain('R02 &lt;mâu thuẫn&gt; BR-01');
+    expect(html).toContain('Phải sửa phần lõi');
+    expect(html).toContain('ENT-ORDER: Thêm trường &lt;tổng tiền&gt;');
   });
 });

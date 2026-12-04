@@ -1,6 +1,6 @@
 # Quality gates
 
-> Trạng thái: **phản ánh code** (2026-12-04, nhánh `feat/S2-05-poc-luong-that`). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
+> Trạng thái: **phản ánh code** (2026-12-04, nhánh `feat/S2-08-agent-phan-bien-ai`). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
 
 | # | Gate | Lệnh | Local (2026-12-04) | CI |
 |---|---|---|---|---|
@@ -8,15 +8,15 @@
 | 2 | Format | — | Chưa có công cụ (chỉ `.editorconfig`) | — |
 | 3 | Lint + ranh giới package | `npm run lint` | PASS – thoát 0 | Có |
 | 4 | Typecheck | `npm run typecheck` | PASS – thoát 0 | Có |
-| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 63 file, 395/395 test; độ phủ 76,68% câu lệnh / 68,51% nhánh / 73,59% hàm / 78,77% dòng | Có |
+| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 53 file, 369/369 test; độ phủ 90,69% câu lệnh / 78,27% nhánh / 89,96% hàm / 94,01% dòng. `npm test -w aipso` nhiều worker trên máy này sập worker (mã 134); `--maxWorkers=2` đạt 171/171 | Có |
 | 6 | Gói mẫu + validator | `npm run golden` | PASS – Validator 0 lỗi, 0 cảnh báo | Có |
 | 7 | Build package | `npm run build:packages` | PASS – thoát 0 | Có |
-| 7b | Đóng gói extension | `npm run package:ext` | PASS – `dist/aipso.vsix` 64 file, 668,65 KB (có `dist/runner.cjs`, đủ 53 file `dist/stack-packs`) | Có |
+| 7b | Đóng gói extension | `npm run package:ext` | PASS – `dist/aipso.vsix` 64 file, 1,21 MB (tăng từ 668 KB do `pdfjs-dist` của S2-07) | Có |
 | 7c | Gọi AI thật qua bộ chạy | fork `apps/extension/dist/runner.cjs`, lệnh `probe` chế độ gói Claude | PASS – Haiku 5.5 trả "OK", 3,6 giây, 666 token vào / 4 ra; model không tồn tại → lỗi "Gói Claude không dùng được model này", không làm lại | Không (cần đăng nhập Claude) |
-| 7d | Đội Agent thật từ đề tài tới khung | fork `dist/runner.cjs`, lệnh `start` (demo: false), gói Claude, đề "Quán cà phê Mộc", Agent tự quyết | PASS ở lượt 4 – G1 96,9, G2a, G2, G3 Validator 0 lỗi; khung 103 file ghi vào thư mục dự án. G3 phần chạy install/lint/build trên khung: NOT RUN (chưa có trong POC) | Không (cần đăng nhập Claude) |
+| 7d | Đội Agent thật từ đề tài tới khung | fork `dist/runner.cjs`, lệnh `start` (demo: false), gói Claude, đề "Quán cà phê Mộc", Agent tự quyết | PASS ở S2-05 (lượt 4: G1 96,9, G2a, G2, G3 Validator 0 lỗi, khung 103 file). S2-08 thêm Phản biện AI (`critic-review.v1`, `critic-stress.v1`): **NOT RUN với AI thật**, mới kiểm bằng AI giả trong test. G3 phần chạy install/lint/build trên khung: NOT RUN (chưa có) | Không (cần đăng nhập Claude) |
 | 8 | Migration lên DB trống | `npm run db:up && npm run db:migrate` | NOT RUN – S2-03 không đụng DB (AIPSO extension không dùng Postgres) | — |
-| 9 | Screenshot | xem `SCREENSHOT_POLICY.md` | PASS một phần – M2, M3 (điểm duyệt), M4 (S2-05), M0, M1, M7 (S2-04) và M9, M3 dựng từ `renderAi`/`renderTeam` với dữ liệu mẫu, chụp bằng Chrome headless ở 1280 px và trong iframe 390 px: vừa khung, bảng cuộn ngang trong khối riêng. Chưa chụp trong editor thật; 768 px NOT RUN | — |
-| 10 | Gói đầu ra build được | giải nén gói mẫu → `npm install && npm run lint && npm run typecheck && npm run build && npm test` | NOT RUN – S2-03 không đổi stack pack hay renderer | — |
+| 9 | Screenshot | xem `SCREENSHOT_POLICY.md` | PASS một phần – S2-08: M4 thẻ Chất lượng requirement (lỗ hổng AI kèm chip loại · mức) và Kiến trúc (chip kết luận sức chịu cho từng chức năng lộ trình) ở 1280 và 390 px, chữ xuống dòng, không tràn ngang; M2, M3 (điểm duyệt), M4 (S2-05), M0, M1, M7 (S2-04) và M9, M3 dựng từ `renderAi`/`renderTeam` với dữ liệu mẫu, chụp bằng Chrome headless ở 1280 px và trong iframe 390 px: vừa khung, bảng cuộn ngang trong khối riêng. Chưa chụp trong editor thật; 768 px NOT RUN | — |
+| 10 | Gói đầu ra build được | giải nén gói mẫu → `npm install && npm run lint && npm run typecheck && npm run build && npm test` | NOT RUN – S2-08 không đổi stack pack hay renderer | — |
 | 11 | Dependency audit | `npm audit --omit=dev --audit-level=high` | PASS – 0 lỗ hổng | — |
 | 12 | Quét bí mật trước khi đẩy | `node scripts/secret-scan.mjs .` | Chạy ngay trước khi push | — |
 

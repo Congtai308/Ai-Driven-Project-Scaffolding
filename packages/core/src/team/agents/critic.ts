@@ -1,14 +1,23 @@
 import {
+  ArchReview,
+  ArchStressAi,
+  CRITIC_KIND_LABEL,
+  CriticAiReview,
   G1_THRESHOLD,
   QUALITY_CRITERIA,
   QualityReview,
+  REVIEW_OWNERS,
   ARTIFACT_PATHS,
   type Acceptance,
+  type ArchitectureDoc,
   type Confirmed,
+  type CriticIssue,
   type DomainModel,
   type SpecDoc,
+  type SpecRequirement,
 } from '@aipco/contracts';
-import type { TeamTask } from '../types';
+import { askStructured } from '../llm-task';
+import type { AgentContext, TeamTask } from '../types';
 
 type Criterion = (typeof QUALITY_CRITERIA)[number];
 type Finding = QualityReview['findings'][number];
@@ -31,7 +40,7 @@ const VAGUE_RE = VAGUE_WORDS.map((w) => ({ w, re: new RegExp(`(^|[^\\p{L}])${esc
 const pct = (ok: number, total: number) => (total ? Math.round((ok / total) * 1000) / 10 : 100);
 
 /** Chấm chất lượng requirement bằng code theo 5 đặc tính 29148 (FR-51). Tất định, không gọi AI. */
-export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc: Acceptance): Omit<QualityReview, 'ticketsOpened'> {
+export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc: Acceptance): Omit<QualityReview, 'ticketsOpened' | 'issues'> {
   const findings: Finding[] = [];
   const add = (target: string, criterion: Criterion, owner: Finding['owner'], message: string) => findings.push({ target, criterion, owner, message });
   const reqs = spec.requirements;
@@ -111,12 +120,134 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
   return { score, byCriterion, findings };
 }
 
-/** Số phát hiện tối đa ghi vào một phiếu (phiếu dài thì prompt sửa dài). */
+/** Số dòng tối đa ghi vào một phiếu (phiếu dài thì prompt sửa dài). */
 const MAX_PER_TICKET = 20;
+/** Số requirement mỗi lượt AI đọc (FR-52); đề lớn chia lô, các lô chạy song song. */
+export const CRITIC_BATCH = 15;
+
+/** Phiên bản prompt Agent Phản biện (đổi prompt thì tăng). */
+export const CRITIC_PROMPTS = {
+  review: 'critic-review.v1',
+  stress: 'critic-stress.v1',
+} as const;
+
+type Owner = (typeof REVIEW_OWNERS)[number];
+const SEVERITY_RANK = { critical: 0, major: 1, minor: 2 } as const;
+
+const REVIEW_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, đội Agent phân tích yêu cầu và dựng khung dự án web.
+Bạn đóng vai khách hàng khó tính và người kiểm thử: đọc requirement do Agent khác viết và tìm lỗ hổng TRƯỚC khi thiết kế.
+Điểm 29148 đã do code chấm; bạn KHÔNG chấm điểm, chỉ tìm lỗ hổng mà code không thấy, theo bảng tiêu chí:
+- contradiction (Mâu thuẫn): hai requirement, quy tắc BR, vòng đời ST hoặc kịch bản nói ngược nhau (ví dụ R07 cho hủy đơn đã pha, ST-ORDER không có chuyển từ "Đang pha" sang "Đã hủy").
+- missing (Thiếu): luồng thiếu bước, thiếu trường hợp lỗi hiển nhiên, thiếu dữ liệu để làm (trường, quyền, trạng thái), câu trả lời định hướng chưa được phản ánh.
+- infeasible (Khó khả thi): đòi hỏi vượt khung web React · NestJS · PostgreSQL thông thường hoặc mâu thuẫn với yêu cầu phi chức năng.
+- unclear (Khó hiểu): câu đọc được nhiều nghĩa, thiếu số đo, người làm phải hỏi lại mới code được.
+Mức độ:
+- critical: làm theo sẽ ra web sai hoặc không kiểm thử được (mâu thuẫn thật, thiếu dữ liệu bắt buộc). Chỉ dùng khi chắc chắn.
+- major: người làm phải tự đoán một quyết định quan trọng.
+- minor: nên làm rõ nhưng không chặn.
+Quy tắc:
+- target là ĐÚNG MỘT mã có trong dữ liệu: R.., F.., ROLE-.., ENT-.., BR-.., ST-.., AC-R..-n. Không bịa mã.
+- owner là Agent sở hữu phần cần sửa: "spec" (requirement, chức năng, NFR), "domain" (vai trò, quyền, entity, BR, ST), "acceptance" (kịch bản AC, luồng màn hình).
+- message nói rõ lỗ hổng bằng tiếng Việt, có trích mã liên quan; suggestion nói cách sửa cụ thể (con số, trạng thái, thông báo nguyên văn).
+- Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Không có lỗ hổng thì trả issues rỗng. Tối đa 30 mục, ưu tiên mức nặng.
+- "phanCanDoc" là các requirement của lượt này; "tatCaRequirement" chỉ để đối chiếu mâu thuẫn chéo, chỉ ghi lỗ hổng có liên quan tới phanCanDoc.`;
+
+const STRESS_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, kiểm sức chịu của kiến trúc trước cổng G2 (FR-55).
+Cho kiến trúc đã chọn (module, entity mỗi module với các trường, phụ thuộc) và danh sách chức năng lộ trình giai đoạn sau.
+Với TỪNG chức năng lộ trình, thử xếp vào kiến trúc và kết luận:
+- fits: làm được trong module có sẵn, chỉ thêm API/trang, không đổi entity có sẵn.
+- extend: cần thêm module hoặc bảng mới, chỉ thêm trường không bắt buộc, không đổi ranh giới module có sẵn.
+- core-change: phải sửa phần lõi: đổi kiểu, nghĩa hoặc ràng buộc của trường có sẵn, thêm trường bắt buộc, tách/gộp module có sẵn, đảo chiều phụ thuộc, đổi vòng đời trạng thái.
+Quy tắc:
+- name chép đúng tên chức năng lộ trình. modules là mã module (có sẵn hoặc mới, kebab-case) sẽ chứa nó.
+- coreChanges chỉ có khi core-change: owner "domain" nếu sửa entity, trường, vai trò, trạng thái (target là ENT-.., ROLE-.., ST-..); owner "architecture" nếu sửa ranh giới hoặc phụ thuộc module (target là mã module). change nói cụ thể phải sửa gì.
+- Ưu tiên kết luận nhẹ nhất đúng sự thật; chỉ ghi core-change khi thật sự phải sửa phần có sẵn.
+- note giải thích ngắn bằng tiếng Việt.`;
+
+/** Mã chuẩn có trong dữ liệu: AI chỉ được trỏ tới các mã này. */
+function knownTargets(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc: Acceptance): Set<string> {
+  return new Set([
+    ...spec.requirements.map((r) => r.id),
+    ...confirmed.features.map((f) => f.id),
+    ...domain.roles.map((r) => r.code),
+    ...domain.entities.map((e) => e.code),
+    ...domain.rules.map((r) => r.code),
+    ...domain.states.map((s) => s.code),
+    ...acc.scenarios.map((s) => s.id),
+    ...spec.nonFunctional.map((n) => n.id),
+  ]);
+}
+
+/** Chủ sở hữu theo mã: AC thuộc Tiêu chí chấp nhận, ROLE/ENT/BR/ST thuộc Mô hình nghiệp vụ; còn lại giữ như AI ghi. */
+function ownerOf(target: string, fallback: Owner): Owner {
+  if (target.startsWith('AC-')) return 'acceptance';
+  if (/^(ROLE|ENT|BR|ST)-/.test(target)) return 'domain';
+  if (/^(R|F)\d/.test(target) || target.startsWith('NFR-')) return fallback === 'acceptance' ? 'acceptance' : 'spec';
+  return fallback;
+}
 
 /**
- * Agent Phản biện (bản POC): chấm bằng code; dưới ngưỡng G1 thì gửi phiếu nghiêm trọng cho Agent sở hữu sửa tại nguồn.
- * Phần đọc requirement bằng AI theo bảng tiêu chí (FR-52) và kiểm sức chịu kiến trúc (FR-55) do người làm Agent Phản biện bổ sung.
+ * Lọc lỗ hổng AI ghi: bỏ mục trỏ tới mã không có (không bịa nguồn), chỉnh chủ sở hữu theo mã, bỏ trùng,
+ * xếp theo mức độ rồi theo mã. Tất định với cùng đầu vào.
+ */
+export function cleanIssues(raw: CriticIssue[], known: Set<string>): CriticIssue[] {
+  const seen = new Set<string>();
+  const out: CriticIssue[] = [];
+  for (const x of raw) {
+    const target = x.target.trim();
+    if (!known.has(target)) continue;
+    const it = { ...x, target, owner: ownerOf(target, x.owner) };
+    const k = `${it.target}|${it.kind}|${it.message.trim().toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(it);
+  }
+  return out.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.target.localeCompare(b.target, 'en'));
+}
+
+/** Dữ liệu một lượt AI đọc: phần requirement của lô và phần mô hình, kịch bản liên quan. */
+function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance }, noted: string[]) {
+  const ids = new Set(batch.map((r) => r.id));
+  const { confirmed, spec, domain, acceptance } = all;
+  return {
+    phanCanDoc: batch,
+    tatCaRequirement: spec.requirements.map((r) => ({ id: r.id, title: r.title, roles: r.roles })),
+    chucNang: confirmed.features.map((f) => ({ id: f.id, name: f.name, priority: f.priority })),
+    cauTraLoiDinhHuong: confirmed.answers.map((a) => ({ question: a.question, answer: a.answer })),
+    phiChucNang: spec.nonFunctional,
+    vaiTro: domain.roles,
+    entity: domain.entities.map((e) => ({ code: e.code, name: e.name, fields: e.fields.map((f) => `${f.name}:${f.type}${f.required ? '' : '?'}${f.rule ? ` (${f.rule})` : ''}`) })),
+    quyen: domain.permissions.filter((p) => ids.has(p.requirement)),
+    quyTac: domain.rules,
+    vongDoi: domain.states,
+    kichBan: acceptance.scenarios.filter((s) => ids.has(s.requirement)),
+    daGhiNhan: noted,
+  };
+}
+
+/** Mở phiếu cho từng Agent sở hữu: gộp phát hiện của code (khi dưới ngưỡng) và lỗ hổng AI mức critical/major. */
+function openTickets(ctx: AgentContext, r: Omit<QualityReview, 'ticketsOpened' | 'issues'>, issues: CriticIssue[]): number {
+  let opened = 0;
+  const below = r.score < G1_THRESHOLD;
+  for (const owner of REVIEW_OWNERS) {
+    const codeLines = below ? r.findings.filter((f) => f.owner === owner).map((f) => f.message) : [];
+    const ai = issues.filter((x) => x.owner === owner && x.severity !== 'minor');
+    if (!codeLines.length && !ai.length) continue;
+    const critical = below || ai.some((x) => x.severity === 'critical');
+    const aiLines = ai.map((x) => `[${CRITIC_KIND_LABEL[x.kind]}, ${x.severity}] ${x.target}: ${x.message}${x.suggestion ? ` Cách sửa: ${x.suggestion}` : ''}`);
+    const title = below
+      ? `Điểm chất lượng ${r.score}/100 dưới ngưỡng ${G1_THRESHOLD}: ${codeLines.length + ai.length} chỗ cần sửa`
+      : `Phản biện tìm ra ${ai.length} lỗ hổng cần sửa`;
+    ctx.openTicket({ artifact: owner, severity: critical ? 'critical' : 'major', title, detail: [...codeLines, ...aiLines].slice(0, MAX_PER_TICKET).join('\n') });
+    opened++;
+  }
+  return opened;
+}
+
+/**
+ * Agent Phản biện trước G1: code chấm điểm 29148 (FR-51), AI đọc theo bảng tiêu chí mâu thuẫn, thiếu, khả thi, dễ hiểu
+ * (FR-52) bằng prompt và model riêng (Settings của Agent Phản biện). Lỗ hổng gửi phiếu cho Agent sở hữu sửa tại nguồn;
+ * Agent tổng chạy lại Phản biện sau khi sửa, tối đa 2 vòng (FR-62). Điểm cổng G1 chỉ do code chấm.
  */
 export function criticTask(): TeamTask<QualityReview> {
   return {
@@ -130,21 +261,78 @@ export function criticTask(): TeamTask<QualityReview> {
     run: async (ctx) => {
       const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance };
       const r = scoreQuality(i.confirmed, i.spec, i.domain, i.acceptance);
+      const reqs = i.spec.requirements;
+      const batches = Array.from({ length: Math.ceil(reqs.length / CRITIC_BATCH) }, (_, k) => reqs.slice(k * CRITIC_BATCH, (k + 1) * CRITIC_BATCH));
+      const answers = await Promise.all(
+        batches.map((b) => {
+          const ids = new Set(b.map((x) => x.id));
+          const noted = r.findings.filter((f) => ids.has(f.target)).map((f) => f.message);
+          return askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted), maxTokens: 8_000 });
+        }),
+      );
+      const issues = cleanIssues(answers.flatMap((a) => a.issues), knownTargets(i.confirmed, i.spec, i.domain, i.acceptance));
+      const ticketsOpened = openTickets(ctx, r, issues);
+      return { ...r, issues, ticketsOpened };
+    },
+  };
+}
+
+/**
+ * Agent Phản biện trước G2 (FR-55): thử xếp từng chức năng lộ trình vào kiến trúc. Chỗ phải sửa lõi thuộc Mô hình nghiệp vụ
+ * thì gửi phiếu cho Agent đó sửa tại nguồn (kiến trúc chạy lại theo); chỗ thuộc ranh giới module ghi lại để người dùng
+ * thấy ở M3/M4 (Agent Kiến trúc bản hiện tại chấm bằng code, chưa tự sửa theo phiếu). Không có lộ trình thì không gọi AI.
+ */
+export function archStressTask(): TeamTask<ArchReview> {
+  return {
+    id: 'arch-review',
+    agent: 'critic',
+    step: 'design',
+    inputs: ['architecture', 'domain'],
+    output: { kind: 'archReview', path: ARTIFACT_PATHS.archReview, schema: ArchReview },
+    run: async (ctx) => {
+      const arch = ctx.inputs.architecture as ArchitectureDoc;
+      const domain = ctx.inputs.domain as DomainModel;
+      if (!arch.roadmap.length) return { items: [], ticketsOpened: 0 };
+      const ents = new Map(domain.entities.map((e) => [e.code, e]));
+      const a = await askStructured(ctx, {
+        promptVersion: CRITIC_PROMPTS.stress,
+        system: STRESS_SYSTEM,
+        schema: ArchStressAi,
+        maxTokens: 8_000,
+        data: {
+          mauKienTruc: arch.pattern,
+          module: arch.modules.map((m) => ({
+            id: m.id,
+            name: m.name,
+            dependsOn: m.dependsOn,
+            entity: m.entities.map((c) => ({ code: c, fields: (ents.get(c)?.fields ?? []).map((f) => `${f.name}:${f.type}${f.required ? '' : '?'}`) })),
+          })),
+          vongDoi: domain.states.map((s) => ({ code: s.code, entity: s.entity, states: s.states })),
+          vaiTro: domain.roles.map((r) => ({ code: r.code, kind: r.kind })),
+          loTrinh: arch.roadmap.map((r) => ({ name: r.name, choDuKien: r.plan, module: r.modules })),
+        },
+      });
+      // Chỉ giữ chức năng có trong lộ trình; chức năng AI bỏ sót thì ghi rõ để không coi là đã kiểm.
+      const byName = new Map(a.items.map((x) => [x.name.trim(), x]));
+      const known = new Set([...domain.entities.map((e) => e.code), ...domain.roles.map((r) => r.code), ...domain.states.map((s) => s.code)]);
+      const items = arch.roadmap.map((r) => {
+        const x = byName.get(r.name.trim());
+        if (!x) return { name: r.name, verdict: 'extend' as const, modules: r.modules, coreChanges: [], note: 'AI chưa trả kết luận cho chức năng này; giữ chỗ dự kiến của Agent Kiến trúc.' };
+        const coreChanges = x.verdict === 'core-change' ? x.coreChanges.filter((c) => c.owner === 'architecture' || known.has(c.target)) : [];
+        return { ...x, name: r.name, verdict: x.verdict === 'core-change' && !coreChanges.length ? ('extend' as const) : x.verdict, coreChanges };
+      });
+      const forDomain = items.flatMap((x) => x.coreChanges.filter((c) => c.owner === 'domain').map((c) => `Lộ trình "${x.name}" phải sửa lõi ở ${c.target}: ${c.change}`));
       let ticketsOpened = 0;
-      if (r.score < G1_THRESHOLD) {
-        for (const owner of ['spec', 'domain', 'acceptance'] as const) {
-          const mine = r.findings.filter((f) => f.owner === owner);
-          if (!mine.length) continue;
-          ctx.openTicket({
-            artifact: owner,
-            severity: 'critical',
-            title: `Điểm chất lượng ${r.score}/100 dưới ngưỡng ${G1_THRESHOLD}: ${mine.length} chỗ cần sửa`,
-            detail: mine.slice(0, MAX_PER_TICKET).map((f) => f.message).join('\n'),
-          });
-          ticketsOpened++;
-        }
+      if (forDomain.length) {
+        ctx.openTicket({
+          artifact: 'domain',
+          severity: 'major',
+          title: `Kiến trúc chưa chịu được ${forDomain.length} thay đổi của lộ trình; chừa sẵn trong mô hình nghiệp vụ`,
+          detail: forDomain.slice(0, MAX_PER_TICKET).join('\n'),
+        });
+        ticketsOpened++;
       }
-      return { ...r, ticketsOpened };
+      return { items, ticketsOpened };
     },
   };
 }
