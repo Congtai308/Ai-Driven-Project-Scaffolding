@@ -12,7 +12,7 @@ LLM (model chọn riêng)
 
 ## Đọc
 
-`spec`, `domain`, `acceptance`, `review`, `uiBrief`, `uiApproval`
+`proposal`, `spec`, `domain`, `acceptance`, `review`, `uiBrief`, `uiApproval`
 
 ## Ghi (chỉ Agent này được ghi)
 

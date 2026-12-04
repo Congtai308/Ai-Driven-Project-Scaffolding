@@ -15,6 +15,7 @@ export * from './data';
 export * from './extract';
 export * from './nfr';
 export * from './report';
+export * from './ux-brief';
 
 export interface AipsoTeamOptions {
   input: TeamInput;

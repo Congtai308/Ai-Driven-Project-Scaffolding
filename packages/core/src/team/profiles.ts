@@ -170,7 +170,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     name: 'Agent UX/UI',
     role: 'Vẽ mockup HTML các trang chính theo bộ skill thiết kế đóng gói sẵn (taste, frontend-design, ui-ux-pro-max, accessibility) và 10 quy tắc AIPSO, tự chụp bằng Edge/Chrome có sẵn, nhìn ảnh để sửa, trình 3 hướng phong cách cho người dùng duyệt.',
     engine: 'llm',
-    reads: ['spec', 'domain', 'acceptance', 'review', 'uiBrief', 'uiApproval'],
+    reads: ['proposal', 'spec', 'domain', 'acceptance', 'review', 'uiBrief', 'uiApproval'],
     writes: ['uiBrief', 'uiDirection', 'ui'],
     flow: [
       'Code rút bản tóm tắt giao diện (ui-brief) từ spec, mô hình nghiệp vụ, tiêu chí chấp nhận: vai trò, luồng màn hình, trường, trạng thái, tên dự án. Chỉ chạy khi phân tích đã ổn định (G1 đạt, không còn phiếu mở). Đổi câu chữ requirement không đổi ui-brief nên không vẽ lại.',
