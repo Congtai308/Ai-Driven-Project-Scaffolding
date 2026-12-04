@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Hook Claude Code của AIPCO – ghi mốc thời gian + đường dẫn transcript để đo chỉ số build.
-// Do AIPCO sinh – không sửa. Không bao giờ chặn Claude Code: mọi lỗi đều bỏ qua, luôn exit 0.
+// Hook Claude Code – ghi mốc thời gian + đường dẫn transcript để đo chỉ số build.
+// Do AIPSO sinh – không sửa. Không bao giờ chặn Claude Code: mọi lỗi đều bỏ qua, luôn exit 0.
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ process.stdin.on('end', () => {
   try {
     const e = JSON.parse(raw || '{}');
     const root = process.env.CLAUDE_PROJECT_DIR || e.cwd || process.cwd();
-    const dir = join(root, '.aipco', 'metrics');
+    const dir = join(root, '.metrics');
     mkdirSync(dir, { recursive: true });
     const line = {
       t: new Date().toISOString(),

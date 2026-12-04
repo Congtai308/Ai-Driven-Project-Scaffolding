@@ -1,7 +1,7 @@
 # AI-Driven Project Scaffolding from Software Requirements (AIPSO) – Tổng hợp dự án
 
 > **AIPSO – AI-driven Project Scaffolding Orchestrator**, sản phẩm của đề tài *AI-Driven Project Scaffolding from Software Requirements*. Ý nghĩa tên: **AI** (AI-driven) · **P** (Project) · **S** (Scaffolding) · **O** (Orchestrator – Agent tổng điều hành đội Agent).
-> **Đổi tên 23/11/2026:** tên cũ là AIPCO (AI Project Context Orchestrator). Mới đổi trong tài liệu; mã nguồn vẫn giữ định danh `aipco` (tên package `@aipco/*`, lệnh `aipco:report`, thư mục `.aipco/`). Chữ "AIPCO" còn lại trong file này nghĩa là AIPSO. File này là bản tóm tắt làm việc hằng ngày; đặc tả đầy đủ (FR/NFR/UC, kiến trúc, đánh giá) ở `docs/PROJECT_SPEC.md`. Claude Code tự đọc file này khi mở repo.
+> **Đổi tên 23/11/2026:** tên cũ là AIPCO (AI Project Context Orchestrator). Mới đổi trong tài liệu; mã nguồn vẫn giữ định danh `aipco` (tên package `@aipco/*`); trong khung sinh ra đã đổi hết (04/12/2026: `.metrics/`, `npm run metrics:report`, không còn chữ "aipco"). Chữ "AIPCO" còn lại trong file này nghĩa là AIPSO. File này là bản tóm tắt làm việc hằng ngày; đặc tả đầy đủ (FR/NFR/UC, kiến trúc, đánh giá) ở `docs/PROJECT_SPEC.md`. Claude Code tự đọc file này khi mở repo.
 > Cập nhật: 23/11/2026.
 >
 > **Hướng mới từ 27/11/2026 (theo mentor, đã duyệt): AIPSO là extension VS Code / Antigravity**, không còn là web nhiều người dùng. Chuẩn mới nằm ở `docs/SRS-AIPSO.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Khi khác với phần dưới đây thì theo hai tài liệu đó. Tóm tắt:
@@ -40,9 +40,9 @@
              → Blueprint trung lập (zod) → tự sửa test tối đa 2 vòng
 ⑤ Sinh gói   (không LLM, tất định) Stack Pack + Renderer + Scaffold + Test Compiler + Prompt Assembler + Validator → ZIP
 ⑥ Build Agent (tự động) chép gói ra BUILDS_DIR → doctor → claude -p "Đọc PROMPT.md và thực hiện" (2 làn subagent song song)
-             → AIPSO tự chạy nghiệm thu + aipco:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
+             → AIPSO tự chạy nghiệm thu + metrics:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
              (vẫn dùng tay được: setup.ps1 / setup.sh → claude → "Đọc PROMPT.md và thực hiện")
-⑦ Đo         npm run aipco:report -- --upload → Dashboard AIPCO
+⑦ Đo         npm run metrics:report -- --checks → .metrics/build-report.json
 ```
 
 Đổi yêu cầu → **sinh lại toàn bộ gói** (cùng stack). Muốn stack khác → tạo dự án mới.
@@ -146,7 +146,7 @@ R21–R41 quên mật khẩu, hộp thư email mô phỏng, banner, nổi bật,
 | Chặng | Chỉ số | Nguồn |
 |---|---|---|
 | 1. AIPCO sinh gói | số lần sinh, % thành công, thời gian TB, token vào/ra (theo lần, theo Agent), cache hit, số lần thử lại, validator sạch, chi phí ước tính | `runs`, `agent_steps`, `LLM_PRICES` |
-| 2. Claude Code build | thời gian tổng / làm việc thực, token vào/ra/cache (agent chính + từng subagent + theo model), lần gọi công cụ, task xong, phút/task, test pass + id test fail, **số lần người nhắn thêm + agent hỏi lại (zero-question rate)**, lint/typecheck/build/test, commit & dòng code, phút và token / chức năng | `build_reports` ← `npm run aipco:report -- --checks --upload http://localhost:4100` trong thư mục gói (hoặc tải `.aipco/build-report.json` ở trang dự án) |
+| 2. Claude Code build | thời gian tổng / làm việc thực, token vào/ra/cache (agent chính + từng subagent + theo model), lần gọi công cụ, task xong, phút/task, test pass + id test fail, **số lần người nhắn thêm + agent hỏi lại (zero-question rate)**, lint/typecheck/build/test, commit & dòng code, phút và token / chức năng | `.metrics/build-report.json` ← `npm run metrics:report -- --checks` trong thư mục khung |
 
 Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, Stop, SessionEnd`) chỉ ghi mốc thời gian + đường dẫn transcript, không lưu nội dung prompt.
 

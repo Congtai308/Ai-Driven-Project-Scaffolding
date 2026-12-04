@@ -4,7 +4,7 @@
   "service": "app",
   "workspaceFolder": "/workspaces/<%= it.bp.project.slug %>",
   "shutdownAction": "stopCompose",
-  "containerEnv": { "AIPCO_DEVCONTAINER": "1" },
+  "containerEnv": { "AIPSO_DEVCONTAINER": "1" },
   "forwardPorts": [<%= it.pack.ports.frontend %>, <%= it.pack.ports.backend %>, <%= it.pack.ports.database %>],
   "postCreateCommand": "bash .devcontainer/post-create.sh",
   "customizations": {

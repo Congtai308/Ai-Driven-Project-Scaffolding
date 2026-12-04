@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bật database cho dev/test. Do AIPCO sinh – không sửa.
+// Bật database cho dev/test. Do AIPSO sinh – không sửa.
 // - Máy thường: docker compose up -d --wait
 // - Dev Container: database đã chạy sẵn trong container → chỉ chờ port
 import { execSync } from 'node:child_process';
@@ -13,7 +13,7 @@ const open = () => new Promise((resolve) => {
   const s = net.connect({ port, host: '127.0.0.1' }).once('connect', () => { s.end(); resolve(true); }).once('error', () => resolve(false));
 });
 
-if (process.env.AIPCO_DEVCONTAINER !== '1') {
+if (process.env.AIPSO_DEVCONTAINER !== '1') {
   execSync('docker compose up -d --wait', { stdio: 'inherit' });
 }
 for (let i = 0; i < 60; i += 1) {

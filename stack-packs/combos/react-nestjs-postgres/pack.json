@@ -39,7 +39,7 @@
     "db:up": "node scripts/db-up.mjs",
     "doctor:fix": "node scripts/doctor.mjs --fix",
     "db:migrate": "npm exec -w backend -- prisma migrate deploy",
-    "aipco:report": "node scripts/aipco-report.mjs"
+    "metrics:report": "node scripts/metrics-report.mjs"
   },
   "stackDescription": [
     "Frontend: React + Vite + TypeScript + Tailwind CSS 4 + TanStack Query + react-hook-form + zod + react-router 7",
@@ -83,7 +83,7 @@
   },
   "taskHints": {
     "schema": "backend/prisma/schema.prisma đã sinh từ docs/DATABASE.md – chỉ tạo migration; sửa schema chỉ khi migrate báo lỗi (ghi DECISIONS.md)",
-    "init": "Khung đã được AIPCO sinh sẵn (package.json đúng phiên bản, cấu hình, main.ts, PrismaService, health, router + trang rỗng) – chỉ cài và kiểm, KHÔNG khởi tạo lại, KHÔNG đổi phiên bản",
+    "init": "Khung đã được AIPSO sinh sẵn (package.json đúng phiên bản, cấu hình, main.ts, PrismaService, health, router + trang rỗng) – chỉ cài và kiểm, KHÔNG khởi tạo lại, KHÔNG đổi phiên bản",
     "seed": "Dữ liệu seed có sẵn ở backend/prisma/seed-data.ts – seed.ts/reseed.ts chỉ đọc file này và insert theo đúng thứ tự"
   },
   "scaffold": "s1",

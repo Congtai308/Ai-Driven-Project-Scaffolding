@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, extname, isAbsolute, join, normalize, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, normalize, sep } from 'node:path';
 import {
   Answers,
   Approvals,
@@ -55,6 +55,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',
+      dirName: basename(dirname(store.root)),
     },
     approvals: (await optional(store, ARTIFACT_PATHS.approvals, Approvals)) ?? {},
     budget: {

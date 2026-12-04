@@ -55,28 +55,25 @@ export function answerMap(confirmed: Confirmed): Record<string, string> {
   return Object.fromEntries(confirmed.answers.map((a) => [a.id, a.answer]));
 }
 
+/** ROLE-BARISTA → BARISTA (mã vai trò trong bộ khung). */
+export const roleIdOf = (code: string) => code.replace(/^ROLE-/, '');
+
 /**
  * Kết quả phân tích theo SRS (Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận, Kiến trúc) → RequirementAnalysis
- * mà bộ sinh khung tất định dùng. Vai trò nghiệp vụ xếp vào 4 loại bộ khung S1 hỗ trợ (GUEST, CUSTOMER, STAFF, ADMIN).
+ * mà bộ sinh khung tất định dùng. Vai trò nghiệp vụ giữ nguyên mã và tên (không gộp vào 4 loại cố định), kèm loại (kind).
  */
 export function toAnalysis(p: Proposal, c: Confirmed, spec: SpecDoc, dom: DomainModel, acc: Acceptance, arch: ArchitectureDoc): z.input<typeof RequirementAnalysis> {
-  const kindOf = new Map(dom.roles.map((r) => [r.code, r.kind.toUpperCase()]));
-  const roleId = (code: string) => kindOf.get(code) ?? 'CUSTOMER';
-  const kinds = [...new Set(dom.roles.map((r) => r.kind.toUpperCase()))];
   const hasAuth = arch.modules.some((m) => m.id === 'auth');
   return {
     project: { slug: p.slug, type: p.systemType, summary: p.summary, goal: p.goal, outOfScope: p.roadmap.map((r) => r.name) },
-    roles: kinds.map((k) => {
-      const mine = dom.roles.filter((r) => r.kind.toUpperCase() === k);
-      return { id: k, name: mine.map((r) => r.name).join(', '), description: mine.map((r) => r.description || r.name).join('; ') };
-    }),
+    roles: dom.roles.map((r) => ({ id: roleIdOf(r.code), name: r.name, description: r.description || r.name, kind: r.kind })),
     requirements: spec.requirements.map((r) => {
       const scenarios = acc.scenarios.filter((s) => s.requirement === r.id);
       return {
         id: r.id,
         title: r.title,
         priority: r.priority,
-        roles: [...new Set(r.roles.map(roleId))],
+        roles: [...new Set(r.roles.map(roleIdOf))],
         description: `${r.story}. ${r.description}`,
         flow: r.flow,
         constraints: [...r.preconditions.map((x) => `Điều kiện: ${x}`), ...r.constraints, ...(r.result ? [`Kết quả: ${r.result}`] : [])],
@@ -88,7 +85,8 @@ export function toAnalysis(p: Proposal, c: Confirmed, spec: SpecDoc, dom: Domain
     modules: arch.modules.map((m) => ({
       id: m.id,
       name: m.name,
-      responsibility: m.name,
+      // Trách nhiệm = các chức năng đã chốt của module (không chỉ tên chức năng đầu tiên).
+      responsibility: c.features.filter((f) => f.module === m.id).map((f) => f.name).join('; ') || m.name,
       requirements: [...m.requirements, ...(m.id === 'auth' && hasAuth ? ['SEC'] : [])],
       entities: m.entities.map(entityName),
       dependsOn: m.dependsOn,

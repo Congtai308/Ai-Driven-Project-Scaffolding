@@ -76,6 +76,8 @@ export function activate(context: vscode.ExtensionContext): void {
         const out = (await readProjectView(dir))?.scaffold?.outDir ?? '.';
         const khung = join(dir, out);
         if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(khung, 'PROMPT.md')));
+        // Báo cáo khung dễ đọc: mở dạng xem trước Markdown (bảng số liệu).
+        else if (target === 'report') await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(join(khung, 'BAO-CAO-KHUNG.md')));
         // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
         else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
       }),

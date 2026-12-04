@@ -6,7 +6,7 @@
 ├── docker-compose.yml        # postgres (tag cố định)
 ├── .env.example · .nvmrc · .gitattributes · .editorconfig
 ├── .devcontainer/            # mở bằng VS Code "Reopen in Container" – không cần cài gì trên máy
-├── playwright.config.ts      # DO AIPCO SINH – KHÔNG SỬA
+├── playwright.config.ts      # DO AIPSO SINH – KHÔNG SỬA
 ├── forbidden-patterns.json   # mẫu cú pháp cấm (lint quét)
 ├── scripts/
 │   ├── setup.ps1 · setup.sh  # cài môi trường 1 lệnh (Windows · macOS/Linux)
@@ -45,13 +45,14 @@
 │   │   ├── main.ts            # prefix /api, CORS, ValidationPipe, filter, port <%= it.pack.ports.backend %>
 │   │   ├── app.module.ts
 │   │   ├── generated/prisma/  # do `prisma generate` sinh – không sửa tay
-│   │   ├── common/            # filters, guards, decorators (@Public, @Roles, @CurrentUser), paginate
+│   │   ├── config/app-config.ts  # cấu hình từ yêu cầu phi chức năng (JWT, phân trang, CORS, giới hạn tần suất)
+│   │   ├── common/            # filters, rate-limit.middleware, guards, decorators (@Public, @Roles, @CurrentUser), paginate
 │   │   ├── prisma/            # PrismaService (adapter-pg)
 │   │   ├── health/            # GET /api/health
-│   │   └── modules/
+│   │   └── modules/           # mỗi module một thư mục, đã đăng ký sẵn trong app.module.ts
 <% it.bp.modules.forEach(function(m){ %>│   │       ├── <%= m.id %>/
 <% }) %>│   └── test/                  # unit test Jest theo module
-└── acceptance/                # DO AIPCO SINH – KHÔNG SỬA
+└── acceptance/                # DO AIPSO SINH – KHÔNG SỬA
     ├── .lock
     ├── global-setup.ts
     ├── helpers/
@@ -60,9 +61,9 @@
     └── security/
 ```
 
-## Code khung có sẵn (AIPCO sinh – không khởi tạo lại)
+## Code khung có sẵn (AIPSO sinh – không khởi tạo lại)
 - `frontend/`: `package.json` (đúng phiên bản), `vite.config.ts`, `tsconfig.json`, `eslint.config.js`, `index.html`, `src/main.tsx`, `src/router.tsx` (đủ route, trang lazy), trang rỗng trong `src/features/<nhóm>/`, `src/lib/{api,env,format,query}.ts`, `src/auth/Guard.tsx` (khung), `src/styles/index.css` (token DESIGN.md).
-- `backend/`: `package.json`, `tsconfig*.json`, `nest-cli.json`, `eslint.config.mjs`, `prisma.config.ts`, `prisma/schema.prisma` (sinh từ DATABASE.md), `prisma/seed-data.ts` (dữ liệu seed), `src/main.ts`, `src/app.module.ts`, `src/prisma/*`, `src/health/*`, `src/common/{http-exception.filter,validation}.ts`.
+- `backend/`: `package.json`, `tsconfig*.json`, `nest-cli.json`, `eslint.config.mjs`, `prisma.config.ts`, `prisma/schema.prisma` (sinh từ DATABASE.md), `prisma/seed-data.ts` (dữ liệu seed), `src/main.ts`, `src/app.module.ts` (đăng ký sẵn mọi module), `src/modules/<module>/<module>.module.ts`, `*.lifecycle.ts` (vòng đời trạng thái), `src/config/app-config.ts`, `src/prisma/*`, `src/health/*`, `src/common/{http-exception.filter,validation,rate-limit.middleware}.ts`.
 - Agent **sửa/mở rộng** các file này khi làm task, nhưng không đổi phiên bản thư viện, tên route, tên model/field.
 
 ## Quy ước đặt file

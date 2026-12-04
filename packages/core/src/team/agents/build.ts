@@ -1,4 +1,5 @@
 import {
+  ARCH_LABEL,
   ARTIFACT_PATHS,
   ScaffoldReport,
   type Acceptance,
@@ -7,12 +8,13 @@ import {
   type Confirmed,
   type DomainModel,
   type Proposal,
+  type QualityReview,
   type SpecDoc,
 } from '@aipco/contracts';
-import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementAnalysis, type Blueprint } from '@aipco/blueprint';
+import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementAnalysis, type ArchitectureChoice, type Blueprint } from '@aipco/blueprint';
 import type { LlmProvider, StructuredDeps } from '@aipco/llm';
 import { z } from 'zod';
-import { dataAgent, interfaceAgent, PROMPT_VERSIONS } from '../../agents';
+import { interfaceAgent, PROMPT_VERSIONS } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
@@ -20,6 +22,9 @@ import { validateBlueprint } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
 import { bannedIn, type TeamInput } from './analysis';
 import { answerMap, folderName, projectInput, toAnalysis } from './convert';
+import { actorsFrom, dataMatchesDomain, domainToData } from './data';
+import { mapNfr } from './nfr';
+import { renderScaffoldReport } from './report';
 
 /** Thiết kế module: phần dữ liệu và giao diện của bộ khung, kèm kết quả phân tích đã chuyển dạng. */
 export const DesignBundle = z.object({ analysis: RequirementAnalysis, data: DataDesign, iface: InterfaceDesign });
@@ -35,7 +40,7 @@ export interface ScaffoldWriter {
 /** Bộ khung S1 (stack cố định). */
 const PACK_ID = findCombo('react', 'nestjs').packId;
 
-const WEB_PROMPT: Record<string, string> = { data: PROMPT_VERSIONS.data, 'interface-api': PROMPT_VERSIONS.interfaceApi, 'interface-ui': PROMPT_VERSIONS.interfaceUi };
+const WEB_PROMPT: Record<string, string> = { 'interface-api': PROMPT_VERSIONS.interfaceApi, 'interface-ui': PROMPT_VERSIONS.interfaceUi };
 
 /** Cho Agent thiết kế của bộ khung gọi AI qua cầu nối của Agent tổng (cache, model theo Settings, đếm token). */
 function viaTeam(ctx: AgentContext): StructuredDeps {
@@ -53,11 +58,38 @@ function viaTeam(ctx: AgentContext): StructuredDeps {
 
 type DesignInputs = { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; architecture: ArchitectureDoc };
 
-function blueprintOf(input: TeamInput, i: Pick<DesignInputs, 'confirmed'>, d: DesignBundle, packVersion: string): Blueprint {
-  return assembleBlueprint({ input: projectInput(input.topic, i.confirmed), analysis: d.analysis, answers: answerMap(i.confirmed), data: d.data, iface: d.iface, tests: { tests: [] }, packVersion });
+/** Quyết định của Agent Kiến trúc dạng bộ sinh khung dùng: mẫu, lý do, các phương án đã xét, ADR. */
+export function architectureChoice(a: ArchitectureDoc): ArchitectureChoice {
+  const ranked = [...a.scores].sort((x, y) => y.score - x.score);
+  const chosen = a.scores.find((s) => s.pattern === a.pattern)!;
+  return {
+    pattern: a.pattern,
+    label: ARCH_LABEL[a.pattern],
+    reasons: chosen.reasons,
+    alternatives: ranked.filter((s) => s.pattern !== a.pattern && s.score > 0).slice(0, 2).map((s) => ({ label: ARCH_LABEL[s.pattern], score: s.score, reasons: s.reasons })),
+    adr: a.adr,
+  };
 }
 
-/** Agent thiết kế module (Design Module): dữ liệu, API, trang theo kiến trúc đã chọn. Cổng G2: Validator Blueprint 0 lỗi. */
+function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, packVersion: string): Blueprint {
+  const { config, trace } = mapNfr(i.spec.nonFunctional);
+  const { lifecycles } = domainToData(i.domain);
+  return assembleBlueprint({
+    input: projectInput(input.topic, i.confirmed),
+    analysis: d.analysis,
+    answers: answerMap(i.confirmed),
+    data: d.data,
+    iface: d.iface,
+    tests: { tests: [] },
+    packVersion,
+    extra: { architecture: architectureChoice(i.architecture), runtimeConfig: config, nfrTrace: trace, lifecycles },
+  });
+}
+
+/**
+ * Agent thiết kế module (Design Module): API, trang theo kiến trúc đã chọn. Dữ liệu lấy đúng Mô hình nghiệp vụ
+ * (spec/domain.json), không thiết kế lại. Cổng G2: Validator Blueprint 0 lỗi + dữ liệu khớp Mô hình nghiệp vụ.
+ */
 export function designTask(input: TeamInput, packsDir?: string): TeamTask<DesignBundle> {
   return {
     id: 'design',
@@ -67,22 +99,28 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     output: { kind: 'design', path: ARTIFACT_PATHS.design, schema: DesignBundle },
     gateId: 'G2',
     gate: (d, inputs) => {
+      const i = inputs as DesignInputs;
       const pack = loadComposedPack(PACK_ID, packsDir);
-      const issues = validateBlueprint(blueprintOf(input, inputs as DesignInputs, d, pack.version));
+      const issues = validateBlueprint(blueprintOf(input, i, d, pack.version));
+      const mismatch = dataMatchesDomain(i.domain, d.data).map((x) => `[khớp-mô-hình] ${x}`);
       // Chữ Validator gói cấm (vào FRONTEND.md, API.md, DATABASE.md): bắt ngay ở G2 để Thiết kế viết lại.
       const banned = bannedIn({ data: d.data, iface: d.iface }).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
-      return [...issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...banned];
+      return [...mismatch, ...issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...banned];
     },
     run: async (ctx) => {
       const i = ctx.inputs as DesignInputs;
       const pack = loadComposedPack(PACK_ID, packsDir);
       const analysis = toAnalysis(i.proposal, i.confirmed, i.spec, i.domain, i.acceptance, i.architecture);
+      const { data } = domainToData(i.domain);
+      // Entity User thêm cho đăng nhập (Mô hình nghiệp vụ chưa có) thuộc module auth.
+      const owner = analysis.modules.find((m) => m.id === 'auth') ?? analysis.modules[0]!;
+      if (!analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
       const pi = projectInput(input.topic, i.confirmed);
       const answers = { ...answerMap(i.confirmed), ...(ctx.feedback.length ? { _loi_lan_truoc: ctx.feedback.join('\n') } : {}) };
-      const deps = viaTeam(ctx);
-      const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules } };
-      const data = await dataAgent(deps, pi, analysis, answers, extra);
-      const iface = await interfaceAgent(deps, pi, analysis, data, answers, pack.urls, { luongManHinh: i.acceptance.flows });
+      const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows };
+      const iface = await interfaceAgent(viaTeam(ctx), pi, analysis, data, answers, pack.urls, extra);
+      // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
+      iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
       return DesignBundle.parse({ analysis, data, iface });
     },
   };
@@ -105,25 +143,46 @@ export function approveDesignTask(input: TeamInput, approvals: Approvals): TeamT
   };
 }
 
+/**
+ * Thư mục khung trong thư mục dự án: thư mục con mang tên dự án (quan-ca-phe-online/); nếu chính thư mục dự án
+ * đã mang tên đó thì ghi thẳng vào đó, mở thư mục dự án là thấy khung.
+ */
+export function khungDir(input: TeamInput, slug: string): string {
+  const name = folderName(input.topic.name, slug);
+  return input.dirName && folderName(input.dirName, '') === name ? '.' : name;
+}
+
 /** Dựng khung (Scaffold, không dùng AI) và Validator (cổng G3 phần tĩnh). Chỉ ghi vào dự án khi Validator 0 lỗi (FR-12). */
 export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?: string): TeamTask<ScaffoldReport> {
   return {
     id: 'scaffold',
     agent: 'scaffold',
     step: 'scaffold',
-    inputs: ['confirmed', 'design', 'designApproval'],
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'review', 'architecture', 'design', 'designApproval'],
     output: { kind: 'scaffold', path: ARTIFACT_PATHS.scaffold, schema: ScaffoldReport },
     gateId: 'G3',
     gate: (d) => (d.validator.errors ? d.validator.issues : []),
     run: async (ctx) => {
-      const i = ctx.inputs as { confirmed: Confirmed; design: DesignBundle };
+      const i = ctx.inputs as DesignInputs & { design: DesignBundle; review: QualityReview };
       const pack = loadComposedPack(PACK_ID, packsDir);
       const bp = blueprintOf(input, i, i.design, pack.version);
-      const gen = generatePackage(bp, { packsDir, meta: { projectId: input.projectId, runId: ctx.runId } });
+      const gen = generatePackage(bp, { packsDir });
       const errors = gen.report.issues.filter((x) => x.severity === 'error');
-      const outDir = folderName(input.topic.name, bp.project.slug);
-      let skipped: string[] = [];
-      if (!errors.length) skipped = (await writer.write(new Map([...gen.files].map(([p, c]) => [`${outDir}/${p}`, c])))).skipped;
+      const outDir = khungDir(input, bp.project.slug);
+      const report: ScaffoldReport = {
+        slug: bp.project.slug,
+        files: gen.files.size + 1,
+        counts: { requirements: bp.requirements.length, entities: bp.entities.length, endpoints: bp.endpoints.length, pages: bp.pages.length, modules: bp.modules.length },
+        validator: { errors: errors.length, warnings: gen.report.warnings, issues: errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`) },
+        outDir,
+      };
+      if (!errors.length) {
+        const files = new Map(gen.files);
+        files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...i, bp, report, runId: ctx.runId }));
+        const prefix = outDir === '.' ? '' : `${outDir}/`;
+        const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${prefix}${p}`, c])));
+        report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
+      }
       // Sửa tại nguồn (FR-57): chữ mơ hồ trong REQUIREMENTS.md đến từ phân tích (Spec); lỗi còn lại do thiết kế module.
       else {
         const fromSpec = (x: (typeof errors)[number]) => x.check === 'mơ-hồ' && x.message.startsWith('docs/REQUIREMENTS.md');
@@ -132,17 +191,7 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
           if (mine.length) ctx.openTicket({ artifact, severity: 'critical', title: `Khung chưa qua Validator: ${mine.length} lỗi`, detail: mine.slice(0, 20).map((x) => `[${x.check}] ${x.message}`).join('\n') });
         }
       }
-      return {
-        slug: bp.project.slug,
-        files: gen.files.size,
-        counts: { requirements: bp.requirements.length, entities: bp.entities.length, endpoints: bp.endpoints.length, pages: bp.pages.length, modules: bp.modules.length },
-        validator: {
-          errors: errors.length,
-          warnings: gen.report.warnings,
-          issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`)],
-        },
-        outDir,
-      };
+      return report;
     },
   };
 }

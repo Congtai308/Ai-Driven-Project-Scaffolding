@@ -82,7 +82,7 @@ export function renderPrompt(bp: Blueprint, pack: ComposedPack, tasks: Task[]): 
     ...(bp.tests.length ? [`- [ ] \`npm run acceptance\` pass 100% (${bp.tests.length} test)`] : ['- [ ] `npm run dev:all` chạy được, mọi trang mở được và gọi đúng API']),
     '- [ ] `DECISIONS.md` không còn mục ở trạng thái `BLOCKED`',
     '',
-    `Khi xong, chạy \`npm run aipco:report\` (đo thời gian, token, task, nghiệm thu) rồi in bảng tóm tắt: số task, kết quả acceptance, số giả định đã ghi. (Stack: ${pack.combo} ${pack.id} – đã khóa.)`,
+    `Khi xong, chạy \`npm run metrics:report\` (đo thời gian, token, task, nghiệm thu) rồi in bảng tóm tắt: số task, kết quả acceptance, số giả định đã ghi. (Stack: ${pack.combo} ${pack.id} – đã khóa.)`,
   ].join('\n');
 }
 
@@ -100,9 +100,9 @@ export function renderTesting(bp: Blueprint, pack: ComposedPack, tasks: Task[]):
     table(['Cấp', 'Nội dung', 'Lệnh', 'Người viết'], [
       ['L1', 'lint (gồm forbidden-patterns), typecheck, build', '`npm run lint && npm run typecheck && npm run build`', 'Stack Pack'],
       ['L2', 'Unit service', '`npm run test`', 'Coding Agent (theo `rules/testing.md`)'],
-      ['L3', 'API contract', '`npx playwright test acceptance/api`', 'AIPCO'],
-      ['L4', 'E2E UI', '`npx playwright test acceptance/e2e`', 'AIPCO'],
-      ['L5', 'Bảo mật', '`npx playwright test acceptance/security`', 'AIPCO'],
+      ['L3', 'API contract', '`npx playwright test acceptance/api`', 'AIPSO'],
+      ['L4', 'E2E UI', '`npx playwright test acceptance/e2e`', 'AIPSO'],
+      ['L5', 'Bảo mật', '`npx playwright test acceptance/security`', 'AIPSO'],
       ['L3–L5', 'Toàn bộ nghiệm thu', '`npm run acceptance`', ''],
     ]),
     '',

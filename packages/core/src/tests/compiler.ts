@@ -76,7 +76,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
   const files = new Map<string, string>();
 
   files.set('acceptance/helpers/config.ts', [
-    '// Do AIPCO sinh từ blueprint.json – KHÔNG SỬA',
+    '// Do AIPSO sinh từ blueprint.json – KHÔNG SỬA',
     `export const FE = ${lit(pack.urls.frontend)};`,
     `export const API = ${lit(bp.api.baseUrl)};`,
     `export const AUTH = ${JSON.stringify({ loginEndpoint: bp.auth.loginEndpoint, registerEndpoint: bp.auth.registerEndpoint, tokenField: bp.auth.tokenField, loginRoute: bp.auth.loginRoute, loginTestids: bp.auth.loginTestids, registerBody: bp.auth.registerBody }, null, 2)} as const;`,
@@ -98,7 +98,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
   for (const path of specFiles) {
     const tests = groups.get(path)!.sort((a, b) => a.id.localeCompare(b.id));
     files.set(path, [
-      '// Do AIPCO sinh từ docs/TESTING.md – KHÔNG SỬA (checksum trong acceptance/.lock)',
+      '// Do AIPSO sinh từ docs/TESTING.md – KHÔNG SỬA (checksum trong acceptance/.lock)',
       "import { test } from '@playwright/test';",
       "import { Ctx } from '../helpers/ctx';",
       "import { resetDb } from '../helpers/db';",
@@ -113,7 +113,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
 
   const apiHealth = `${pack.urls.api}/health`;
   files.set('playwright.config.ts', [
-    '// Do AIPCO sinh – KHÔNG SỬA (checksum trong acceptance/.lock)',
+    '// Do AIPSO sinh – KHÔNG SỬA (checksum trong acceptance/.lock)',
     "import { defineConfig } from '@playwright/test';",
     '',
     'export default defineConfig({',
@@ -141,7 +141,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
   ].join('\n'));
 
   files.set('acceptance/README.md', [
-    '# acceptance/ – Bộ test nghiệm thu (DO AIPCO SINH – KHÔNG SỬA)',
+    '# acceptance/ – Bộ test nghiệm thu (DO AIPSO SINH – KHÔNG SỬA)',
     '',
     '> Đặc tả: `docs/TESTING.md`. Coding Agent chỉ được **chạy** các test này.',
     '',
@@ -150,7 +150,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
     '- `global-setup.ts`: kiểm checksum `.lock` (sai → `TAMPERED`) rồi `npm run db:reseed`.',
     `- Spec: ${specFiles.map((f) => `\`${f.replace('acceptance/', '')}\``).join(', ')}.`,
     '- Mỗi test có tag `@R..`/`@SEC`, `@api|@e2e|@security`, `@happy|@negative`.',
-    '- Báo cáo: `acceptance-report/results.json` (AIPCO chấm điểm) + `acceptance-report/html`.',
+    '- Báo cáo: `acceptance-report/results.json` (AIPSO chấm điểm) + `acceptance-report/html`.',
     '',
   ].join('\n'));
 

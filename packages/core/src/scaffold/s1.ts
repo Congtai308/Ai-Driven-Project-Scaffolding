@@ -1,11 +1,12 @@
-import type { Blueprint, Entity, EntityField, Page } from '@aipco/blueprint';
+import type { Blueprint, Entity, EntityField, Lifecycle, Module, Page } from '@aipco/blueprint';
 import type { ComposedPack } from '../packs';
 import { PRESETS } from '../render/design';
+import { envOf, lifecycleFile } from '../render/docs';
 import { stableJson } from '../util';
 
 /**
  * Code khung tất định cho S1 (React · NestJS · Prisma · PostgreSQL).
- * AIPCO sinh sẵn phần "cơ khí" (cấu hình, package.json đúng phiên bản, schema.prisma từ entity,
+ * AIPSO sinh sẵn phần "cơ khí" (cấu hình, package.json đúng phiên bản, schema.prisma từ entity,
  * dữ liệu seed, khung router + trang rỗng) để Coding Agent bắt đầu thẳng vào nghiệp vụ.
  */
 
@@ -65,7 +66,7 @@ const ON_DELETE = { cascade: 'Cascade', restrict: 'Restrict', setNull: 'SetNull'
 
 export function renderPrismaSchema(bp: Blueprint): string {
   const out: string[] = [
-    '// DO AIPCO SINH từ docs/DATABASE.md. Được sửa khi cần (thêm @@index, quan hệ) nhưng KHÔNG đổi tên model/field.',
+    '// DO AIPSO SINH từ docs/DATABASE.md. Được sửa khi cần (thêm @@index, quan hệ) nhưng KHÔNG đổi tên model/field.',
     'generator client {',
     '  provider     = "prisma-client"',
     '  output       = "../src/generated/prisma"',
@@ -124,7 +125,7 @@ export function renderPrismaSchema(bp: Blueprint): string {
 
 export function renderSeedData(bp: Blueprint): string {
   return [
-    '// DO AIPCO SINH từ docs/DATABASE.md#seed – KHÔNG SỬA. seed.ts / reseed.ts đọc dữ liệu từ đây.',
+    '// DO AIPSO SINH từ docs/DATABASE.md#seed – KHÔNG SỬA. seed.ts / reseed.ts đọc dữ liệu từ đây.',
     '// Khóa tham chiếu dạng `user` (email) và `productCode` (mã) phải được đổi sang id khi insert.',
     ...bp.seed.rules.map((r) => `// - ${r}`),
     '',
@@ -140,7 +141,7 @@ function renderRouter(bp: Blueprint): string {
   const imports = pages.map((p) => `const ${pageComponent(p.route)} = lazy(() => import('./features/${p.group}/${pageComponent(p.route)}'));`);
   const route = (p: Page) => `  { path: ${JSON.stringify(p.route)}, element: <Guard auth="${p.auth}" layout="${p.layout}"><${pageComponent(p.route)} /></Guard> },`;
   return [
-    "// Khung router DO AIPCO SINH: đủ route theo docs/FRONTEND.md, mỗi trang lazy() để tách bundle.",
+    "// Khung router DO AIPSO SINH: đủ route theo docs/FRONTEND.md, mỗi trang lazy() để tách bundle.",
     "// Agent được sửa file này (bọc layout, Suspense, errorElement) nhưng giữ nguyên danh sách route.",
     "import { lazy } from 'react';",
     "import { createBrowserRouter } from 'react-router';",
@@ -168,7 +169,7 @@ function renderIndexCss(bp: Blueprint): string {
   return [
     '@import "tailwindcss";',
     '',
-    '/* Token DO AIPCO SINH từ docs/DESIGN.md – dùng class bg-primary, text-muted, border-border… không viết mã màu trong component */',
+    '/* Token DO AIPSO SINH từ docs/DESIGN.md – dùng class bg-primary, text-muted, border-border… không viết mã màu trong component */',
     '@theme {',
     ...preset.colors.map(([name, value]) => `  ${name}: ${value};`),
     `  --font-sans: ${preset.font};`,
@@ -178,6 +179,101 @@ function renderIndexCss(bp: Blueprint): string {
     '}',
     '',
     'html, body { background: var(--color-bg); color: var(--color-text); }',
+  ].join('\n');
+}
+
+/* ------------------------------------------------------------------ backend theo module (SRS mục 2.4) */
+const moduleClass = (id: string) => `${pascal(id)}Module`;
+
+function renderModule(bp: Blueprint, m: Module): string {
+  const lcs = bp.lifecycles.filter((l) => l.module === m.id);
+  return [
+    "import { Module } from '@nestjs/common';",
+    '',
+    '/**',
+    ` * Module "${m.name}" – ${m.responsibility}`,
+    ` * Requirement: ${m.requirements.join(', ') || '—'} · Entity: ${m.entities.join(', ') || '—'} · Phụ thuộc: ${m.dependsOn.join(', ') || '—'}`,
+    ...lcs.map((l) => ` * Vòng đời ${l.code}: ${lifecycleFile(l).replace(`backend/src/modules/${m.id}/`, './')}`),
+    ' * Controller, service, DTO của module đặt trong thư mục này (docs/ARCHITECTURE.md mục 2). DO AIPSO SINH.',
+    ' */',
+    '@Module({})',
+    `export class ${moduleClass(m.id)} {}`,
+  ].join('\n');
+}
+
+function renderAppModule(bp: Blueprint): string {
+  return [
+    "import { Module } from '@nestjs/common';",
+    "import { HealthController } from './health/health.controller';",
+    "import { PrismaModule } from './prisma/prisma.module';",
+    ...bp.modules.map((m) => `import { ${moduleClass(m.id)} } from './modules/${m.id}/${m.id}.module';`),
+    '',
+    '// Module nghiệp vụ đã đăng ký sẵn theo docs/ARCHITECTURE.md (mỗi module một thư mục src/modules/<module>/). DO AIPSO SINH.',
+    '@Module({',
+    `  imports: [PrismaModule, ${bp.modules.map((m) => moduleClass(m.id)).join(', ')}],`,
+    '  controllers: [HealthController],',
+    '})',
+    'export class AppModule {}',
+  ].join('\n');
+}
+
+/** Vòng đời trạng thái (ST-): bảng chuyển hợp lệ + hàm kiểm tra, service gọi trước khi đổi trạng thái. */
+function renderLifecycle(l: Lifecycle): string {
+  const name = `${l.entity}${pascal(l.field)}`;
+  const list = `${lowerFirst(name)}Transitions`;
+  const q = (s: string) => `'${s}'`;
+  return [
+    `import type { ${l.enum} } from '../../generated/prisma/client';`,
+    '',
+    `/** Vòng đời ${l.code} của ${l.entity}.${l.field}: chuyển trạng thái hợp lệ (docs/ARCHITECTURE.md mục 2). DO AIPSO SINH. */`,
+    `export const ${list}: readonly { from: ${l.enum}; to: ${l.enum}; by: readonly string[]; requirement: string }[] = [`,
+    ...l.transitions.map((t) => `  { from: ${q(t.from)}, to: ${q(t.to)}, by: [${t.by.split(',').map(q).join(', ')}], requirement: ${q(t.requirement)} },`),
+    '];',
+    '',
+    `/** true khi vai trò \`role\` được chuyển ${l.entity}.${l.field} từ \`from\` sang \`to\`. Chuyển không hợp lệ: service trả 409. */`,
+    `export function canTransition${name}(from: ${l.enum}, to: ${l.enum}, role: string): boolean {`,
+    `  return ${list}.some((t) => t.from === from && t.to === to && t.by.includes(role));`,
+    '}',
+  ].join('\n');
+}
+
+/** Cấu hình chạy đọc một chỗ, mặc định lấy từ yêu cầu phi chức năng (FR-48). */
+function renderAppConfig(bp: Blueprint, pack: ComposedPack): string {
+  const c = bp.runtimeConfig;
+  const env = envOf(bp, pack);
+  const note = (key: string) => {
+    const ids = bp.nfrTrace.filter((t) => t.setting.split(', ').includes(key)).map((t) => t.id);
+    return ids.length ? ` // ${ids.join(', ')}` : '';
+  };
+  return [
+    "import type { LogLevel } from '@nestjs/common';",
+    "import type { RateLimitRule } from '../common/rate-limit.middleware';",
+    '',
+    '/**',
+    ' * Cấu hình chạy của khung, ánh xạ từ yêu cầu phi chức năng có số đo (docs/ARCHITECTURE.md mục 6). DO AIPSO SINH.',
+    ' * Đọc biến môi trường ở một chỗ; code nghiệp vụ dùng appConfig, không viết số cứng.',
+    ' */',
+    'const env = (key: string, fallback: string): string => process.env[key] ?? fallback;',
+    '',
+    'export const appConfig = {',
+    `  jwtAccessTtl: env('JWT_ACCESS_TTL', '${c.jwtAccessTtl}'),${note('JWT_ACCESS_TTL')}`,
+    `  jwtRefreshTtl: env('JWT_REFRESH_TTL', '${c.jwtRefreshTtl}'),${note('JWT_REFRESH_TTL')}`,
+    `  pageSize: Number(env('PAGE_SIZE', '${c.pageSize}')),${note('PAGE_SIZE')}`,
+    `  pageSizeMax: Number(env('PAGE_SIZE_MAX', '${c.pageSizeMax}')),${note('PAGE_SIZE_MAX')}`,
+    `  bcryptRounds: Number(env('BCRYPT_ROUNDS', '${c.bcryptRounds}')),${note('BCRYPT_ROUNDS')}`,
+    `  corsOrigins: env('CORS_ORIGIN', '${env.CORS_ORIGIN}').split(',').map((s) => s.trim()).filter(Boolean),${note('CORS_ORIGIN')}`,
+    `  logLevel: env('LOG_LEVEL', '${c.logLevel}') as LogLevel,`,
+    ...(c.rateLimits.length
+      ? ['  rateLimits: [', ...c.rateLimits.map((r) => `    { path: '${r.path}', max: ${r.max}, windowSec: ${r.windowSec} },${r.nfr ? ` // ${r.nfr}` : ''}`), '  ] as RateLimitRule[],']
+      : ['  rateLimits: [] as RateLimitRule[],']),
+    '};',
+    '',
+    "const LEVELS: LogLevel[] = ['error', 'warn', 'log', 'debug'];",
+    '/** Mức log và các mức nặng hơn (LOG_LEVEL=log → error, warn, log). */',
+    'export function loggerLevels(level: LogLevel): LogLevel[] {',
+    '  const i = LEVELS.indexOf(level);',
+    '  return LEVELS.slice(0, i < 0 ? 3 : i + 1);',
+    '}',
   ].join('\n');
 }
 
@@ -229,5 +325,9 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
   files.set('frontend/src/router.tsx', renderRouter(bp));
   files.set('frontend/src/styles/index.css', renderIndexCss(bp));
   for (const p of bp.pages) files.set(`frontend/src/features/${p.group}/${pageComponent(p.route)}.tsx`, renderStubPage(p));
+  files.set('backend/src/app.module.ts', renderAppModule(bp));
+  for (const m of bp.modules) files.set(`backend/src/modules/${m.id}/${m.id}.module.ts`, renderModule(bp, m));
+  for (const l of bp.lifecycles) files.set(lifecycleFile(l), renderLifecycle(l));
+  files.set('backend/src/config/app-config.ts', renderAppConfig(bp, pack));
   return files;
 }

@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { STORE_PATHS, STORE_SCHEMA_VERSION, type ProjectFile } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
@@ -36,6 +36,8 @@ describe('loadTeamInput', () => {
     expect(r.budget).toEqual({ maxTokens: 500000, maxMs: 30 * 60_000, maxAttemptsPerTask: MAX_ATTEMPTS_PER_TASK });
     expect(r.approvals).toEqual({});
     expect(r.input.answers).toBeNull();
+    // Tên thư mục dự án: trùng tên dự án thì khung ghi thẳng vào đó (không lồng thư mục con).
+    expect(r.input.dirName).toBe(basename(dir));
   });
 
   it('ngân sách để trống thì không giới hạn token và thời gian', async () => {

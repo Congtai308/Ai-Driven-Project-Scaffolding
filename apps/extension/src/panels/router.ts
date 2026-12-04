@@ -26,7 +26,7 @@ export type RouteDeps = {
   /** M2: lưu bộ chức năng, câu trả lời, khóa stack rồi chạy tiếp. */
   confirmM2: (features: Feature[], answers: Record<string, string>) => void | Promise<void>;
   approveDesign: () => void | Promise<void>;
-  openResult: (target: 'folder' | 'prompt') => void | Promise<void>;
+  openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
 };
 
 /** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */

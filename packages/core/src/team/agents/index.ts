@@ -10,6 +10,9 @@ export * from './arch';
 export * from './build';
 export * from './convert';
 export * from './critic';
+export * from './data';
+export * from './nfr';
+export * from './report';
 
 export interface AipsoTeamOptions {
   input: TeamInput;

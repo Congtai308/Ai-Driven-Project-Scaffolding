@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-// DO AIPCO SINH. dedupe: tránh 2 bản React trong monorepo (Prisma kéo react khác bản lên node_modules gốc).
+// DO AIPSO SINH. dedupe: tránh 2 bản React trong monorepo (Prisma kéo react khác bản lên node_modules gốc).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { dedupe: ['react', 'react-dom'] },

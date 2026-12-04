@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Quét cú pháp cấm trong source (R-NOTE-3). Do AIPCO sinh – không sửa.
+// Quét cú pháp cấm trong source (R-NOTE-3). Do AIPSO sinh – không sửa.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 

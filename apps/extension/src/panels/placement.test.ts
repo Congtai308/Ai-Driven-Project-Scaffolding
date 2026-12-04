@@ -142,6 +142,8 @@ describe('routeMessage', () => {
     expect(no.calls[0]).toMatch(/^error:/);
     expect(no.calls[1]).toMatch(/^error:/);
     expect(no.calls[2]).toBe('result:folder');
+    await routeMessage({ type: 'result.open', target: 'report' }, no.d);
+    expect(no.calls[3]).toBe('result:report');
   });
   it('M2 chưa khóa stack hoặc không có chức năng nào: bỏ qua', async () => {
     const { d, calls } = deps(true);

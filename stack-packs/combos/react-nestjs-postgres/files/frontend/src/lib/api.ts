@@ -2,7 +2,7 @@ import axios from 'axios';
 import { API_URL } from './env';
 
 /**
- * Axios instance dùng chung (DO AIPCO SINH). Agent bổ sung interceptor response:
+ * Axios instance dùng chung (DO AIPSO SINH). Agent bổ sung interceptor response:
  * 401 → gọi refresh đúng 1 lần rồi thử lại; refresh lỗi → tokenStore.clear() và về /login (rules/frontend.md).
  */
 const ACCESS = 'accessToken';

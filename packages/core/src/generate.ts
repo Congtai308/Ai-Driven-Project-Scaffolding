@@ -31,7 +31,7 @@ function versionNotesMd(pack: ComposedPack, layerId: string): string {
  * Sinh toàn bộ gói ngữ cảnh từ Blueprint đã khóa stack. Tất định: cùng input → cùng output.
  * Không gọi LLM – Renderer, Test Compiler, Assembler, Validator đều là template/rule.
  */
-export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?: { projectId: string; runId: string } } = {}): GenerateResult {
+export function generatePackage(bp: Blueprint, opts: { packsDir?: string } = {}): GenerateResult {
   if (!bp.stack.locked) throw new Error('Stack chưa khóa (R-LOCK-2)');
   const pack = loadComposedPack(bp.stack.packId, opts.packsDir);
   const tasks = buildTasks(bp, pack);
@@ -56,6 +56,13 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?:
     files.set(target, content);
   }
 
+  // 1b. Quyết định kiến trúc của Agent Kiến trúc (ADR) đứng đầu sổ quyết định
+  if (bp.architecture && files.has('DECISIONS.md')) {
+    const [head, ...rest] = files.get('DECISIONS.md')!.split('\n## ');
+    const adr = bp.architecture.adr.replace(/^# /gm, '### ');
+    files.set('DECISIONS.md', [head!.trimEnd(), '', '## Quyết định kiến trúc (ADR, Agent Kiến trúc ghi)', '', adr, '', ...rest.map((r) => `## ${r}`)].join('\n'));
+  }
+
   // 2. Tài liệu sinh từ Blueprint
   const ctx = { bp, pack };
   files.set('README.md', renderReadme(ctx));
@@ -76,8 +83,6 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?:
   for (const [p, c] of renderProjectFiles(bp, pack)) files.set(p, c);
   for (const [p, c] of compileTests(bp, pack).files) files.set(p, c);
 
-  // Liên kết gói ↔ dự án trong AIPCO để `npm run aipco:report -- --upload` biết gửi về đâu (chỉ khi sinh từ web)
-  if (opts.meta) files.set('.aipco/project.json', stableJson(opts.meta));
 
   // 3b. Chặn sửa tài liệu đặc tả nhưng vẫn cho tick docs/TASKS.md (deny luôn thắng allow nên phải liệt kê từng file)
   const settings = JSON.parse(files.get('.claude/settings.json')!) as { permissions: { allow: string[]; deny: string[] } };

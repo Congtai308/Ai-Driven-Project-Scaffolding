@@ -85,7 +85,7 @@ export function renderResult(v: ProjectView | null): string {
 <p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo</span></p>
 <div class="tiles">${tiles}</div>
 ${issues}
-<div class="actions"><button type="button" class="primary" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
+<div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
 <p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
 ${renderQuality(v)}
 ${renderArchitecture(v)}

@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { findCombo } from './catalog';
 import { DataDesign, InterfaceDesign, ProjectInput, RequirementAnalysis, TestPlan } from './partials';
-import { Blueprint, type Clarification } from './schema';
+import { Blueprint, type ArchitectureChoice, type Clarification, type Lifecycle, type NfrTrace, type RuntimeConfig } from './schema';
 
 export interface BlueprintParts {
   input: ProjectInput;
@@ -11,6 +11,8 @@ export interface BlueprintParts {
   iface: z.input<typeof InterfaceDesign>;
   tests: z.input<typeof TestPlan>;
   packVersion: string;
+  /** Đội Agent extension: kiến trúc đã chọn, cấu hình từ NFR, vòng đời trạng thái. */
+  extra?: { architecture?: ArchitectureChoice; runtimeConfig?: z.input<typeof RuntimeConfig>; nfrTrace?: NfrTrace[]; lifecycles?: Lifecycle[] };
 }
 
 /** Ghép đầu ra các Agent thành một Blueprint duy nhất, đã khóa stack (R-LOCK-2). */
@@ -49,5 +51,6 @@ export function assembleBlueprint(parts: BlueprintParts): Blueprint {
     ...InterfaceDesign.parse(parts.iface),
     // Test Agent tắt → không có test (TestPlan của Agent vẫn đòi ≥ 1 test khi bật)
     ...(parts.tests.tests.length ? TestPlan.parse(parts.tests) : { tests: [] }),
+    ...parts.extra,
   });
 }

@@ -113,6 +113,7 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     expect(html).toContain('1.234');
     expect(html).toContain('92,5/100');
     expect(html).toContain('data-action="result.prompt"');
+    expect(html).toContain('data-action="result.report"');
     // CSP của webview chặn style trong thẻ: thanh điểm dùng <meter>, không dùng style=.
     expect(html).toContain('<meter min="0" max="100" value="85"');
     expect(html).not.toContain('style=');

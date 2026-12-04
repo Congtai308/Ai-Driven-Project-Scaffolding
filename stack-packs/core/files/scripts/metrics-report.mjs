@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Báo cáo chỉ số build (AIPCO) – chạy SAU khi Claude Code làm xong:
-//   npm run aipco:report                         → ghi .aipco/build-report.json + in tóm tắt
-//   npm run aipco:report -- --checks             → chạy thêm lint/typecheck/build/test để chấm điểm
-//   npm run aipco:report -- --upload http://localhost:4100 [--project <id>]   → gửi lên dashboard AIPCO
-// Do AIPCO sinh – không sửa.
+// Báo cáo chỉ số build – chạy SAU khi Claude Code làm xong:
+//   npm run metrics:report                       → ghi .metrics/build-report.json + in tóm tắt
+//   npm run metrics:report -- --checks           → chạy thêm lint/typecheck/build/test để chấm điểm
+// Do AIPSO sinh – không sửa.
 import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -17,7 +16,7 @@ const readLines = (p) => { try { return readFileSync(p, 'utf8').split('\n').filt
 const sh = (cmd) => { try { return execSync(cmd, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
 /* ------------------------------------------------------------ sự kiện hook */
-const events = readLines(join(root, '.aipco', 'metrics', 'events.jsonl'));
+const events = readLines(join(root, '.metrics', 'events.jsonl'));
 const sessions = [...new Set(events.map((e) => e.session).filter(Boolean))];
 const prompts = events.filter((e) => e.event === 'UserPromptSubmit');
 const ts = (e) => Date.parse(e.t);
@@ -147,11 +146,10 @@ const stat = baseline ? sh(`git diff --shortstat ${baseline} HEAD -- frontend ba
 const num = (re) => Number((stat.match(re) ?? [])[1] ?? 0);
 
 const blueprint = readJson(join(root, 'blueprint.json'), {});
-const meta = readJson(join(root, '.aipco/project.json'), {});
 const report = {
   schemaVersion: 1,
   createdAt: new Date().toISOString(),
-  project: { slug: blueprint.project?.slug, name: blueprint.project?.name, packId: blueprint.stack?.packId, packVersion: blueprint.stack?.packVersion, aipcoProjectId: meta.projectId, aipcoRunId: meta.runId },
+  project: { slug: blueprint.project?.slug, name: blueprint.project?.name, packId: blueprint.stack?.packId, packVersion: blueprint.stack?.packVersion },
   scope: { requirements: blueprint.requirements?.length ?? 0, endpoints: blueprint.endpoints?.length ?? 0, pages: blueprint.pages?.length ?? 0, tests: blueprint.tests?.length ?? 0 },
   session: {
     sessions: sessions.length,
@@ -174,12 +172,12 @@ const report = {
   code: { filesChanged: num(/(\d+) files? changed/), insertions: num(/(\d+) insertions?/), deletions: num(/(\d+) deletions?/), commits: commits.length },
 };
 
-mkdirSync(join(root, '.aipco'), { recursive: true });
-writeFileSync(join(root, '.aipco/build-report.json'), `${JSON.stringify(report, null, 2)}\n`);
+mkdirSync(join(root, '.metrics'), { recursive: true });
+writeFileSync(join(root, '.metrics/build-report.json'), `${JSON.stringify(report, null, 2)}\n`);
 
 const min = (ms) => `${Math.round(ms / 6000) / 10} phút`;
 const k = (n) => `${Math.round(n / 100) / 10}k`;
-console.log(`\nAIPCO – báo cáo build: ${report.project.name ?? ''}`);
+console.log(`\nAIPSO – báo cáo build: ${report.project.name ?? ''}`);
 console.log(`  Thời gian      : ${min(report.session.wallMs)} (làm việc thực ${min(report.session.activeMs)})`);
 console.log(`  Token          : ${k(tokens.total)} (vào ${k(tokens.input)} · ra ${k(tokens.output)} · cache đọc ${k(tokens.cacheRead)} · cache ghi ${k(tokens.cacheWrite)})`);
 console.log(`  Subagent       : ${subs.length} · công cụ gọi: ${report.tools.total}`);
@@ -187,15 +185,6 @@ console.log(`  Task           : ${report.tasks.done}/${report.tasks.total}`);
 console.log(`  Can thiệp      : ${report.session.interventions} lần nhắn thêm · ${report.session.askUser} lần agent hỏi`);
 if (report.acceptance) console.log(`  Nghiệm thu     : ${report.acceptance.passed}/${report.acceptance.total} pass${report.acceptance.failed ? ` · fail: ${report.acceptance.failedIds.slice(0, 10).join(', ')}` : ''}`);
 else console.log('  Nghiệm thu     : chưa có acceptance-report/results.json (chạy npm run acceptance)');
-if (!events.length) console.log('  ! Chưa có .aipco/metrics/events.jsonl – hook chưa chạy (mở dự án bằng Claude Code sau khi giải nén gói).');
-console.log('  → .aipco/build-report.json');
+if (!events.length) console.log('  ! Chưa có .metrics/events.jsonl – hook chưa chạy (mở thư mục khung bằng Claude Code).');
+console.log('  → .metrics/build-report.json');
 
-const upload = opt('upload');
-if (upload) {
-  const projectId = opt('project') ?? meta.projectId;
-  if (!projectId) { console.error('Thiếu --project <id> (dự án tạo bằng CLI không có .aipco/project.json)'); process.exit(1); }
-  const url = `${upload.replace(/\/$/, '')}/api/projects/${projectId}/build-reports`;
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
-  if (!res.ok) { console.error(`Gửi thất bại (${res.status}): ${await res.text()}`); process.exit(1); }
-  console.log('  ✓ Đã gửi – mở giao diện AIPCO → Dashboard để xem và so sánh');
-}
