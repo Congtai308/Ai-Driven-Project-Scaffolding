@@ -31,11 +31,12 @@ const PRESETS: [ModelPreset, string, string][] = [
   ['balanced', 'Cân bằng', 'Sonnet, Opus cho Kiến trúc và Phản biện'],
   ['strongest', 'Mạnh nhất', 'Opus cho thiết kế và build'],
 ];
-const STYLES: [NewProjectDraft['uiStyle'], string, string, string][] = [
-  ['ban-hang', 'Bán hàng', '#fbe9dc', '#e2600f'],
-  ['doanh-nghiep', 'Doanh nghiệp', '#e8eef7', '#2f6db5'],
-  ['am-cung', 'Ấm cúng', '#f3e7da', '#7a4a24'],
-  ['toi-gian', 'Tối giản', '#1d1d1f', '#7fd1a8'],
+/** Màu mẫu từng phong cách nằm ở style.css (.sw-<id>): CSP của webview chặn style viết trong thẻ. */
+const STYLES: [NewProjectDraft['uiStyle'], string][] = [
+  ['ban-hang', 'Bán hàng'],
+  ['doanh-nghiep', 'Doanh nghiệp'],
+  ['am-cung', 'Ấm cúng'],
+  ['toi-gian', 'Tối giản'],
 ];
 const AGENTS: LlmAgent[] = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'fix', 'build'];
 
@@ -74,7 +75,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     const unknown = s.modelIds.includes(d.models[a]) ? '' : `<option value="${esc(d.models[a])}" selected>${esc(d.models[a])}</option>`;
     return `<label class="model-row"><span>${esc(AGENT_NAME[a] ?? a)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select>${f.msg}</label>`;
   }).join('');
-  const styles = STYLES.map(([id, label, a, b]) => `<label class="option style${d.uiStyle === id ? ' on' : ''}"><span class="swatch" style="background:linear-gradient(90deg,${a} 60%,${b} 60%)"></span><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> ${label}</label>`).join('');
+  const styles = STYLES.map(([id, label]) => `<label class="option style${d.uiStyle === id ? ' on' : ''}"><span class="swatch sw-${id}"></span><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> ${label}</label>`).join('');
   const systems = KNOWLEDGE_SYSTEMS.map((x) => `<option${d.system === x ? ' selected' : ''}>${esc(x)}</option>`).join('');
 
   return `<form class="m1" data-form="m1" novalidate>

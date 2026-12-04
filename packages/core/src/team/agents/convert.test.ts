@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { planArchitecture } from './arch';
-import { answerMap, entityName, projectInput, toAnalysis } from './convert';
+import { answerMap, entityName, folderName, projectInput, toAnalysis } from './convert';
 import { sample } from './fixtures';
 
 describe('chuyển kết quả phân tích SRS sang dạng bộ sinh khung', () => {
+  it('thư mục khung: tên dự án bỏ dấu, kebab-case, không rỗng', () => {
+    expect(folderName('Quán Cà Phê Online', 'x')).toBe('quan-ca-phe-online');
+    expect(folderName('Đặt lịch  Spa & Nail!!', 'x')).toBe('dat-lich-spa-nail');
+    expect(folderName('!!!', 'du-phong')).toBe('du-phong');
+    expect(folderName('a'.repeat(80), 'x')).toHaveLength(50);
+  });
+
   it('tên entity PascalCase từ mã ENT-', () => {
     expect(entityName('ENT-ORDER_ITEM')).toBe('OrderItem');
     expect(entityName('ENT-USER')).toBe('User');
