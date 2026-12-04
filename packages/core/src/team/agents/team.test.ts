@@ -130,14 +130,18 @@ describe('đội Agent POC theo SRS', () => {
     expect(events.filter((e) => e.kind === 'retry').map((e) => (e as Extract<TeamEvent, { kind: 'retry' }>).taskId)).toEqual(['accept']);
   });
 
-  it('G3 trượt vì lỗi ngoài REQUIREMENTS.md: phiếu gửi Thiết kế module', async () => {
+  it('Thiết kế viết chữ bị cấm thì trượt G2 và viết lại ngay, không để lọt tới G3', async () => {
     const s = setup('auto');
     const ui = s.replies['team-interface-ui.v2'] as { pages: { description: string }[] };
-    s.replies['team-interface-ui.v2'] = { ...ui, pages: ui.pages.map((p, k) => (k === 0 ? { ...p, description: `${p.description}, TODO viết sau` } : p)) };
-    const { events } = await go(s, new MemoryStore());
-    const opened = events.filter((e) => e.kind === 'ticket.open').map((e) => (e as Extract<TeamEvent, { kind: 'ticket.open' }>).ticket);
-    expect(opened.some((t) => t.fromAgent === 'scaffold' && t.artifact === 'design')).toBe(true);
-    expect(opened.some((t) => t.fromAgent === 'scaffold' && t.artifact === 'spec')).toBe(false);
+    const bad = { ...ui, pages: ui.pages.map((p, k) => (k === 0 ? { ...p, description: `${p.description}, v.v.` } : p)) };
+    let n = 0;
+    s.replies['team-interface-ui.v2'] = () => (n++ === 0 ? bad : ui);
+    const { res, events } = await go(s, new MemoryStore());
+    expect(res.status).toBe('done');
+    const retries = events.filter((e) => e.kind === 'retry') as Extract<TeamEvent, { kind: 'retry' }>[];
+    expect(retries.map((e) => e.taskId)).toEqual(['design']);
+    expect(retries[0]!.reason).toMatch(/Chữ bị cấm/);
+    expect(events.some((e) => e.kind === 'ticket.open')).toBe(false);
   });
 
   it('"Có điểm duyệt": dừng ở M2, rồi dừng duyệt thiết kế, duyệt xong mới dựng khung', async () => {
