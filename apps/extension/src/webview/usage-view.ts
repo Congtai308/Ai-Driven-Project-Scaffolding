@@ -20,16 +20,16 @@ function dayChart(r: UsageReport, range: UsageRange): string {
       const h = d.tokens ? Math.max(2, Math.round((d.tokens / max) * 100)) : 0;
       const label = `${ddmm(d.date)}: ${num(d.tokens)} token`;
       const show = (today || d === peak) && d.tokens > 0 ? `<span class="val">${num(d.tokens)}</span>` : '';
-      return `<div class="col" title="${label}"><div class="bar${today ? ' today' : ''}" style="height:${h}%" role="img" aria-label="${label}"></div>${show}<span class="day">${ddmm(d.date)}</span></div>`;
+      return `<div class="col" title="${label}"><div class="bar${today ? ' today' : ''}" data-h="${h}" role="img" aria-label="${label}"></div>${show}<span class="day">${ddmm(d.date)}</span></div>`;
     })
     .join('');
-  return `<div class="chart days" style="--n:${days.length}">${bars}</div>`;
+  return `<div class="chart days" data-n="${days.length}">${bars}</div>`;
 }
 
 function agentBars(r: UsageReport): string {
   const max = Math.max(1, ...r.byAgent.map((a) => a.tokens));
   return r.byAgent
-    .map((a) => `<li><span>${esc(AGENT_NAME[a.agent] ?? a.agent)}</span><span class="track"><span class="fill" style="width:${Math.max(1, Math.round((a.tokens / max) * 100))}%"></span></span><span class="num">${num(a.tokens)}</span></li>`)
+    .map((a) => `<li><span>${esc(AGENT_NAME[a.agent] ?? a.agent)}</span><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((a.tokens / max) * 100))}"></span></span><span class="num">${num(a.tokens)}</span></li>`)
     .join('');
 }
 

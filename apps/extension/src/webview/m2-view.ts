@@ -69,7 +69,8 @@ export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
   return `<form class="m2" novalidate>
 <p class="lead"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
 ${done}
-<h2>Bộ chức năng đề xuất <span class="muted">(${kept.length} chức năng)</span></h2>
+<div class="actions"><h2>Bộ chức năng đề xuất <span class="muted">(giữ ${kept.length}/${p.features.length + kept.length - p.features.filter((f) => !d.removed.includes(f.id)).length} chức năng)</span></h2>
+<span><button type="button" data-action="m2.all"${d.removed.length ? '' : ' disabled'}>Chọn tất cả</button> <button type="button" data-action="m2.none"${d.removed.length === p.features.length ? ' disabled' : ''}>Bỏ chọn tất cả</button></span></div>
 <div class="scroll"><table><thead><tr><th scope="col"><span class="sr-only">Giữ</span></th><th scope="col">Chức năng</th><th scope="col">Module</th><th scope="col">Mức</th></tr></thead><tbody>${rows}</tbody></table></div>
 <label>Thêm chức năng <span class="muted">(mỗi dòng một chức năng)</span><textarea name="added" rows="2" data-added>${esc(d.added)}</textarea></label>
 ${roadmap}

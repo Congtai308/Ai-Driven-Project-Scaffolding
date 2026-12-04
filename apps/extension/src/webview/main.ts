@@ -85,6 +85,11 @@ let range: UsageRange = 14;
 let view: ProjectView | null = null;
 let m2d: M2Draft | null = null;
 const post = (m: unknown) => vscode.postMessage(m);
+/** CSP của webview chặn style viết trong thẻ: HTML ghi số đo vào data-h/data-w, gán kích thước bằng JS (CSSOM được phép). */
+function applySizes(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-h]').forEach((e) => { e.style.height = `${Number(e.dataset.h) || 0}%`; });
+  root.querySelectorAll<HTMLElement>('[data-w]').forEach((e) => { e.style.width = `${Number(e.dataset.w) || 0}%`; });
+}
 const loading = (text: string) => el('p', { class: 'muted' }, text);
 
 /* M0 Tất cả dự án */
@@ -166,6 +171,7 @@ function usageView(): HTMLElement {
   if (!usage) return loading('Đang tổng hợp số liệu…');
   const box = el('section', { class: 'm7-box' });
   box.innerHTML = renderUsage(usage.report, range, usage.ai);
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const r = t.closest<HTMLButtonElement>('button[data-range]');
@@ -230,7 +236,10 @@ function m2View(): HTMLElement {
     if (!b || b.disabled || !m2d || !view?.proposal) return;
     const added = box.querySelector<HTMLTextAreaElement>('[data-added]');
     if (added) m2d.added = added.value;
-    if (b.dataset.action === 'm2.suggest') {
+    if (b.dataset.action === 'm2.all' || b.dataset.action === 'm2.none') {
+      m2d.removed = b.dataset.action === 'm2.all' ? [] : view.proposal.data.features.map((f) => f.id);
+      screen('M2');
+    } else if (b.dataset.action === 'm2.suggest') {
       for (const q of view.proposal.data.questions) m2d.answers[q.id] = q.suggested;
       screen('M2');
     } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true });

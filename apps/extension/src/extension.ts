@@ -72,9 +72,12 @@ export function activate(context: vscode.ExtensionContext): void {
         await runProject(dir);
       }),
       openResult: (target) => withActive(async (dir) => {
-        if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(dir, 'PROMPT.md')));
-        else if (vscode.workspace.workspaceFolders?.some((f) => sameDir(f.uri.fsPath, dir))) await vscode.commands.executeCommand('workbench.view.explorer');
-        else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), { forceNewWindow: true });
+        // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
+        const out = (await readProjectView(dir))?.scaffold?.outDir ?? '.';
+        const khung = join(dir, out);
+        if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(khung, 'PROMPT.md')));
+        // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
+        else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
       }),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 

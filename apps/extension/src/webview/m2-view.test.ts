@@ -52,6 +52,16 @@ describe('M2 Chức năng & hỏi lại', () => {
     expect(html).toContain('class="off"');
   });
 
+  it('có nút chọn tất cả và bỏ chọn tất cả; đang giữ hết thì nút chọn tất cả bị khóa', () => {
+    const v = view();
+    const all = renderM2(v, m2Draft(v));
+    expect(all).toMatch(/data-action="m2.all" disabled/);
+    expect(all).toContain('data-action="m2.none"');
+    const none = renderM2(v, { ...m2Draft(v)!, removed: ['F01', 'F02'] });
+    expect(none).toMatch(/data-action="m2.none" disabled/);
+    expect(none).not.toMatch(/data-action="m2.all" disabled/);
+  });
+
   it('chưa có đề xuất: hướng về màn Dự án', () => {
     expect(renderM2(view({ proposal: null }), null)).toContain('chưa đề xuất');
     expect(renderM2(null, null)).toContain('Chưa chọn dự án');
@@ -96,12 +106,17 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
       view({
         architecture: arch,
         review: { score: 92.5, byCriterion: { unambiguous: 100, singular: 90, verifiable: 85, traceable: 95, complete: 92.5 }, findings: [], ticketsOpened: 0 },
-        scaffold: { slug: 'quan-ca-phe', files: 1234, counts: { requirements: 12, entities: 6, endpoints: 30, pages: 14, modules: 4 }, validator: { errors: 0, warnings: 2, issues: [] }, outDir: '.' },
+        scaffold: { slug: 'quan-ca-phe', files: 1234, counts: { requirements: 12, entities: 6, endpoints: 30, pages: 14, modules: 4 }, validator: { errors: 0, warnings: 2, issues: [] }, outDir: 'quan-ca-phe' },
       }),
     );
     expect(html).toContain('G3 đạt');
     expect(html).toContain('1.234');
     expect(html).toContain('92,5/100');
     expect(html).toContain('data-action="result.prompt"');
+    // CSP của webview chặn style trong thẻ: thanh điểm dùng <meter>, không dùng style=.
+    expect(html).toContain('<meter min="0" max="100" value="85"');
+    expect(html).not.toContain('style=');
+    // Khung nằm trong thư mục con mang tên dự án.
+    expect(html).toContain('D:\\du-an\\quan-ca-phe\\quan-ca-phe</code>');
   });
 });
