@@ -1,0 +1,219 @@
+import { z } from 'zod';
+import { Feature } from './store.js';
+
+/**
+ * Dữ liệu các Agent phân tích và thiết kế ghi vào .aipso/ (SRS mục 2.2, 6.3). Mỗi loại một Agent sở hữu,
+ * tham chiếu nhau bằng mã chuẩn: F (chức năng), R (requirement), NFR, ROLE-, ENT-, BR-, ST-, AC-.
+ */
+
+const Text = z.string().trim().min(1);
+const ReqId = z.string().regex(/^R\d{2,}$/, 'Mã requirement dạng R01');
+const RoleCode = z.string().regex(/^ROLE-[A-Z][A-Z0-9_]*$/, 'Mã vai trò dạng ROLE-CUSTOMER');
+const EntCode = z.string().regex(/^ENT-[A-Z][A-Z0-9_]*$/, 'Mã entity dạng ENT-ORDER');
+const ModuleId = z.string().regex(/^[a-z][a-z-]*$/, 'Mã module kebab-case, chỉ chữ thường và dấu -');
+export const Priority = z.enum(['Must', 'Should', 'Could']);
+
+/* ------------------------------------------------------------ Spec Agent: đề xuất (FR-02, FR-04, FR-46, FR-49) */
+
+export const Question = z
+  .object({
+    id: z.string().regex(/^Q\d{1,2}$/),
+    question: Text,
+    /** Vì sao đáng hỏi (thông tin còn thiếu). */
+    why: z.string().default(''),
+    options: z.array(Text).min(2).max(4),
+    suggested: Text,
+  })
+  .refine((q) => q.options.includes(q.suggested), { message: 'Đáp án đề xuất phải là một trong các lựa chọn', path: ['suggested'] });
+export type Question = z.infer<typeof Question>;
+
+export const RoadmapItem = z.object({ name: Text, description: z.string().default(''), dependsOn: z.array(z.string()).default([]) });
+
+/** spec/proposal.json */
+export const Proposal = z.object({
+  slug: z.string().regex(/^[a-z0-9-]+$/, 'slug kebab-case không dấu'),
+  systemType: Text,
+  summary: Text,
+  goal: Text,
+  features: z.array(Feature).min(1),
+  /** Chức năng giai đoạn sau (FR-49), để Thiết kế chừa chỗ. */
+  roadmap: z.array(RoadmapItem).default([]),
+  questions: z.array(Question).max(10),
+});
+export type Proposal = z.infer<typeof Proposal>;
+
+/** spec/confirmed.json: bộ chức năng và câu trả lời đã chốt (người dùng ở M2, hoặc đáp án đề xuất khi "Agent tự quyết"). */
+export const Confirmed = z.object({
+  features: z.array(Feature).min(1),
+  answers: z.array(z.object({ id: z.string(), question: z.string(), options: z.array(z.string()), suggested: z.string(), answer: z.string() })),
+  stackLocked: z.literal(true),
+  by: z.enum(['user', 'auto']),
+});
+export type Confirmed = z.infer<typeof Confirmed>;
+
+/* ------------------------------------------------------------ Spec Agent: requirements (FR-03, FR-48) */
+
+export const SpecRequirement = z.object({
+  id: ReqId,
+  featureId: z.string().regex(/^F\d{2,}$/),
+  title: Text,
+  priority: Priority,
+  roles: z.array(RoleCode).min(1),
+  story: Text,
+  description: Text,
+  preconditions: z.array(Text).default([]),
+  flow: z.array(Text).min(1),
+  result: Text,
+  /** Thông báo lỗi nguyên văn. */
+  errors: z.array(z.object({ case: Text, message: Text })).default([]),
+  constraints: z.array(Text).default([]),
+  fe: z.string().default(''),
+  be: z.string().default(''),
+  db: z.string().default(''),
+});
+export type SpecRequirement = z.infer<typeof SpecRequirement>;
+
+export const Nfr = z.object({
+  id: z.string().regex(/^NFR-\d{2,}$/),
+  category: z.enum(['security', 'performance', 'scale', 'availability', 'usability']),
+  statement: Text,
+  /** Số đo cụ thể (FR-48). */
+  metric: Text,
+});
+
+/** spec/spec.json */
+export const SpecDoc = z.object({ requirements: z.array(SpecRequirement).min(1), nonFunctional: z.array(Nfr).default([]) });
+export type SpecDoc = z.infer<typeof SpecDoc>;
+
+/* ------------------------------------------------------------ Agent Mô hình nghiệp vụ (FR-47) */
+
+/** Bộ khung S1 hiện hỗ trợ 4 loại vai trò; vai trò nghiệp vụ nào cũng xếp vào một loại. */
+export const ROLE_KINDS = ['guest', 'customer', 'staff', 'admin'] as const;
+
+export const DomainField = z.object({
+  name: z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'Tên trường camelCase'),
+  label: Text,
+  type: z.enum(['text', 'longtext', 'int', 'money', 'bool', 'datetime', 'enum', 'ref']),
+  required: z.boolean().default(true),
+  unique: z.boolean().default(false),
+  /** Ràng buộc nghiệp vụ: độ dài, định dạng, giá trị enum, entity tham chiếu. */
+  rule: z.string().default(''),
+});
+
+export const DomainModel = z.object({
+  roles: z.array(z.object({ code: RoleCode, name: Text, kind: z.enum(ROLE_KINDS), description: z.string().default('') })).min(1),
+  entities: z
+    .array(z.object({ code: EntCode, name: Text, module: ModuleId, description: z.string().default(''), fields: z.array(DomainField).min(1) }))
+    .min(1),
+  /** Ma trận vai trò–quyền theo requirement. */
+  permissions: z.array(z.object({ role: RoleCode, requirement: ReqId })).default([]),
+  rules: z.array(z.object({ code: z.string().regex(/^BR-\d{2,}$/), statement: Text, requirements: z.array(ReqId).default([]) })).default([]),
+  states: z
+    .array(
+      z.object({
+        code: z.string().regex(/^ST-[A-Z][A-Z0-9_]*$/),
+        entity: EntCode,
+        states: z.array(Text).min(2),
+        transitions: z.array(z.object({ from: Text, to: Text, by: RoleCode, requirement: ReqId })).default([]),
+      }),
+    )
+    .default([]),
+});
+export type DomainModel = z.infer<typeof DomainModel>;
+
+/* ------------------------------------------------------------ Agent Tiêu chí chấp nhận (FR-50) */
+
+export const Acceptance = z.object({
+  scenarios: z
+    .array(
+      z.object({
+        id: z.string().regex(/^AC-R\d{2,}-\d+$/),
+        requirement: ReqId,
+        kind: z.enum(['happy', 'error', 'edge']),
+        given: Text,
+        when: Text,
+        then: Text,
+      }),
+    )
+    .min(1),
+  /** Luồng màn hình theo vai trò (khung chữ). */
+  flows: z.array(z.object({ role: RoleCode, steps: z.array(Text).min(1) })).default([]),
+});
+export type Acceptance = z.infer<typeof Acceptance>;
+
+/* ------------------------------------------------------------ Agent Phản biện (FR-51, FR-52) */
+
+export const QUALITY_CRITERIA = ['unambiguous', 'singular', 'verifiable', 'traceable', 'complete'] as const;
+export const QUALITY_LABEL: Record<(typeof QUALITY_CRITERIA)[number], string> = {
+  unambiguous: 'Đơn nghĩa',
+  singular: 'Đơn nhất',
+  verifiable: 'Kiểm chứng được',
+  traceable: 'Truy vết được',
+  complete: 'Đầy đủ',
+};
+/** Ngưỡng điểm qua cổng G1. */
+export const G1_THRESHOLD = 85;
+
+export const QualityReview = z.object({
+  score: z.number().min(0).max(100),
+  byCriterion: z.record(z.enum(QUALITY_CRITERIA), z.number().min(0).max(100)),
+  findings: z.array(z.object({ target: z.string(), criterion: z.enum(QUALITY_CRITERIA), message: Text, owner: z.enum(['spec', 'domain', 'acceptance']) })),
+  ticketsOpened: z.number().int().nonnegative(),
+});
+export type QualityReview = z.infer<typeof QualityReview>;
+
+/* ------------------------------------------------------------ Agent Kiến trúc (FR-63, ADR) */
+
+export const ARCH_PATTERNS = ['mvc-layered', 'modular-monolith', 'modular-monolith-scale', 'split-admin', 'event-driven', 'state-machine'] as const;
+export const ARCH_LABEL: Record<(typeof ARCH_PATTERNS)[number], string> = {
+  'mvc-layered': 'MVC phân lớp',
+  'modular-monolith': 'Modular monolith',
+  'modular-monolith-scale': 'Modular monolith sẵn sàng mở rộng ngang',
+  'split-admin': 'Tách khu khách và khu quản trị',
+  'event-driven': 'Hướng sự kiện trong ứng dụng',
+  'state-machine': 'Máy trạng thái',
+};
+
+export const ArchitectureDoc = z.object({
+  pattern: z.enum(ARCH_PATTERNS),
+  /** Điểm từng mẫu (code chấm), cao nhất là mẫu được chọn. */
+  scores: z.array(z.object({ pattern: z.enum(ARCH_PATTERNS), score: z.number(), reasons: z.array(z.string()) })),
+  modules: z
+    .array(z.object({ id: ModuleId, name: Text, requirements: z.array(ReqId), entities: z.array(EntCode), dependsOn: z.array(ModuleId) }))
+    .min(1),
+  contractHash: z.string().min(8),
+  adr: Text,
+});
+export type ArchitectureDoc = z.infer<typeof ArchitectureDoc>;
+
+/* ------------------------------------------------------------ Dựng khung (G3) */
+
+/** design/scaffold.json: kết quả sinh khung vào thư mục dự án. */
+export const ScaffoldReport = z.object({
+  slug: z.string(),
+  files: z.number().int().nonnegative(),
+  counts: z.object({ requirements: z.number().int(), entities: z.number().int(), endpoints: z.number().int(), pages: z.number().int(), modules: z.number().int() }),
+  validator: z.object({ errors: z.number().int().nonnegative(), warnings: z.number().int().nonnegative(), issues: z.array(z.string()) }),
+  /** Thư mục con của dự án chứa khung (tương đối). */
+  outDir: z.string(),
+});
+export type ScaffoldReport = z.infer<typeof ScaffoldReport>;
+
+/** input/approvals.json: điểm duyệt ở chế độ "Có điểm duyệt" (FR-42). */
+export const Approvals = z.object({ design: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional() });
+export type Approvals = z.infer<typeof Approvals>;
+
+/** Đường dẫn artifact trong .aipso/ (theo SRS mục 6.3). */
+export const ARTIFACT_PATHS = {
+  proposal: 'spec/proposal.json',
+  spec: 'spec/spec.json',
+  domain: 'spec/domain.json',
+  acceptance: 'spec/acceptance.json',
+  review: 'spec/review.json',
+  confirmed: 'spec/confirmed.json',
+  architecture: 'design/architecture.json',
+  design: 'design/modules.json',
+  designApproval: 'design/approval.json',
+  scaffold: 'design/scaffold.json',
+  approvals: 'input/approvals.json',
+} as const;

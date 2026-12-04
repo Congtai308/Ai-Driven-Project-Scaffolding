@@ -1,6 +1,7 @@
 // Gộp extension và tiến trình con đội Agent thành file CJS, webview thành một file IIFE; không thư viện native.
 // --production: thu gọn, không sourcemap. --watch: tự build lại khi sửa mã nguồn.
 import { execFileSync } from 'node:child_process';
+import { cpSync, rmSync } from 'node:fs';
 import { context } from 'esbuild';
 
 const production = process.argv.includes('--production');
@@ -15,6 +16,10 @@ function buildSha() {
 }
 const sha = production ? buildSha() : 'dev';
 const common = { bundle: true, minify: production, sourcemap: !production, logLevel: 'info', legalComments: 'none' };
+
+// Bộ khung mẫu (stack-packs) đi kèm .vsix: đội Agent thật dựng khung từ đây (không tải mạng).
+rmSync('dist/stack-packs', { recursive: true, force: true });
+cpSync('../../stack-packs', 'dist/stack-packs', { recursive: true });
 
 const ctxs = await Promise.all([
   context({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'], define: { __AIPSO_BUILD__: JSON.stringify(sha) } }),
