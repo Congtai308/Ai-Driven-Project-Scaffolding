@@ -45,6 +45,7 @@ export function renderArchitecture(v: ProjectView): string {
   return `<section class="card arch"><h2>Kiến trúc: ${esc(ARCH_NAMES[a.pattern] ?? a.pattern)}</h2>
 <ul class="scores">${top.map((s) => `<li><b>${esc(ARCH_NAMES[s.pattern] ?? s.pattern)}</b> ${s.score} điểm <span class="muted">${esc(s.reasons.join('; '))}</span></li>`).join('')}</ul>
 <div class="scroll"><table><thead><tr><th scope="col">Module</th><th scope="col">Requirement</th><th scope="col">Entity</th><th scope="col">Phụ thuộc</th></tr></thead><tbody>${modules}</tbody></table></div>
+${a.roadmap.length ? `<h3>Lộ trình giai đoạn sau (chừa chỗ)</h3><ul>${a.roadmap.map((r) => `<li><b>${esc(r.name)}</b> <span class="muted">${esc(r.plan)}</span></li>`).join('')}</ul>` : ''}
 <p class="muted">Hợp đồng chung <code>${esc(a.contractHash)}</code></p></section>`;
 }
 
@@ -85,7 +86,7 @@ export function renderResult(v: ProjectView | null): string {
 <p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo</span></p>
 <div class="tiles">${tiles}</div>
 ${issues}
-<div class="actions"><button type="button" class="primary" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
+<div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
 <p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
 ${renderQuality(v)}
 ${renderArchitecture(v)}

@@ -1,5 +1,5 @@
 # Dev Container: container "app" dùng chung mạng với "db" → localhost:<%= it.pack.ports.database %> trỏ thẳng tới Postgres,
-# .env giữ nguyên như máy thật. Do AIPCO sinh – không sửa.
+# .env giữ nguyên như máy thật. Do AIPSO sinh – không sửa.
 services:
   app:
     image: mcr.microsoft.com/devcontainers/typescript-node:1-<%= it.pack.toolchain.node %>-bookworm

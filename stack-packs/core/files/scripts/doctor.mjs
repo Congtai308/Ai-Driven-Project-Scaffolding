@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kiểm môi trường trước khi Coding Agent bắt đầu (R-CFG-3, R-ENV-6). Do AIPCO sinh – không sửa.
+// Kiểm môi trường trước khi Coding Agent bắt đầu (R-CFG-3, R-ENV-6). Do AIPSO sinh – không sửa.
 //   npm run doctor            → chỉ kiểm tra
 //   npm run doctor -- --fix   → tự sửa các lỗi an toàn (.env, npm install, trình duyệt Playwright, database)
 import { execSync, spawnSync } from 'node:child_process';
@@ -12,7 +12,7 @@ const cfg = JSON.parse(readFileSync(new URL('./doctor.config.json', import.meta.
 const FIX = process.argv.includes('--fix');
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
-const IN_CONTAINER = process.env.AIPCO_DEVCONTAINER === '1';
+const IN_CONTAINER = process.env.AIPSO_DEVCONTAINER === '1';
 const problems = [];
 const warnings = [];
 
@@ -23,7 +23,7 @@ const has = (cmd) => spawnSync(cmd, ['--version'], { shell: true, stdio: 'ignore
 const run = (cmd) => { console.log(`    $ ${cmd}`); execSync(cmd, { stdio: 'inherit' }); };
 const setupCmd = WIN ? 'powershell -ExecutionPolicy Bypass -File scripts/setup.ps1' : 'bash scripts/setup.sh';
 
-console.log(`AIPCO doctor${FIX ? ' --fix' : ''}${IN_CONTAINER ? ' (Dev Container)' : ''}`);
+console.log(`AIPSO doctor${FIX ? ' --fix' : ''}${IN_CONTAINER ? ' (Dev Container)' : ''}`);
 
 /* 1. Node */
 const major = Number(process.versions.node.split('.')[0]);

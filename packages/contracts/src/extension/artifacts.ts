@@ -183,6 +183,8 @@ export const ArchitectureDoc = z.object({
     .min(1),
   contractHash: z.string().min(8),
   adr: Text,
+  /** Chừa chỗ cho chức năng lộ trình (FR-49): module sẽ chứa nó. Mặc định rỗng để đọc được dữ liệu cũ. */
+  roadmap: z.array(z.object({ name: Text, modules: z.array(ModuleId), plan: Text })).default([]),
 });
 export type ArchitectureDoc = z.infer<typeof ArchitectureDoc>;
 

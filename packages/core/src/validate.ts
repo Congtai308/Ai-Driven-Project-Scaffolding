@@ -60,6 +60,10 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
     }
     if (!e.fields.some((f) => f.type === 'id')) err('đặc-tả-đủ', `${e.name} thiếu khóa chính`);
   }
+  const roleIds = new Set(bp.roles.map((r) => r.id));
+  const unknownRoles = (auth: string) => (['public', 'auth', 'guest'].includes(auth) ? [] : auth.split(',').filter((r) => !roleIds.has(r)));
+  for (const ep of bp.endpoints) unknownRoles(ep.auth).forEach((r) => err('tham-chiếu', `Endpoint ${ep.id} cho quyền vai trò không tồn tại ${r}`));
+  for (const p of bp.pages) unknownRoles(p.auth).forEach((r) => err('tham-chiếu', `Trang ${p.route} cho quyền vai trò không tồn tại ${r}`));
   for (const ep of bp.endpoints) {
     if (!modIds.has(ep.module)) err('tham-chiếu', `Endpoint ${ep.id} thuộc module không tồn tại ${ep.module}`);
     ep.requirements.filter((r) => !scopeOk(r)).forEach((r) => err('tham-chiếu', `Endpoint ${ep.id} trỏ yêu cầu không tồn tại ${r}`));

@@ -16,7 +16,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/**/*.{ts,tsx}', 'apps/extension/src/webview/**/*.ts'],
+    files: ['apps/extension/src/webview/**/*.ts'],
     languageOptions: { globals: { ...globals.browser } },
   },
 );

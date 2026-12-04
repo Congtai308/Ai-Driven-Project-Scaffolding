@@ -5,6 +5,7 @@ import {
   ArchitectureDoc,
   type Confirmed,
   type DomainModel,
+  type Proposal,
   type SpecDoc,
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../../util';
@@ -21,7 +22,7 @@ function maxNumber(s: string): number {
  * Chia module và chọn mẫu kiến trúc bằng code theo ba trục (FR-63): quy mô, người sử dụng, tính chất nghiệp vụ.
  * Tất định: cùng đầu vào thì cùng kết quả.
  */
-export function planArchitecture(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel): ArchitectureDoc {
+export function planArchitecture(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, roadmapItems: Proposal['roadmap'] = []): ArchitectureDoc {
   // Thứ tự module: theo chức năng, rồi theo entity.
   const order: string[] = [];
   const push = (m: string) => {
@@ -76,6 +77,14 @@ export function planArchitecture(confirmed: Confirmed, spec: SpecDoc, domain: Do
   const pattern = ranked[0]!.pattern;
   const contractHash = sha256(stableJson({ roles: domain.roles.map((r) => [r.code, r.kind]), entities: domain.entities.map((e) => [e.code, e.module, e.fields]), modules: modules.map((m) => [m.id, m.entities, m.dependsOn]) })).slice(0, 16);
 
+  // Chừa chỗ cho lộ trình (FR-49): chức năng sau gắn vào module của các chức năng nó phụ thuộc; khác module thì tách module mới.
+  const roadmap = roadmapItems.map((r) => {
+    const mods = order.filter((m) => r.dependsOn.some((f) => featureModule.get(f) === m));
+    const deps = [...new Set([...(order.includes('auth') ? ['auth'] : []), ...mods])];
+    const plan = mods.length === 1 ? `Gắn vào module ${mods[0]} (dùng chung dữ liệu, không thêm module)` : `Module mới, phụ thuộc ${deps.join(', ') || 'không module nào'}`;
+    return { name: r.name, modules: mods, plan };
+  });
+
   const adr = [
     '# ADR-001 Chọn mẫu kiến trúc',
     '',
@@ -88,9 +97,10 @@ export function planArchitecture(confirmed: Confirmed, spec: SpecDoc, domain: Do
     '**Hệ quả:** mỗi module sở hữu entity, tiền tố API và nhóm trang của mình; module chỉ gọi module đứng trước nó trong danh sách phụ thuộc (không có vòng).',
     '',
     '**Quy tắc thêm module:** thêm chức năng mới vào module có sẵn nếu dùng chung entity; nếu không thì tạo module mới phụ thuộc vào auth và các module nó đọc dữ liệu.',
+    ...(roadmap.length ? ['', '**Chừa chỗ cho lộ trình (FR-49):**', ...roadmap.map((r) => `- ${r.name}: ${r.plan}.`)] : []),
   ].join('\n');
 
-  return ArchitectureDoc.parse({ pattern, scores, modules, contractHash, adr });
+  return ArchitectureDoc.parse({ pattern, scores, modules, contractHash, adr, roadmap });
 }
 
 /** Agent Kiến trúc (Design Core, bản POC chấm bằng code). */
@@ -99,7 +109,7 @@ export function archTask(): TeamTask<ArchitectureDoc> {
     id: 'arch',
     agent: 'arch',
     step: 'design',
-    inputs: ['confirmed', 'spec', 'domain', 'review'],
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'review'],
     output: { kind: 'architecture', path: ARTIFACT_PATHS.architecture, schema: ArchitectureDoc },
     gateId: 'G2a',
     gate: (d, inputs) => {
@@ -113,8 +123,8 @@ export function archTask(): TeamTask<ArchitectureDoc> {
       ];
     },
     run: async (ctx) => {
-      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel };
-      return planArchitecture(i.confirmed, i.spec, i.domain);
+      const i = ctx.inputs as { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel };
+      return planArchitecture(i.confirmed, i.spec, i.domain, i.proposal.roadmap);
     },
   };
 }

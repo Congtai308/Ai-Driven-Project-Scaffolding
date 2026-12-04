@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AIPCO setup cho macOS / Linux – chạy 1 lệnh (R-ENV-6). Do AIPCO sinh – không sửa.
+# AIPSO setup cho macOS / Linux – chạy 1 lệnh (R-ENV-6). Do AIPSO sinh – không sửa.
 #   bash scripts/setup.sh            Tùy chọn: --skip-claude  --skip-docker
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ bad()  { PROBLEMS=$((PROBLEMS + 1)); printf '  \033[31m!!\033[0m  %s\n      \033
 has()  { command -v "$1" >/dev/null 2>&1; }
 OS=$(uname -s)
 
-echo "AIPCO setup – chuẩn bị môi trường (Node $NODE_MAJOR, Docker, Claude Code, Playwright)"
+echo "AIPSO setup – chuẩn bị môi trường (Node $NODE_MAJOR, Docker, Claude Code, Playwright)"
 
 # ---------------------------------------------------------------- 1. Node
 step 1 "Node.js $NODE_MAJOR"
@@ -39,7 +39,7 @@ step 2 "Git"
 if has git; then ok "$(git --version)"
 else bad "Chưa có Git" "$([ "$OS" = Darwin ] && echo 'xcode-select --install' || echo 'sudo apt install git')"; fi
 if has git && [ ! -d .git ]; then
-  git init -q && git add -A && git -c user.name=AIPCO -c user.email=aipco@local commit -q -m "chore: gói ngữ cảnh AIPCO (baseline)" && ok "Đã tạo git repo + commit baseline"
+  git init -q && git add -A && git -c user.name=AIPSO -c user.email=aipso@local commit -q -m "chore: khung AIPSO (baseline)" && ok "Đã tạo git repo + commit baseline"
 fi
 if printf '%s' "$PWD" | LC_ALL=C grep -q '[^!-~]'; then bad "Thư mục dự án có dấu hoặc dấu cách: $PWD" "Chuyển dự án sang đường dẫn không dấu"; fi
 
@@ -74,7 +74,7 @@ else bad "Không có npm" "Cài Node ở bước 1 trước"; fi
 
 # ---------------------------------------------------------------- 5. Docker + database
 step 5 "Docker + database"
-if [ "$SKIP_DOCKER" = 1 ] || [ "${AIPCO_DEVCONTAINER:-}" = 1 ]; then info "Bỏ qua Docker"
+if [ "$SKIP_DOCKER" = 1 ] || [ "${AIPSO_DEVCONTAINER:-}" = 1 ]; then info "Bỏ qua Docker"
 elif ! has docker; then bad "Chưa cài Docker" "https://www.docker.com/products/docker-desktop/"
 else
   if ! docker info >/dev/null 2>&1 && [ "$OS" = Darwin ]; then info "Mở Docker Desktop…"; open -a Docker; fi

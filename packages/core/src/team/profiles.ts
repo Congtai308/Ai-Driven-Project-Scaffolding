@@ -155,7 +155,8 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     writes: ['module:*'],
     flow: [
       'Nạp bộ ngữ cảnh của kiểu bài toán của module (quản lý dữ liệu, luồng có trạng thái, báo cáo, phân quyền, …).',
-      'Thiết kế endpoint, trang, seed của module chỉ trên phần module sở hữu.',
+      'Bảng dữ liệu lấy đúng từ điển dữ liệu của Mô hình nghiệp vụ (không thiết kế lại), chỉ thêm phần đăng nhập còn thiếu; tài khoản dùng thử mỗi vai trò một tài khoản.',
+      'Thiết kế endpoint, trang của module chỉ trên phần module sở hữu.',
       'Ghi plan của module.',
     ],
     gate: ['G2: mỗi module chỉ dùng phần mình sở hữu, đúng quy tắc phụ thuộc của mẫu kiến trúc, mỗi bảng ứng với một entity của mô hình nghiệp vụ.'],
