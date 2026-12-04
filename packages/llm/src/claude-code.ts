@@ -85,9 +85,11 @@ export class ClaudeCodeProvider implements LlmProvider {
     try {
       const sysFile = join(dir, 'system.txt');
       writeFileSync(sysFile, req.system, 'utf8');
+      const withImages = !!req.images?.length;
       const args = [
         '-p',
-        '--output-format', 'json',
+        // Có ảnh: tin nhắn dạng stream-json (khối text + image base64), kết quả là dòng type "result" cuối.
+        ...(withImages ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
         '--system-prompt-file', sysFile,
         '--tools', '',
         '--setting-sources', 'project',
@@ -100,10 +102,17 @@ export class ClaudeCodeProvider implements LlmProvider {
       if (this.opts.apiKey) env.ANTHROPIC_API_KEY = this.opts.apiKey;
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
-      const out = await this.run(args, req.user, env, dir);
+      const stdin = withImages
+        ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: req.user }, ...req.images!.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.base64 } }))] } }) + '\n'
+        : req.user;
+      const out = await this.run(args, stdin, env, dir);
       if (out.code === 127 || /ENOENT/.test(out.stderr)) throw new LlmUnavailableError('Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.');
       let json: CliJson | undefined;
-      try { json = JSON.parse(out.stdout) as CliJson; } catch { /* không phải JSON */ }
+      try {
+        json = withImages
+          ? (out.stdout.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) as CliJson & { type?: string }; } catch { return null; } }).filter((x) => x?.type === 'result').pop() ?? undefined)
+          : (JSON.parse(out.stdout) as CliJson);
+      } catch { /* không phải JSON */ }
       if (!json) {
         const text = (out.stderr || out.stdout).trim();
         const e = classify(text);

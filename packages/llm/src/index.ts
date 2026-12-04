@@ -11,9 +11,17 @@ export { ClaudeCodeProvider, type ClaudeCodeOptions, type ClaudeCodeRun } from '
 export { LlmRateLimitError, LlmUnavailableError } from './errors';
 
 /* ------------------------------------------------------------ provider */
+/** Ảnh gửi kèm (Agent UX/UI gửi ảnh chụp mockup để AI tự nhìn và sửa). */
+export interface LlmImage {
+  mediaType: 'image/png' | 'image/jpeg';
+  base64: string;
+}
+
 export interface CompletionRequest {
   system: string;
   user: string;
+  /** Ảnh đặt sau phần chữ của tin nhắn người dùng. */
+  images?: LlmImage[];
   maxTokens: number;
   temperature?: number;
   /** Khóa dùng cho MockProvider (tên agent). */
@@ -53,7 +61,7 @@ export class AnthropicProvider implements LlmProvider {
           model: this.model,
           max_tokens: req.maxTokens,
           system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: req.user }],
+          messages: [{ role: 'user', content: req.images?.length ? [{ type: 'text' as const, text: req.user }, ...req.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.base64 } }))] : req.user }],
         })
         .finalMessage();
     } catch (e) {
@@ -91,7 +99,7 @@ export class OpenAIProvider implements LlmProvider {
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: req.system },
-        { role: 'user', content: req.user },
+        { role: 'user', content: req.images?.length ? [{ type: 'text' as const, text: req.user }, ...req.images.map((i) => ({ type: 'image_url' as const, image_url: { url: `data:${i.mediaType};base64,${i.base64}` } }))] : req.user },
       ],
     });
     return {
@@ -170,8 +178,11 @@ export class FileCache implements LlmCache {
   async set(key: string, value: CompletionResult) { writeFileSync(join(this.dir, `${key}.json`), JSON.stringify(value)); }
 }
 
-export function cacheKey(parts: { provider: string; model: string; promptVersion: string; system: string; user: string }): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+export function cacheKey(parts: { provider: string; model: string; promptVersion: string; system: string; user: string; images?: LlmImage[] }): string {
+  const { images, ...rest } = parts;
+  // Không ảnh giữ nguyên khóa cũ (cache đã có vẫn dùng được); có ảnh thì băm từng ảnh.
+  const key = images?.length ? { ...rest, images: images.map((i) => `${i.mediaType}:${createHash('sha256').update(i.base64).digest('hex')}`) } : rest;
+  return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
 /* ------------------------------------------------------------ ngân sách token (R-JOB-8) */

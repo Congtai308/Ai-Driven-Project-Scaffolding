@@ -81,3 +81,17 @@ describe('createTeamLlm', () => {
     await expect(llm(req, who({ agent: 'scaffold' }))).rejects.toBeInstanceOf(AiUnavailableError);
   });
 });
+
+describe('createTeamLlm có ảnh', () => {
+  it('chuyển ảnh xuống provider; ảnh khác thì không lấy cache của ảnh cũ', async () => {
+    const f = fakeProviders(ok);
+    const llm = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor, cache: new MemoryCache() });
+    const a = { mediaType: 'image/png' as const, base64: 'AAA' };
+    await llm({ ...req, images: [a] }, who({ agent: 'ux', taskId: 'ux' }));
+    expect(f.calls[0]?.req.images).toEqual([a]);
+    const again = await llm({ ...req, images: [a] }, who({ agent: 'ux', taskId: 'ux' }));
+    expect(again.cacheHit).toBe(true);
+    const other = await llm({ ...req, images: [{ ...a, base64: 'BBB' }] }, who({ agent: 'ux', taskId: 'ux' }));
+    expect(other.cacheHit).toBe(false);
+  });
+});

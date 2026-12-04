@@ -12,11 +12,11 @@ LLM (model chọn riêng)
 
 ## Đọc
 
-`uiBrief`
+`spec`, `domain`, `acceptance`, `review`, `uiBrief`, `uiApproval`
 
 ## Ghi (chỉ Agent này được ghi)
 
-`uiDirection`, `ui`
+`uiBrief`, `uiDirection`, `ui`
 
 ## Luồng xử lý
 
