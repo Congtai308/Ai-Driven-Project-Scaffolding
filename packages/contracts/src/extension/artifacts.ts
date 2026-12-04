@@ -321,6 +321,7 @@ export const ARTIFACT_PATHS = {
   uiDirection: 'design/ui/directions.json',
   uiApproval: 'design/ui/approval.json',
   ui: 'design/ui/ui.json',
+  uiFinal: 'design/ui/final.json',
   design: 'design/modules.json',
   designApproval: 'design/approval.json',
   scaffold: 'design/scaffold.json',

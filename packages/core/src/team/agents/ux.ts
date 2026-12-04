@@ -3,14 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { loadKb, kbBrief, recommend, type Kb } from '@aipco/design-kb';
-import { ARTIFACT_PATHS, PageCheck, UiDirections, type TopicFile, type UiBrief, type UiDirection, type UiPage } from '@aipco/contracts';
+import { ARTIFACT_PATHS, PageCheck, UiApproval, UiDirections, UiDoc, type Approvals, type TopicFile, type UiBrief, type UiDirection, type UiPage } from '@aipco/contracts';
 import { z } from 'zod';
-import { sha256 } from '../../util';
+import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
-import type { AgentContext, TeamTask } from '../types';
+import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
 import { UX_PROMPTS, uxSystem } from '../ux/prompts';
+import type { TeamInput } from './analysis';
 import { pageGates } from './ux-gates';
 
 const run = promisify(execFile);
@@ -170,6 +171,98 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const page = brief.pages[0]!;
       const pages = await Promise.all(dealt.map((d) => drawPage(ctx, o, brief, page, d, kbText)));
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
+    },
+  };
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Trang tổng design/ui/index.html: các hướng, mọi trang của hướng đã chọn, ảnh và link từng file (nút "Mở bằng trình duyệt"). */
+export function renderUiIndex(brief: UiBrief, doc: UiDoc): string {
+  const shot = (p: UiPage, w: number) => p.check.shots.find((s) => s.w === w)?.path;
+  const card = (p: UiPage) => {
+    const page = brief.pages.find((x) => x.id === p.id);
+    const big = shot(p, 1440);
+    const small = shot(p, 390);
+    return `<article><h3>${esc(page?.name ?? p.id)}</h3><p><a href="${esc(p.html)}">Mở trang ${esc(p.id)}</a></p><div class="shots">${big ? `<img src="${esc(big)}" alt="${esc(page?.name ?? p.id)} ở 1440 px">` : ''}${small ? `<img class="phone" src="${esc(small)}" alt="${esc(page?.name ?? p.id)} ở 390 px">` : ''}</div></article>`;
+  };
+  const dirs = doc.directions
+    .map((d) => `<li><b>${esc(d.name)}</b>${d.id === doc.recommended ? ' (đề xuất)' : ''}${d.id === doc.chosen ? ' · đã chọn' : ''}<br>${esc(d.idea)}</li>`)
+    .join('');
+  const chosen = doc.pages.filter((p) => p.direction === doc.chosen);
+  const others = doc.pages.filter((p) => p.direction !== doc.chosen);
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Giao diện · ${esc(brief.projectName)}</title>
+<style>body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#111;background:#f4f3f1}main{max-width:1400px;margin:0 auto;padding:24px}h1{font-size:24px;margin:0 0 4px}ul{padding-left:20px}article{background:#fff;border:1px solid #e3e1de;border-radius:8px;padding:16px;margin:16px 0}.shots{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:start}img{width:100%;border:1px solid #e3e1de;border-radius:6px}a{color:#1d5fbf}@media (max-width:640px){.shots{grid-template-columns:1fr}}</style></head>
+<body><main><h1>Giao diện ${esc(brief.projectName)}</h1><p>${esc(doc.reason)}</p><h2>Hướng phong cách</h2><ul>${dirs}</ul>
+<h2>Các trang theo hướng đã chọn</h2>${chosen.map(card).join('') || '<p>Chưa chọn hướng.</p>'}
+${others.length ? `<h2>Trang đại diện của các hướng khác</h2>${others.map(card).join('')}` : ''}</main></body></html>
+`;
+}
+
+/** Điểm duyệt chọn hướng ở M11 (FR-69): dừng ở cả hai cách chạy, trừ khi bật "Tự dùng giao diện đề xuất". */
+export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiRequests'>): TeamTask<UiApproval> {
+  return {
+    id: 'approve-ui',
+    agent: 'orchestrator',
+    step: 'design',
+    inputs: ['uiDirection'],
+    output: { kind: 'uiApproval', path: ARTIFACT_PATHS.uiApproval, schema: UiApproval },
+    run: async (ctx) => {
+      const d = ctx.inputs.uiDirection as UiDirections;
+      if (input.topic.autoUi) return { direction: d.recommended, by: 'auto', requests: 0 };
+      if (input.uiChoice && d.directions.some((x) => x.id === input.uiChoice)) return { direction: input.uiChoice, by: 'user', requests: input.uiRequests?.length ?? 0 };
+      throw new AwaitUserError('M11', `Đã vẽ ${d.directions.length} hướng giao diện. Xem ở M11, chọn một hướng (hoặc gõ yêu cầu sửa) rồi bấm Chạy tiếp.`);
+    },
+  };
+}
+
+/** Vẽ các trang còn lại theo hướng đã chọn, áp yêu cầu sửa bằng lời (sửa trên HTML cũ), ghi ui.json và trang tổng. */
+export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>): TeamTask<UiDoc> {
+  return {
+    id: 'ux-pages',
+    agent: 'ux',
+    step: 'design',
+    inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
+    output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
+    gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages.filter((p) => p.direction === d.chosen)),
+    run: async (ctx) => {
+      const brief = ctx.inputs.uiBrief as UiBrief;
+      const dirs = ctx.inputs.uiDirection as UiDirections;
+      const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
+      const dealt = (await deal(o, brief)).find((d) => d.id === chosen);
+      if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
+      const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
+      const first = dirs.pages.find((p) => p.direction === chosen && p.id === brief.pages[0]!.id);
+      const rest = await Promise.all(brief.pages.filter((p) => p.id !== first?.id).map((p) => drawPage(ctx, o, brief, p, dealt, kbText)));
+      let pages = [...(first ? [first] : []), ...rest];
+      const request = (input.uiRequests ?? []).join('\n');
+      if (request) {
+        pages = await Promise.all(
+          pages.map((p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(join(o.uiDir, p.html), 'utf8'), request })),
+        );
+      }
+      const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...dirs.pages.filter((p) => p.direction !== chosen)] });
+      writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));
+      return doc;
+    },
+  };
+}
+
+const UiFinal = z.object({ by: z.enum(['user', 'auto']), uiHash: z.string() });
+
+/** Duyệt giao diện trước khi dựng khung (SRS 2.6): người dùng bấm "Duyệt giao diện" ở M11. */
+export function approveUiFinalTask(input: Pick<TeamInput, 'topic'>, approvals: Approvals): TeamTask<z.infer<typeof UiFinal>> {
+  return {
+    id: 'approve-ui-final',
+    agent: 'orchestrator',
+    step: 'design',
+    inputs: ['ui'],
+    output: { kind: 'uiFinal', path: ARTIFACT_PATHS.uiFinal, schema: UiFinal },
+    run: async (ctx) => {
+      const uiHash = sha256(stableJson(ctx.inputs.ui));
+      if (input.topic.autoUi) return { by: 'auto', uiHash };
+      if (approvals.ui?.hash === uiHash) return { by: 'user', uiHash };
+      throw new AwaitUserError('M11', 'Đã vẽ đủ các trang. Xem ở M11 rồi bấm "Duyệt giao diện" để dựng khung, hoặc gõ yêu cầu sửa.');
     },
   };
 }
