@@ -323,3 +323,20 @@ export const ARTIFACT_PATHS = {
 export const extractPartPath = (partId: string) => `spec/extract/${partId}.json`;
 /** Bản văn bản có vị trí của tài liệu gốc (UC-20 hậu điều kiện): input/sources/SRS.docx.md. */
 export const sourceTextPath = (file: string) => `input/sources/${file}.md`;
+
+/* ------------------------------------------------------------ Agent UX/UI: kết quả đo một trang mockup (FR-68) */
+
+export const SHOT_WIDTHS = [390, 768, 1440] as const;
+
+/** Kết quả chụp và đo một trang bằng trình duyệt có sẵn (inspect.mjs của taste + đo thêm của AIPSO). */
+export const PageCheck = z.object({
+  shots: z.array(z.object({ w: z.union([z.literal(390), z.literal(768), z.literal(1440)]), path: z.string().min(1) })),
+  /** Mã phát hiện mức FAIL của inspect.mjs/lint.mjs, kèm mô tả ngắn: "button-fx: Buttons with shadow/glow." */
+  fails: z.array(z.string()),
+  warns: z.array(z.string()),
+  /** Nút có data-primary nằm trong 900 px đầu ở 1440 px; null khi trang không gắn data-primary. */
+  primaryAboveFold: z.boolean().nullable(),
+  /** Lỗi console và console.assert sai khi mở trang. */
+  consoleErrors: z.array(z.string()),
+});
+export type PageCheck = z.infer<typeof PageCheck>;
