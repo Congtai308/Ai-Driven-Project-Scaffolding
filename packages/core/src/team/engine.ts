@@ -11,7 +11,7 @@ import {
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../util';
 import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
-import { AiUnavailableError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
+import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
 
 /** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
 export interface TeamBudget {
@@ -74,7 +74,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
     // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
     if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
-    if (pauseReason) emit(pauseReason === 'ai' && aiDetail ? { kind: 'pause', reason: pauseReason, detail: aiDetail } : { kind: 'pause', reason: pauseReason });
+    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail });
+    else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
+    else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
     return { status, tokensIn, tokensOut, pauseReason };
   };
@@ -119,6 +121,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
+  let awaiting: AwaitUserError | undefined;
   let fatal = false;
   const checkBudget = () => {
     if (budget.maxTokens !== undefined && tokensIn + tokensOut > budget.maxTokens) stop ??= 'budget';
@@ -150,7 +153,11 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         emit({ kind: 'ticket.route', ticketId: tk.id, toTask: owner.id });
         repend(owner.id);
         for (const d of downstreamOf(tasks, owner.id)) repend(d);
-      } else if (tk.severity === 'critical') ticketsBlocked = true;
+      } else if (tk.severity === 'critical') {
+        // Hết vòng sửa mà còn phiếu nghiêm trọng: không chạy thêm việc phía sau (G1 không đạt).
+        ticketsBlocked = true;
+        stop ??= 'tickets';
+      }
     }
   };
 
@@ -254,6 +261,15 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         await Promise.all(writes);
         aiDetail ??= e.message;
         stop ??= 'ai';
+        r.status = 'pending';
+        return;
+      }
+      if (e instanceof AwaitUserError) {
+        // Chờ người dùng: dừng nhận việc mới, không tính lần thử.
+        r.attempt--;
+        await Promise.all(writes);
+        awaiting ??= e;
+        stop ??= 'review';
         r.status = 'pending';
         return;
       }

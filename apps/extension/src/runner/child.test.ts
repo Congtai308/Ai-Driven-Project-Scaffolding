@@ -93,3 +93,39 @@ describe('startRun dọn lần chạy cũ', () => {
     expect(await readdir(join(dir, '.aipso', 'runs'))).toEqual([second]);
   });
 });
+
+describe('startRun đội Agent thật (POC)', () => {
+  const ai = () => ({ mode: 'subscription' as const, models: MODEL_PRESETS.balanced, cacheDir: join(dir, 'llm-cache') });
+  const realCmd = () => ({ type: 'start' as const, projectDir: dir, untilStep: 'scaffold' as const, demo: false });
+  const seed = async (runMode: 'auto' | 'review') => {
+    const root = join(dir, '.aipso');
+    await mkdir(join(root, 'input'), { recursive: true });
+    await writeFile(join(root, 'project.json'), JSON.stringify({ schemaVersion: 1, id: '00000000-0000-4000-8000-000000000001', name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', aipsoVersion: '0.0.0', createdAt: '2026-12-04T00:00:00.000Z', steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' } }));
+    await writeFile(join(root, 'input', 'topic.json'), JSON.stringify({ name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'am-cung', autoUi: true }));
+    await writeFile(join(root, 'input', 'run-options.json'), JSON.stringify({ runMode, budgetTokens: null, budgetMinutes: null, workers: 3, buildAfterScaffold: false }));
+  };
+  const proposal = {
+    slug: 'quan-ca-phe', systemType: 'Bán hàng', summary: 'Web đặt món', goal: 'Khách tự đặt món',
+    features: [{ id: 'F01', name: 'Đặt món', description: 'Khách đặt món', module: 'orders', priority: 'Must' }],
+    roadmap: [], questions: [{ id: 'Q1', question: 'Có thanh toán online?', why: '', options: ['Có', 'Không'], suggested: 'Không' }],
+  };
+
+  it('chưa cấu hình AI → báo lỗi, không chạy', async () => {
+    await seed('auto');
+    const sent: RunnerMessage[] = [];
+    await startRun(realCmd(), { send: (m) => sent.push(m), control: { paused: false } });
+    expect(sent.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('Chưa cấu hình AI') });
+  });
+
+  it('"Có điểm duyệt": Spec Agent đề xuất rồi tạm dừng chờ bạn ở M2', async () => {
+    await seed('review');
+    const sent: RunnerMessage[] = [];
+    const providerFor = (model: string) => ({ name: 'claude-code' as const, model, complete: async () => ({ text: JSON.stringify(proposal), inputTokens: 100, outputTokens: 50 }) });
+    await startRun({ ...realCmd(), ai: ai() }, { send: (m) => sent.push(m), control: { paused: false }, providerFor });
+    expect(sent.at(-1)).toEqual({ type: 'done', status: 'paused' });
+    const pause = sent.find((m) => m.type === 'event' && m.event.kind === 'pause') as Extract<RunnerMessage, { type: 'event' }>;
+    expect(pause.event).toMatchObject({ reason: 'review', screen: 'M2' });
+    const saved = JSON.parse(await readFile(join(dir, '.aipso', 'spec', 'proposal.json'), 'utf8'));
+    expect(saved.data.features[0].name).toBe('Đặt món');
+  });
+});

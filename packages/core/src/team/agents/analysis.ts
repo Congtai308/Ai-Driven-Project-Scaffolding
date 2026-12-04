@@ -1,0 +1,186 @@
+import {
+  Acceptance,
+  ARTIFACT_PATHS,
+  Confirmed,
+  DomainModel,
+  Proposal,
+  SpecDoc,
+  type Answers,
+  type FeatureList,
+  type TopicFile,
+} from '@aipco/contracts';
+import { sha256, stableJson } from '../../util';
+import { AMBIGUOUS } from '../../validate';
+import { llmTask } from '../llm-task';
+import { AwaitUserError, type TeamTask } from '../types';
+
+/** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
+export interface TeamInput {
+  projectId: string;
+  topic: TopicFile;
+  /** Nội dung tài liệu yêu cầu đọc được (đã cắt gọn); tài liệu chưa đọc được thì text rỗng. */
+  docs: { name: string; text: string }[];
+  /** Bộ chức năng người dùng sửa ở M2. */
+  features: FeatureList | null;
+  answers: Answers | null;
+  runMode: 'auto' | 'review';
+}
+
+/** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */
+export const ANALYSIS_PROMPTS = {
+  propose: 'spec-propose.v2',
+  spec: 'spec-requirements.v2',
+  domain: 'domain.v2',
+  accept: 'acceptance.v2',
+} as const;
+
+const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
+- Stack cố định: React, NestJS, Prisma, PostgreSQL, Docker. Không đề xuất hay hỏi về công nghệ.
+- Viết tiếng Việt, ngắn gọn, cụ thể. Mã kỹ thuật (module, tên trường) bằng tiếng Anh.
+- Không dùng từ mơ hồ (nhanh, dễ dùng, thân thiện, phù hợp, hợp lý, tối ưu, hiệu quả, linh hoạt, đẹp, đơn giản, một số, khoảng, v.v., nếu cần): thay bằng số đo hoặc hành vi kiểm chứng được.
+- Tuyệt đối không viết các chữ "tùy chọn", "nếu cần", "TBD", "TODO", "v.v." ở bất kỳ đâu, kể cả câu hỏi và đáp án (Validator chặn): phần chọn thêm thì viết "lựa chọn thêm" hoặc nêu cụ thể.`;
+
+/**
+ * Chuỗi nào chứa chữ Validator bộ khung cấm (tùy chọn, nếu cần, TBD, TODO, v.v.), kèm đường dẫn trong dữ liệu.
+ * Dùng làm cổng ngay sau Agent viết ra, để sửa tại nguồn thay vì trượt ở G3.
+ */
+export function bannedIn(data: unknown, path = ''): string[] {
+  if (typeof data === 'string') return AMBIGUOUS.test(data) ? [`${path}: "${data.slice(0, 80)}"`] : [];
+  if (Array.isArray(data)) return data.flatMap((v, i) => bannedIn(v, path ? `${path}.${i}` : String(i)));
+  if (data && typeof data === 'object') return Object.entries(data).flatMap(([k, v]) => bannedIn(v, path ? `${path}.${k}` : k));
+  return [];
+}
+const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
+
+const topicData = (input: TeamInput) => ({
+  deTai: { ten: input.topic.name, moTa: input.topic.description },
+  nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: input.topic.source.system } : { taiLieu: input.docs },
+});
+
+/** Spec Agent, lượt 1: đề xuất bộ chức năng, lộ trình và câu hỏi định hướng (FR-02, FR-04, FR-46, FR-49). */
+export function proposeTask(input: TeamInput): TeamTask<Proposal> {
+  return llmTask({
+    id: 'propose',
+    agent: 'spec',
+    step: 'analyze',
+    inputs: [],
+    output: { kind: 'proposal', path: ARTIFACT_PATHS.proposal, schema: Proposal },
+    gate: bannedGate,
+    promptVersion: ANALYSIS_PROMPTS.propose,
+    maxTokens: 16_000,
+    pick: () => topicData(input),
+    system: `${COMMON}
+
+VAI TRÒ: Spec Agent, lượt đề xuất.
+NHIỆM VỤ: từ đề tài và nguồn (tài liệu yêu cầu hoặc loại hệ thống trong bộ tri thức), đề xuất:
+- slug (kebab-case không dấu), systemType (loại hệ thống), summary (1 câu), goal (mục tiêu đo được).
+- features: bộ chức năng chính, mã F01, F02… liên tục. Mỗi chức năng: name (động từ + đối tượng, một hành vi), description 1 câu, module (kebab-case theo nhóm nghiệp vụ: auth, catalog, orders…), priority Must/Should/Could. Web có tài khoản thì luôn có chức năng đăng ký và đăng nhập ở module auth. Có tài liệu thì mọi chức năng trong tài liệu đều phải có. Không giới hạn số chức năng nhưng không thêm chức năng ngoài phạm vi đề tài.
+- roadmap: 3–8 chức năng giai đoạn sau, dependsOn là mã F liên quan.
+- questions: tối đa 6 câu hỏi định hướng đáng hỏi nhất (vai trò, quy mô, điểm khác biệt, ràng buộc, dữ liệu chính, thanh toán) mà không hỏi thì phải đoán. Mã Q1, Q2…; mỗi câu 2–4 options; suggested là một trong options; why nêu thông tin còn thiếu. Đề tài đã đủ rõ thì hỏi ít câu hơn.`,
+  });
+}
+
+/**
+ * Chốt bộ chức năng và câu trả lời (M2, khóa stack FR-06). "Agent tự quyết": dùng đề xuất và đáp án đề xuất.
+ * "Có điểm duyệt": chờ người dùng xác nhận ở M2; đề xuất đổi thì phải xác nhận lại.
+ */
+export function confirmTask(input: TeamInput): TeamTask<Confirmed> {
+  return {
+    id: 'confirm',
+    agent: 'orchestrator',
+    step: 'analyze',
+    inputs: ['proposal'],
+    output: { kind: 'confirmed', path: ARTIFACT_PATHS.confirmed, schema: Confirmed },
+    run: async (ctx) => {
+      const p = ctx.inputs.proposal as Proposal;
+      const hash = sha256(stableJson(p));
+      const mine = input.answers && input.answers.proposalHash === hash && input.answers.stackLocked ? input.answers : null;
+      if (!mine && input.runMode === 'review') {
+        throw new AwaitUserError('M2', 'Spec Agent đã đề xuất bộ chức năng. Xem lại, trả lời câu hỏi và khóa stack ở màn "Chức năng & hỏi lại" để chạy tiếp.');
+      }
+      return {
+        features: mine && input.features?.features.length ? input.features.features : p.features,
+        answers: p.questions.map((q) => ({ id: q.id, question: q.question, options: q.options, suggested: q.suggested, answer: mine?.answers[q.id] ?? q.suggested })),
+        stackLocked: true,
+        by: mine ? 'user' : 'auto',
+      };
+    },
+  };
+}
+
+/** Spec Agent, lượt 2: requirements và yêu cầu phi chức năng (FR-03, FR-48). */
+export function specTask(input: TeamInput): TeamTask<SpecDoc> {
+  return llmTask({
+    id: 'spec',
+    agent: 'spec',
+    step: 'analyze',
+    inputs: ['proposal', 'confirmed'],
+    output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
+    gate: bannedGate,
+    promptVersion: ANALYSIS_PROMPTS.spec,
+    maxTokens: 48_000,
+    pick: (i) => {
+      const p = i.proposal as Proposal;
+      const c = i.confirmed as Confirmed;
+      return { ...topicData(input), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap };
+    },
+    system: `${COMMON}
+
+VAI TRÒ: Spec Agent, lượt viết requirements (theo ISO/IEC/IEEE 29148).
+NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu trả lời làm rõ.
+- id R01, R02… liên tục; featureId là mã F của chức năng; chức năng nào cũng có ít nhất một requirement.
+- Mỗi requirement chỉ một hành vi (tên không chứa "và", "hoặc", dấu phẩy).
+- roles: mã vai trò ROLE-… viết HOA (ROLE-GUEST cho người chưa đăng nhập, ROLE-CUSTOMER, ROLE-STAFF, ROLE-ADMIN hoặc vai trò nghiệp vụ khác). Dùng thống nhất một mã cho một vai trò.
+- story: "Là <vai trò>, tôi muốn <việc> để <lợi ích>".
+- preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
+- fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
+- Chỗ mơ hồ tự chọn mặc định hợp lý và ghi vào constraints dạng "Mặc định: …".
+- nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…`,
+  });
+}
+
+/** Agent Mô hình nghiệp vụ (FR-47). */
+export function domainTask(): TeamTask<DomainModel> {
+  return llmTask({
+    id: 'domain',
+    agent: 'domain',
+    step: 'analyze',
+    inputs: ['confirmed', 'spec'],
+    output: { kind: 'domain', path: ARTIFACT_PATHS.domain, schema: DomainModel },
+    gate: bannedGate,
+    promptVersion: ANALYSIS_PROMPTS.domain,
+    maxTokens: 32_000,
+    pick: (i) => ({ chucNang: (i.confirmed as Confirmed).features, requirements: (i.spec as SpecDoc).requirements }),
+    system: `${COMMON}
+
+VAI TRÒ: Agent Mô hình nghiệp vụ.
+NHIỆM VỤ: từ requirements, lập mô hình nghiệp vụ có mã chuẩn.
+- roles: MỌI mã ROLE- xuất hiện trong requirements; kind: guest (chưa đăng nhập), customer (người dùng cuối có tài khoản), staff (nhân viên vận hành), admin (quản trị hệ thống).
+- entities: mã ENT-… viết HOA (ENT-ORDER, ENT-ORDER_ITEM); module là module của chức năng sở hữu dữ liệu; fields camelCase, không liệt kê id và thời điểm tạo/sửa; type ∈ text|longtext|int|money|bool|datetime|enum|ref; rule ghi độ dài, định dạng, các giá trị enum, hoặc mã ENT- được tham chiếu (với ref).
+- permissions: với MỖI requirement, liệt kê các vai trò được phép (role, requirement).
+- rules: quy tắc nghiệp vụ mã BR-01… có số cụ thể, gắn requirement liên quan.
+- states: vòng đời trạng thái (mã ST-…) cho entity có trạng thái; trạng thái đầu tiên là trạng thái khởi tạo, mọi trạng thái khác phải có ít nhất một chuyển vào; transitions ghi vai trò (by) và requirement.`,
+  });
+}
+
+/** Agent Tiêu chí chấp nhận (FR-50). */
+export function acceptTask(): TeamTask<Acceptance> {
+  return llmTask({
+    id: 'accept',
+    agent: 'accept',
+    step: 'analyze',
+    inputs: ['spec', 'domain'],
+    output: { kind: 'acceptance', path: ARTIFACT_PATHS.acceptance, schema: Acceptance },
+    gate: bannedGate,
+    promptVersion: ANALYSIS_PROMPTS.accept,
+    maxTokens: 48_000,
+    pick: (i) => ({ requirements: (i.spec as SpecDoc).requirements, vaiTro: (i.domain as DomainModel).roles, quyTac: (i.domain as DomainModel).rules }),
+    system: `${COMMON}
+
+VAI TRÒ: Agent Tiêu chí chấp nhận.
+NHIỆM VỤ: viết kịch bản Given/When/Then đủ trường hợp.
+- MỖI requirement có ít nhất: 1 kịch bản happy (luồng thuận), 1 kịch bản error cho mỗi lỗi trong errors (Then chứa đúng thông báo nguyên văn), 1 kịch bản edge (giá trị biên theo constraints).
+- id dạng AC-R01-1, AC-R01-2…; given/when/then cụ thể, có dữ liệu mẫu (email, số lượng, giá).
+- flows: mỗi vai trò một luồng màn hình dạng khung chữ (trang → thao tác → trang).`,
+  });
+}

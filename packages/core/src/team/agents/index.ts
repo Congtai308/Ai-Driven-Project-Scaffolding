@@ -1,0 +1,40 @@
+import type { Approvals } from '@aipco/contracts';
+import type { TeamTask } from '../types';
+import { acceptTask, confirmTask, domainTask, proposeTask, specTask, type TeamInput } from './analysis';
+import { archTask } from './arch';
+import { approveDesignTask, designTask, scaffoldTask, type ScaffoldWriter } from './build';
+import { criticTask } from './critic';
+
+export * from './analysis';
+export * from './arch';
+export * from './build';
+export * from './convert';
+export * from './critic';
+
+export interface AipsoTeamOptions {
+  input: TeamInput;
+  approvals: Approvals;
+  writer: ScaffoldWriter;
+  /** Thư mục stack-packs (bản .vsix đóng gói kèm). */
+  packsDir?: string;
+}
+
+/**
+ * Đội Agent thật, bản POC theo SRS: phân tích (Spec đề xuất → chốt ở M2 → Spec viết requirements → Mô hình nghiệp vụ
+ * → Tiêu chí chấp nhận → Phản biện, cổng G1) → thiết kế (Kiến trúc G2a → thiết kế module G2 → điểm duyệt) → dựng khung (G3).
+ * Agent Trích xuất, UX/UI, Agent sửa khung và Build chưa có trong bản này.
+ */
+export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
+  return [
+    proposeTask(o.input),
+    confirmTask(o.input),
+    specTask(o.input),
+    domainTask(),
+    acceptTask(),
+    criticTask(),
+    archTask(),
+    designTask(o.input, o.packsDir),
+    approveDesignTask(o.input, o.approvals),
+    scaffoldTask(o.input, o.writer, o.packsDir),
+  ] as TeamTask[];
+}

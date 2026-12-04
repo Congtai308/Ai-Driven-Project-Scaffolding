@@ -4,6 +4,7 @@
 !dist/runner.cjs
 !dist/webview.js
 !dist/webview.css
+!dist/stack-packs/**
 !media/**
 !README.md
 !CHANGELOG.md

@@ -1,12 +1,14 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, NewProjectState, ProjectSummary, TeamSnapshot, UsageReport } from '@aipco/contracts';
+import type { AiStatus, NewProjectState, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
 import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
+import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
+import { renderResult } from './result-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -19,6 +21,7 @@ type Incoming =
   | { type: 'projects.list'; projects: ProjectSummary[] }
   | { type: 'm1.state'; state: NewProjectState }
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
+  | { type: 'project.view'; view: ProjectView | null }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -79,6 +82,8 @@ let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
 let range: UsageRange = 14;
+let view: ProjectView | null = null;
+let m2d: M2Draft | null = null;
 const post = (m: unknown) => vscode.postMessage(m);
 const loading = (text: string) => el('p', { class: 'muted' }, text);
 
@@ -192,10 +197,58 @@ function aiView(): HTMLElement {
 
 function teamView(): HTMLElement {
   const box = el('section', { class: 'team-box' });
-  box.innerHTML = team ? renderTeam(team) : '<p class="muted">Đang tải…</p>';
+  // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
+  box.innerHTML = team ? renderTeam(team, view) : '<p class="muted">Đang tải…</p>';
   box.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
-    if (b) vscode.postMessage({ type: b.dataset.action });
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (b && !b.disabled) vscode.postMessage({ type: b.dataset.action });
+  });
+  return box;
+}
+
+/* M2 Chức năng & hỏi lại */
+function m2View(): HTMLElement {
+  const box = el('section', { class: 'm2-box' });
+  box.innerHTML = renderM2(view, m2d);
+  box.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!m2d) return;
+    if (t.dataset.keep) m2d.removed = t.checked ? m2d.removed.filter((x) => x !== t.dataset.keep) : [...m2d.removed, t.dataset.keep];
+    else if (t.dataset.q) m2d.answers[t.dataset.q] = t.value;
+    else if (t.matches('[data-lock]')) m2d.locked = t.checked;
+    else if (t.matches('[data-added]')) m2d.added = t.value;
+    screen('M2');
+  });
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (!b || b.disabled || !m2d || !view?.proposal) return;
+    const added = box.querySelector<HTMLTextAreaElement>('[data-added]');
+    if (added) m2d.added = added.value;
+    if (b.dataset.action === 'm2.suggest') {
+      for (const q of view.proposal.data.questions) m2d.answers[q.id] = q.suggested;
+      screen('M2');
+    } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true });
+  });
+  return box;
+}
+
+/* M4 Kết quả */
+function resultView(): HTMLElement {
+  const box = el('section', { class: 'm4-box' });
+  box.innerHTML = renderResult(view);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
+    else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
   });
   return box;
 }
@@ -217,6 +270,14 @@ function screen(id: string): void {
   }
   if (id === 'M1') {
     app.replaceChildren(head, newProjectView());
+    return;
+  }
+  if (id === 'M2') {
+    app.replaceChildren(head, m2View());
+    return;
+  }
+  if (id === 'M4') {
+    app.replaceChildren(head, resultView());
     return;
   }
   if (id === 'M7') {
@@ -250,6 +311,12 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'usage.report' && 'report' in m) {
     usage = { report: m.report, ai: m.ai };
     if (document.body.dataset.screen === 'M7') screen('M7');
+  } else if (m.type === 'project.view' && 'view' in m) {
+    view = m.view;
+    if (view?.proposal && m2d?.hash !== view.proposal.hash) m2d = m2Draft(view);
+    else if (!view?.proposal) m2d = null;
+    const cur = document.body.dataset.screen;
+    if (cur === 'M2' || cur === 'M3' || cur === 'M4') screen(cur);
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);

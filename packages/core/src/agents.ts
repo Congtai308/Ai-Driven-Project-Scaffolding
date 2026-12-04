@@ -50,6 +50,8 @@ export async function dataAgent(
   input: ProjectInput,
   analysis: In<typeof RequirementAnalysis>,
   answers: Record<string, string>,
+  /** Ngữ cảnh thêm (đội Agent extension: mô hình nghiệp vụ của Agent Mô hình nghiệp vụ). Không có thì prompt như cũ. */
+  extra: Record<string, unknown> = {},
 ): Promise<In<typeof DataDesign>> {
   return structured(deps, {
     agent: 'data',
@@ -64,7 +66,7 @@ NHIỆM VỤ: thiết kế enum, entity, seed cho các yêu cầu đã chốt.
 - seed.accounts: ít nhất 1 ADMIN và 2 khách hàng; mật khẩu dạng "Admin@123", "User@123".
 - seed.records: liệt kê ĐẦY ĐỦ từng bản ghi với id tăng từ 1 (không viết "…"), đủ để mỗi edge case có dữ liệu thử (ví dụ hàng hết, bản ghi bị ẩn, đơn của người khác).
 - seed.rules: quy tắc thứ tự/thời gian tạo nếu test phụ thuộc.`,
-    user: JSON.stringify({ project: input, requirements: analysis.requirements, roles: analysis.roles, modules: analysis.modules, answers }),
+    user: JSON.stringify({ project: input, requirements: analysis.requirements, roles: analysis.roles, modules: analysis.modules, answers, ...extra }),
     maxTokens: 32000,
   });
 }
@@ -76,8 +78,9 @@ export async function interfaceAgent(
   data: In<typeof DataDesign>,
   answers: Record<string, string>,
   ports: { api: string; frontend: string },
+  extra: Record<string, unknown> = {},
 ): Promise<In<typeof InterfaceDesign>> {
-  const context = { project: input, requirements: analysis.requirements, roles: analysis.roles, modules: analysis.modules, enums: data.enums, entities: data.entities, seed: data.seed, answers };
+  const context = { project: input, requirements: analysis.requirements, roles: analysis.roles, modules: analysis.modules, enums: data.enums, entities: data.entities, seed: data.seed, answers, ...extra };
   // Lượt 1: hợp đồng API
   const apiPart = await structured(deps, {
     agent: 'interface-api',

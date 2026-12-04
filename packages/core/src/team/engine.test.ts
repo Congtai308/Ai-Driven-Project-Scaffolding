@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sha256, stableJson } from '../util';
 import { levelFor, runTeam, type TeamOptions } from './engine';
 import { MemoryStore } from './memory-store';
-import { AiUnavailableError, RateLimitError, type AgentContext, type TeamTask } from './types';
+import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 
@@ -183,6 +183,30 @@ describe('runTeam', () => {
     const { res, events } = await go([spec, critic]);
     expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
     expect(of(events, 'ticket.route')).toHaveLength(2);
+  });
+
+  it('phiếu critical quá 2 vòng thì không chạy thêm việc phía sau', async () => {
+    let n = 0;
+    let after = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const critic = task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'thiếu', detail: '' }); return { v: 1 }; } });
+    const arch = task('arch', ['review'], { step: 'design', run: async () => { after++; return { v: 1 }; } });
+    const { res } = await go([spec, critic, arch], { concurrency: 1 });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+    expect(after).toBe(0);
+  });
+
+  it('AwaitUserError: tạm dừng chờ người dùng, không tính lần thử, chạy tiếp được', async () => {
+    const store = new MemoryStore();
+    let ok = false;
+    const a = task('a', [], { run: async () => { if (!ok) throw new AwaitUserError('M2', 'Chờ bạn xác nhận chức năng'); return { v: 1 }; } });
+    const first = await go([a, task('b', ['a'])], {}, store);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'review' });
+    expect(of(first.events, 'pause')).toMatchObject([{ reason: 'review', detail: 'Chờ bạn xác nhận chức năng', screen: 'M2' }]);
+    expect(of(first.events, 'retry')).toHaveLength(0);
+    ok = true;
+    const again = await go([a, task('b', ['a'])], {}, store);
+    expect(again.res.status).toBe('done');
   });
 
   it('RateLimitError: chờ retryAfterMs, giảm concurrency, attempt không tăng', async () => {
