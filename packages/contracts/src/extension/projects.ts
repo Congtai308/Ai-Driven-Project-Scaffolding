@@ -65,9 +65,13 @@ export const RunOptions = z.object({
 });
 export type RunOptions = z.infer<typeof RunOptions>;
 
+/** Luật tên dự án ở đầu vào: tên đi vào giao diện, tên repo, tiêu đề mockup nên chặn ký tự đặc biệt từ đây. */
+export const PROJECT_NAME_RULE = "Tên đề tài chỉ gồm chữ (có dấu), số, khoảng trắng và các dấu - . , ( ) ', dài 2–80 ký tự.";
+const ProjectName = z.string().trim().min(2, PROJECT_NAME_RULE).max(80, PROJECT_NAME_RULE).regex(/^[\p{L}\p{M}\p{N} .,()'-]+$/u, PROJECT_NAME_RULE);
+
 /** Form M1 gửi lên extension; extension kiểm lại bằng schema này. */
 export const NewProjectForm = z.object({
-  topic: TopicFile.omit({ source: true }),
+  topic: TopicFile.omit({ source: true }).extend({ name: ProjectName }),
   source: z.discriminatedUnion('kind', [
     /** Đường dẫn tuyệt đối người dùng chọn qua hộp thoại của editor. */
     z.object({ kind: z.literal('docs'), paths: z.array(z.string().min(1)).min(1, 'Chọn ít nhất một tài liệu yêu cầu') }),
