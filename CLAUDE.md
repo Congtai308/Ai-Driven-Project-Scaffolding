@@ -12,7 +12,7 @@
 > - Dữ liệu nằm trong `.aipso/` của dự án (input, spec, design, modules, issues, requests, runs, metrics), **không dùng Postgres/Redis cho AIPSO**. Sao lưu vào globalStorage. Không có bí mật trong `.aipso/`.
 > - AI: `aipso.ai.mode` = `subscription` (gói Claude trên máy) hoặc `apiKey` (SecretStorage). GitHub dùng đăng nhập có sẵn của VS Code, không cần PAT.
 > - Kiểm tra môi trường lúc mở extension, có nút "Cài giúp tôi" cho Claude Code, Git, Node. Docker chỉ kiểm tra và báo.
-> - Dùng lại nguyên `packages/core`, `blueprint`, `llm`, `contracts`, `stack-packs`. `apps/api`, `apps/worker`, `apps/web`, `packages/db` giữ trong repo làm hướng phát triển (bản web).
+> - Dùng lại nguyên `packages/core`, `blueprint`, `llm`, `contracts`, `stack-packs`. Bản web (`apps/api`, `apps/worker`, `apps/web`, `packages/db`, docker-compose) **đã xóa 04/12/2026**; mã cũ còn trong lịch sử git (Build Agent bản web: `git show bccc7c0:apps/worker/src/build/run-build.ts`).
 > - Build website phải đạt 5/5 lần với đề mẫu cơ bản và 3/3 lần với đề mẫu chuẩn (NFR-13). Mockup extension mới (giống bộ web đã duyệt): `docs/mockups/extension/`.
 
 ---
@@ -49,26 +49,16 @@
 
 ---
 
-## 3. Chạy AIPCO
+## 3. Chạy AIPSO
 
-**Cần:** Node 22, Docker Desktop đang mở. Thư mục làm việc phải ghi được (máy Windows của tác giả: dùng `D:\projects`, ổ D đã cấp quyền Modify).
+**Cần:** Node 22. Thư mục làm việc phải ghi được (máy Windows của tác giả: dùng `D:\projects`, ổ D đã cấp quyền Modify).
 
-```bash
-cp .env.example .env        # Windows: Copy-Item .env.example .env   (mặc định LLM_PROVIDER=mock)
-npm run setup               # npm ci → build → docker (Postgres :5433, Redis :6379) → migrate
-npm run start               # API :4100 · worker · web :5173
-```
-- Lần sau: mở Docker Desktop → `npm run db:up` → `npm run start`.
-- Web: http://localhost:5173 (Dự án mới → *Điền mẫu web bán hàng*) · Dashboard: http://localhost:5173/dashboard
-- Dev có hot reload: `npm run dev`.
-- CLI không cần DB/Redis: `npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`).
-- Extension: `npm run package:ext` tạo `apps/extension/dist/aipso.vsix`; test `npm test -w aipso`. Kiến trúc: `docs/architecture/EXTENSION-ARCHITECTURE.md`.
+- Extension: `npm ci` → `npm run package:ext` tạo `apps/extension/dist/aipso.vsix`; chạy thử `npm run dev:ext` rồi F5; test `npm test -w aipso`. Kiến trúc: `docs/architecture/EXTENSION-ARCHITECTURE.md`.
+- CLI không cần AI: `npm run build:packages && npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`). Biến môi trường của CLI: `.env.example`.
 - Agent tổng (đội Agent): `packages/core/src/team/` (export `@aipco/core/team`). Cách từng Agent hoạt động: `docs/agents/`, sinh từ `packages/core/src/team/profiles.ts` bằng `npm run agents:doc` (sửa hồ sơ hoặc hằng số điều phối thì chạy lại, test kiểm khớp). Agent thật dùng AI viết bằng `llmTask()` (`packages/core/src/team/llm-task.ts`): chỉ cần `system`, `promptVersion`, `schema`, `pick`. Đội Agent thật bản POC theo SRS (S2-05): `packages/core/src/team/agents/` (`aipsoTasks()`, kiểu dữ liệu ở `packages/contracts/src/extension/artifacts.ts`); người làm Agent theo sheet thay phần ruột của việc mình, giữ kiểu dữ liệu và mã chuẩn.
-- Build Agent: biến `BUILD_*` trong `.env` (xem `.env.example`). `BUILDS_DIR` phải không dấu và nằm ngoài repo (máy tác giả: `D:/projects/aipco-builds`). Thử không tốn tiền: `BUILD_AGENT_CMD=node <đường dẫn tuyệt đối>/apps/worker/src/build/__fixtures__/fake-agent.mjs`. Thiết kế: `docs/superpowers/specs/2026-11-24-build-agent-design.md`.
-- **Test Agent tạm tắt** (25/11/2026, theo mentor): `TEST_AGENT_ENABLED=false` (mặc định của worker) → gói không có test nghiệm thu, Build Agent chỉ chấm lint/typecheck/build/test. Bật lại: `TEST_AGENT_ENABLED=true`. CLI/golden không đặt biến thì vẫn chạy Test Agent.
+- **Test Agent tạm tắt** (25/11/2026, theo mentor): đội Agent của extension không sinh test nghiệm thu. CLI/golden vẫn chạy Test Agent.
 - Tài liệu nộp mentor (25/11/2026): `docs/SRS-AIPSO-v1.0.docx`, `docs/KE-HOACH-THUC-HIEN-AIPSO.docx`, `docs/PHAN-CONG-AIPSO.xlsx`; mockup chờ duyệt ở `docs/mockups/`. Nguồn ý tưởng chuẩn: `docs/MO-TA-DE-TAI-NHOM4-v9.docx`.
-- AI thật, **không cần API key**: `LLM_PROVIDER=claude-code` (Spec/Design/Test Agent gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập). Muốn tính tiền qua API: `CLAUDE_USE_API_KEY=true` + `ANTHROPIC_API_KEY`, hoặc `LLM_PROVIDER=anthropic`.
-- AI qua API: trong `.env` đặt `LLM_PROVIDER=anthropic|openai`, `LLM_MODEL=<id chính xác>`, API key, `LLM_PRICES` (đơn giá USD/1M token theo tiền tố model, để Dashboard tính chi phí). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
+- AI thật, **không cần API key**: `aipso.ai.mode = subscription` (extension) hoặc `LLM_PROVIDER=claude-code` (CLI) gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập. AI qua API: `aipso.ai.mode = apiKey` (key trong SecretStorage) hoặc `LLM_PROVIDER=anthropic|openai` + `LLM_MODEL` + API key (CLI). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
 
 **Kiểm tra trước khi giao:** `npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
 
@@ -79,31 +69,24 @@ npm run start               # API :4100 · worker · web :5173
 ```
 aipco-app/
 ├── apps/
-│   ├── extension/  Extension VS Code/Antigravity (esbuild 1 file CJS): khung bên aipso.sidebar, tab chính dùng chung + tab riêng M3/M8,
-│   │               store/ (.aipso/ ghi an toàn, run.lock), env/ (kiểm tra môi trường), panels/ (router thông điệp kiểm zod),
-│   │               runner/ (RunnerHost fork dist/runner.cjs chạy Agent tổng ở tiến trình con)
-│   ├── api/        NestJS 11 (CJS) :4100 – projects (tạo/phân tích/xác nhận khóa stack), runs (SSE tiến độ, xem file, tải ZIP),
-│   │               metrics (Dashboard: /metrics/summary, /projects/:id/build-reports)
-│   ├── worker/     BullMQ – job analyze / generate; ghi agent_steps, run_events; gắn .aipco/project.json vào gói
-│   └── web/        React 19 + Vite + Tailwind 4 + TanStack Query :5173 – ProjectsPage, NewProjectPage, ProjectPage (RunView,
-│                   BuildReportsCard), DashboardPage (KPI 2 chặng, biểu đồ, bảng theo Agent / lần sinh / build)
+│   └── extension/  Extension VS Code/Antigravity (esbuild 1 file CJS): khung bên aipso.sidebar, tab chính dùng chung + tab riêng M3/M8,
+│                   store/ (.aipso/ ghi an toàn, run.lock), env/ (kiểm tra môi trường), panels/ (router thông điệp kiểm zod),
+│                   runner/ (RunnerHost fork dist/runner.cjs chạy Agent tổng ở tiến trình con)
 ├── packages/
 │   ├── blueprint/  zod schema Blueprint + partials (ProjectInput, RequirementAnalysis, DataDesign, InterfaceApi/Ui, TestPlan)
 │   │               catalog S1–S6, assembleBlueprint (khóa stack), testBatches, fixtures/ecommerce (mẫu 41 chức năng)
-│   ├── contracts/  DTO dùng chung web ↔ api (gồm BuildReportBody, MetricsSummaryDto)
+│   ├── contracts/  kiểu dữ liệu dùng chung (extension/: thông điệp webview, artifact .aipso/, cài đặt)
 │   ├── llm/        Provider Anthropic (streaming) / OpenAI / Mock, structured() (zod + retry + dừng khi bị cắt), cache, TokenMeter
-│   ├── db/         Drizzle + pg: projects, blueprint_versions, runs, agent_steps, run_events, llm_cache, build_reports
 │   └── core/       agents.ts (prompt có phiên bản *.v2), pipeline.ts (analyze/design/build), generate.ts (sinh gói tất định),
 │                   render/ (docs, design, project files), scaffold/s1.ts (code khung), tests/ (Test Compiler + runtime),
 │                   assemble/ (tasks theo làn, PROMPT.md), validate.ts, package.ts (zip), cli.ts
 ├── stack-packs/    core · fe-react · be-nestjs · db-postgres-prisma · combos/react-nestjs-postgres (S1)
 │                   pack.json = phiên bản chốt, quyền Claude Code, forbidden-patterns, lưu ý phiên bản, lệnh chuẩn
 │                   files/ = file copy/eta template vào gói (scripts/, .claude/agents|skills, rules/, frontend/, backend/, .devcontainer/)
-├── examples/       đầu vào mẫu cho luồng AI thật
-└── docker-compose.yml  Postgres 16.4 (:5433) + Redis 7.2.5
+└── examples/       đầu vào mẫu cho luồng AI thật
 ```
 
-**Stack của AIPCO:** TypeScript monorepo npm workspaces · NestJS 11.2 · React 19.2 + Vite 8.3 · Drizzle 0.45 + pg · BullMQ 5.81 · zod 4.6 (locale vi) · tsup 8.5 (ESM+CJS) · vitest 5 · eta 4.6 · yazl 3.3 · @anthropic-ai/sdk · openai.
+**Stack của AIPSO:** TypeScript monorepo npm workspaces · VS Code extension API (esbuild) · zod 4.6 (locale vi) · tsup 8.5 (ESM+CJS) · vitest 5 · eta 4.6 · yazl 3.3 · @anthropic-ai/sdk · openai.
 
 ---
 
