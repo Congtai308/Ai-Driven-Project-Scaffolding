@@ -11,11 +11,12 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { demoTasks, runTeam, type TeamControl, type TeamTask } from '@aipco/core/team';
+import { aipsoTasks, demoTasks, runTeam, type TeamBudget, type TeamControl, type TeamTask } from '@aipco/core/team';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
 import { createRunStore } from './run-store.js';
 import { teamLlm, type ProviderFor } from './ai.js';
+import { fsScaffoldWriter, loadTeamInput } from './team-input.js';
 
 export type StartDeps = {
   send: (m: RunnerMessage) => void;
@@ -67,9 +68,16 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       };
       await store.init(project);
     }
-    if (!cmd.demo) throw new Error('Đội Agent thật chưa có trong bản này; dùng "Chạy thử đội Agent".');
-
-    const tasks = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
+    let tasks: TeamTask[];
+    let budget: TeamBudget | undefined;
+    if (cmd.demo) tasks = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
+    else {
+      // Đội Agent thật (bản POC theo SRS): cần AI; đầu vào đọc từ .aipso/input/.
+      if (!cmd.ai) throw new Error('Chưa cấu hình AI. Mở "Kiểm tra môi trường" để chọn gói Claude hoặc API key.');
+      const loaded = await loadTeamInput(store, project);
+      budget = loaded.budget;
+      tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir });
+    }
     const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
     const runId = newRunId(now());
     const run: RunFile = { id: runId, startedAt: now().toISOString(), finishedAt: null, status: 'running', fromStep: nextStep(project.steps) ?? 'analyze', tokensIn: 0, tokensOut: 0 };
@@ -90,6 +98,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       store: createRunStore(store),
       clock: { now: () => now().getTime(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
       untilStep: cmd.untilStep,
+      budget,
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });

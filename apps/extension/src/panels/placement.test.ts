@@ -53,6 +53,9 @@ function deps(trusted = true) {
     m1: (a) => { calls.push(`m1:${a}`); },
     createProject: () => { calls.push('create'); },
     saveLimits: (l) => { calls.push(`limits:${l.monthlyTokens}`); },
+    confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
+    approveDesign: () => { calls.push('approve'); },
+    openResult: (t) => { calls.push(`result:${t}`); },
   };
   return { d, calls };
 }
@@ -124,6 +127,27 @@ describe('routeMessage', () => {
     const untrusted = deps(false);
     await routeMessage({ type: 'm1.create', draft: {} }, untrusted.d);
     expect(untrusted.calls[0]).toMatch(/^error:.*Workspace Trust/);
+  });
+  it('M2 xác nhận và Duyệt thiết kế cần Workspace Trust; M4 mở kết quả thì không', async () => {
+    const feature = { id: 'F01', name: 'Đặt món', description: '', module: 'orders', priority: 'Must' };
+    const ok = deps(true);
+    await routeMessage({ type: 'm2.confirm', features: [feature], answers: { Q1: 'Có' }, stackLocked: true }, ok.d);
+    await routeMessage({ type: 'design.approve' }, ok.d);
+    await routeMessage({ type: 'result.open', target: 'prompt' }, ok.d);
+    expect(ok.calls).toEqual(['m2:1:{"Q1":"Có"}', 'approve', 'result:prompt']);
+    const no = deps(false);
+    await routeMessage({ type: 'm2.confirm', features: [feature], answers: {}, stackLocked: true }, no.d);
+    await routeMessage({ type: 'design.approve' }, no.d);
+    await routeMessage({ type: 'result.open', target: 'folder' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:/);
+    expect(no.calls[1]).toMatch(/^error:/);
+    expect(no.calls[2]).toBe('result:folder');
+  });
+  it('M2 chưa khóa stack hoặc không có chức năng nào: bỏ qua', async () => {
+    const { d, calls } = deps(true);
+    await routeMessage({ type: 'm2.confirm', features: [], answers: {}, stackLocked: true }, d);
+    await routeMessage({ type: 'm2.confirm', features: [{ id: 'F01', name: 'x', description: '', module: 'a', priority: 'Must' }], answers: {}, stackLocked: false }, d);
+    expect(calls.every((c) => c.startsWith('log:'))).toBe(true);
   });
   it('ready gửi trạng thái, env.recheck chạy kiểm tra lại', async () => {
     const { d, calls } = deps();

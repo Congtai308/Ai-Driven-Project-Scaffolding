@@ -28,6 +28,16 @@ describe('ClaudeCodeProvider phân loại lỗi', () => {
     expect((e as LlmRateLimitError).retryAfterMs).toBeGreaterThan(100_000);
   });
 
+  it('chạm giới hạn 5 giờ hoặc tuần của gói (câu thật của CLI) → không dùng được tới giờ mở lại, báo giờ mở lại', async () => {
+    const real = "You've hit your 5-hour limit · resets 1:40pm (Asia/Ho_Chi_Minh)";
+    const p = new ClaudeCodeProvider({ run: cli(errJson(real), 1) });
+    const e = await p.complete(req).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(LlmUnavailableError);
+    expect((e as Error).message).toMatch(/hết hạn mức.*resets 1:40pm/s);
+    const weekly = new ClaudeCodeProvider({ run: cli(errJson("You've hit your weekly limit · resets Mon 9am"), 1) });
+    await expect(weekly.complete(req)).rejects.toBeInstanceOf(LlmUnavailableError);
+  });
+
   it('API Error 429 → 429 không có giờ mở lại', async () => {
     const p = new ClaudeCodeProvider({ run: cli(errJson('API Error: 429 rate_limit_error'), 1) });
     const e = await p.complete(req).catch((x: unknown) => x);

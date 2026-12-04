@@ -93,6 +93,17 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/**
+ * Việc cần người dùng quyết (FR-42, M2 xác nhận chức năng, điểm duyệt thiết kế): Agent tổng tạm dừng với lý do review,
+ * không tính lần thử. Người dùng xác nhận xong thì chạy tiếp từ việc này.
+ */
+export class AwaitUserError extends Error {
+  constructor(readonly screen: string, message: string) {
+    super(message);
+    this.name = 'AwaitUserError';
+  }
+}
+
 /** Mô tả cách một Agent hoạt động (theo SRS mục 2.2); sinh ra docs/agents/<agent>.md. */
 export interface AgentProfile {
   agent: AgentId;

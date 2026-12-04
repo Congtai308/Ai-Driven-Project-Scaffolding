@@ -1,0 +1,68 @@
+import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { STORE_PATHS, STORE_SCHEMA_VERSION, type ProjectFile } from '@aipco/contracts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AipsoStore } from '../store/aipso-store.js';
+import { fsScaffoldWriter, loadTeamInput, MAX_ATTEMPTS_PER_TASK, safeRel } from './team-input.js';
+
+let dir: string;
+let store: AipsoStore;
+const project: ProjectFile = {
+  schemaVersion: STORE_SCHEMA_VERSION,
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'Quán cà phê',
+  description: 'Web đặt món cho quán cà phê nhỏ',
+  aipsoVersion: '0.0.0',
+  createdAt: '2026-12-04T00:00:00.000Z',
+  steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' },
+};
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'NGUYỄN CÔNG TÀI input '));
+  store = new AipsoStore(dir);
+  await store.init(project);
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+describe('loadTeamInput', () => {
+  it('đọc đề tài, tài liệu .md, cách chạy và ngân sách; Word chưa đọc nội dung', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'docs', files: ['SRS.md', 'PRD.docx'] }, uiStyle: 'am-cung', autoUi: true });
+    await mkdir(join(store.root, STORE_PATHS.docs), { recursive: true });
+    await writeFile(join(store.root, STORE_PATHS.docs, 'SRS.md'), '# Đặt món\nKhách đặt món tại bàn.');
+    await store.writeJson(STORE_PATHS.runOptions, { runMode: 'review', budgetTokens: 500000, budgetMinutes: 30, workers: 3, buildAfterScaffold: false });
+    const r = await loadTeamInput(store, project);
+    expect(r.input.docs).toEqual([{ name: 'SRS.md', text: '# Đặt món\nKhách đặt món tại bàn.' }, { name: 'PRD.docx', text: '' }]);
+    expect(r.input.runMode).toBe('review');
+    expect(r.budget).toEqual({ maxTokens: 500000, maxMs: 30 * 60_000, maxAttemptsPerTask: MAX_ATTEMPTS_PER_TASK });
+    expect(r.approvals).toEqual({});
+    expect(r.input.answers).toBeNull();
+  });
+
+  it('ngân sách để trống thì không giới hạn token và thời gian', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'am-cung', autoUi: true });
+    await store.writeJson(STORE_PATHS.runOptions, { runMode: 'auto', budgetTokens: null, budgetMinutes: null, workers: 3, buildAfterScaffold: false });
+    expect((await loadTeamInput(store, project)).budget).toEqual({ maxAttemptsPerTask: MAX_ATTEMPTS_PER_TASK });
+  });
+});
+
+describe('fsScaffoldWriter', () => {
+  it('chặn đường dẫn ra ngoài dự án, vào .aipso/ và .git/', () => {
+    expect(safeRel('../x.txt')).toBeNull();
+    expect(safeRel('C:/Windows/x')).toBeNull();
+    expect(safeRel('/etc/passwd')).toBeNull();
+    expect(safeRel('.aipso/project.json')).toBeNull();
+    expect(safeRel('.git/config')).toBeNull();
+    expect(safeRel('backend/src/main.ts')).toBe('backend/src/main.ts');
+  });
+
+  it('không ghi đè file người dùng; file AIPSO ghi lần trước thì cập nhật', async () => {
+    await writeFile(join(dir, 'README.md'), 'của tôi');
+    const w = fsScaffoldWriter(dir, store);
+    const first = await w.write(new Map([['README.md', 'khung'], ['PROMPT.md', 'v1'], ['../ngoai.txt', 'x']]));
+    expect(first).toEqual({ written: 1, skipped: ['../ngoai.txt', 'README.md'] });
+    expect(await readFile(join(dir, 'README.md'), 'utf8')).toBe('của tôi');
+    const second = await w.write(new Map([['PROMPT.md', 'v2']]));
+    expect(second).toEqual({ written: 1, skipped: [] });
+    expect(await readFile(join(dir, 'PROMPT.md'), 'utf8')).toBe('v2');
+  });
+});
