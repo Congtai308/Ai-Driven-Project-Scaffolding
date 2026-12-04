@@ -7,7 +7,7 @@
 | Agent | Chạy bằng | Đọc | Ghi | Cổng |
 |---|---|---|---|---|
 | [Agent tổng](orchestrator.md) | Code (không dùng LLM) | – | – | Mọi cổng của các bước đã chạy đều đạt; không còn phiếu nghiêm trọng mở. |
-| [Agent Trích xuất](extract.md) | LLM (model chọn riêng) | – | `extracted` | Đúng schema, yêu cầu nào cũng có vị trí nguồn, chỗ mâu thuẫn được đánh dấu. |
+| [Agent Trích xuất](extract.md) | LLM (model chọn riêng) | – | `extracted` | Đúng schema; vị trí của mỗi yêu cầu có trong phần đã đọc; câu trích có nguyên văn trong tài liệu (không bịa nguồn). |
 | [Spec Agent](spec.md) | LLM (model chọn riêng) | `extracted` | `spec` | Đúng schema, mã liên tục, mọi mã tham chiếu hợp lệ. |
 | [Mô hình nghiệp vụ](domain.md) | LLM (model chọn riêng) | `spec` | `domain` | Mọi mã tham chiếu tồn tại, vai trò nào cũng có quyền, trạng thái nào cũng có đường đi. |
 | [Tiêu chí chấp nhận](accept.md) | LLM (model chọn riêng) | `spec`, `domain` | `acceptance` | Requirement nào cũng đủ ba loại kịch bản. |

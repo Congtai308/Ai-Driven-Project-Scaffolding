@@ -4,6 +4,7 @@ import { acceptTask, confirmTask, domainTask, proposeTask, specTask, type TeamIn
 import { archTask } from './arch';
 import { approveDesignTask, designTask, scaffoldTask, type ScaffoldWriter } from './build';
 import { criticTask } from './critic';
+import { extractTasks } from './extract';
 
 export * from './analysis';
 export * from './arch';
@@ -11,6 +12,7 @@ export * from './build';
 export * from './convert';
 export * from './critic';
 export * from './data';
+export * from './extract';
 export * from './nfr';
 export * from './report';
 
@@ -25,10 +27,12 @@ export interface AipsoTeamOptions {
 /**
  * Đội Agent thật, bản POC theo SRS: phân tích (Spec đề xuất → chốt ở M2 → Spec viết requirements → Mô hình nghiệp vụ
  * → Tiêu chí chấp nhận → Phản biện, cổng G1) → thiết kế (Kiến trúc G2a → thiết kế module G2 → điểm duyệt) → dựng khung (G3).
- * Agent Trích xuất, UX/UI, Agent sửa khung và Build chưa có trong bản này.
+ * Agent UX/UI, Agent sửa khung và Build chưa có trong bản này.
  */
 export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
   return [
+    // Đầu vào "Từ tài liệu yêu cầu": Agent Trích xuất đọc song song từng phần rồi gộp (UC-20).
+    ...(o.input.topic.source.kind === 'docs' ? extractTasks(o.input.docs) : []),
     proposeTask(o.input),
     confirmTask(o.input),
     specTask(o.input),
