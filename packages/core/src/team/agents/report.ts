@@ -1,9 +1,12 @@
 import {
   ARCH_LABEL,
+  CRITIC_KIND_LABEL,
+  STRESS_LABEL,
   QUALITY_CRITERIA,
   QUALITY_LABEL,
   G1_THRESHOLD,
   type Acceptance,
+  type ArchReview,
   type ArchitectureDoc,
   type Confirmed,
   type DomainModel,
@@ -23,6 +26,8 @@ export interface ReportInputs {
   acceptance: Acceptance;
   review: QualityReview;
   architecture: ArchitectureDoc;
+  /** Không có ở dữ liệu cũ (trước FR-55). */
+  archReview?: ArchReview | null;
   bp: Blueprint;
   report: ScaffoldReport;
   runId: string;
@@ -79,7 +84,8 @@ export function renderScaffoldReport(i: ReportInputs): string {
       ['Yêu cầu phi chức năng', `${spec.nonFunctional.length} NFR có số đo, ${nfrMapped} ánh xạ thành cấu hình`, 'Spec Agent viết; Scaffold ánh xạ (không AI)', '`docs/ARCHITECTURE.md` mục 6, `backend/src/config/app-config.ts`, `.env.example`'],
       ['Mô hình nghiệp vụ', `${domain.roles.length} vai trò, ${domain.entities.length} entity, ${domain.rules.length} quy tắc BR, ${domain.states.length} vòng đời ST`, 'Agent Mô hình nghiệp vụ', '`.aipso/spec/domain.json`'],
       ['Tiêu chí chấp nhận', `${acceptance.scenarios.length} kịch bản Given/When/Then, ${acceptance.flows.length} luồng màn hình`, 'Agent Tiêu chí chấp nhận', '`.aipso/spec/acceptance.json`'],
-      ['Phản biện', `Điểm ${Math.round(review.score)}/100, ${review.findings.length} phát hiện, ${review.ticketsOpened} phiếu sửa tại nguồn`, 'Agent Phản biện (chấm bằng code)', '`.aipso/spec/review.json`'],
+      ['Phản biện', `Điểm ${Math.round(review.score)}/100 do code chấm, ${review.findings.length} phát hiện của code, ${review.issues.length} lỗ hổng AI tìm theo bảng tiêu chí, ${review.ticketsOpened} phiếu sửa tại nguồn`, 'Agent Phản biện (code chấm điểm, AI đọc theo bảng tiêu chí)', '`.aipso/spec/review.json`'],
+      ...(i.archReview?.items.length ? [['Sức chịu kiến trúc', `${i.archReview.items.length} chức năng lộ trình đã thử xếp, ${count(i.archReview.items, (x) => x.verdict === 'core-change')} phải sửa lõi`, 'Agent Phản biện', '`.aipso/design/arch-review.json`']] : []),
       ['Kiến trúc', `${ARCH_LABEL[arch.pattern]}, ${arch.modules.length} module, ADR-001`, 'Agent Kiến trúc', '`docs/ARCHITECTURE.md`, `DECISIONS.md`'],
       ['Lộ trình (chừa chỗ)', `${bp.roadmap.length} chức năng giai đoạn sau, đã xếp module sẽ chứa, chưa tạo bảng/API/trang`, 'Spec Agent đề xuất; Agent Kiến trúc chừa chỗ', '`docs/ARCHITECTURE.md` mục 7'],
       ['Dữ liệu', `${bp.entities.length} bảng, ${bp.enums.length} enum, ${bp.seed.accounts.length} tài khoản dùng thử; lấy đúng Mô hình nghiệp vụ`, 'Agent Thiết kế module (không thiết kế lại entity)', '`docs/DATABASE.md`, `backend/prisma/schema.prisma`'],
@@ -100,10 +106,28 @@ export function renderScaffoldReport(i: ReportInputs): string {
     ...(bp.roadmap.length
       ? ['### Lộ trình giai đoạn sau (chừa chỗ, FR-49)', '', table(['Chức năng', 'Mô tả', 'Chỗ trong kiến trúc'], bp.roadmap.map((r) => [r.name, r.description || '—', r.plan])), '']
       : []),
+    ...(i.archReview?.items.length
+      ? [
+          '### Sức chịu kiến trúc với lộ trình (FR-55)',
+          '',
+          table(['Chức năng', 'Kết luận', 'Module', 'Chỗ phải sửa lõi'], i.archReview.items.map((x) => [x.name, STRESS_LABEL[x.verdict], x.modules.join(', ') || '—', x.coreChanges.map((c) => `${c.target}: ${c.change}`).join('; ') || x.note || '—'])),
+          '',
+        ]
+      : []),
     '## 4. Chất lượng requirement (ISO/IEC/IEEE 29148)',
     '',
     table(['Tiêu chí', 'Điểm'], QUALITY_CRITERIA.map((c) => [QUALITY_LABEL[c], `${Math.round(review.byCriterion[c] ?? 0)}/100`])),
     '',
+    ...(review.issues.length
+      ? [
+          '### Lỗ hổng Agent Phản biện tìm ra (mâu thuẫn, thiếu, khả thi, dễ hiểu)',
+          '',
+          'Mức critical và major đã gửi phiếu cho Agent sở hữu sửa tại nguồn; bảng dưới là kết quả vòng phản biện cuối.',
+          '',
+          table(['Mã', 'Loại', 'Mức', 'Nội dung'], review.issues.slice(0, 40).map((x) => [x.target, CRITIC_KIND_LABEL[x.kind], x.severity, x.message])),
+          '',
+        ]
+      : []),
     '## 5. Vai trò và tài khoản dùng thử',
     '',
     table(['Mã', 'Tên', 'Loại', 'Tài khoản (mật khẩu trong README.md)'], bp.roles.map((r) => [`\`${r.id}\``, r.name, r.kind ? ROLE_KIND_LABEL[r.kind] : '—', r.kind === 'guest' ? 'Không cần đăng nhập' : accounts(r.id)])),

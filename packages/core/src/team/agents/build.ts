@@ -4,6 +4,7 @@ import {
   ScaffoldReport,
   type Acceptance,
   type Approvals,
+  type ArchReview,
   type ArchitectureDoc,
   type Confirmed,
   type DomainModel,
@@ -102,7 +103,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     id: 'design',
     agent: 'design',
     step: 'design',
-    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'architecture'],
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'architecture', 'archReview'],
     output: { kind: 'design', path: ARTIFACT_PATHS.design, schema: DesignBundle },
     gateId: 'G2',
     gate: (d, inputs) => {
@@ -165,12 +166,12 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
     id: 'scaffold',
     agent: 'scaffold',
     step: 'scaffold',
-    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'review', 'architecture', 'design', 'designApproval'],
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'review', 'architecture', 'archReview', 'design', 'designApproval'],
     output: { kind: 'scaffold', path: ARTIFACT_PATHS.scaffold, schema: ScaffoldReport },
     gateId: 'G3',
     gate: (d) => (d.validator.errors ? d.validator.issues : []),
     run: async (ctx) => {
-      const i = ctx.inputs as DesignInputs & { design: DesignBundle; review: QualityReview };
+      const i = ctx.inputs as DesignInputs & { design: DesignBundle; review: QualityReview; archReview: ArchReview };
       const pack = loadComposedPack(PACK_ID, packsDir);
       const bp = blueprintOf(input, i, i.design, pack.version);
       const gen = generatePackage(bp, { packsDir });

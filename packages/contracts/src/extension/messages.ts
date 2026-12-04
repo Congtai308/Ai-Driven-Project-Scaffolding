@@ -4,7 +4,7 @@ import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
-import { ArchitectureDoc, Confirmed, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
+import { ArchReview, ArchitectureDoc, Confirmed, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
@@ -109,6 +109,8 @@ export const ProjectView = z.object({
   answers: z.record(z.string(), z.string()).nullable(),
   review: QualityReview.nullable(),
   architecture: ArchitectureDoc.nullable(),
+  /** Kiểm sức chịu kiến trúc với lộ trình (FR-55). */
+  archReview: ArchReview.nullable().optional(),
   designHash: z.string().nullable(),
   designApproved: z.boolean(),
   scaffold: ScaffoldReport.nullable(),
