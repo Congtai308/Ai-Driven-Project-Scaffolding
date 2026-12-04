@@ -18,6 +18,9 @@ describe('renderNewProject', () => {
       expect(html).toContain(`name="${name}"`);
     }
     expect(html).toContain('D:\\projects\\quan-ca-phe');
+    // CSP của webview chặn style trong thẻ: màu mẫu phong cách đi qua class.
+    expect(html).not.toContain('style=');
+    expect(html).toContain('swatch sw-am-cung');
     expect(html.match(/<select name="model\./g)).toHaveLength(10);
     expect(html).toContain('data-action="m1.create"');
     expect(html).toContain('Đề xuất chức năng');

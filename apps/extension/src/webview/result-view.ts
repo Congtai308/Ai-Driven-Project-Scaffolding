@@ -27,7 +27,7 @@ export function renderQuality(v: ProjectView): string {
   const r = v.review;
   if (!r) return '';
   const rows = Object.entries(r.byCriterion)
-    .map(([k, n]) => `<tr><th scope="row">${esc(CRITERIA_NAMES[k] ?? k)}</th><td><span class="bar" style="--w:${Math.max(0, Math.min(100, n))}%"></span></td><td>${score(n)}</td></tr>`)
+    .map(([k, n]) => `<tr><th scope="row">${esc(CRITERIA_NAMES[k] ?? k)}</th><td><meter min="0" max="100" value="${Math.max(0, Math.min(100, n))}" low="85" optimum="100">${score(n)}</meter></td><td>${score(n)}</td></tr>`)
     .join('');
   return `<section class="card quality"><h2>Chất lượng requirement <span class="chip ${r.score >= G1 ? 'ok' : 'missing'}">${score(r.score)}/100 · G1 ${r.score >= G1 ? 'đạt' : 'chưa đạt'}</span></h2>
 <p class="muted">Chấm bằng code theo ISO/IEC/IEEE 29148, ngưỡng ${G1}.</p>
@@ -55,6 +55,13 @@ ${renderArchitecture(v)}
 <button type="button" class="primary big" data-action="design.approve">Duyệt thiết kế và dựng khung</button></section>`;
 }
 
+/** Thư mục khung = thư mục dự án + thư mục con mang tên dự án (dùng đúng dấu phân cách của đường dẫn). */
+export function khungDir(dir: string, outDir: string): string {
+  if (outDir === '.') return dir;
+  const sep = dir.includes('\\') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${outDir}`;
+}
+
 export function renderResult(v: ProjectView | null): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
@@ -74,12 +81,12 @@ export function renderResult(v: ProjectView | null): string {
     .join('');
   const issues = s.validator.issues.length ? `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú của Validator</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '';
   return `<div class="result">
-<p class="lead"><b>${esc(v.name)}</b> · khung project đã ghi vào <code>${esc(v.dir)}</code></p>
+<p class="lead"><b>${esc(v.name)}</b> · khung project đã ghi vào <code>${esc(khungDir(v.dir, s.outDir))}</code></p>
 <p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo</span></p>
 <div class="tiles">${tiles}</div>
 ${issues}
-<div class="actions"><button type="button" class="primary" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục dự án</button></div>
-<p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục dự án, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
+<div class="actions"><button type="button" class="primary" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
+<p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
 ${renderQuality(v)}
 ${renderArchitecture(v)}
 </div>`;

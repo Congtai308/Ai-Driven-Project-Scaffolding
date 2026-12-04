@@ -112,8 +112,11 @@ describe('đội Agent POC theo SRS', () => {
     const report = JSON.parse(store.files.get('design/scaffold.json')!).data;
     expect(report.validator.errors).toBe(0);
     expect(report.counts.requirements).toBe(41);
-    expect(s.written.has('PROMPT.md')).toBe(true);
-    expect(s.written.has('backend/prisma/schema.prisma')).toBe(true);
+    // Khung nằm trong thư mục con mang tên dự án, không lẫn với .aipso/ ở gốc thư mục dự án.
+    expect(report.outDir).toBe('shopvn');
+    expect(s.written.has('shopvn/PROMPT.md')).toBe(true);
+    expect(s.written.has('shopvn/backend/prisma/schema.prisma')).toBe(true);
+    expect([...s.written.keys()].every((k) => k.startsWith('shopvn/'))).toBe(true);
     const review = JSON.parse(store.files.get('spec/review.json')!).data;
     expect(review.score).toBeGreaterThanOrEqual(85);
     expect(JSON.parse(store.files.get('spec/confirmed.json')!).data.by).toBe('auto');
@@ -162,7 +165,7 @@ describe('đội Agent POC theo SRS', () => {
     const s3 = setup('review', answers, { design: { hash: designHash, approvedAt: '2026-12-04T00:00:00.000Z' } });
     const third = await go(s3, store);
     expect(third.res.status).toBe('done');
-    expect(s3.written.has('PROMPT.md')).toBe(true);
+    expect(s3.written.has('shopvn/PROMPT.md')).toBe(true);
     // Chạy tiếp từ checkpoint: không gọi lại AI cho phần đã xong.
     expect(s3.calls).toEqual([]);
   });
