@@ -7,7 +7,8 @@ import { ARTIFACT_PATHS, PageCheck, UiApproval, UiDirections, UiDoc, type Approv
 import { z } from 'zod';
 import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
-import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { AiUnavailableError, AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
 import { UX_PROMPTS, uxSystem } from '../ux/prompts';
@@ -61,7 +62,7 @@ interface Dealt {
 }
 
 /** Chạy draw.mjs của taste: --options để biết các hướng, rồi --style từng hướng để có bộ thông số. */
-async function deal(o: UxOptions, brief: UiBrief): Promise<Dealt[]> {
+async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[]> {
   const page = brief.pages[0]!;
   const work = join(o.uiDir, 'work');
   mkdirSync(work, { recursive: true });
@@ -71,8 +72,10 @@ async function deal(o: UxOptions, brief: UiBrief): Promise<Dealt[]> {
   // Trong VS Code, process.execPath là Electron: ELECTRON_RUN_AS_NODE để chạy script như Node, không mở cửa sổ editor.
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASTE_SKILL_HISTORY: join(work, 'history.json') };
   const opts = { cwd: work, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true };
-  const list = (await run(process.execPath, [draw, ...base, '--options', '3', '--out', join(work, 'options')], opts)).stdout;
-  const ids = [...list.matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
+  // Chia lại hướng đã chọn: chỉ --style (không --options, vì --options bỏ qua các hướng có trong lịch sử của draw.mjs).
+  const ids = only
+    ? [only]
+    : [...(await run(process.execPath, [draw, ...base, '--options', '3', '--out', join(work, 'options')], opts)).stdout.matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
   if (!ids.length) throw new Error('draw.mjs không chia được hướng nào cho đề tài này');
   const out: Dealt[] = [];
   for (const id of ids) {
@@ -87,6 +90,8 @@ async function deal(o: UxOptions, brief: UiBrief): Promise<Dealt[]> {
 }
 
 const b64 = (p: string) => readFileSync(p).toString('base64');
+/** mockups/<hướng>/<trang>.html → <trang>.base.html: bản trước mọi yêu cầu sửa của người dùng. */
+const baseOf = (htmlPath: string) => htmlPath.replace(/.html$/, '.base.html');
 
 /**
  * Vẽ một trang theo một hướng, chụp + đo, tự sửa tối đa 2 vòng khi trượt cổng (gửi ảnh 1440 + 390 và lỗi cho AI).
@@ -122,8 +127,17 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
     writeFileSync(htmlPath, r.html);
     check = await measure();
   }
+  // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
+  if (!prior) writeFileSync(baseOf(htmlPath), r.html);
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
   return { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+}
+
+/** Kiểm trình duyệt trước khi gọi AI: thiếu thì tạm dừng ngay với hướng dẫn cài Edge (không vẽ rồi mới báo). */
+function requireBrowser(o: UxOptions): void {
+  if (o.inspect) return;
+  const b = o.browser === undefined ? findBrowser() : o.browser;
+  if (!b) throw new AiUnavailableError('Không tìm thấy Microsoft Edge hoặc Google Chrome để chụp mockup. Cài Edge rồi bấm Chạy tiếp.');
 }
 
 const kbCache = new Map<string, Kb>();
@@ -157,6 +171,7 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
     gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages),
     run: async (ctx) => {
       const brief = ctx.inputs.uiBrief as UiBrief;
+      requireBrowser(o);
       const kb = kbOf(o.skillsDir);
       const dealt = await deal(o, brief);
       const kbText = kbBrief(recommend(kb, { systemType: brief.systemType, uiStyle: brief.uiStyle }));
@@ -170,7 +185,7 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const directions = dealt.map((d) => ({ ...d.direction, idea: ideaOf.get(d.id) ?? d.direction.name }));
       const recommended = dealt.some((d) => d.id === ai.recommended) ? ai.recommended : dealt[0]!.id;
       const page = brief.pages[0]!;
-      const pages = await Promise.all(dealt.map((d) => drawPage(ctx, o, brief, page, d, kbText)));
+      const pages = await mapLimit(dealt, UX_CONCURRENCY, (d) => drawPage(ctx, o, brief, page, d, kbText));
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
     },
   };
@@ -210,7 +225,7 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
     output: { kind: 'uiApproval', path: ARTIFACT_PATHS.uiApproval, schema: UiApproval },
     run: async (ctx) => {
       const d = ctx.inputs.uiDirection as UiDirections;
-      if (input.topic.autoUi) return { direction: d.recommended, by: 'auto', requests: 0 };
+      if (input.topic.autoUi) return { direction: d.recommended, by: 'auto', requests: input.uiRequests?.length ?? 0 };
       if (input.uiChoice && d.directions.some((x) => x.id === input.uiChoice)) return { direction: input.uiChoice, by: 'user', requests: input.uiRequests?.length ?? 0 };
       throw new AwaitUserError('M11', `Đã vẽ ${d.directions.length} hướng giao diện. Xem ở M11, chọn một hướng (hoặc gõ yêu cầu sửa) rồi bấm Chạy tiếp.`);
     },
@@ -230,17 +245,16 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>):
       const brief = ctx.inputs.uiBrief as UiBrief;
       const dirs = ctx.inputs.uiDirection as UiDirections;
       const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
-      const dealt = (await deal(o, brief)).find((d) => d.id === chosen);
+      const dealt = (await deal(o, brief, chosen))[0];
       if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
       const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
       const first = dirs.pages.find((p) => p.direction === chosen && p.id === brief.pages[0]!.id);
-      const rest = await Promise.all(brief.pages.filter((p) => p.id !== first?.id).map((p) => drawPage(ctx, o, brief, p, dealt, kbText)));
+      const rest = await mapLimit(brief.pages.filter((p) => p.id !== first?.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText));
       let pages = [...(first ? [first] : []), ...rest];
       const request = (input.uiRequests ?? []).join('\n');
       if (request) {
-        pages = await Promise.all(
-          pages.map((p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(join(o.uiDir, p.html), 'utf8'), request })),
-        );
+        // Sửa luôn đi từ bản gốc (lưu lúc vẽ lần đầu) + mọi yêu cầu, không áp chồng lên bản đã sửa (cùng đầu vào thì trúng cache).
+        pages = await mapLimit(pages, UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(baseOf(join(o.uiDir, p.html)), 'utf8'), request }));
       }
       const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...dirs.pages.filter((p) => p.direction !== chosen)] });
       writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));

@@ -92,6 +92,8 @@ describe('approveUiTask (M11, FR-69)', () => {
   });
   it('"Tự dùng giao diện đề xuất": không dừng, dùng hướng đề xuất', async () => {
     expect(await approveUiTask(input({ topic: { name: 'x', uiStyle: 'am-cung', autoUi: true } })).run(ctx)).toEqual({ direction: 'a', by: 'auto', requests: 0 });
+    // Gõ yêu cầu sửa ở M11 khi tự dùng giao diện đề xuất: số yêu cầu đổi thì ux-pages chạy lại.
+    expect(await approveUiTask(input({ topic: { name: 'x', uiStyle: 'am-cung', autoUi: true }, uiRequests: ['nút to hơn'] })).run(ctx)).toEqual({ direction: 'a', by: 'auto', requests: 1 });
   });
   it('người dùng chọn hướng có trong danh sách; hướng lạ thì vẫn dừng', async () => {
     expect(await approveUiTask(input({ uiChoice: 'a', uiRequests: ['nút đặt màu xanh'] })).run(ctx)).toEqual({ direction: 'a', by: 'user', requests: 1 });
@@ -119,5 +121,28 @@ describe('uxPagesTask và trang tổng', () => {
     expect(index).toContain('Quán cà phê Mộc');
     expect(index).toContain(`mockups/${chosen}/don-cua-toi.html`);
     expect(pagesTask.gate?.(ui, { uiBrief: two })).toEqual([]);
+  }, 180_000);
+});
+
+describe('sửa theo yêu cầu ở M11 (rà soát: không áp chồng)', () => {
+  it('lần sửa thứ hai đi từ bản gốc + mọi yêu cầu, không từ bản đã sửa', async () => {
+    const s = setup(false);
+    const directions = await s.task.run(s.ctx);
+    const chosen = directions.recommended;
+    const appr = { direction: chosen, by: 'user', requests: 1 };
+    const opts = { topic: { name: brief.projectName, uiStyle: 'am-cung' as const }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect };
+    const revisedMark = '<!-- ban da sua theo yeu cau -->';
+    const realCall = s.ctx.call;
+    s.ctx.call = async (r) => (r.promptVersion === UX_PROMPTS.revise ? { text: `<notes>n</notes>\n\`\`\`html\n${html(revisedMark)}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false } : realCall(r));
+    await uxPagesTask(opts, { uiRequests: ['nút đặt to hơn'] } as never).run({ ...s.ctx, inputs: { uiBrief: brief, uiDirection: directions, uiApproval: appr } });
+    s.calls.length = 0;
+    const realCall2 = s.ctx.call;
+    const seen: CallRequest[] = [];
+    s.ctx.call = async (r) => { seen.push(r); return realCall2(r); };
+    await uxPagesTask(opts, { uiRequests: ['nút đặt to hơn', 'thêm ảnh món'] } as never).run({ ...s.ctx, inputs: { uiBrief: brief, uiDirection: directions, uiApproval: { ...appr, requests: 2 } } });
+    const rev = seen.filter((c) => c.promptVersion === UX_PROMPTS.revise);
+    expect(rev).toHaveLength(1);
+    expect(rev[0]!.user).not.toContain(revisedMark);
+    expect(rev[0]!.user).toContain('thêm ảnh món');
   }, 180_000);
 });
