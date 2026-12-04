@@ -13,6 +13,24 @@ export const STYLE_PRESET: Record<TopicFile['uiStyle'], ProjectInput['stylePrese
 /** ProjectInput giới hạn 60 tên chức năng; phần còn lại vẫn có trong requirements. */
 const MAX_FEATURE_NAMES = 60;
 
+/**
+ * Thư mục con chứa khung trong thư mục dự án, đặt theo tên dự án người dùng đặt:
+ * "Quán Cà Phê Online" → quan-ca-phe-online (bỏ dấu, kebab-case, tối đa 50 ký tự). Khung không lẫn với .aipso/.
+ */
+export function folderName(name: string, fallback: string): string {
+  const s = name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+    .replace(/-+$/, '');
+  return s || fallback;
+}
+
 /** ENT-ORDER_ITEM → OrderItem (tên entity PascalCase của bộ khung). */
 export function entityName(code: string): string {
   return code
