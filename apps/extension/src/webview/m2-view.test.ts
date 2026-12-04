@@ -84,6 +84,7 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     modules: [{ id: 'orders', name: 'Đặt món', requirements: ['R02'], entities: ['ENT-ORDER'], dependsOn: ['auth'] }],
     contractHash: '0123456789abcdef',
     adr: '# ADR-001',
+    roadmap: [{ name: 'Tích điểm', modules: ['orders'], plan: 'Gắn vào module orders (dùng chung dữ liệu, không thêm module)' }],
   };
 
   it('nhãn kiến trúc và tiêu chí khớp contracts', () => {
@@ -96,6 +97,9 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     const html = renderTeam(s, view({ architecture: arch }));
     expect(html).toContain('data-action="design.approve"');
     expect(html).toContain('Modular monolith');
+    // Lộ trình (FR-49): thấy chỗ đã chừa trước khi duyệt.
+    expect(html).toContain('Tích điểm');
+    expect(html).toContain('Gắn vào module orders');
     const m2 = renderTeam({ ...s, pauseScreen: 'M2' }, view());
     expect(m2).toContain('data-screen="M2"');
   });
@@ -113,6 +117,7 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     expect(html).toContain('1.234');
     expect(html).toContain('92,5/100');
     expect(html).toContain('data-action="result.prompt"');
+    expect(html).toContain('data-action="result.report"');
     // CSP của webview chặn style trong thẻ: thanh điểm dùng <meter>, không dùng style=.
     expect(html).toContain('<meter min="0" max="100" value="85"');
     expect(html).not.toContain('style=');

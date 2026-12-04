@@ -16,14 +16,19 @@ describe('chuyển kết quả phân tích SRS sang dạng bộ sinh khung', () 
     expect(entityName('ENT-USER')).toBe('User');
   });
 
-  it('vai trò nghiệp vụ gộp theo loại; requirement giữ lỗi nguyên văn và kịch bản GWT', () => {
+  it('vai trò nghiệp vụ giữ nguyên, không gộp vào 4 loại cố định; requirement giữ lỗi nguyên văn và kịch bản GWT', () => {
     const s = sample();
     s.domain.roles.push({ code: 'ROLE-BARISTA', name: 'Pha chế', kind: 'staff', description: 'Pha đồ uống' });
+    s.spec.requirements[1]!.roles = ['ROLE-CUSTOMER', 'ROLE-BARISTA'];
     const a = toAnalysis(s.proposal, s.confirmed, s.spec, s.domain, s.acceptance, planArchitecture(s.confirmed, s.spec, s.domain));
-    expect(a.roles.map((r) => r.id)).toEqual(['GUEST', 'CUSTOMER', 'STAFF']);
-    expect(a.roles.find((r) => r.id === 'STAFF')!.name).toBe('Nhân viên, Pha chế');
+    expect(a.roles.map((r) => [r.id, r.name, r.kind])).toEqual([
+      ['GUEST', 'Khách chưa đăng nhập', 'guest'],
+      ['CUSTOMER', 'Khách hàng', 'customer'],
+      ['STAFF', 'Nhân viên', 'staff'],
+      ['BARISTA', 'Pha chế', 'staff'],
+    ]);
     const r2 = a.requirements.find((r) => r.id === 'R02')!;
-    expect(r2.roles).toEqual(['CUSTOMER']);
+    expect(r2.roles).toEqual(['CUSTOMER', 'BARISTA']);
     expect(r2.edgeCases).toEqual([{ case: 'Món đã hết', result: 'Món này đã hết, vui lòng chọn món khác' }]);
     expect(r2.acceptance).toHaveLength(3);
     expect(r2.constraints).toContain('Điều kiện: Đã đăng nhập');

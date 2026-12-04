@@ -36,4 +36,21 @@ describe('planArchitecture', () => {
     const a = planArchitecture(s.confirmed, s.spec, s.domain);
     expect(a.modules.find((m) => m.id === 'auth')!.dependsOn).toEqual([]);
   });
+
+  it('chừa chỗ cho chức năng lộ trình (FR-49): gắn vào module của chức năng nó phụ thuộc, hoặc module mới', () => {
+    const s = sample();
+    const roadmap = [
+      ...s.proposal.roadmap,
+      { name: 'Đặt bàn trước', description: 'Khách giữ bàn theo giờ', dependsOn: ['F01', 'F02'] },
+      { name: 'Blog quán', description: '', dependsOn: [] },
+    ];
+    const a = planArchitecture(s.confirmed, s.spec, s.domain, roadmap);
+    expect(a.roadmap).toEqual([
+      { name: 'Tích điểm', modules: ['orders'], plan: 'Gắn vào module orders (dùng chung dữ liệu, không thêm module)' },
+      { name: 'Đặt bàn trước', modules: ['auth', 'orders'], plan: 'Module mới, phụ thuộc auth, orders' },
+      { name: 'Blog quán', modules: [], plan: 'Module mới, phụ thuộc auth' },
+    ]);
+    expect(a.adr).toContain('**Chừa chỗ cho lộ trình (FR-49):**');
+    expect(a.adr).toContain('- Tích điểm: Gắn vào module orders');
+  });
 });

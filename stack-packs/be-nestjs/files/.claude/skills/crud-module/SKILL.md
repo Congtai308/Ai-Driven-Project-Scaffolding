@@ -18,7 +18,8 @@ description: Tạo hoặc mở rộng một module NestJS theo contract trong do
    - Không tìm thấy → `NotFoundException('<nguyên văn>')`; trùng unique → bắt lỗi Prisma `P2002` → `ConflictException('<nguyên văn>')`; vi phạm FK Restrict `P2003` → `ConflictException` theo API.md.
    - Thao tác nhiều bảng → `$transaction`.
 4. **Controller**: decorator `@Public()` / `@Roles()` đúng cột quyền; path param kiểu mã (`:code`) hoặc số (`ParseIntPipe` cho `:id`).
-5. **Đăng ký module** trong `app.module.ts`.
+5. **Module đã có sẵn** ở `src/modules/<module>/<module>.module.ts` và đã đăng ký trong `app.module.ts`: chỉ thêm controller, service vào file module này. Module có vòng đời trạng thái thì dùng hàm `canTransition…` trong `*.lifecycle.ts` trước khi đổi trạng thái.
+   Đọc cấu hình (phân trang, JWT, bcrypt) từ `src/config/app-config.ts`, không viết số cứng.
 6. **Unit test** service: 1 happy + mỗi lỗi nghiệp vụ.
 
 ## Mẫu

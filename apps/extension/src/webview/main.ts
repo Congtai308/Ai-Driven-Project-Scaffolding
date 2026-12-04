@@ -258,6 +258,7 @@ function resultView(): HTMLElement {
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
+    else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
   });
   return box;
 }

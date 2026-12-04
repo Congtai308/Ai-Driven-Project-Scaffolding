@@ -21,8 +21,9 @@ LLM (model chọn riêng)
 ## Luồng xử lý
 
 1. Nạp bộ ngữ cảnh của kiểu bài toán của module (quản lý dữ liệu, luồng có trạng thái, báo cáo, phân quyền, …).
-2. Thiết kế endpoint, trang, seed của module chỉ trên phần module sở hữu.
-3. Ghi plan của module.
+2. Bảng dữ liệu lấy đúng từ điển dữ liệu của Mô hình nghiệp vụ (không thiết kế lại), chỉ thêm phần đăng nhập còn thiếu; tài khoản dùng thử mỗi vai trò một tài khoản.
+3. Thiết kế endpoint, trang của module chỉ trên phần module sở hữu.
+4. Ghi plan của module.
 
 ## Cổng kiểm
 

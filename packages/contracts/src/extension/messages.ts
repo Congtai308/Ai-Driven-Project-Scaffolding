@@ -54,7 +54,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
   z.object({ type: z.literal('design.approve') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
-  z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt']) }),
+  z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 

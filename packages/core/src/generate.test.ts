@@ -44,7 +44,7 @@ describe('golden: web bán hàng (S1)', () => {
     expect(result.files.get('scripts/setup.ps1')!.charCodeAt(0)).toBe(0xfeff);
     expect(result.files.get('scripts/setup.sh')!.startsWith('#!/usr/bin/env bash')).toBe(true);
     const dc = JSON.parse(result.files.get('.devcontainer/devcontainer.json')!) as { containerEnv: Record<string, string> };
-    expect(dc.containerEnv.AIPCO_DEVCONTAINER).toBe('1');
+    expect(dc.containerEnv.AIPSO_DEVCONTAINER).toBe('1');
     const settings = JSON.parse(result.files.get('.claude/settings.json')!) as { permissions: { deny: string[] } };
     expect(settings.permissions.deny.some((d) => d.startsWith('Write('))).toBe(false);
     expect(JSON.parse(result.files.get('package.json')!).scripts['db:up']).toBe('node scripts/db-up.mjs');

@@ -24,6 +24,8 @@ export interface TeamInput {
   features: FeatureList | null;
   answers: Answers | null;
   runMode: 'auto' | 'review';
+  /** Tên thư mục dự án (không gồm đường dẫn): trùng tên dự án thì khung ghi thẳng vào thư mục dự án. */
+  dirName?: string;
 }
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */
