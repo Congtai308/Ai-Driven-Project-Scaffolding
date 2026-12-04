@@ -56,4 +56,10 @@ describe('renderUsage', () => {
     expect(html).toContain('Chưa có lời gọi AI nào trong tháng');
     expect(html).not.toContain('class="bar');
   });
+  it('không dùng style trong thẻ (CSP webview chặn): kích thước đi qua data-h, data-w, data-n', () => {
+    const html = renderUsage(report(), 14, { mode: 'subscription', apiKeySet: false });
+    expect(html).not.toContain('style=');
+    expect(html).toMatch(/data-h="\d+"/);
+    expect(html).toContain('data-n="14"');
+  });
 });

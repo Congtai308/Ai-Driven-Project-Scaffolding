@@ -19,7 +19,7 @@ import { sha256, stableJson } from '../../util';
 import { validateBlueprint } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
 import { bannedIn, type TeamInput } from './analysis';
-import { answerMap, projectInput, toAnalysis } from './convert';
+import { answerMap, folderName, projectInput, toAnalysis } from './convert';
 
 /** Thiết kế module: phần dữ liệu và giao diện của bộ khung, kèm kết quả phân tích đã chuyển dạng. */
 export const DesignBundle = z.object({ analysis: RequirementAnalysis, data: DataDesign, iface: InterfaceDesign });
@@ -121,8 +121,9 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
       const bp = blueprintOf(input, i, i.design, pack.version);
       const gen = generatePackage(bp, { packsDir, meta: { projectId: input.projectId, runId: ctx.runId } });
       const errors = gen.report.issues.filter((x) => x.severity === 'error');
+      const outDir = folderName(input.topic.name, bp.project.slug);
       let skipped: string[] = [];
-      if (!errors.length) skipped = (await writer.write(gen.files)).skipped;
+      if (!errors.length) skipped = (await writer.write(new Map([...gen.files].map(([p, c]) => [`${outDir}/${p}`, c])))).skipped;
       // Sửa tại nguồn (FR-57): chữ mơ hồ trong REQUIREMENTS.md đến từ phân tích (Spec); lỗi còn lại do thiết kế module.
       else {
         const fromSpec = (x: (typeof errors)[number]) => x.check === 'mơ-hồ' && x.message.startsWith('docs/REQUIREMENTS.md');
@@ -140,7 +141,7 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
           warnings: gen.report.warnings,
           issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`)],
         },
-        outDir: '.',
+        outDir,
       };
     },
   };

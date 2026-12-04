@@ -85,6 +85,11 @@ let range: UsageRange = 14;
 let view: ProjectView | null = null;
 let m2d: M2Draft | null = null;
 const post = (m: unknown) => vscode.postMessage(m);
+/** CSP của webview chặn style viết trong thẻ: HTML ghi số đo vào data-h/data-w, gán kích thước bằng JS (CSSOM được phép). */
+function applySizes(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('[data-h]').forEach((e) => { e.style.height = `${Number(e.dataset.h) || 0}%`; });
+  root.querySelectorAll<HTMLElement>('[data-w]').forEach((e) => { e.style.width = `${Number(e.dataset.w) || 0}%`; });
+}
 const loading = (text: string) => el('p', { class: 'muted' }, text);
 
 /* M0 Tất cả dự án */
@@ -166,6 +171,7 @@ function usageView(): HTMLElement {
   if (!usage) return loading('Đang tổng hợp số liệu…');
   const box = el('section', { class: 'm7-box' });
   box.innerHTML = renderUsage(usage.report, range, usage.ai);
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const r = t.closest<HTMLButtonElement>('button[data-range]');

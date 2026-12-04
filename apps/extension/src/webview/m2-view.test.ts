@@ -96,12 +96,17 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
       view({
         architecture: arch,
         review: { score: 92.5, byCriterion: { unambiguous: 100, singular: 90, verifiable: 85, traceable: 95, complete: 92.5 }, findings: [], ticketsOpened: 0 },
-        scaffold: { slug: 'quan-ca-phe', files: 1234, counts: { requirements: 12, entities: 6, endpoints: 30, pages: 14, modules: 4 }, validator: { errors: 0, warnings: 2, issues: [] }, outDir: '.' },
+        scaffold: { slug: 'quan-ca-phe', files: 1234, counts: { requirements: 12, entities: 6, endpoints: 30, pages: 14, modules: 4 }, validator: { errors: 0, warnings: 2, issues: [] }, outDir: 'quan-ca-phe' },
       }),
     );
     expect(html).toContain('G3 đạt');
     expect(html).toContain('1.234');
     expect(html).toContain('92,5/100');
     expect(html).toContain('data-action="result.prompt"');
+    // CSP của webview chặn style trong thẻ: thanh điểm dùng <meter>, không dùng style=.
+    expect(html).toContain('<meter min="0" max="100" value="85"');
+    expect(html).not.toContain('style=');
+    // Khung nằm trong thư mục con mang tên dự án.
+    expect(html).toContain('D:\\du-an\\quan-ca-phe\\quan-ca-phe</code>');
   });
 });
