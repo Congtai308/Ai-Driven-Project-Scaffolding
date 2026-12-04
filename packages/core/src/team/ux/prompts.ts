@@ -22,7 +22,7 @@ export const AIPSO_RULES = `QUY TẮC AIPSO (bắt buộc, thêm vào skill; m�
 4. Yếu tố riêng của sản phẩm (signature element) đặt ở nơi đọc đầu tiên và mang màu nhấn duy nhất.
 5. Dòng finding ngay dưới h1 chỉ một dòng, tối đa 90 ký tự ở 1440 px.
 6. Đủ chức năng của trang: mỗi requirement của trang có điều khiển thấy được, gắn data-req="R.." lên phần tử đó (lần thử: thiếu chọn topping).
-7. Số liệu khớp nhau: tổng tính từ các dòng, số đếm trên tab bằng số dòng hiện; mọi tổng có console.assert (lần thử: ghi 9 món mà hiện 6).
+7. Số liệu khớp nhau: tổng tính từ các dòng, số đếm trên tab bằng số dòng hiện; mọi tổng có console.assert (lần thử: ghi 9 món mà hiện 6). Dữ liệu mẫu 8–12 dòng mỗi danh sách, đủ để thấy mật độ, không chép cả thực đơn (lần thử: 30 món làm HTML vượt trần token).
 8. Không ghi đè thuộc tính hidden bằng display; không dùng box-shadow làm viền chọn (dùng border).
 9. Điện thoại là bố cục riêng: vùng bấm từ 44 px, không chữ nào cách mép dưới 16 px, không cắt chữ giữa chừng bằng dấu ba chấm (ẩn phần phụ thay vì cắt).
 10. Tiếng Việt có dấu đầy đủ; tiền dạng 35.000đ (dấu chấm hàng nghìn, chữ đ liền sau số); giờ 24h dạng 09:45.`;
