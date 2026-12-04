@@ -56,6 +56,7 @@ function deps(trusted = true) {
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },
     openResult: (t) => { calls.push(`result:${t}`); },
+    ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
   return { d, calls };
 }
@@ -156,5 +157,23 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'ready' }, d);
     await routeMessage({ type: 'env.recheck' }, d);
     expect(calls).toEqual(['state', 'recheck']);
+  });
+  it('M11: chọn hướng, gõ yêu cầu sửa, duyệt giao diện, mở trình duyệt; thư mục chưa tin cậy thì chặn việc chạy tiếp', async () => {
+    const { d, calls } = deps();
+    await routeMessage({ type: 'ui.choose', direction: 'achromatic-ledger' }, d);
+    await routeMessage({ type: 'ui.request', text: 'Nút đặt to hơn' }, d);
+    await routeMessage({ type: 'ui.approve' }, d);
+    await routeMessage({ type: 'ui.openBrowser' }, d);
+    expect(calls).toEqual(['ui:choose:achromatic-ledger', 'ui:request:Nút đặt to hơn', 'ui:approve', 'ui:openBrowser']);
+    const blocked = deps(false);
+    await routeMessage({ type: 'ui.approve' }, blocked.d);
+    await routeMessage({ type: 'ui.openBrowser' }, blocked.d);
+    expect(blocked.calls).toEqual([expect.stringMatching(/^error:/), 'ui:openBrowser']);
+  });
+  it('M11: hướng có ký tự lạ hoặc yêu cầu rỗng bị chặn ở bước kiểm thông điệp', async () => {
+    const { d, calls } = deps();
+    await routeMessage({ type: 'ui.choose', direction: '../../etc' }, d);
+    await routeMessage({ type: 'ui.request', text: '  ' }, d);
+    expect(calls.every((c) => c.startsWith('log:'))).toBe(true);
   });
 });

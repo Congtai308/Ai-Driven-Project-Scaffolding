@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { PipelineStep } from './steps.js';
 
-export const EnvToolId = z.enum(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'ram', 'disk', 'github']);
+export const EnvToolId = z.enum(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'browser', 'ram', 'disk', 'github']);
 export type EnvToolId = z.infer<typeof EnvToolId>;
 
 export const EnvStatus = z.enum(['ok', 'missing', 'warn', 'optional']);

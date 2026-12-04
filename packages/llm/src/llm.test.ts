@@ -94,3 +94,14 @@ describe('structured', () => {
     expect(steps[0]!.error).toMatch(/expected number/i);
   });
 });
+
+describe('cacheKey có ảnh', () => {
+  it('ảnh khác thì khóa khác, cùng ảnh thì cùng khóa, không ảnh giữ khóa cũ', async () => {
+    const { cacheKey } = await import('./index');
+    const base = { provider: 'claude-code', model: 'm', promptVersion: 'v', system: 's', user: 'u' };
+    const a = { mediaType: 'image/png' as const, base64: 'AAA' };
+    expect(cacheKey({ ...base, images: [a] })).toBe(cacheKey({ ...base, images: [{ ...a }] }));
+    expect(cacheKey({ ...base, images: [a] })).not.toBe(cacheKey({ ...base, images: [{ ...a, base64: 'BBB' }] }));
+    expect(cacheKey({ ...base, images: [] })).toBe(cacheKey(base));
+  });
+});

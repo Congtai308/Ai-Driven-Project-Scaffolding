@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import {
@@ -76,7 +77,9 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       if (!cmd.ai) throw new Error('Chưa cấu hình AI. Mở "Kiểm tra môi trường" để chọn gói Claude hoặc API key.');
       const loaded = await loadTeamInput(store, project);
       budget = loaded.budget;
-      tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir });
+      tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
+        // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
+        ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
     }
     const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
     const runId = newRunId(now());

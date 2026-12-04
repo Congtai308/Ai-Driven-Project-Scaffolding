@@ -11,11 +11,12 @@
     "packages/blueprint",
     "packages/contracts",
     "packages/llm",
+    "packages/design-kb",
     "packages/core",
     "apps/extension"
   ],
   "scripts": {
-    "build:packages": "npm run build -w @aipco/blueprint -w @aipco/contracts -w @aipco/llm -w @aipco/core",
+    "build:packages": "npm run build -w @aipco/blueprint -w @aipco/contracts -w @aipco/llm -w @aipco/design-kb -w @aipco/core",
     "build": "npm run build:packages",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

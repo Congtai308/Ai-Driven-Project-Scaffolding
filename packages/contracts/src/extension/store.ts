@@ -105,6 +105,10 @@ export const STORE_PATHS = {
   features: 'input/features.json',
   answers: 'input/answers.json',
   runOptions: 'input/run-options.json',
+  /** Hướng giao diện chọn ở M11. */
+  uiChoice: 'input/ui-choice.json',
+  /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */
+  uiRequests: 'input/ui-requests.jsonl',
   /** Tài liệu yêu cầu người dùng đưa vào (UC-04 bước 3). */
   docs: 'input/docs',
   metrics: 'metrics/summary.json',

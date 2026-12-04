@@ -14,6 +14,8 @@ export type SysInfo = {
   aiMode: 'subscription' | 'apiKey';
   /** Đã có API key trong SecretStorage */
   apiKeySet: boolean;
+  /** Edge/Chrome có sẵn để Agent UX/UI chụp mockup (null khi không thấy). */
+  browserPath?: string | null;
 };
 
 const NOT_FOUND = 127;
@@ -119,6 +121,12 @@ export async function runDoctor(exec: Exec, sys: SysInfo, now: () => Date = () =
       ? check('docker', 'Docker Desktop', 'Đã cài và đang chạy', show(version(dv.stdout)), 'warn', false, 'Đã cài, chưa chạy. Mở Docker Desktop rồi bấm "Kiểm tra lại".')
       : check('docker', 'Docker Desktop', 'Đã cài và đang chạy', null, 'missing', false, 'Chưa cài Docker Desktop. Tải tại docker.com rồi cài bằng quyền quản trị.'));
   }
+
+  // Agent UX/UI chụp mockup bằng Edge có sẵn trên Windows 10/11 (không tải trình duyệt, NFR-16).
+  const browser = sys.browserPath ? sys.browserPath.split(/[\\/]/).pop()! : null;
+  checks.push(browser
+    ? check('browser', 'Trình duyệt chụp mockup', 'Microsoft Edge hoặc Google Chrome', browser, 'ok', false, null)
+    : check('browser', 'Trình duyệt chụp mockup', 'Microsoft Edge hoặc Google Chrome', null, 'missing', false, 'Agent UX/UI cần Edge hoặc Chrome để chụp và tự sửa mockup. Cài Microsoft Edge rồi bấm "Kiểm tra lại".'));
 
   // Máy 16 GB thường chỉ báo 15,x GB dùng được (phần còn lại dành cho phần cứng), nên lấy ngưỡng 15 GB.
   const ramOk = sys.totalMemGB >= 15;

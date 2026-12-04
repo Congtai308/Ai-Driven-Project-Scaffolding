@@ -51,6 +51,15 @@ describe('loadTeamInput', () => {
     await store.writeJson(STORE_PATHS.runOptions, { runMode: 'auto', budgetTokens: null, budgetMinutes: null, workers: 3, buildAfterScaffold: false });
     expect((await loadTeamInput(store, project)).budget).toEqual({ maxAttemptsPerTask: MAX_ATTEMPTS_PER_TASK });
   });
+
+  it('M11: đọc hướng giao diện đã chọn và các yêu cầu sửa; chưa có thì null và rỗng', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'am-cung', autoUi: false });
+    expect((await loadTeamInput(store, project)).input).toMatchObject({ uiChoice: null, uiRequests: [] });
+    await store.writeJson(STORE_PATHS.uiChoice, { direction: 'achromatic-ledger' });
+    await store.appendJsonl(STORE_PATHS.uiRequests, { text: 'Nút đặt to hơn', at: '2026-12-05T00:00:00.000Z' });
+    await store.appendJsonl(STORE_PATHS.uiRequests, { text: 'Thêm ảnh món', at: '2026-12-05T00:01:00.000Z' });
+    expect((await loadTeamInput(store, project)).input).toMatchObject({ uiChoice: 'achromatic-ledger', uiRequests: ['Nút đặt to hơn', 'Thêm ảnh món'] });
+  });
 });
 
 describe('fsScaffoldWriter', () => {

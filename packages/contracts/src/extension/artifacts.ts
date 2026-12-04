@@ -299,7 +299,11 @@ export const ScaffoldReport = z.object({
 export type ScaffoldReport = z.infer<typeof ScaffoldReport>;
 
 /** input/approvals.json: điểm duyệt ở chế độ "Có điểm duyệt" (FR-42). */
-export const Approvals = z.object({ design: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional() });
+export const Approvals = z.object({
+  design: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional(),
+  /** Duyệt giao diện ở M11 (FR-69): mã băm của design/ui/ui.json. */
+  ui: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional(),
+});
 export type Approvals = z.infer<typeof Approvals>;
 
 /** Đường dẫn artifact trong .aipso/ (theo SRS mục 6.3). */
@@ -313,6 +317,11 @@ export const ARTIFACT_PATHS = {
   confirmed: 'spec/confirmed.json',
   architecture: 'design/architecture.json',
   archReview: 'design/arch-review.json',
+  uiBrief: 'design/ui/brief.json',
+  uiDirection: 'design/ui/directions.json',
+  uiApproval: 'design/ui/approval.json',
+  ui: 'design/ui/ui.json',
+  uiFinal: 'design/ui/final.json',
   design: 'design/modules.json',
   designApproval: 'design/approval.json',
   scaffold: 'design/scaffold.json',
@@ -323,3 +332,87 @@ export const ARTIFACT_PATHS = {
 export const extractPartPath = (partId: string) => `spec/extract/${partId}.json`;
 /** Bản văn bản có vị trí của tài liệu gốc (UC-20 hậu điều kiện): input/sources/SRS.docx.md. */
 export const sourceTextPath = (file: string) => `input/sources/${file}.md`;
+
+/* ------------------------------------------------------------ Agent UX/UI: kết quả đo một trang mockup (FR-68) */
+
+export const SHOT_WIDTHS = [390, 768, 1440] as const;
+
+/** Kết quả chụp và đo một trang bằng trình duyệt có sẵn (inspect.mjs của taste + đo thêm của AIPSO). */
+export const PageCheck = z.object({
+  shots: z.array(z.object({ w: z.union([z.literal(390), z.literal(768), z.literal(1440)]), path: z.string().min(1) })),
+  /** Mã phát hiện mức FAIL của inspect.mjs/lint.mjs, kèm mô tả ngắn: "button-fx: Buttons with shadow/glow." */
+  fails: z.array(z.string()),
+  warns: z.array(z.string()),
+  /** Nút có data-primary nằm trong 900 px đầu ở 1440 px; null khi trang không gắn data-primary. */
+  primaryAboveFold: z.boolean().nullable(),
+  /** Lỗi console và console.assert sai khi mở trang. */
+  consoleErrors: z.array(z.string()),
+});
+export type PageCheck = z.infer<typeof PageCheck>;
+
+/* ------------------------------------------------------------ Agent UX/UI (FR-68, FR-69) */
+
+const UI_STYLES = ['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian'] as const;
+
+/** design/ui/brief.json: phần giao diện cần, rút bằng code; đổi câu chữ requirement không đổi bản này (không vẽ lại). */
+export const UiBrief = z.object({
+  projectName: Text,
+  systemType: Text,
+  uiStyle: z.enum(UI_STYLES),
+  roles: z.array(z.object({ code: RoleCode, name: Text, kind: z.enum(ROLE_KINDS) })).min(1),
+  pages: z
+    .array(z.object({ id: ModuleId, name: Text, role: RoleCode, purpose: Text, requirements: z.array(ReqId).min(1), fields: z.array(z.string()).default([]) }))
+    .min(1)
+    .max(6),
+  /** Dữ liệu mẫu theo entity → trường → giá trị (từ mô hình nghiệp vụ, không AI). */
+  sample: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+});
+export type UiBrief = z.infer<typeof UiBrief>;
+
+export const UiDirection = z.object({
+  id: ModuleId,
+  name: Text,
+  /** Ý tưởng lấy từ chính sản phẩm (AI viết, một câu). */
+  idea: Text,
+  seed: z.number().int(),
+  kind: z.enum(['app', 'page']),
+  tokens: z.object({ colors: z.record(z.string(), z.string()), font: z.string(), radius: z.number(), gap: z.number() }),
+});
+export type UiDirection = z.infer<typeof UiDirection>;
+
+export const UiPage = z.object({
+  id: ModuleId,
+  /** Tên trang hiện ở tab M11 (từ ui-brief). Mặc định rỗng để đọc được dữ liệu cũ. */
+  name: z.string().default(''),
+  direction: ModuleId,
+  /** Đường dẫn trong .aipso/design/ui/. */
+  html: z.string().min(1),
+  check: PageCheck,
+  rounds: z.number().int().nonnegative(),
+  notes: z.string().default(''),
+});
+export type UiPage = z.infer<typeof UiPage>;
+
+const directionsShape = {
+  directions: z.array(UiDirection).min(1).max(3),
+  recommended: ModuleId,
+  /** Một câu lý do như khung trò chuyện ở M11. */
+  reason: Text,
+  pages: z.array(UiPage),
+};
+const recommendedIn = (d: { directions: { id: string }[]; recommended: string }) => d.directions.some((x) => x.id === d.recommended);
+
+/** design/ui/directions.json: 3 hướng và trang đại diện mỗi hướng (việc ux-direction). */
+export const UiDirections = z.object(directionsShape).refine(recommendedIn, { message: 'Hướng đề xuất phải là một trong các hướng', path: ['recommended'] });
+export type UiDirections = z.infer<typeof UiDirections>;
+
+/** design/ui/approval.json: hướng người dùng chọn (hoặc đề xuất khi "Tự dùng giao diện đề xuất"). */
+export const UiApproval = z.object({ direction: ModuleId, by: z.enum(['user', 'auto']), requests: z.number().int().nonnegative() });
+export type UiApproval = z.infer<typeof UiApproval>;
+
+/** design/ui/ui.json: kết quả cuối của Agent UX/UI (việc ux-pages). */
+export const UiDoc = z
+  .object({ ...directionsShape, chosen: ModuleId.nullable() })
+  .refine(recommendedIn, { message: 'Hướng đề xuất phải là một trong các hướng', path: ['recommended'] })
+  .refine((d) => d.chosen === null || d.directions.some((x) => x.id === d.chosen), { message: 'Hướng đã chọn phải là một trong các hướng', path: ['chosen'] });
+export type UiDoc = z.infer<typeof UiDoc>;

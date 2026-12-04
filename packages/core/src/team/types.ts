@@ -1,4 +1,5 @@
 import type { AgentId, EscalationLevel, GateId, PipelineStep, Ticket } from '@aipco/contracts';
+import type { LlmImage } from '@aipco/llm';
 import type { z } from 'zod';
 
 /** Một việc: một Agent làm ra đúng một artifact. */
@@ -30,6 +31,8 @@ export interface CallRequest {
   /** Mặc định do cầu nối AI chọn theo Settings của Agent và nấc làm lại. */
   model?: string;
   maxTokens?: number;
+  /** Ảnh gửi kèm (Agent UX/UI gửi ảnh chụp mockup); vào khóa cache. */
+  images?: LlmImage[];
 }
 
 /** Ai gọi: cầu nối AI dùng để chọn model và ghi bản ghi lời gọi. */

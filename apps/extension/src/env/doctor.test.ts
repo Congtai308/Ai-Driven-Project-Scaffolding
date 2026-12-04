@@ -18,19 +18,25 @@ const healthy: Record<string, Out> = {
   'docker --version': ok('Docker version 29.1.2, build abc\n'),
   'docker info --format {{.ServerVersion}}': ok('29.1.2\n'),
 };
-const sys: SysInfo = { totalMemGB: 16, freeMemGB: 7.8, freeDiskGB: 120, editorVersion: '1.108.2', editorName: 'Visual Studio Code', githubSignedIn: true, aiMode: 'subscription', apiKeySet: false };
+const sys: SysInfo = { totalMemGB: 16, freeMemGB: 7.8, freeDiskGB: 120, editorVersion: '1.108.2', editorName: 'Visual Studio Code', githubSignedIn: true, aiMode: 'subscription', apiKeySet: false, browserPath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' };
 const now = () => new Date('2026-12-03T08:00:00.000Z');
 const pick = async (map: Record<string, Out>, s: SysInfo, id: string): Promise<EnvCheck> =>
   (await runDoctor(fakeExec(map), s, now)).checks.find((c) => c.id === id)!;
 
 describe('runDoctor', () => {
-  it('đủ 9 mục theo đúng thứ tự', async () => {
+  it('đủ 10 mục theo đúng thứ tự', async () => {
     const r = await runDoctor(fakeExec(healthy), sys, now);
-    expect(r.checks.map((c) => c.id)).toEqual(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'ram', 'disk', 'github']);
+    expect(r.checks.map((c) => c.id)).toEqual(['editor', 'node', 'git', 'claude', 'ai', 'docker', 'browser', 'ram', 'disk', 'github']);
     expect(r.checkedAt).toBe('2026-12-03T08:00:00.000Z');
     expect(r.checks.every((c) => c.status === 'ok')).toBe(true);
   });
 
+  it('không có Edge/Chrome: thiếu trình duyệt chụp mockup, nêu cách cài (Agent UX/UI cần)', async () => {
+    const r = await runDoctor(fakeExec(healthy), { ...sys, browserPath: null }, now);
+    expect(r.checks.find((c) => c.id === 'browser')).toMatchObject({ status: 'missing', found: null, hint: expect.stringMatching(/Edge/) });
+    const ok = await runDoctor(fakeExec(healthy), sys, now);
+    expect(ok.checks.find((c) => c.id === 'browser')).toMatchObject({ status: 'ok', found: 'msedge.exe' });
+  });
   it('node 22 đạt, node 20 thiếu', async () => {
     expect(await pick(healthy, sys, 'node')).toMatchObject({ status: 'ok', found: '22.21.1', installable: true });
     expect((await pick({ ...healthy, 'node --version': ok('v20.11.0') }, sys, 'node')).status).toBe('missing');

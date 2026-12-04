@@ -4,7 +4,7 @@ import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
-import { ArchReview, ArchitectureDoc, Confirmed, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
+import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
@@ -55,6 +55,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('design.approve') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
+  /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
+  z.object({ type: z.literal('ui.choose'), direction: z.string().regex(/^[a-z][a-z-]*$/) }),
+  z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000) }),
+  z.object({ type: z.literal('ui.approve') }),
+  z.object({ type: z.literal('ui.openBrowser') }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -111,6 +116,12 @@ export const ProjectView = z.object({
   architecture: ArchitectureDoc.nullable(),
   /** Kiểm sức chịu kiến trúc với lộ trình (FR-55). */
   archReview: ArchReview.nullable().optional(),
+  /** Kết quả Agent UX/UI (M11, M4). */
+  ui: UiDoc.nullable().optional(),
+  /** Ảnh chụp: đường dẫn trong .aipso/design/ui → URI webview (extension điền). */
+  uiShots: z.record(z.string(), z.string()).optional(),
+  /** Người dùng đã bấm "Duyệt giao diện" cho bản ui.json hiện tại. */
+  uiApproved: z.boolean().optional(),
   designHash: z.string().nullable(),
   designApproved: z.boolean(),
   scaffold: ScaffoldReport.nullable(),

@@ -29,7 +29,7 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
     const base = req.model ?? o.models[agent.data];
     const model = STRONGER_LEVELS.has(who.level) ? (strongerModel(base) ?? base) : base;
     const provider = o.providerFor(model);
-    const key = cacheKey({ provider: provider.name, model, promptVersion: req.promptVersion, system: req.system, user: req.user });
+    const key = cacheKey({ provider: provider.name, model, promptVersion: req.promptVersion, system: req.system, user: req.user, ...(req.images?.length ? { images: req.images } : {}) });
     const record = (r: Omit<LlmCallRecord, 'at' | 'taskId' | 'agent' | 'provider' | 'model' | 'promptVersion'>) =>
       o.onCall?.({ at: new Date(now()).toISOString(), taskId: who.taskId, agent: agent.data, provider: provider.name, model, promptVersion: req.promptVersion, ...r });
 
@@ -42,7 +42,7 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
     const t0 = now();
     let res;
     try {
-      res = await provider.complete({ system: req.system, user: req.user, maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS });
+      res = await provider.complete({ system: req.system, user: req.user, maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS, ...(req.images?.length ? { images: req.images } : {}) });
     } catch (e) {
       if (e instanceof LlmRateLimitError) throw new RateLimitError(e.retryAfterMs);
       if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message);

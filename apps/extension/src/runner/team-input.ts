@@ -33,6 +33,19 @@ export interface LoadedInput {
   budget: TeamBudget;
 }
 
+/** Yêu cầu sửa giao diện ở M11 (mỗi dòng một yêu cầu); dòng hỏng thì bỏ qua. */
+async function readRequests(store: AipsoStore): Promise<string[]> {
+  const text = await readFile(join(store.root, STORE_PATHS.uiRequests), 'utf8').catch(() => '');
+  return text.split('\n').flatMap((l) => {
+    try {
+      const t = (JSON.parse(l) as { text?: unknown }).text;
+      return typeof t === 'string' && t.trim() ? [t.trim()] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Đọc đầu vào của lần chạy từ .aipso/input/ (UC-04): đề tài, tài liệu, chức năng và câu trả lời ở M2, cách chạy, ngân sách. */
 export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Promise<LoadedInput> {
   const topic = await store.readJson(STORE_PATHS.topic, TopicFile);
@@ -57,6 +70,8 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',
       dirName: basename(dirname(store.root)),
+      uiChoice: (await optional(store, STORE_PATHS.uiChoice, z.object({ direction: z.string() })))?.direction ?? null,
+      uiRequests: await readRequests(store),
     },
     approvals: (await optional(store, ARTIFACT_PATHS.approvals, Approvals)) ?? {},
     budget: {
