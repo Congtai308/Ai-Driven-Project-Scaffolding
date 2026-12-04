@@ -16,19 +16,19 @@ LLM (model chọn riêng)
 
 ## Ghi (chỉ Agent này được ghi)
 
-`review`
+`review`, `archReview`
 
 ## Luồng xử lý
 
 1. Code chấm điểm chất lượng requirement: đơn nghĩa, đơn nhất, kiểm chứng được, truy vết được, đầy đủ.
-2. Đọc theo bảng tiêu chí (mâu thuẫn, thiếu, khả thi, dễ hiểu) bằng prompt riêng, có thể dùng model khác Agent viết.
-3. Ghi phiếu cho từng lỗ hổng, chỉ rõ Agent sở hữu phần cần sửa.
+2. AI đọc theo bảng tiêu chí (mâu thuẫn, thiếu, khả thi, dễ hiểu) bằng prompt riêng và model riêng (Settings), chia lô 15 requirement chạy song song; bỏ lỗ hổng trỏ tới mã không có.
+3. Gộp lỗ hổng theo Agent sở hữu (Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận) thành phiếu: critical, hoặc điểm dưới ngưỡng, là phiếu nghiêm trọng; major là phiếu thường; minor chỉ ghi lại.
 4. Sau khi Agent sở hữu sửa, chạy thêm một vòng (tối đa 2 vòng).
-5. Trước G2: thử xếp chức năng trong lộ trình tương lai vào kiến trúc, báo chỗ phải sửa phần lõi.
+5. Trước thiết kế module (G2): AI thử xếp từng chức năng lộ trình vào kiến trúc (vừa, mở rộng, phải sửa lõi); chỗ phải sửa lõi ở entity, vai trò, trạng thái thì gửi phiếu cho Mô hình nghiệp vụ, chỗ ở ranh giới module thì ghi vào design/arch-review.json.
 
 ## Cổng kiểm
 
-- G1: điểm chất lượng đạt ngưỡng, không còn phiếu nghiêm trọng, không còn chỗ cần làm rõ.
+- G1: điểm chất lượng (code chấm) đạt ngưỡng; còn phiếu nghiêm trọng sau 2 vòng thì Agent tổng tạm dừng cho người dùng quyết.
 - Trước G2: kiến trúc chịu được lộ trình.
 
 ## Khi trượt
@@ -41,7 +41,7 @@ LLM (model chọn riêng)
 
 ## Song song
 
-1 lời gọi mỗi vòng.
+Mỗi vòng: 1 lời gọi cho mỗi lô 15 requirement, các lô song song; kiểm sức chịu kiến trúc 1 lời gọi (không gọi khi không có lộ trình).
 
 ## Mục SRS
 

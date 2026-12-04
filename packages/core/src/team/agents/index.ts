@@ -3,7 +3,7 @@ import type { TeamTask } from '../types';
 import { acceptTask, confirmTask, domainTask, proposeTask, specTask, type TeamInput } from './analysis';
 import { archTask } from './arch';
 import { approveDesignTask, designTask, scaffoldTask, type ScaffoldWriter } from './build';
-import { criticTask } from './critic';
+import { archStressTask, criticTask } from './critic';
 import { extractTasks } from './extract';
 
 export * from './analysis';
@@ -26,7 +26,8 @@ export interface AipsoTeamOptions {
 
 /**
  * Đội Agent thật, bản POC theo SRS: phân tích (Spec đề xuất → chốt ở M2 → Spec viết requirements → Mô hình nghiệp vụ
- * → Tiêu chí chấp nhận → Phản biện, cổng G1) → thiết kế (Kiến trúc G2a → thiết kế module G2 → điểm duyệt) → dựng khung (G3).
+ * → Tiêu chí chấp nhận → Phản biện, cổng G1) → thiết kế (Kiến trúc G2a → Phản biện kiến trúc → thiết kế module G2 → điểm duyệt) → dựng khung (G3).
+ * Phản biện kiểm sức chịu kiến trúc với lộ trình trước thiết kế module (FR-55).
  * Agent UX/UI, Agent sửa khung và Build chưa có trong bản này.
  */
 export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
@@ -40,6 +41,8 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     acceptTask(),
     criticTask(),
     archTask(),
+    // Phản biện kiểm sức chịu kiến trúc với lộ trình trước G2 (FR-55).
+    archStressTask(),
     designTask(o.input, o.packsDir),
     approveDesignTask(o.input, o.approvals),
     scaffoldTask(o.input, o.writer, o.packsDir),

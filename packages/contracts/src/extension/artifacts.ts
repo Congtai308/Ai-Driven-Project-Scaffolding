@@ -192,10 +192,38 @@ export const QUALITY_LABEL: Record<(typeof QUALITY_CRITERIA)[number], string> = 
 /** Ngưỡng điểm qua cổng G1. */
 export const G1_THRESHOLD = 85;
 
+/** Bảng tiêu chí Agent Phản biện đọc bằng AI (FR-52). */
+export const CRITIC_KINDS = ['contradiction', 'missing', 'infeasible', 'unclear'] as const;
+export const CRITIC_KIND_LABEL: Record<(typeof CRITIC_KINDS)[number], string> = {
+  contradiction: 'Mâu thuẫn',
+  missing: 'Thiếu',
+  infeasible: 'Khó khả thi',
+  unclear: 'Khó hiểu',
+};
+export const REVIEW_OWNERS = ['spec', 'domain', 'acceptance'] as const;
+
+/** Một lỗ hổng Agent Phản biện tìm ra khi đọc requirement (FR-52). */
+export const CriticIssue = z.object({
+  /** Mã chuẩn của chỗ có lỗ hổng: R01, F01, ROLE-…, ENT-…, BR-…, ST-…, AC-R01-1. */
+  target: z.string().min(1),
+  kind: z.enum(CRITIC_KINDS),
+  severity: z.enum(['critical', 'major', 'minor']),
+  owner: z.enum(REVIEW_OWNERS),
+  message: Text,
+  suggestion: z.string().default(''),
+});
+export type CriticIssue = z.infer<typeof CriticIssue>;
+
+/** Đầu ra một lượt AI đọc requirement theo bảng tiêu chí. */
+export const CriticAiReview = z.object({ issues: z.array(CriticIssue).max(30) });
+export type CriticAiReview = z.infer<typeof CriticAiReview>;
+
 export const QualityReview = z.object({
   score: z.number().min(0).max(100),
   byCriterion: z.record(z.enum(QUALITY_CRITERIA), z.number().min(0).max(100)),
-  findings: z.array(z.object({ target: z.string(), criterion: z.enum(QUALITY_CRITERIA), message: Text, owner: z.enum(['spec', 'domain', 'acceptance']) })),
+  findings: z.array(z.object({ target: z.string(), criterion: z.enum(QUALITY_CRITERIA), message: Text, owner: z.enum(REVIEW_OWNERS) })),
+  /** Lỗ hổng AI tìm ra theo bảng tiêu chí (FR-52); điểm vẫn chỉ do code chấm. Mặc định rỗng để đọc được dữ liệu cũ. */
+  issues: z.array(CriticIssue).default([]),
   ticketsOpened: z.number().int().nonnegative(),
 });
 export type QualityReview = z.infer<typeof QualityReview>;
@@ -226,6 +254,37 @@ export const ArchitectureDoc = z.object({
 });
 export type ArchitectureDoc = z.infer<typeof ArchitectureDoc>;
 
+/* ------------------------------------------------------------ Agent Phản biện: sức chịu kiến trúc (FR-55) */
+
+/** fits: vừa module có sẵn; extend: thêm module/bảng mới, không đụng phần có sẵn; core-change: phải sửa phần lõi. */
+export const STRESS_VERDICTS = ['fits', 'extend', 'core-change'] as const;
+export const STRESS_LABEL: Record<(typeof STRESS_VERDICTS)[number], string> = {
+  fits: 'Vừa kiến trúc',
+  extend: 'Mở rộng, không sửa lõi',
+  'core-change': 'Phải sửa phần lõi',
+};
+
+export const StressItem = z.object({
+  /** Tên chức năng lộ trình, đúng như trong đề xuất. */
+  name: Text,
+  verdict: z.enum(STRESS_VERDICTS),
+  modules: z.array(ModuleId).default([]),
+  /** Chỗ lõi phải sửa (khi core-change): ai sở hữu và sửa gì. */
+  coreChanges: z.array(z.object({ owner: z.enum(['domain', 'architecture']), target: z.string().min(1), change: Text })).default([]),
+  note: z.string().default(''),
+});
+
+/** Đầu ra lượt AI thử xếp lộ trình vào kiến trúc. */
+export const ArchStressAi = z.object({ items: z.array(StressItem) });
+export type ArchStressAi = z.infer<typeof ArchStressAi>;
+
+/** design/arch-review.json: kết quả kiểm sức chịu kiến trúc trước G2. */
+export const ArchReview = z.object({
+  items: z.array(StressItem),
+  ticketsOpened: z.number().int().nonnegative(),
+});
+export type ArchReview = z.infer<typeof ArchReview>;
+
 /* ------------------------------------------------------------ Dựng khung (G3) */
 
 /** design/scaffold.json: kết quả sinh khung vào thư mục dự án. */
@@ -253,6 +312,7 @@ export const ARTIFACT_PATHS = {
   review: 'spec/review.json',
   confirmed: 'spec/confirmed.json',
   architecture: 'design/architecture.json',
+  archReview: 'design/arch-review.json',
   design: 'design/modules.json',
   designApproval: 'design/approval.json',
   scaffold: 'design/scaffold.json',

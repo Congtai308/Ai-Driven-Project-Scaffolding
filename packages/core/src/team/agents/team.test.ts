@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { sha256, stableJson } from '../../util';
 import { runTeam, type TeamOptions } from '../engine';
 import { MemoryStore } from '../memory-store';
-import { ANALYSIS_PROMPTS, aipsoTasks, type TeamInput } from './index';
+import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './index';
 
 /**
  * Dữ liệu SRS dựng ngược từ mẫu ShopVN, để thiết kế module (dùng Agent dữ liệu và giao diện của bộ khung)
@@ -79,6 +79,8 @@ function shopvn() {
     [ANALYSIS_PROMPTS.spec]: spec,
     [ANALYSIS_PROMPTS.domain]: domain,
     [ANALYSIS_PROMPTS.accept]: acceptance,
+    [CRITIC_PROMPTS.review]: { issues: [] },
+    [CRITIC_PROMPTS.stress]: { items: [{ name: 'Tích điểm thành viên', verdict: 'extend', modules: ['loyalty'], coreChanges: [], note: 'Thêm bảng điểm, đọc đơn hàng' }] },
     'team-interface-api.v3': { defaults, api, endpoints },
     'team-interface-ui.v3': { ui, pages, auth },
   };
@@ -101,6 +103,17 @@ function setup(runMode: 'auto' | 'review', answers: Answers | null = null, appro
     return { text: JSON.stringify(r), tokensIn: 10, tokensOut: 20, cacheHit: false };
   };
   return { tasks, llm, written, calls, proposal, replies };
+}
+
+
+/** Spec viết lại sau khi nhận phiếu: lần gọi thứ n đổi mô tả R07 (dữ liệu khác thì Phản biện chạy lại). */
+function specRevises(s: ReturnType<typeof setup>) {
+  const spec = s.replies[ANALYSIS_PROMPTS.spec] as SpecDoc;
+  let n = 0;
+  s.replies[ANALYSIS_PROMPTS.spec] = () => {
+    n++;
+    return { ...spec, requirements: spec.requirements.map((r) => (r.id === 'R07' && n > 1 ? { ...r, description: `${r.description} (bản sửa ${n})` } : r)) };
+  };
 }
 
 async function go(s: ReturnType<typeof setup>, store: MemoryStore) {
@@ -199,4 +212,44 @@ describe('đội Agent POC theo SRS', () => {
     // Chạy tiếp từ checkpoint: không gọi lại AI cho phần đã xong.
     expect(s3.calls).toEqual([]);
   });
+
+  it('Phản biện (FR-52, FR-62): lỗ hổng nghiêm trọng gửi phiếu cho Spec, Spec viết lại, vòng phản biện sau sạch thì chạy tiếp', async () => {
+    const s = setup('auto');
+    let round = 0;
+    s.replies[CRITIC_PROMPTS.review] = () =>
+      round++ === 0
+        ? { issues: [{ target: 'R07', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'R07 cho hủy đơn đã giao, ST-ORDER không cho', suggestion: 'Chỉ hủy khi đơn Chờ xác nhận' }] }
+        : { issues: [] };
+    specRevises(s);
+    const store = new MemoryStore();
+    const { res, events } = await go(s, store);
+    expect(res.status).toBe('done');
+    const opened = events.filter((e) => e.kind === 'ticket.open') as Extract<TeamEvent, { kind: 'ticket.open' }>[];
+    expect(opened.map((e) => [e.ticket.fromAgent, e.ticket.toAgent, e.ticket.severity])).toEqual([['critic', 'spec', 'critical']]);
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.route', toTask: 'spec' }));
+    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
+    // Spec nhận phiếu qua feedback; phiếu đóng khi Spec ghi lại requirements.
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.close' }));
+    const review = JSON.parse(store.files.get('spec/review.json')!).data;
+    expect(review).toMatchObject({ issues: [], ticketsOpened: 0 });
+    const archReview = JSON.parse(store.files.get('design/arch-review.json')!).data;
+    expect(archReview.items).toEqual([expect.objectContaining({ name: 'Tích điểm thành viên', verdict: 'extend' })]);
+    // Báo cáo khung có dòng Phản biện (code + AI) và bảng sức chịu kiến trúc.
+    const bao = s.written.get('shopvn/BAO-CAO-KHUNG.md')!;
+    expect(bao).toContain('0 lỗ hổng AI tìm theo bảng tiêu chí');
+    expect(bao).toContain('| Sức chịu kiến trúc | 1 chức năng lộ trình đã thử xếp, 0 phải sửa lõi |');
+    expect(bao).toContain('| Tích điểm thành viên | Mở rộng, không sửa lõi | loyalty | Thêm bảng điểm, đọc đơn hàng |');
+  });
+
+  it('Phản biện vẫn thấy lỗ hổng nghiêm trọng sau 2 vòng: tạm dừng chờ người dùng, không thiết kế tiếp', async () => {
+    const s = setup('auto');
+    s.replies[CRITIC_PROMPTS.review] = { issues: [{ target: 'R07', kind: 'missing', severity: 'critical', owner: 'spec', message: 'Thiếu thời hạn hủy đơn', suggestion: '' }] };
+    specRevises(s);
+    const store = new MemoryStore();
+    const { res } = await go(s, store);
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+    expect(store.files.has('design/modules.json')).toBe(false);
+    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(3);
+  });
+
 });
