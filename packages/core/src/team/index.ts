@@ -6,3 +6,4 @@ export * from './describe';
 export * from './engine';
 export * from './demo';
 export * from './llm-bridge';
+export * from './llm-task';

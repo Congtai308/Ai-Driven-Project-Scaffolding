@@ -1,5 +1,7 @@
-import { parseToExtension, type ScreenId } from '@aipco/contracts';
+import { parseToExtension, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
+
+type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
 
 export type RouteDeps = {
   isTrusted: () => boolean;
@@ -14,7 +16,27 @@ export type RouteDeps = {
   resumeRun: () => void;
   /** Thử kết nối AI: gọi AI 1 lượt ngắn trong thư mục tạm, không đụng workspace nên không cần Workspace Trust. */
   testAi: () => void | Promise<void>;
+  setKey: () => void | Promise<void>;
+  /** Gửi dữ liệu của màn vừa mở (M0 danh sách dự án, M1 trạng thái form, M7 usage, M9 AI). */
+  screenData: (screen: ScreenId) => void | Promise<void>;
+  projectAction: (id: string, action: ProjectAction) => void | Promise<void>;
+  m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
+  createProject: (draft: Record<string, unknown>) => void | Promise<void>;
+  saveLimits: (limits: UsageLimits) => void | Promise<void>;
 };
+
+/** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */
+const NEEDS_TRUST = new Set<ProjectAction>(['restore', 'resume', 'propose', 'build']);
+
+function trusted(d: RouteDeps): boolean {
+  try {
+    assertTrusted(d.isTrusted());
+    return true;
+  } catch (e) {
+    d.postError((e as Error).message);
+    return false;
+  }
+}
 
 /** Xử lý thông điệp từ webview. Sai kiểu thì ghi log và bỏ qua, không ném lỗi. */
 export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
@@ -29,6 +51,7 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'navigate':
       d.open(msg.screen);
+      await d.screenData(msg.screen);
       // Mở màn Kiểm tra môi trường thì kiểm ngay, kể cả khi mở từ khung bên.
       if (msg.screen === 'M9') await d.recheck();
       return;
@@ -41,17 +64,31 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'ai.probe':
       await d.testAi();
       return;
+    case 'ai.setKey':
+      await d.setKey();
+      return;
+    case 'projects.action':
+      if (NEEDS_TRUST.has(msg.action) && !trusted(d)) return;
+      await d.projectAction(msg.id, msg.action);
+      return;
+    case 'm1.pickDir':
+    case 'm1.pickDocs':
+    case 'm1.clearDocs':
+      await d.m1(msg.type.slice(3) as 'pickDir' | 'pickDocs' | 'clearDocs');
+      return;
+    case 'm1.create':
+      if (!trusted(d)) return;
+      await d.createProject(msg.draft);
+      return;
+    case 'limits.save':
+      await d.saveLimits(msg.limits);
+      return;
     case 'run.pause':
       d.pauseRun();
       return;
     case 'run.demo':
     case 'run.resume':
-      try {
-        assertTrusted(d.isTrusted());
-      } catch (e) {
-        d.postError((e as Error).message);
-        return;
-      }
+      if (!trusted(d)) return;
       if (msg.type === 'run.demo') d.runDemo();
       else d.resumeRun();
       return;

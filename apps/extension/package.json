@@ -38,6 +38,10 @@
         "title": "AIPSO: Đội Agent"
       },
       {
+        "command": "aipso.openUsage",
+        "title": "AIPSO: Usage & hạn mức"
+      },
+      {
         "command": "aipso.openDashboard",
         "title": "AIPSO: Dashboard"
       },
@@ -177,6 +181,38 @@
           "type": "number",
           "default": 500,
           "description": "Dung lượng tối đa cho bản sao .aipso/ (MB)."
+        },
+        "aipso.limit.monthlyTokens": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Hạn mức token mỗi tháng (0 = không đặt). Xem ở Usage & hạn mức."
+        },
+        "aipso.limit.monthlyUsd": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Hạn mức chi phí USD mỗi tháng, chỉ tính lời gọi qua API key (0 = không đặt)."
+        },
+        "aipso.limit.warnPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 80,
+          "description": "Báo trên thanh trạng thái khi dùng tới phần trăm này của hạn mức tháng (0 = không báo)."
+        },
+        "aipso.limit.onLimit": {
+          "type": "string",
+          "enum": ["pause", "warn"],
+          "enumDescriptions": ["Hết hạn mức thì không cho chạy mới", "Chỉ cảnh báo"],
+          "default": "pause",
+          "description": "Khi chạm hạn mức tháng."
+        },
+        "aipso.limit.perRunTokens": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Ngân sách token mặc định cho mỗi lần chạy (0 = không giới hạn)."
         },
         "aipso.update.check": {
           "type": "boolean",

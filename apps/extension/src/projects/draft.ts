@@ -1,0 +1,59 @@
+import { LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
+
+export type DraftResult = { ok: true; form: NewProjectForm } | { ok: false; errors: Record<string, string> };
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** Ô số: trống = null (không giới hạn); có chữ hoặc ≤ 0 = lỗi. */
+function optionalInt(v: unknown): number | null | 'bad' {
+  const s = str(v).trim();
+  if (!s) return null;
+  if (!/^\d+$/.test(s) || Number(s) <= 0) return 'bad';
+  return Number(s);
+}
+
+const FIELD: Record<string, string> = { 'topic.name': 'name', 'topic.description': 'description', dir: 'dir', 'source.paths': 'docs', 'source.system': 'system' };
+
+/**
+ * Bản nháp M1 → NewProjectForm đã kiểm. Thư mục và tài liệu lấy từ giá trị extension giữ (chọn qua hộp thoại của editor),
+ * không tin đường dẫn webview gửi lên.
+ */
+export function formFromDraft(d: Record<string, unknown>, dir: string | null, docs: string[]): DraftResult {
+  const errors: Record<string, string> = {};
+  const budgetTokens = optionalInt(d.budgetTokens);
+  const budgetMinutes = optionalInt(d.budgetMinutes);
+  if (budgetTokens === 'bad') errors.budgetTokens = 'Nhập số nguyên dương hoặc để trống (không giới hạn)';
+  if (budgetMinutes === 'bad') errors.budgetMinutes = 'Nhập số phút nguyên dương hoặc để trống (không giới hạn)';
+
+  const preset = ModelPreset.catch('balanced').parse(d.preset);
+  const picked = (d.models && typeof d.models === 'object' ? d.models : {}) as Record<string, unknown>;
+  const models: Partial<AgentModels> = {};
+  for (const agent of LLM_AGENTS) {
+    const m = str(picked[agent]).trim() || MODEL_PRESETS[preset][agent];
+    if (!modelInfo(m)) errors[`models.${agent}`] = `Model "${m}" không có trong bảng năng lực`;
+    else if (m !== MODEL_PRESETS[preset][agent]) models[agent] = m;
+  }
+
+  const kind = d.sourceKind === 'docs' ? 'docs' : 'knowledge';
+  const candidate = {
+    topic: { name: str(d.name).trim(), description: str(d.description).trim(), uiStyle: d.uiStyle, autoUi: d.autoUi === true },
+    source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
+    dir: dir ?? '',
+    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true },
+    preset,
+    models,
+  };
+  const r = NewProjectForm.safeParse(candidate);
+  if (!r.success) {
+    for (const i of r.error.issues) {
+      const key = FIELD[i.path.join('.')] ?? i.path.join('.');
+      if (key === 'name') errors.name ??= 'Tên đề tài cần 2–80 ký tự';
+      else if (key === 'description') errors.description ??= 'Mô tả ngắn cần 10–4000 ký tự';
+      else if (key === 'dir') errors.dir ??= 'Chọn thư mục dự án';
+      else if (key === 'docs') errors.docs ??= 'Chọn ít nhất một tài liệu yêu cầu';
+      else errors[key] ??= i.message;
+    }
+  }
+  if (Object.keys(errors).length || !r.success) return { ok: false, errors };
+  return { ok: true, form: r.data };
+}

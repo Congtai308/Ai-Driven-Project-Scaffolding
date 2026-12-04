@@ -1,4 +1,4 @@
-import { emptySnapshot, reduceTeam, RunnerMessage, type RunnerCommand, type TeamSnapshot } from '@aipco/contracts';
+import { emptySnapshot, reduceTeam, RunnerMessage, type RunnerCommand, type TeamRunStatus, type TeamSnapshot } from '@aipco/contracts';
 
 export type ChildLike = {
   send(m: unknown): void;
@@ -15,6 +15,8 @@ export type HostDeps = {
   post: (s: TeamSnapshot) => void;
   log: (m: string) => void;
   notify: (m: string) => void;
+  /** Lần chạy kết thúc (done, paused, failed): sao lưu .aipso/, cập nhật hạn mức. */
+  onDone?: (status: TeamRunStatus, cmd: Extract<RunnerCommand, { type: 'start' }>) => void;
 };
 
 /** Phía extension của bộ chạy: fork tiến trình con, gộp sự kiện thành snapshot cho M3. */
@@ -22,6 +24,7 @@ export class RunnerHost {
   #child: ChildLike | null = null;
   #snapshot: TeamSnapshot = emptySnapshot();
   #finished = false;
+  #cmd: Extract<RunnerCommand, { type: 'start' }> | null = null;
 
   constructor(private readonly d: HostDeps) {}
 
@@ -41,6 +44,7 @@ export class RunnerHost {
     const child = this.d.fork(this.d.script);
     this.#child = child;
     this.#finished = false;
+    this.#cmd = cmd;
     this.#snapshot = emptySnapshot();
     this.d.post(this.#snapshot);
     child.on('message', (raw) => this.#onMessage(raw));
@@ -92,6 +96,7 @@ export class RunnerHost {
       this.d.post(this.#snapshot);
     } else if (m.type === 'done') {
       this.#finished = true;
+      if (this.#cmd) this.d.onDone?.(m.status, this.#cmd);
     } else if (m.type === 'error') {
       this.#finished = true;
       this.d.notify(`AIPSO: ${m.message}`);

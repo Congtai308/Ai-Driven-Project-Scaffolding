@@ -1,8 +1,11 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, TeamSnapshot } from '@aipco/contracts';
+import type { AiStatus, NewProjectState, ProjectSummary, TeamSnapshot, UsageReport } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
+import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
+import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
+import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
@@ -13,6 +16,9 @@ type Incoming =
   | { type: 'error'; message: string }
   | { type: 'run.snapshot'; snapshot: TeamSnapshot }
   | { type: 'ai.status'; status: AiStatus }
+  | { type: 'projects.list'; projects: ProjectSummary[] }
+  | { type: 'm1.state'; state: NewProjectState }
+  | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -67,6 +73,112 @@ function envTable(report: EnvReport): HTMLElement {
 let env: EnvReport | null = null;
 let team: TeamSnapshot | null = null;
 let ai: AiStatus | null = null;
+let projects: ProjectSummary[] | null = null;
+const projView: ProjectsViewState = { filter: 'all', query: '' };
+let m1: NewProjectState | null = null;
+let draft: NewProjectDraft | null = null;
+let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
+let range: UsageRange = 14;
+const post = (m: unknown) => vscode.postMessage(m);
+const loading = (text: string) => el('p', { class: 'muted' }, text);
+
+/* M0 Tất cả dự án */
+function projectsView(): HTMLElement {
+  const box = el('section', { class: 'm0-box' });
+  if (!projects) return loading('Đang đọc danh sách dự án…');
+  box.innerHTML = renderProjects(projects, projView, new Date());
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const f = t.closest<HTMLButtonElement>('button[data-filter]');
+    if (f) {
+      projView.filter = f.dataset.filter as ProjectFilter;
+      screen('M0');
+      return;
+    }
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'new') go('M1');
+    else post({ type: 'projects.action', id: b.dataset.id, action: b.dataset.action });
+  });
+  box.addEventListener('input', (e) => {
+    const i = e.target as HTMLInputElement;
+    if (!i.matches('[data-search]')) return;
+    projView.query = i.value;
+    const pos = i.selectionStart ?? i.value.length;
+    screen('M0');
+    const again = app.querySelector<HTMLInputElement>('[data-search]');
+    again?.focus();
+    again?.setSelectionRange(pos, pos);
+  });
+  return box;
+}
+
+/* M1 Dự án mới: giữ bản nháp trong webview, extension kiểm lại khi tạo */
+function readDraft(form: HTMLFormElement): NewProjectDraft {
+  const f = new FormData(form);
+  const v = (k: string) => String(f.get(k) ?? '');
+  const models = { ...(draft?.models ?? m1!.models) };
+  for (const k of Object.keys(models)) models[k as keyof typeof models] = v(`model.${k}`) || models[k as keyof typeof models];
+  return {
+    name: v('name'), description: v('description'), sourceKind: v('sourceKind') === 'docs' ? 'docs' : 'knowledge', system: v('system'),
+    uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto',
+    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'),
+    preset: (v('preset') || 'balanced') as NewProjectDraft['preset'], models,
+  };
+}
+function newProjectView(): HTMLElement {
+  if (!m1) return loading('Đang chuẩn bị form…');
+  draft ??= emptyDraft(m1);
+  const box = el('section', { class: 'm1-box' });
+  box.innerHTML = renderNewProject(m1, draft);
+  const form = box.querySelector<HTMLFormElement>('form')!;
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    draft = readDraft(form);
+    if (t.name === 'preset') draft.models = { ...m1!.presets[draft.preset] };
+    if (t.type === 'radio') screen('M1');
+  });
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (!b) return;
+    draft = readDraft(form);
+    const a = b.dataset.action!;
+    if (a === 'm1.sample') {
+      draft = { ...draft, ...SAMPLE };
+      screen('M1');
+    } else if (a === 'm1.create') post({ type: 'm1.create', draft });
+    else post({ type: a });
+  });
+  return box;
+}
+
+/* M7 Usage & hạn mức */
+function usageView(): HTMLElement {
+  if (!usage) return loading('Đang tổng hợp số liệu…');
+  const box = el('section', { class: 'm7-box' });
+  box.innerHTML = renderUsage(usage.report, range, usage.ai);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const r = t.closest<HTMLButtonElement>('button[data-range]');
+    if (r) {
+      range = Number(r.dataset.range) as UsageRange;
+      screen('M7');
+      return;
+    }
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'limits.save') {
+      const f = new FormData(box.querySelector<HTMLFormElement>('form')!);
+      const n = (k: string) => Math.max(0, Number(f.get(k) ?? 0) || 0);
+      post({ type: 'limits.save', limits: { monthlyTokens: Math.floor(n('monthlyTokens')), monthlyUsd: n('monthlyUsd'), warnPercent: Math.min(100, Math.floor(n('warnPercent'))), onLimit: f.get('onLimit') === 'warn' ? 'warn' : 'pause', perRunTokens: Math.floor(n('perRunTokens')) } });
+    } else post({ type: b.dataset.action });
+  });
+  return box;
+}
 
 function aiView(): HTMLElement {
   const box = el('div', { class: 'ai-box' });
@@ -99,6 +211,18 @@ function screen(id: string): void {
     app.replaceChildren(head, teamView());
     return;
   }
+  if (id === 'M0') {
+    app.replaceChildren(el('header', {}, el('h1', {}, 'Tất cả dự án')), projectsView());
+    return;
+  }
+  if (id === 'M1') {
+    app.replaceChildren(head, newProjectView());
+    return;
+  }
+  if (id === 'M7') {
+    app.replaceChildren(el('header', {}, el('h1', {}, 'Usage & hạn mức AI')), usageView());
+    return;
+  }
   app.replaceChildren(head, el('div', { class: 'card' }, el('b', {}, 'Đang làm'), el('p', { class: 'muted' }, 'Màn hình này đang được xây dựng theo mockup đã duyệt.')));
 }
 
@@ -117,6 +241,15 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'ai.status' && 'status' in m) {
     ai = m.status;
     if (document.body.dataset.screen === 'M9') screen('M9');
+  } else if (m.type === 'projects.list' && 'projects' in m) {
+    projects = m.projects;
+    if (document.body.dataset.screen === 'M0') screen('M0');
+  } else if (m.type === 'm1.state' && 'state' in m) {
+    m1 = m.state;
+    if (document.body.dataset.screen === 'M1') screen('M1');
+  } else if (m.type === 'usage.report' && 'report' in m) {
+    usage = { report: m.report, ai: m.ai };
+    if (document.body.dataset.screen === 'M7') screen('M7');
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);
