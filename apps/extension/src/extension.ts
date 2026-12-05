@@ -475,8 +475,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const screenData = async (screen: ScreenId, send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     if (screen === 'M0') send({ type: 'projects.list', projects: await registry.summaries() });
     else if (screen === 'M1') send({ type: 'm1.state', state: await m1State() });
-    else if (screen === 'M10') await kbState();
-    else if (screen === 'M5') await ghState();
+    else if (screen === 'M10') send({ type: 'kb.state', builtIn: [...BUILTIN_KNOWLEDGE], mine: await knowledge.mine(), select: null, error: null });
+    else if (screen === 'M5') send({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
