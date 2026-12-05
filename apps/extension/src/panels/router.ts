@@ -33,6 +33,8 @@ export type RouteDeps = {
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
   kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
+  /** M5 GitHub: init và push ghi vào thư mục dự án nên cần Workspace Trust. */
+  github: (action: 'refresh' | 'init' | 'push' | 'open' | 'copyClone') => void | Promise<void>;
 };
 
 /** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */
@@ -118,6 +120,16 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'kb.copy':
     case 'kb.remove':
       await d.kb(msg.type === 'kb.copy' ? 'copy' : 'remove', msg.id);
+      return;
+    case 'gh.init':
+    case 'gh.push':
+      if (!trusted(d)) return;
+      await d.github(msg.type === 'gh.init' ? 'init' : 'push');
+      return;
+    case 'gh.refresh':
+    case 'gh.open':
+    case 'gh.copyClone':
+      await d.github(msg.type.slice(3) as 'refresh' | 'open' | 'copyClone');
       return;
     case 'kb.save':
       await d.kb('save', msg.id, msg.system);

@@ -1,6 +1,6 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
@@ -11,6 +11,7 @@ import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
 import { renderM11 } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
+import { renderGithub } from './github-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -85,6 +86,8 @@ let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
 /** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
 let kb: KbViewState | null = null;
+/** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
+let gh: GithubView | null = null;
 let range: UsageRange = 14;
 let view: ProjectView | null = null;
 let m2d: M2Draft | null = null;
@@ -300,6 +303,21 @@ function m11View(): HTMLElement {
   return box;
 }
 
+/* M5 GitHub */
+function ghView(): HTMLElement {
+  const box = el('section', { class: 'gh-box' });
+  if (!gh) return loading('Đang đọc git của khung…');
+  box.innerHTML = renderGithub(gh, new Date());
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-gh]');
+    if (b && !b.disabled) post({ type: `gh.${b.dataset.gh}` });
+  });
+  return box;
+}
+
 /* M10 Bộ tri thức */
 function kbDraft(): KnowledgeSystem | null {
   if (!kb?.selected) return null;
@@ -420,6 +438,10 @@ function screen(id: string): void {
     app.replaceChildren(head, m11View());
     return;
   }
+  if (id === 'M5') {
+    app.replaceChildren(ghView());
+    return;
+  }
   if (id === 'M10') {
     app.replaceChildren(kbView());
     return;
@@ -452,6 +474,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'm1.state' && 'state' in m) {
     m1 = m.state;
     if (document.body.dataset.screen === 'M1') screen('M1');
+  } else if (m.type === 'gh.state' && 'view' in m) {
+    gh = (m as unknown as Extract<ToWebview, { type: 'gh.state' }>).view;
+    if (document.body.dataset.screen === 'M5') screen('M5');
   } else if (m.type === 'kb.state' && 'builtIn' in m) {
     const k = m as unknown as Extract<ToWebview, { type: 'kb.state' }>;
     // Lỗi kiểm cấu trúc: giữ bản đang sửa để người dùng sửa tiếp; lưu được thì bỏ bản nháp.
