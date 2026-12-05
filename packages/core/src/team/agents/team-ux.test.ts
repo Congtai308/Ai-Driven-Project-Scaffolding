@@ -23,7 +23,7 @@ function setup(o: { autoUi: boolean; uiChoice?: string | null; approvals?: objec
     let n = 0;
     replies[ANALYSIS_PROMPTS.spec] = () => (n++ === 0 ? spec : { ...spec, requirements: spec.requirements.map((r, i) => (i === 1 ? { ...r, description: `${r.description} (viết lại)` } : r)) });
     let k = 0;
-    replies[CRITIC_PROMPTS.review] = () => (k++ === 0 ? { issues: [{ target: 'R02', kind: 'unclear', severity: 'major', owner: 'spec', message: 'R02 chưa rõ', suggestion: '' }] } : { issues: [] });
+    replies[CRITIC_PROMPTS.review] = () => (k++ === 0 ? { issues: [{ target: 'R02', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'R02 mâu thuẫn BR-01', suggestion: '' }] } : { issues: [] });
   }
   const topic: TopicFile = { name: 'ShopVN', description: 'Web bán hàng thời trang cho shop nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'ban-hang', autoUi: o.autoUi };
   const uiDir = o.uiDir ?? mkdtempSync(join(tmpdir(), 'team-ux-'));

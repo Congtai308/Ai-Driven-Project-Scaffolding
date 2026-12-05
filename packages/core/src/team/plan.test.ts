@@ -15,6 +15,13 @@ describe('validatePlan', () => {
   it('từ chối trùng mã việc', () => {
     expect(() => validatePlan([t('a', [], 'x'), t('a', [], 'y')])).toThrow('Trùng mã việc a');
   });
+  it('đầu vào không bắt buộc (optionalInputs) không cần việc làm ra; có thì tính vào phụ thuộc', () => {
+    const b = { ...t('b', ['A'], 'B'), optionalInputs: ['Z', 'C'] };
+    expect(() => validatePlan([t('a', [], 'A'), b])).not.toThrow();
+    const plan = [t('a', [], 'A'), t('c', [], 'C'), b];
+    expect(downstreamOf(plan, 'c')).toEqual(['b']);
+    expect(() => validatePlan([{ ...t('a', [], 'A'), optionalInputs: ['B'] }, t('b', ['A'], 'B')])).toThrow(/Phụ thuộc vòng/);
+  });
   it('chấp nhận kế hoạch hợp lệ', () => {
     expect(() => validatePlan([t('a', [], 'A'), t('b', ['A'], 'B')])).not.toThrow();
   });

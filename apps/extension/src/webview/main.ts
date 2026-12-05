@@ -134,6 +134,7 @@ function readDraft(form: HTMLFormElement): NewProjectDraft {
     name: v('name'), description: v('description'), sourceKind: v('sourceKind') === 'docs' ? 'docs' : 'knowledge', system: v('system'),
     uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto',
     budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'),
+    agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux') },
     preset: (v('preset') || 'balanced') as NewProjectDraft['preset'], models,
   };
 }

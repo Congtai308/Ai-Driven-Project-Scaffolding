@@ -45,7 +45,7 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
       res = await provider.complete({ system: req.system, user: req.user, maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS, ...(req.images?.length ? { images: req.images } : {}) });
     } catch (e) {
       if (e instanceof LlmRateLimitError) throw new RateLimitError(e.retryAfterMs);
-      if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message);
+      if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message, e.resumeAt?.toISOString());
       throw e;
     }
     record({ tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false, durationMs: Math.max(0, Math.round(now() - t0)) });

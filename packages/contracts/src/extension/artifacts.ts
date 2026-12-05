@@ -220,13 +220,18 @@ export type CriticAiReview = z.infer<typeof CriticAiReview>;
 
 export const QualityReview = z.object({
   score: z.number().min(0).max(100),
-  byCriterion: z.record(z.enum(QUALITY_CRITERIA), z.number().min(0).max(100)),
+  /** Tiêu chí không áp dụng thì không có khóa (không bật Tiêu chí chấp nhận: không có "kiểm chứng được"). */
+  byCriterion: z.partialRecord(z.enum(QUALITY_CRITERIA), z.number().min(0).max(100)),
   findings: z.array(z.object({ target: z.string(), criterion: z.enum(QUALITY_CRITERIA), message: Text, owner: z.enum(REVIEW_OWNERS) })),
   /** Lỗ hổng AI tìm ra theo bảng tiêu chí (FR-52); điểm vẫn chỉ do code chấm. Mặc định rỗng để đọc được dữ liệu cũ. */
   issues: z.array(CriticIssue).default([]),
   ticketsOpened: z.number().int().nonnegative(),
 });
 export type QualityReview = z.infer<typeof QualityReview>;
+
+/** spec/critic.json: lỗ hổng Agent Phản biện (AI, tick thêm) tìm theo bảng tiêu chí; chỉ critical mới gửi phiếu. */
+export const CriticReview = z.object({ issues: z.array(CriticIssue), ticketsOpened: z.number().int().nonnegative() });
+export type CriticReview = z.infer<typeof CriticReview>;
 
 /* ------------------------------------------------------------ Agent Kiến trúc (FR-63, ADR) */
 
@@ -314,6 +319,7 @@ export const ARTIFACT_PATHS = {
   domain: 'spec/domain.json',
   acceptance: 'spec/acceptance.json',
   review: 'spec/review.json',
+  criticReview: 'spec/critic.json',
   confirmed: 'spec/confirmed.json',
   architecture: 'design/architecture.json',
   archReview: 'design/arch-review.json',

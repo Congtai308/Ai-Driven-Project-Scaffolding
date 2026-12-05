@@ -82,11 +82,13 @@ export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTas
     agent: 'ux',
     step: 'design',
     // Chờ cả Phản biện kiến trúc: phiếu của bước đó gửi Mô hình nghiệp vụ sẽ kéo phân tích chạy lại; vẽ trước thì phí lượt vẽ (chạy thật 05/12: 158k token).
-    inputs: ['proposal', 'spec', 'domain', 'acceptance', 'review', 'archReview'],
+    inputs: ['proposal', 'spec', 'domain', 'review'],
+    optionalInputs: ['acceptance', 'criticReview', 'archReview'],
     output: { kind: 'uiBrief', path: ARTIFACT_PATHS.uiBrief, schema: UiBrief },
     run: async (ctx) => {
-      const i = ctx.inputs as { proposal: Proposal; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance };
-      return buildUiBrief(topic, i.proposal, i.spec, i.domain, i.acceptance);
+      const i = ctx.inputs as { proposal: Proposal; spec: SpecDoc; domain: DomainModel; acceptance?: Acceptance };
+      // Không bật Tiêu chí chấp nhận: không có luồng màn hình, mỗi vai trò một trang.
+      return buildUiBrief(topic, i.proposal, i.spec, i.domain, i.acceptance ?? { scenarios: [], flows: [] });
     },
   };
 }

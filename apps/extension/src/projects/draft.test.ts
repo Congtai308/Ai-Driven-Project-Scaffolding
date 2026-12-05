@@ -14,9 +14,14 @@ describe('formFromDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.topic.name).toBe('Quán Cà Phê Online');
-    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true });
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, agents: { accept: true, critic: true, ux: true } });
     expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
+  });
+
+  it('ô tick Agent ở M1: bỏ tick thì tắt, thiếu thì bật', () => {
+    const r = formFromDraft(draft({ agents: { accept: false, critic: true } }), 'D:/p', []);
+    expect(r.ok && r.form.run.agents).toEqual({ accept: false, critic: true, ux: true });
   });
 
   it('nguồn tài liệu dùng đường dẫn extension giữ (từ hộp thoại), không lấy từ webview', () => {

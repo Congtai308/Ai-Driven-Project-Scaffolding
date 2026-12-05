@@ -46,6 +46,7 @@ function deps(trusted = true) {
     runDemo: () => { calls.push('runDemo'); },
     pauseRun: () => { calls.push('pauseRun'); },
     resumeRun: () => { calls.push('resumeRun'); },
+    cancelAutoResume: () => { calls.push('cancelAutoResume'); },
     testAi: () => { calls.push('testAi'); },
     setKey: () => { calls.push('setKey'); },
     screenData: (sc) => { calls.push(`data:${sc}`); },

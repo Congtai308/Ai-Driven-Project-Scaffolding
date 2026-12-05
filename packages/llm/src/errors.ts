@@ -12,4 +12,8 @@ export class LlmRateLimitError extends Error {
  */
 export class LlmUnavailableError extends Error {
   override readonly name = 'LlmUnavailableError';
+  /** Hết hạn mức gói Claude: giờ mở lại (giờ máy) nếu đọc được; extension hẹn giờ tự chạy tiếp. */
+  constructor(message: string, readonly resumeAt?: Date) {
+    super(message);
+  }
 }

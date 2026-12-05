@@ -69,6 +69,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',
+      agents: run?.agents ?? { accept: true, critic: true, ux: true },
       dirName: basename(dirname(store.root)),
       uiChoice: (await optional(store, STORE_PATHS.uiChoice, z.object({ direction: z.string() })))?.direction ?? null,
       uiRequests: await readRequests(store),

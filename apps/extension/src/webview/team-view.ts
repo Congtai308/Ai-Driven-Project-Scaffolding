@@ -23,10 +23,18 @@ const RUN_STATE: Record<TeamSnapshot['status'], string> = { idle: 'Chưa chạy'
 const PAUSE: Record<string, string> = {
   user: 'Bạn đã tạm dừng',
   budget: 'Chạm ngân sách bạn đặt',
-  tickets: 'Còn phiếu nghiêm trọng sau 2 vòng sửa, cần bạn quyết: xem các phiếu Đang mở bên dưới, bấm Chạy tiếp để chấp nhận phần còn lại và đi tiếp',
+  tickets: 'Còn phiếu nghiêm trọng sau khi hết vòng sửa, cần bạn quyết: xem các phiếu Đang mở bên dưới, bấm Chạy tiếp để chấp nhận phần còn lại và đi tiếp',
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
   review: 'Chờ bạn xác nhận',
 };
+
+/** Hẹn tự chạy tiếp khi gói Claude mở lại (extension giữ hẹn, giờ hiển thị theo giờ máy). */
+function autoResume(view: ProjectView | null): string {
+  if (!view?.autoResumeAt) return '';
+  const d = new Date(view.autoResumeAt);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return ` <b>Tự chạy tiếp lúc ${hhmm}</b> (khi cửa sổ còn mở). <button type="button" data-action="run.cancelAutoResume">Hủy tự chạy</button>`;
+}
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** Số kiểu Việt Nam: 12.500 (không phụ thuộc ICU của trình duyệt). */
@@ -55,7 +63,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null): st
   const waitM11 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M11';
   const waitDesign = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M3' && !!view?.architecture;
   const pause = s.status === 'paused' && s.pauseReason && !waitDesign
-    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${waitM2 ? ' <button type="button" class="primary" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}${waitM11 ? ' <button type="button" class="primary" data-screen="M11">Mở Duyệt giao diện</button>' : ''}</p>`
+    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}${waitM2 ? ' <button type="button" class="primary" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}${waitM11 ? ' <button type="button" class="primary" data-screen="M11">Mở Duyệt giao diện</button>' : ''}</p>`
     : '';
   const next = [
     waitDesign && view ? renderDesignReview(view) : '',

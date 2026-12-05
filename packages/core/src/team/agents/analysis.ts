@@ -7,6 +7,7 @@ import {
   Proposal,
   type Extracted,
   SpecDoc,
+  type AgentChoice,
   type Answers,
   type FeatureList,
   type TopicFile,
@@ -33,6 +34,8 @@ export interface TeamInput {
   uiChoice?: string | null;
   /** Yêu cầu sửa giao diện bằng lời ở M11 (input/ui-requests.jsonl), là dữ liệu. */
   uiRequests?: string[];
+  /** Agent tick thêm ở M1; không có thì bật cả ba. */
+  agents?: AgentChoice;
 }
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */

@@ -71,6 +71,7 @@ export class AnthropicProvider implements LlmProvider {
       }
       if (e instanceof Anthropic.AuthenticationError) throw new LlmUnavailableError('API key Anthropic không hợp lệ. Chạy lệnh "AIPSO: Đặt API key" để nhập lại, rồi bấm Chạy tiếp.');
       if (e instanceof Anthropic.PermissionDeniedError) throw new LlmUnavailableError(`API key không có quyền dùng model ${this.model}. Chọn model khác trong Settings aipso.models.* hoặc đổi key.`);
+      if (e instanceof Anthropic.APIConnectionError) throw new LlmUnavailableError(`Mất kết nối mạng, không gọi được Anthropic API. Kiểm tra mạng rồi bấm Chạy tiếp. (${e.message})`);
       if (e instanceof Anthropic.NotFoundError) throw new LlmUnavailableError(`Model ${this.model} không tồn tại hoặc không dùng được với key này. Chọn model khác trong Settings aipso.models.*.`);
       throw e;
     }

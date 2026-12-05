@@ -46,13 +46,47 @@ const LOGIN = /not logged in|\/login|invalid api key|authentication|unauthori[sz
 const LIMIT = /usage limit|rate.?limit|\b429\b/i;
 /** "You've hit your 5-hour limit · resets 1:40pm", "You've hit your weekly limit · resets Mon 9am". */
 const PLAN_LIMIT = /hit your [\w -]{0,20}limit/i;
+/** Mất mạng: "Can't reach the API server … (ENOTFOUND)", ECONNRESET, ETIMEDOUT, EAI_AGAIN. */
+const NETWORK = /can'?t reach the api server|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network error|getaddrinfo/i;
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/**
+ * Giờ mở lại trong thông báo hết hạn mức của CLI ("resets 1:40pm", "resets Mon 9am", "resets 3pm (Asia/Saigon)"),
+ * tính theo giờ máy: giờ đã qua trong ngày thì sang hôm sau; có thứ thì lấy ngày gần nhất có thứ đó. Mẫu lạ → undefined.
+ */
+export function parseResetAt(text: string, now: Date): Date | undefined {
+  const m = /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(text);
+  if (!m) return undefined;
+  let h = Number(m[2]) % 12;
+  if (m[4]!.toLowerCase() === 'pm') h += 12;
+  const min = Number(m[3] ?? 0);
+  if (h > 23 || min > 59) return undefined;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min, 0, 0);
+  if (m[1]) {
+    const want = DAYS.indexOf(m[1].toLowerCase());
+    let add = (want - d.getDay() + 7) % 7;
+    if (add === 0 && d <= now) add = 7;
+    d.setDate(d.getDate() + add);
+  } else if (d <= now) d.setDate(d.getDate() + 1);
+  return d;
+}
+
 const MODEL = /issue with the selected model|model.{0,40}(not found|not available|not exist|invalid)|not have access|\b404\b/i;
 
 /** Đổi lỗi của CLI thành lỗi có kiểu. CLI chỉ báo bằng chữ nên phải dò mẫu chữ. */
 function classify(text: string): Error {
   const short = text.trim().slice(0, 300);
   // Hết hạn mức 5 giờ hoặc tuần của gói: chờ hàng giờ, làm lại không khỏi → tạm dừng, báo giờ mở lại.
-  if (PLAN_LIMIT.test(text)) return new LlmUnavailableError(`Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`);
+  if (PLAN_LIMIT.test(text)) {
+    const at = parseResetAt(text, new Date());
+    const hhmm = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+    return new LlmUnavailableError(
+      at ? `Gói Claude đã hết hạn mức sử dụng, mở lại lúc ${hhmm}. AIPSO tự chạy tiếp lúc đó nếu cửa sổ còn mở, hoặc bấm Chạy tiếp. (${short})` : `Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`,
+      at,
+    );
+  }
+  // Mất mạng: làm lại ngay không khỏi, không leo nấc model; tạm dừng, có mạng lại thì Chạy tiếp.
+  if (NETWORK.test(text)) return new LlmUnavailableError(`Mất kết nối mạng, không gọi được Claude. Kiểm tra mạng rồi bấm Chạy tiếp. (${short})`);
   if (LIMIT.test(text)) {
     // "Claude AI usage limit reached|<giờ mở lại, giây epoch>"
     const reset = /usage limit reached\|(\d{9,})/i.exec(text);

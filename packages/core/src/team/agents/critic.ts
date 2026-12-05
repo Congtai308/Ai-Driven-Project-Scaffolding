@@ -3,6 +3,7 @@ import {
   ArchStressAi,
   CRITIC_KIND_LABEL,
   CriticAiReview,
+  CriticReview,
   G1_THRESHOLD,
   QUALITY_CRITERIA,
   QualityReview,
@@ -42,7 +43,7 @@ const VAGUE_RE = VAGUE_WORDS.map((w) => ({ w, re: new RegExp(`(^|[^\\p{L}])${esc
 const pct = (ok: number, total: number) => (total ? Math.round((ok / total) * 1000) / 10 : 100);
 
 /** Chấm chất lượng requirement bằng code theo 5 đặc tính 29148 (FR-51). Tất định, không gọi AI. */
-export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc: Acceptance): Omit<QualityReview, 'ticketsOpened' | 'issues'> {
+export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc?: Acceptance): Omit<QualityReview, 'ticketsOpened' | 'issues'> {
   const findings: Finding[] = [];
   const add = (target: string, criterion: Criterion, owner: Finding['owner'], message: string) => findings.push({ target, criterion, owner, message });
   const reqs = spec.requirements;
@@ -63,9 +64,9 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
     else singleOk++;
   }
 
-  // Kiểm chứng được: có kịch bản thuận, lỗi (khi có lỗi) và biên.
+  // Kiểm chứng được: có kịch bản thuận, lỗi (khi có lỗi) và biên. Không bật Tiêu chí chấp nhận thì không áp dụng.
   let verOk = 0;
-  for (const r of reqs) {
+  if (acc) for (const r of reqs) {
     const kinds = new Set(acc.scenarios.filter((s) => s.requirement === r.id).map((s) => s.kind));
     const need: Acceptance['scenarios'][number]['kind'][] = ['happy', ...(r.errors.length ? (['error'] as const) : []), 'edge'];
     const miss = need.filter((k) => !kinds.has(k));
@@ -90,7 +91,7 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
     if (reqs.some((r) => r.featureId === f.id)) traceOk++;
     else add(f.id, 'traceable', 'spec', `Chức năng ${f.id} "${f.name}" chưa có requirement nào.`);
   }
-  for (const s of acc.scenarios) {
+  for (const s of acc?.scenarios ?? []) {
     traceTotal++;
     if (reqIds.has(s.requirement)) traceOk++;
     else add(s.id, 'traceable', 'acceptance', `Kịch bản ${s.id} trỏ tới ${s.requirement} không có.`);
@@ -111,27 +112,30 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
     else compOk++;
   }
 
-  const byCriterion: Record<Criterion, number> = {
+  const byCriterion: Partial<Record<Criterion, number>> = {
     unambiguous: pct(unambOk, reqs.length),
     singular: pct(singleOk, reqs.length),
-    verifiable: pct(verOk, reqs.length),
+    ...(acc ? { verifiable: pct(verOk, reqs.length) } : {}),
     traceable: pct(traceOk, traceTotal),
     complete: pct(compOk, compTotal),
   };
-  const score = Math.round((QUALITY_CRITERIA.reduce((s, c) => s + byCriterion[c], 0) / QUALITY_CRITERIA.length) * 10) / 10;
+  const used = QUALITY_CRITERIA.filter((c) => byCriterion[c] !== undefined);
+  const score = Math.round((used.reduce((s, c) => s + byCriterion[c]!, 0) / used.length) * 10) / 10;
   return { score, byCriterion, findings };
 }
 
 /** Số dòng tối đa ghi vào một phiếu (phiếu dài thì prompt sửa dài). */
 const MAX_PER_TICKET = 20;
-/** Số lỗ hổng tối đa giữ lại mỗi lô (nặng trước): nhiều quá thì đội Agent sửa vòng vòng (chạy thật 04/12: 17 mục cho 2 requirement). */
-export const CRITIC_MAX_PER_BATCH = 10;
+/** Số lỗ hổng tối đa giữ lại mỗi lô (nặng trước): chỉ cần lỗi nặng, nhiều quá thì đội Agent sửa vòng vòng (chạy thật 04–05/12). */
+export const CRITIC_MAX_PER_BATCH = 5;
+/** Phiếu của Phản biện và của cổng G1 chỉ một vòng sửa (theo người dùng 05/12: chỉ cải thiện lỗi nặng, không quá gắt). */
+export const CRITIC_TICKET_ROUNDS = 1;
 /** Số requirement mỗi lượt AI đọc (FR-52); đề lớn chia lô, các lô chạy song song. */
 export const CRITIC_BATCH = 15;
 
 /** Phiên bản prompt Agent Phản biện (đổi prompt thì tăng). */
 export const CRITIC_PROMPTS = {
-  review: 'critic-review.v3',
+  review: 'critic-review.v4',
   stress: 'critic-stress.v1',
 } as const;
 
@@ -140,7 +144,8 @@ const SEVERITY_RANK = { critical: 0, major: 1, minor: 2 } as const;
 
 const REVIEW_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, đội Agent phân tích yêu cầu và dựng khung dự án web.
 Bạn đóng vai khách hàng khó tính và người kiểm thử: đọc requirement do Agent khác viết và tìm lỗ hổng TRƯỚC khi thiết kế.
-Điểm 29148 đã do code chấm; bạn KHÔNG chấm điểm, chỉ tìm lỗ hổng mà code không thấy, theo bảng tiêu chí.
+Điểm 29148 đã do code chấm; bạn KHÔNG chấm điểm, chỉ tìm LỖI NẶNG mà code không thấy, theo bảng tiêu chí.
+CHỈ GHI LỖI NẶNG: làm theo sẽ ra web sai hoặc không code được. Không bắt bẻ câu chữ, không đòi thêm chi tiết, không góp ý cho hay hơn. Không có lỗi nặng thì trả issues rỗng; đó là kết quả tốt.
 VIỆC ĐẦU TIÊN: so mọi con số và giới hạn của cùng một đại lượng (số lượng, độ dài, thời gian, số tiền, số lần) giữa requirement (flow, constraints, errors), quy tắc BR, trường entity và kịch bản AC. Lệch nhau dù một chút là contradiction mức critical, ghi rõ hai giá trị.
 - contradiction (Mâu thuẫn): hai requirement, quy tắc BR, vòng đời ST hoặc kịch bản nói ngược nhau (ví dụ R07 cho hủy đơn đã pha, ST-ORDER không có chuyển từ "Đang pha" sang "Đã hủy").
 - missing (Thiếu): luồng thiếu bước, thiếu trường hợp lỗi hiển nhiên, thiếu dữ liệu để làm (trường, quyền, trạng thái), câu trả lời định hướng chưa được phản ánh.
@@ -156,7 +161,7 @@ Quy tắc:
 - message nói rõ lỗ hổng bằng tiếng Việt, có trích mã liên quan; suggestion nói cách sửa cụ thể (con số, trạng thái, thông báo nguyên văn).
 - KHÔNG ghi phần khung project tự sinh sẵn: mật khẩu băm, trường đăng nhập và vai trò của tài khoản, id, thời điểm tạo/sửa, phiên đăng nhập, đăng xuất, phân trang, kiểm tra kiểu dữ liệu cơ bản (để trống, sai kiểu) đã có trong khung.
 - KHÔNG đề xuất chức năng mới ngoài bộ chức năng đã chốt (chucNang); thiếu chức năng thì chỉ ghi khi requirement đã chốt không làm được nếu thiếu nó.
-- Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Không có lỗ hổng thì trả issues rỗng. Tối đa 10 mục, chỉ giữ chỗ người làm thật sự phải đoán, nặng trước.
+- Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Tối đa 5 mục, nặng trước; mục major, minor chỉ ghi khi người làm thật sự không code được nếu không biết.
 - "phanCanDoc" là các requirement của lượt này; "tatCaRequirement" chỉ để đối chiếu mâu thuẫn chéo, chỉ ghi lỗ hổng có liên quan tới phanCanDoc.
 Khi có "taiLieu" (yêu cầu trích từ tài liệu của người dùng, có dẫn nguồn), tài liệu là nguồn chuẩn:
 - Requirement, entity, vai trò, quy tắc hay kịch bản trái tài liệu (khác con số, thông báo nguyên văn, vai trò, đường dẫn, trạng thái, phạm vi) là contradiction mức critical; message trích nguồn tài liệu.
@@ -176,7 +181,7 @@ Quy tắc:
 - note giải thích ngắn bằng tiếng Việt.`;
 
 /** Mã chuẩn có trong dữ liệu: AI chỉ được trỏ tới các mã này. */
-function knownTargets(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc: Acceptance): Set<string> {
+function knownTargets(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, acc?: Acceptance): Set<string> {
   return new Set([
     ...spec.requirements.map((r) => r.id),
     ...confirmed.features.map((f) => f.id),
@@ -184,7 +189,7 @@ function knownTargets(confirmed: Confirmed, spec: SpecDoc, domain: DomainModel, 
     ...domain.entities.map((e) => e.code),
     ...domain.rules.map((r) => r.code),
     ...domain.states.map((s) => s.code),
-    ...acc.scenarios.map((s) => s.id),
+    ...(acc?.scenarios ?? []).map((s) => s.id),
     ...spec.nonFunctional.map((n) => n.id),
   ]);
 }
@@ -217,7 +222,7 @@ export function cleanIssues(raw: CriticIssue[], known: Set<string>): CriticIssue
 }
 
 /** Dữ liệu một lượt AI đọc: phần requirement của lô và phần mô hình, kịch bản liên quan. */
-function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; extracted?: Extracted }, noted: string[]) {
+function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance?: Acceptance; extracted?: Extracted }, noted: string[]) {
   const ids = new Set(batch.map((r) => r.id));
   const { confirmed, spec, domain, acceptance } = all;
   return {
@@ -231,63 +236,85 @@ function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec
     quyen: domain.permissions.filter((p) => ids.has(p.requirement)),
     quyTac: domain.rules,
     vongDoi: domain.states,
-    kichBan: acceptance.scenarios.filter((s) => ids.has(s.requirement)),
+    kichBan: (acceptance?.scenarios ?? []).filter((s) => ids.has(s.requirement)),
     daGhiNhan: noted,
     ...(all.extracted ? { taiLieu: extractedData(all.extracted) } : {}),
   };
 }
 
-/** Mở phiếu cho từng Agent sở hữu: gộp phát hiện của code (khi dưới ngưỡng) và lỗ hổng AI mức critical/major. */
-function openTickets(ctx: AgentContext, r: Omit<QualityReview, 'ticketsOpened' | 'issues'>, issues: CriticIssue[]): number {
+/** Một phiếu critical (1 vòng) cho mỗi Agent sở hữu có dòng cần sửa. */
+function ticketPerOwner(ctx: AgentContext, lines: { owner: Owner; text: string }[], title: (n: number) => string): number {
   let opened = 0;
-  const below = r.score < G1_THRESHOLD;
-  // Lượt duyệt lại sau khi sửa: chỉ lỗ hổng critical mới gửi phiếu; major chỉ ghi lại để đội Agent hội tụ, không sửa vòng vòng.
-  const ticketed = (x: CriticIssue) => (ctx.pass > 0 ? x.severity === 'critical' : x.severity !== 'minor');
   for (const owner of REVIEW_OWNERS) {
-    const codeLines = below ? r.findings.filter((f) => f.owner === owner).map((f) => f.message) : [];
-    const ai = issues.filter((x) => x.owner === owner && ticketed(x));
-    if (!codeLines.length && !ai.length) continue;
-    const critical = below || ai.some((x) => x.severity === 'critical');
-    const aiLines = ai.map((x) => `[${CRITIC_KIND_LABEL[x.kind]}, ${x.severity}] ${x.target}: ${x.message}${x.suggestion ? ` Cách sửa: ${x.suggestion}` : ''}`);
-    const title = below
-      ? `Điểm chất lượng ${r.score}/100 dưới ngưỡng ${G1_THRESHOLD}: ${codeLines.length + ai.length} chỗ cần sửa`
-      : `Phản biện tìm ra ${ai.length} lỗ hổng cần sửa`;
-    ctx.openTicket({ artifact: owner, severity: critical ? 'critical' : 'major', title, detail: [...codeLines, ...aiLines].slice(0, MAX_PER_TICKET).join('\n') });
+    const mine = lines.filter((x) => x.owner === owner).map((x) => x.text);
+    if (!mine.length) continue;
+    ctx.openTicket({ artifact: owner, severity: 'critical', title: title(mine.length), detail: mine.slice(0, MAX_PER_TICKET).join('\n'), maxRounds: CRITIC_TICKET_ROUNDS });
     opened++;
   }
   return opened;
 }
 
 /**
- * Agent Phản biện trước G1: code chấm điểm 29148 (FR-51), AI đọc theo bảng tiêu chí mâu thuẫn, thiếu, khả thi, dễ hiểu
- * (FR-52) bằng prompt và model riêng (Settings của Agent Phản biện). Lỗ hổng gửi phiếu cho Agent sở hữu sửa tại nguồn;
- * Agent tổng chạy lại Phản biện sau khi sửa, tối đa 2 vòng (FR-62). Điểm cổng G1 chỉ do code chấm.
+ * Cổng G1 (FR-51): code chấm chất lượng requirement theo 29148, luôn chạy, không gọi AI. Dưới ngưỡng thì gửi một phiếu
+ * critical (1 vòng) cho mỗi Agent sở hữu kèm phát hiện của Agent đó; Agent tổng chờ sửa rồi chấm lại, không tự chấm lại.
+ * Không bật Tiêu chí chấp nhận thì tiêu chí "kiểm chứng được" không áp dụng.
  */
-export function criticTask(withDocs = false): TeamTask<QualityReview> {
+export function qualityTask(): TeamTask<QualityReview> {
   return {
-    id: 'critic',
-    agent: 'critic',
+    id: 'quality',
+    agent: 'orchestrator',
     step: 'analyze',
-    inputs: ['confirmed', 'spec', 'domain', 'acceptance', ...(withDocs ? ['extracted'] : [])],
+    inputs: ['confirmed', 'spec', 'domain'],
+    optionalInputs: ['acceptance'],
     output: { kind: 'review', path: ARTIFACT_PATHS.review, schema: QualityReview },
     gateId: 'G1',
     gate: (d) => (d.score >= G1_THRESHOLD ? [] : [`Điểm chất lượng requirement ${d.score} dưới ngưỡng ${G1_THRESHOLD}`]),
     run: async (ctx) => {
-      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; extracted?: Extracted };
+      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance?: Acceptance };
       const r = scoreQuality(i.confirmed, i.spec, i.domain, i.acceptance);
+      const ticketsOpened = r.score < G1_THRESHOLD
+        ? ticketPerOwner(ctx, r.findings.map((f) => ({ owner: f.owner, text: f.message })), (n) => `Điểm chất lượng ${r.score}/100 dưới ngưỡng ${G1_THRESHOLD}: ${n} chỗ cần sửa`)
+        : 0;
+      return { ...r, issues: [], ticketsOpened };
+    },
+  };
+}
+
+/**
+ * Agent Phản biện (tick thêm, FR-52): AI đọc requirement theo bảng tiêu chí, chỉ bắt lỗi nặng. Lượt đầu: lỗ hổng critical
+ * gửi phiếu (1 vòng) cho Agent sở hữu sửa tại nguồn; major, minor chỉ ghi lại. Lượt duyệt lại sau khi sửa chỉ ghi lại.
+ * Có tài liệu yêu cầu thì đối chiếu với phần trích có dẫn nguồn.
+ */
+export function criticTask(withDocs = false): TeamTask<CriticReview> {
+  return {
+    id: 'critic',
+    agent: 'critic',
+    step: 'analyze',
+    version: CRITIC_PROMPTS.review,
+    inputs: ['confirmed', 'spec', 'domain', 'review'],
+    optionalInputs: ['acceptance', ...(withDocs ? ['extracted'] : [])],
+    output: { kind: 'criticReview', path: ARTIFACT_PATHS.criticReview, schema: CriticReview },
+    run: async (ctx) => {
+      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; review: QualityReview; acceptance?: Acceptance; extracted?: Extracted };
       const reqs = i.spec.requirements;
       const batches = Array.from({ length: Math.ceil(reqs.length / CRITIC_BATCH) }, (_, k) => reqs.slice(k * CRITIC_BATCH, (k + 1) * CRITIC_BATCH));
       const answers = await Promise.all(
         batches.map((b) => {
           const ids = new Set(b.map((x) => x.id));
-          const noted = r.findings.filter((f) => ids.has(f.target)).map((f) => f.message);
+          const noted = i.review.findings.filter((f) => ids.has(f.target)).map((f) => f.message);
           return askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted) });
         }),
       );
       const known = knownTargets(i.confirmed, i.spec, i.domain, i.acceptance);
       const issues = cleanIssues(answers.flatMap((a) => cleanIssues(a.issues, known).slice(0, CRITIC_MAX_PER_BATCH)), known);
-      const ticketsOpened = openTickets(ctx, r, issues);
-      return { ...r, issues, ticketsOpened };
+      const ticketsOpened = ctx.pass > 0
+        ? 0
+        : ticketPerOwner(
+            ctx,
+            issues.filter((x) => x.severity === 'critical').map((x) => ({ owner: x.owner, text: `[${CRITIC_KIND_LABEL[x.kind]}, ${x.severity}] ${x.target}: ${x.message}${x.suggestion ? ` Cách sửa: ${x.suggestion}` : ''}` })),
+            (n) => `Phản biện tìm ra ${n} lỗi nặng cần sửa`,
+          );
+      return { issues, ticketsOpened };
     },
   };
 }
@@ -302,6 +329,7 @@ export function archStressTask(): TeamTask<ArchReview> {
     id: 'arch-review',
     agent: 'critic',
     step: 'design',
+    version: CRITIC_PROMPTS.stress,
     inputs: ['architecture', 'domain'],
     output: { kind: 'archReview', path: ARTIFACT_PATHS.archReview, schema: ArchReview },
     run: async (ctx) => {
@@ -335,17 +363,8 @@ export function archStressTask(): TeamTask<ArchReview> {
         const coreChanges = x.verdict === 'core-change' ? x.coreChanges.filter((c) => c.owner === 'architecture' || known.has(c.target)) : [];
         return { ...x, name: r.name, verdict: x.verdict === 'core-change' && !coreChanges.length ? ('extend' as const) : x.verdict, coreChanges };
       });
-      const forDomain = items.flatMap((x) => x.coreChanges.filter((c) => c.owner === 'domain').map((c) => `Lộ trình "${x.name}" phải sửa lõi ở ${c.target}: ${c.change}`));
-      let ticketsOpened = 0;
-      if (forDomain.length) {
-        ctx.openTicket({
-          artifact: 'domain',
-          severity: 'major',
-          title: `Kiến trúc chưa chịu được ${forDomain.length} thay đổi của lộ trình; chừa sẵn trong mô hình nghiệp vụ`,
-          detail: forDomain.slice(0, MAX_PER_TICKET).join('\n'),
-        });
-        ticketsOpened++;
-      }
+      // Chỉ ghi vào báo cáo (M4, BAO-CAO-KHUNG.md), không gửi phiếu: phiếu ở bước này kéo cả phân tích và UX chạy lại (chạy thật 05/12).
+      const ticketsOpened = 0;
       return { items, ticketsOpened };
     },
   };

@@ -5,6 +5,7 @@ import {
   type Acceptance,
   type Approvals,
   type ArchReview,
+  type CriticReview,
   type ArchitectureDoc,
   type Confirmed,
   type DomainModel,
@@ -59,6 +60,11 @@ function viaTeam(ctx: AgentContext): StructuredDeps {
 
 type DesignInputs = { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; architecture: ArchitectureDoc };
 
+/** Không bật Agent Tiêu chí chấp nhận: không có kịch bản, không có luồng màn hình. */
+export const NO_ACCEPTANCE: Acceptance = { scenarios: [], flows: [] };
+/** Đầu vào thiết kế với phần của Agent tick thêm có thể vắng. */
+const designInputs = (raw: Record<string, unknown>): DesignInputs => ({ ...(raw as DesignInputs), acceptance: (raw.acceptance as Acceptance | undefined) ?? NO_ACCEPTANCE });
+
 /** Quyết định của Agent Kiến trúc dạng bộ sinh khung dùng: mẫu, lý do, các phương án đã xét, ADR. */
 export function architectureChoice(a: ArchitectureDoc): ArchitectureChoice {
   const ranked = [...a.scores].sort((x, y) => y.score - x.score);
@@ -103,11 +109,13 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     id: 'design',
     agent: 'design',
     step: 'design',
-    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'architecture', 'archReview'],
+    version: [PROMPT_VERSIONS.interfaceApi, PROMPT_VERSIONS.interfaceUi].join('+'),
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture'],
+    optionalInputs: ['acceptance', 'archReview'],
     output: { kind: 'design', path: ARTIFACT_PATHS.design, schema: DesignBundle },
     gateId: 'G2',
     gate: (d, inputs) => {
-      const i = inputs as DesignInputs;
+      const i = designInputs(inputs);
       const pack = loadComposedPack(PACK_ID, packsDir);
       const issues = validateBlueprint(blueprintOf(input, i, d, pack.version));
       const mismatch = dataMatchesDomain(i.domain, d.data).map((x) => `[khớp-mô-hình] ${x}`);
@@ -116,7 +124,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       return [...mismatch, ...issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...banned];
     },
     run: async (ctx) => {
-      const i = ctx.inputs as DesignInputs;
+      const i = designInputs(ctx.inputs);
       const pack = loadComposedPack(PACK_ID, packsDir);
       const analysis = toAnalysis(i.proposal, i.confirmed, i.spec, i.domain, i.acceptance, i.architecture);
       const { data } = domainToData(i.domain);
@@ -166,12 +174,15 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
     id: 'scaffold',
     agent: 'scaffold',
     step: 'scaffold',
-    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'acceptance', 'review', 'architecture', 'archReview', 'design', 'designApproval'],
+    inputs: ['proposal', 'confirmed', 'spec', 'domain', 'review', 'architecture', 'design', 'designApproval'],
+    // Phần của Agent tick thêm: có thì chờ và đưa vào báo cáo; giao diện được duyệt (uiFinal) chặn dựng khung khi bật UX/UI.
+    optionalInputs: ['acceptance', 'criticReview', 'archReview', 'uiFinal'],
     output: { kind: 'scaffold', path: ARTIFACT_PATHS.scaffold, schema: ScaffoldReport },
     gateId: 'G3',
     gate: (d) => (d.validator.errors ? d.validator.issues : []),
     run: async (ctx) => {
-      const i = ctx.inputs as DesignInputs & { design: DesignBundle; review: QualityReview; archReview: ArchReview };
+      const raw = ctx.inputs as { design: DesignBundle; review: QualityReview; archReview?: ArchReview; criticReview?: CriticReview; acceptance?: Acceptance };
+      const i = { ...designInputs(ctx.inputs), design: raw.design, review: raw.review, archReview: raw.archReview, criticReview: raw.criticReview, hasAcceptance: !!raw.acceptance };
       const pack = loadComposedPack(PACK_ID, packsDir);
       const bp = blueprintOf(input, i, i.design, pack.version);
       const gen = generatePackage(bp, { packsDir });
