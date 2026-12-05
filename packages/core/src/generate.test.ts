@@ -63,6 +63,13 @@ describe('golden: web bán hàng (S1)', () => {
     expect(issues.some((i) => i.check === 'prompt-anchor')).toBe(true);
   });
 
+  it('đề không có module auth (quán cà phê không đăng nhập): mẫu không tham chiếu anchor không tồn tại (lỗi L-03)', () => {
+    const ren = (id: string) => (id === 'auth' ? 'tai-khoan' : id);
+    const noAuth = { ...bp, modules: bp.modules.map((m) => ({ ...m, id: ren(m.id) })), endpoints: bp.endpoints.map((e) => ({ ...e, module: ren(e.module) })) };
+    const anchors = generatePackage(noAuth).report.issues.filter((i) => i.check === 'prompt-anchor');
+    expect(anchors).toEqual([]);
+  });
+
   it('từ chối stack chưa khóa (R-LOCK)', () => {
     expect(() => generatePackage({ ...bp, stack: { ...bp.stack, locked: false } })).toThrow(/khóa/);
   });

@@ -222,6 +222,8 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
     id: 'approve-ui',
     agent: 'orchestrator',
     step: 'design',
+    // Chọn hướng, yêu cầu sửa ở M11 (L-01: trước đây đổi hướng hay gửi yêu cầu đều bị "Đã có, bỏ qua").
+    userInput: { autoUi: input.topic.autoUi, uiChoice: input.uiChoice ?? null, uiRequests: input.uiRequests ?? [] },
     inputs: ['uiDirection'],
     output: { kind: 'uiApproval', path: ARTIFACT_PATHS.uiApproval, schema: UiApproval },
     run: async (ctx) => {
@@ -239,6 +241,7 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>):
     id: 'ux-pages',
     agent: 'ux',
     step: 'design',
+    userInput: { uiRequests: input.uiRequests ?? [] },
     version: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.revise].join('+'),
     inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
     output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
@@ -273,6 +276,7 @@ export function approveUiFinalTask(input: Pick<TeamInput, 'topic'>, approvals: A
     id: 'approve-ui-final',
     agent: 'orchestrator',
     step: 'design',
+    userInput: { autoUi: input.topic.autoUi },
     inputs: ['ui'],
     output: { kind: 'uiFinal', path: ARTIFACT_PATHS.uiFinal, schema: UiFinal },
     run: async (ctx) => {

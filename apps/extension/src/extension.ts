@@ -91,7 +91,13 @@ export function activate(context: vscode.ExtensionContext): void {
         if (action === 'choose') await chooseUi(dir, value!);
         else if (action === 'request') await requestUi(dir, value!, new Date());
         else await approveUi(dir, new Date());
-        await runProject(dir);
+        // Ở lại M11 (không nhảy sang Đội Agent). Đội Agent đang chạy (vd. đang vẽ theo hướng cũ): tạm dừng rồi tự chạy lại
+        // với lựa chọn mới, thay vì báo "đang chạy" và bỏ mất lựa chọn (L-02).
+        if (runner.running) {
+          restartAfter = dir;
+          runner.pause();
+          await postView();
+        } else await runProject(dir, { stay: true });
       }),
       openResult: (target) => withActive(async (dir) => {
         // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
@@ -127,6 +133,13 @@ export function activate(context: vscode.ExtensionContext): void {
         await usage();
         await screenData('M0');
         if (cmd.demo) return;
+        // Người dùng đổi lựa chọn ở M11 khi đang chạy: chạy lại ngay với lựa chọn mới.
+        if (restartAfter && sameDir(restartAfter, cmd.projectDir)) {
+          const d = restartAfter;
+          restartAfter = null;
+          await runProject(d, { stay: true });
+          return;
+        }
         // Đội Agent thật: chờ bạn ở M2 / M11 (duyệt giao diện) / M3 (duyệt thiết kế) thì mở đúng màn đó; xong khung thì mở M4 Kết quả.
         await postView();
         const snap = runner.snapshot;
@@ -158,6 +171,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const registry = new ProjectRegistry(globalDir);
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;
+  /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (đổi hướng / yêu cầu sửa ở M11 trong lúc đang chạy). */
+  let restartAfter: string | null = null;
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     const view = activeDir ? await readProjectView(activeDir) : null;
     const hen = autoResume.pending;
@@ -368,7 +383,7 @@ export function activate(context: vscode.ExtensionContext): void {
     runner.start({ type: 'start', projectDir: demoDir, untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
   };
   /** Chạy đội Agent thật trên thư mục dự án (bản POC theo SRS); chạy tiếp cũng là lệnh này (checkpoint). */
-  const runProject = async (dir: string) => {
+  const runProject = async (dir: string, o: { stay?: boolean } = {}) => {
     if (!vscode.workspace.isTrusted) {
       void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
       return;
@@ -379,7 +394,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // Bấm Chạy tiếp tay (hoặc tới giờ tự chạy) thì bỏ hẹn cũ.
     autoResume.cancel();
     activeDir = dir;
-    open('M3');
+    if (!o.stay) open('M3');
     await postView();
     runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills') });
   };

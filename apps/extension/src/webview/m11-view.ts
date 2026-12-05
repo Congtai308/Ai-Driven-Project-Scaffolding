@@ -13,13 +13,18 @@ const swatches = (colors: Record<string, string>) =>
     .map((c) => `<svg class="swatch" width="28" height="18" viewBox="0 0 28 18" aria-hidden="true"><rect width="28" height="18" rx="3" fill="${c}" stroke="#d4d2ce"/></svg>`)
     .join('');
 
-function directionCards(ui: Ui): string {
+/**
+ * Thẻ các hướng. "Xem" chỉ đổi ảnh ngay trong webview (không chạy Agent); "Chọn hướng này" mới ghi lựa chọn và chạy tiếp.
+ * chosen = lựa chọn mới nhất của người dùng (ui-choice.json), rơi về hướng đã vẽ trong ui.json.
+ */
+function directionCards(ui: Ui, chosen: string | null, viewing: string): string {
   return ui.directions
     .map((d) => {
-      const on = ui.chosen ? ui.chosen === d.id : ui.recommended === d.id;
-      return `<li class="dir${on ? ' on' : ''}"><div class="dir-head"><b>${esc(d.name)}</b>${d.id === ui.recommended ? ' <span class="chip ok">Đề xuất</span>' : ''}${d.id === ui.chosen ? ' <span class="chip">Đã chọn</span>' : ''}</div>
+      const on = d.id === viewing;
+      const hasPage = ui.pages.some((p) => p.direction === d.id);
+      return `<li class="dir${on ? ' on' : ''}" data-dir="${esc(d.id)}"><div class="dir-head"><b>${esc(d.name)}</b>${d.id === ui.recommended ? ' <span class="chip ok">Đề xuất</span>' : ''}${d.id === chosen ? ' <span class="chip">Đã chọn</span>' : ''}${on ? ' <span class="chip optional">Đang xem</span>' : ''}</div>
 <div class="swatches">${swatches(d.tokens.colors)}</div><p class="muted">${esc(d.idea)}</p>
-${ui.chosen === d.id ? '' : `<button type="button" data-action="ui.choose" data-direction="${esc(d.id)}">Chọn hướng này</button>`}</li>`;
+<div class="actions">${on || !hasPage ? '' : `<button type="button" data-preview="${esc(d.id)}">Xem</button>`}${chosen === d.id ? '' : `<button type="button" data-action="ui.choose" data-direction="${esc(d.id)}">Chọn hướng này</button>`}</div></li>`;
     })
     .join('');
 }
@@ -36,10 +41,14 @@ ${row('Số liệu khớp, không lỗi console', !c.consoleErrors.length, list(
 }
 
 /** M11: ảnh trang đang chọn (1440 + 390), tab các trang, 3 hướng phong cách, tự kiểm, ô yêu cầu sửa, Duyệt giao diện. */
-export function renderM11(v: ProjectView | null, tab: string | null): string {
+export function renderM11(v: ProjectView | null, tab: string | null, preview: string | null = null): string {
   const ui = v?.ui;
   if (!v || !ui) return '<p class="card muted">Agent UX/UI chưa vẽ giao diện. Bấm Chạy tiếp ở màn Đội Agent; giao diện được vẽ sau khi phân tích yêu cầu qua cổng G1.</p>';
-  const dirId = ui.chosen ?? ui.recommended;
+  const known = (id: string | null | undefined) => (id && ui.directions.some((d) => d.id === id) ? id : null);
+  // Lựa chọn mới nhất của người dùng; khác hướng đã vẽ (ui.chosen) thì Agent UX/UI đang hoặc sẽ vẽ lại theo hướng đó.
+  const chosen = known(v.uiChoice) ?? ui.chosen;
+  const redrawing = !!chosen && chosen !== ui.chosen;
+  const dirId = known(preview) ?? chosen ?? ui.recommended;
   const pages = ui.pages.filter((p) => p.direction === dirId);
   const cur = pages.find((p) => p.id === tab) ?? pages[0];
   const shot = (w: number) => {
@@ -47,11 +56,16 @@ export function renderM11(v: ProjectView | null, tab: string | null): string {
     const src = path ? v.uiShots?.[path] : undefined;
     return src ? `<img src="${esc(src)}" alt="Trang ${esc(cur!.id)} ở ${w} px">` : `<p class="muted">Chưa có ảnh ${w} px</p>`;
   };
-  const status = v.uiApproved ? '<span class="chip ok">Đã duyệt</span>' : ui.chosen ? '<span class="chip warn">Chờ bạn duyệt</span>' : '<span class="chip warn">Chờ bạn chọn hướng</span>';
+  const status = redrawing
+    ? '<span class="chip warn">Đang vẽ theo hướng đã chọn</span>'
+    : v.uiApproved ? '<span class="chip ok">Đã duyệt</span>' : ui.chosen ? '<span class="chip warn">Chờ bạn duyệt</span>' : '<span class="chip warn">Chờ bạn chọn hướng</span>';
+  const chosenName = ui.directions.find((d) => d.id === chosen)?.name ?? chosen;
+  const redrawNote = redrawing ? `<p class="note" role="status">Agent UX/UI vẽ các trang theo hướng ${esc(chosenName ?? '')}. Xong thì màn này tự cập nhật để bạn duyệt; trong lúc chờ vẫn xem thử được các hướng.</p>` : '';
   const tabs = pages.map((p) => `<button type="button" class="tab${p === cur ? ' on' : ''}" data-tab="${esc(p.id)}" aria-pressed="${p === cur}">${esc(p.name || p.id)}</button>`).join('');
   return `<div class="m11">
 <div class="m11-head"><h2>${esc(v.name)} · Duyệt giao diện ${status}</h2>
-<div class="actions"><button type="button" data-action="ui.openBrowser">Mở bằng trình duyệt</button>${ui.chosen && !v.uiApproved ? '<button type="button" class="primary" data-action="ui.approve">Duyệt giao diện</button>' : ''}</div></div>
+<div class="actions"><button type="button" data-action="ui.openBrowser">Mở bằng trình duyệt</button>${ui.chosen && !redrawing && !v.uiApproved ? '<button type="button" class="primary" data-action="ui.approve">Duyệt giao diện</button>' : ''}</div></div>
+${redrawNote}
 <div class="m11-grid"><div class="m11-main">
 <div class="tabs" role="group" aria-label="Các trang">${tabs}</div>
 <div class="m11-shots"><div class="desk">${shot(1440)}</div><div class="phone">${shot(390)}</div></div>
@@ -59,5 +73,5 @@ export function renderM11(v: ProjectView | null, tab: string | null): string {
 <div class="note">${esc(ui.reason)}</div>
 <form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="2" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>
 </div>
-<aside class="m11-side"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui)}</ul>${selfCheck(cur?.check)}</aside></div></div>`;
+<aside class="m11-side"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul>${selfCheck(cur?.check)}</aside></div></div>`;
 }

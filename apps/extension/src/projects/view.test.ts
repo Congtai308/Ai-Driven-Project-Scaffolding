@@ -69,6 +69,16 @@ describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa,
     expect(v?.uiApproved).toBe(false);
   });
 
+  it('lựa chọn mới ở M11 (ui-choice.json) có trong view; hướng không có trong giao diện thì bỏ qua (L-02)', async () => {
+    const dir2 = { ...dir1, id: 'framed-sheet', name: 'Tờ giấy' };
+    await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('c')), data: { ...ui, directions: [dir1, dir2] } });
+    expect((await readProjectView(dir))?.uiChoice).toBeNull();
+    await chooseUi(dir, 'framed-sheet');
+    expect((await readProjectView(dir))?.uiChoice).toBe('framed-sheet');
+    await chooseUi(dir, 'khong-co');
+    expect((await readProjectView(dir))?.uiChoice).toBeNull();
+  });
+
   it('chọn hướng ghi input/ui-choice.json; yêu cầu sửa nối vào input/ui-requests.jsonl', async () => {
     await chooseUi(dir, 'achromatic-ledger');
     await requestUi(dir, 'Nút đặt to hơn', now);
