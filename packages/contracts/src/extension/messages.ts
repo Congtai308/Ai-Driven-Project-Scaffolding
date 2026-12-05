@@ -44,7 +44,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.cancelAutoResume') }),
   z.object({ type: z.literal('ai.probe') }),
   z.object({ type: z.literal('ai.setKey') }),
-  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build']) }),
+  // review: mở màn duyệt (M2/M3/M11) của dự án mà không chạy đội Agent.
+  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build', 'review']), screen: z.enum(['M2', 'M3', 'M11']).optional() }),
   z.object({ type: z.literal('m1.pickDir') }),
   z.object({ type: z.literal('m1.pickDocs') }),
   z.object({ type: z.literal('m1.clearDocs') }),

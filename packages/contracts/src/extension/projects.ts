@@ -37,6 +37,11 @@ export const ProjectSummary = z.object({
   updatedAt: IsoDate,
   /** Còn bản sao trong globalStorage (dùng khi thư mục mất .aipso/). */
   hasBackup: z.boolean(),
+  /** Dòng phụ dưới tên (M0): quy mô đã biết, vd. "6 module · 18 requirement" hoặc "12 chức năng đã chốt". */
+  detail: z.string().nullable().optional(),
+  /** Lý do tạm dừng và màn cần mở của lần chạy gần nhất (M0: "Chờ bạn duyệt kiến trúc"…). */
+  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review']).nullable().optional(),
+  pauseScreen: z.string().nullable().optional(),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummary>;
 
