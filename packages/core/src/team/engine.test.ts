@@ -427,6 +427,23 @@ describe('runTeam', () => {
     expect(seen).toEqual(['pick:a', 'draw', 'pick:bb', 'draw']);
   });
 
+  it('dự án cũ (artifact chưa có @input): việc dùng AI (có version) giữ kết quả, việc chạy bằng code thì kiểm lại (L-01)', async () => {
+    const store = new MemoryStore();
+    const seen: string[] = [];
+    const ai = (): TeamTask => ({ ...task('spec', [], { run: async () => { seen.push('spec'); return { v: 1 }; } }), version: 'p.v1', userInput: { ten: 'Quán' } });
+    const code = (choice: string): TeamTask => ({ ...task('approve', ['spec'], { agent: 'orchestrator', run: async () => { seen.push(`approve:${choice}`); return { v: choice.length }; } }), userInput: { choice } });
+    await go([ai(), code('a')], {}, store);
+    // Giả lập artifact ghi bởi bản trước L-01: meta.inputs không có @input.
+    for (const k of ['a/spec.json', 'a/approve.json']) {
+      const art = JSON.parse(store.files.get(k)!);
+      delete art.meta.inputs['@input'];
+      store.files.set(k, JSON.stringify(art));
+    }
+    seen.length = 0;
+    await go([ai(), code('bb')], {}, store);
+    expect(seen).toEqual(['approve:bb']);
+  });
+
   it('Chạy tiếp sau khi chấp nhận phiếu: việc mở lại phiếu y hệt thì phiếu được ghi nhận ngay, không dừng lặp', async () => {
     const store = new MemoryStore();
     const tasks = () => [
@@ -453,5 +470,39 @@ describe('runTeam', () => {
     // Lần 3: không mở thêm phiếu mới, không dừng.
     const third = await go(tasks(), { ticketsSince: since }, store);
     expect(third.res.status).toBe('done');
+  });
+
+  it('việc có cổng được bỏ qua (đã đạt lần trước) vẫn báo cổng đạt, M3 không hiện "chưa" (L-05)', async () => {
+    const store = new MemoryStore();
+    const tasks = () => [task('review', [], { gateId: 'G1' })];
+    await go(tasks(), {}, store);
+    const again = await go(tasks(), {}, store);
+    expect(of(again.events, 'task.skip')).toHaveLength(1);
+    expect(of(again.events, 'gate')).toMatchObject([{ taskId: 'review', gateId: 'G1', passed: true }]);
+  });
+
+  it('bỏ qua bản được ghi nhờ chấp nhận phiếu (cổng còn lỗi): vẫn báo cổng trượt, không báo đạt sai (L-05)', async () => {
+    const store = new MemoryStore();
+    const tasks = () => [task('design', []), task('scaffold', ['design'], { gateId: 'G3', run: async (ctx) => { ctx.openTicket({ artifact: 'design', severity: 'critical', title: 't', detail: 'd' }); return { v: 1 }; }, gate: () => ['lỗi mẫu'] })];
+    await go(tasks(), { leftoverTickets: 'accept' }, store);
+    const again = await go(tasks(), { leftoverTickets: 'accept' }, store);
+    expect(of(again.events, 'task.skip').map((e) => e.taskId)).toContain('scaffold');
+    expect(of(again.events, 'gate').filter((g) => g.gateId === 'G3').at(-1)).toMatchObject({ passed: false, problems: ['lỗi mẫu'] });
+  });
+
+  it('Agent nhận phiếu chạy lại mà kết quả y hệt: không đánh dấu "Đã sửa", không tốn thêm vòng (L-06)', async () => {
+    let designRuns = 0;
+    const design = task('design', [], { run: async () => { designRuns++; return { v: 1 }; } });
+    const scaffold = task('scaffold', ['design'], {
+      step: 'scaffold',
+      run: async (ctx) => { ctx.openTicket({ artifact: 'design', severity: 'critical', title: 'Khung chưa qua Validator: 1 lỗi', detail: 'x' }); return { v: 1 }; },
+      gate: () => ['x'],
+    });
+    const { res, store } = await go([design, scaffold]);
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+    // Lần đầu + đúng 1 lần sửa (không phải 2): lần sửa không đổi gì thì dừng hỏi người dùng ngay.
+    expect(designRuns).toBe(2);
+    const left = [...store.files.entries()].filter(([k]) => k.startsWith('issues/')).map(([, v]) => JSON.parse(v));
+    expect(left.some((t) => t.resolution === 'fixed')).toBe(false);
   });
 });

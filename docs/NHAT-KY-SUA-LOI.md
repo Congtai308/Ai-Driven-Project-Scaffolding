@@ -100,3 +100,39 @@ chạy một lúc rồi dừng y như cũ.
 
 **Còn mở.** Lỗi Validator do mẫu (L-03) vẫn bị gửi cho Thiết kế module, tốn 2 vòng vô ích trước khi dừng. Hướng sửa:
 phân loại lỗi `prompt-*` trong file không sinh từ thiết kế là lỗi của AIPSO, báo thẳng người dùng thay vì mở phiếu.
+
+**Bổ sung (dự án cũ).** Artifact ghi trước bản này chưa có `@input` nên mọi việc khai `userInput` sẽ lệch checkpoint.
+Việc dùng AI (có `version`) được giữ kết quả khi artifact chưa có `@input`, không gọi AI lại cả đội khi cập nhật
+AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) vẫn kiểm lại vì rẻ. Kiểm bằng mô phỏng trên bản sao
+`D:\cafe\.aipso` với AI giả: chỉ `confirm`, `approve-*`, `ui-brief`, `extract` (gộp, code) chạy lại; `ux-pages` vẽ lại
+theo `accent-ladder` + "thêm size XL". Test: `engine.test.ts` "dự án cũ (artifact chưa có @input)…".
+
+---
+
+## L-05 · Cổng đã đạt lại hiện "chưa" sau khi chạy tiếp (05/12/2026)
+
+**Triệu chứng.** Ảnh M3: G1 chưa, G2a chưa nhưng G2 đạt, dù phân tích đã qua G1 từ trước.
+
+**Nguyên nhân gốc.** Việc được bỏ qua (checkpoint khớp) không phát sự kiện `gate`; snapshot của lần chạy mới bắt đầu rỗng.
+
+**Cách sửa.** `engine.ts`, nhánh bỏ qua: việc có `gateId` thì tính lại `gate(prev.data)` và phát kết quả. Bản được
+ghi nhờ chấp nhận phiếu (G3 còn lỗi) vẫn báo trượt, không báo đạt sai.
+
+**Test.** `engine.test.ts` "việc có cổng được bỏ qua…", "bỏ qua bản được ghi nhờ chấp nhận phiếu…".
+
+---
+
+## L-06 · Phiếu "Đã sửa" mà không sửa gì, tốn thêm vòng (05/12/2026)
+
+**Triệu chứng.** Phiếu T-001 hiện "Đã sửa" nhưng G3 trượt y như cũ, rồi T-002, T-003 lặp lại.
+
+**Nguyên nhân gốc.** Agent nhận phiếu chạy lại xong là engine đóng phiếu `fixed`, không xét kết quả có đổi không.
+Thiết kế module chạy bằng code nên ra y hệt; lỗi nằm ở mẫu (L-03), Agent không sửa được.
+
+**Cách sửa.** Chạy lại theo phiếu (`round > 0`) mà mã băm kết quả không đổi thì xử lý như phiếu hết vòng
+(`settleExhausted`): "Có điểm duyệt" dừng hỏi ngay sau 1 vòng thay vì 2, "Agent tự quyết" ghi nhận và đi tiếp.
+
+**Test.** `engine.test.ts` "Agent nhận phiếu chạy lại mà kết quả y hệt…".
+
+**Cùng kiểu, cần để ý.** Việc mở phiếu phải gửi đúng Agent sửa được lỗi đó. Lỗi do mẫu của AIPSO (`stack-packs`)
+không Agent nào sửa được; nay chỉ tốn 1 vòng, phân loại hẳn là việc còn mở ở L-04.

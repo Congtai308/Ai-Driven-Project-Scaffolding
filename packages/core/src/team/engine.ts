@@ -242,11 +242,21 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         return;
       }
       const prev = await store.read(t.output.path, Art).catch(() => null);
-      if (prev && stableJson(prev.meta.inputs) === stableJson(inHashes) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length) {
+      // Artifact ghi trước khi có userInput (dự án cũ, chưa có '@input'): việc dùng AI (có version) giữ kết quả để không
+      // gọi AI lại cả đội khi cập nhật AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) rẻ nên vẫn kiểm lại (L-01).
+      const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
+      const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
+      if (prev && stableJson(prev.meta.inputs) === stableJson(want) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length) {
         data.set(kind, prev.data);
         hashes.set(kind, prev.meta.hash);
         r.status = 'done';
         emit({ kind: 'task.skip', taskId: t.id, agent: t.agent, step: t.step });
+        // Báo lại kết quả cổng của bản đã có để M3 không hiện "chưa" (L-05). Tính lại từ dữ liệu cũ: bản được ghi
+        // nhờ chấp nhận phiếu (G3 còn lỗi) thì vẫn báo trượt, không báo đạt sai.
+        if (t.gateId) {
+          const problems = t.gate?.(prev.data, inputs) ?? [];
+          emit({ kind: 'gate', taskId: t.id, gateId: t.gateId, passed: !problems.length, problems });
+        }
         afterDone(t);
         return;
       }
@@ -374,6 +384,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
     if (!problems.length) {
       const hash = sha256(stableJson(out));
+      const before = hashes.get(kind);
       await store.write(t.output.path, {
         meta: { kind, owner: t.agent, schemaVersion: t.output.schemaVersion ?? 1, inputs: inHashes, hash, runId, producedAt: iso() },
         data: out,
@@ -382,6 +393,12 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       hashes.set(kind, hash);
       r.passes++;
       for (const tk of openFor(kind)) {
+        // Chạy lại theo phiếu mà kết quả y hệt: Agent sở hữu không sửa được (vd. lỗi mẫu của AIPSO). Không ghi "Đã sửa",
+        // không tốn thêm vòng: xử lý như phiếu hết vòng (Có điểm duyệt thì dừng hỏi, Agent tự quyết thì ghi nhận) (L-06).
+        if (tk.round > 0 && before === hash) {
+          settleExhausted(tk);
+          continue;
+        }
         tk.status = 'closed';
         tk.resolution ??= 'fixed';
         tk.closedAt = iso();
