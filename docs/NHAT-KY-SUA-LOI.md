@@ -1,0 +1,138 @@
+# Nhật ký sửa lỗi AIPSO
+
+Mỗi lỗi một mục: triệu chứng người dùng thấy, bằng chứng trong `.aipso/`, nguyên nhân gốc, cách sửa, test chứng minh,
+và **chỗ cùng kiểu cần để ý** khi nâng cấp. Mã lỗi `L-xx` được nhắc trong chú thích mã nguồn để lần theo.
+
+Cách dò lỗi luồng Agent nhanh nhất (rút ra từ các lỗi dưới đây):
+
+1. Mở `.aipso/` của dự án: `input/` (người dùng nhập gì, lúc nào), `issues/T-*.json` (phiếu, vòng, resolution),
+   artifact cần xem (`meta.inputs`, `meta.runId`, `meta.producedAt`) và `runs/<runId>/` (sự kiện, lời gọi AI).
+2. So **thời điểm người dùng nhập** (file trong `input/`) với **`producedAt` của artifact**: nhập sau mà artifact
+   không đổi nghĩa là việc bị "Đã có, bỏ qua" (xem L-01).
+3. Phiếu cùng `title` + `detail` lặp lại qua nhiều lần chạy nghĩa là Agent nhận phiếu không sửa được (xem L-03, L-04).
+
+---
+
+## L-01 · Dữ liệu người dùng đổi nhưng việc vẫn "Đã có, bỏ qua" (05/12/2026)
+
+**Triệu chứng.** Ở M11 bấm "Chọn hướng này" sang hướng khác hoặc gửi "Yêu cầu sửa giao diện" thì không có gì đổi,
+cảm giác bị đơ, không chọn qua lại được.
+
+**Bằng chứng (`D:\cafe\.aipso`).** `input/ui-choice.json` = `accent-ladder` (15:01) nhưng `design/ui/approval.json`
+vẫn `framed-sheet`, `requests: 0`; `input/ui-requests.jsonl` có "thêm size XL" (15:52) mà không lần vẽ nào dùng.
+Bảng Đội Agent: `approve-ui`, `ux-pages` đều "Đã có, bỏ qua".
+
+**Nguyên nhân gốc.** Checkpoint của Agent tổng (`packages/core/src/team/engine.ts`, `runOne`) chỉ băm artifact
+đầu vào + `version`. Việc nào đọc thẳng `TeamInput`/`approvals` trong `run()` (lựa chọn M11, yêu cầu sửa, câu trả
+lời M2, cách chạy, tên đề tài, nội dung tài liệu) thì dữ liệu đó không nằm trong checkpoint → đổi mà vẫn bỏ qua.
+
+**Cách sửa.** Thêm `TeamTask.userInput` (`packages/core/src/team/types.ts`); engine băm vào `meta.inputs['@input']`.
+Khai báo cho: `extract-*` (nội dung phần tài liệu), `extract`, `propose`, `confirm` (M2 + cách chạy), `spec`,
+`domain`, `design`, `approve-design` (cách chạy), `ui-brief`, `approve-ui` (hướng, yêu cầu sửa, autoUi),
+`ux-pages` (yêu cầu sửa), `approve-ui-final` (autoUi), `scaffold` (tên đề tài, thư mục).
+
+**Test.** `engine.test.ts` "userInput … đổi thì việc và phần phía sau chạy lại";
+`agents/user-input.test.ts` đổi từng loại dữ liệu và kiểm đúng việc thấy khác, việc không liên quan giữ cache.
+
+**Cùng kiểu, cần để ý.** Thêm việc mới mà `run()` đọc bất cứ gì ngoài `ctx.inputs` → **phải** khai `userInput`
+và thêm một ca vào `user-input.test.ts`. Đừng đưa cả `TeamInput` vào `userInput` (đổi một chỗ là chạy lại hết,
+mất cache, tốn token); chỉ đưa đúng trường việc đó đọc.
+
+---
+
+## L-02 · M11 chọn hướng phải chạy cả đội Agent, bấm khi đang chạy thì mất lựa chọn (05/12/2026)
+
+**Triệu chứng.** Muốn xem hướng khác phải bấm "Chọn", mà "Chọn" thì chạy đội Agent và nhảy sang tab Đội Agent;
+bấm lúc đang vẽ thì báo "Đội Agent đang chạy" và lựa chọn bị bỏ.
+
+**Nguyên nhân gốc.** `renderM11` chỉ hiện hướng `ui.chosen ?? recommended`; không có xem thử tại chỗ. Handler `ui`
+trong `apps/extension/src/extension.ts` gọi `runProject` (mở M3) và `RunnerHost.start` từ chối khi đang chạy.
+
+**Cách sửa.**
+- Nút "Xem" mỗi hướng đổi ảnh ngay trong webview (`m11Preview` ở `webview/main.ts`), không chạy Agent.
+- `ProjectView.uiChoice` (đọc `input/ui-choice.json`): thẻ "Đã chọn" theo lựa chọn mới nhất; khác bản đã vẽ thì
+  hiện "Đang vẽ theo hướng đã chọn" và ẩn "Duyệt giao diện" (không duyệt nhầm bản cũ).
+- Bấm "Chọn" cập nhật màn ngay (lạc quan) rồi mới gửi; gửi yêu cầu sửa thì báo "Đã gửi" ngay.
+- Ở lại M11 (`runProject(dir, { stay: true })`); đang chạy thì tạm dừng và tự chạy lại khi dừng xong (`restartAfter`).
+- CSS: M11 ở 390 px không tràn ngang, ảnh điện thoại tối đa 220 px.
+
+**Test.** `webview/m11-view.test.ts` (xem thử, đang vẽ lại), `projects/view.test.ts` (uiChoice).
+
+---
+
+## L-03 · G3 trượt vì mẫu PROCESS.md tham chiếu `docs/API.md#auth` (05/12/2026)
+
+**Triệu chứng.** Đề quán cà phê (không đăng nhập) dừng ở "Dựng khung project", G3 trượt.
+
+**Bằng chứng.** `issues/T-001..T-004.json`: cùng `[prompt-anchor] PROCESS.md tham chiếu docs/API.md#auth – không có
+tiêu đề tương ứng`.
+
+**Nguyên nhân gốc.** `stack-packs/core/files/PROCESS.md.eta` có ví dụ cố định `` `docs/API.md#auth` ``. API.md chỉ có
+mục `## <module>` của đề; đề không có module `auth` thì Validator báo lỗi. Đây là lỗi mẫu của AIPSO, Agent không sửa được.
+Golden ShopVN có module `auth` nên không lộ.
+
+**Cách sửa.** Bỏ anchor cố định trong ví dụ (ghi dạng chữ `docs/API.md#<module>`, không trong backtick).
+
+**Test.** `generate.test.ts` "đề không có module auth … không tham chiếu anchor không tồn tại".
+
+**Cùng kiểu, cần để ý.** Mẫu trong `stack-packs/**` chỉ được trỏ anchor tới tiêu đề **luôn có** (do renderer viết
+cố định, vd. `docs/TESTING.md#4-unit-test-tối-thiểu`). Không trỏ tới tiêu đề sinh từ dữ liệu đề (module, entity, trang).
+Thử nhanh: đổi tên một module trong fixture rồi sinh gói.
+
+---
+
+## L-04 · Bấm "Chạy tiếp" sau khi G3 trượt thì lại dừng, lặp mãi (05/12/2026)
+
+**Triệu chứng.** Thông báo "Còn phiếu nghiêm trọng … bấm Chạy tiếp để chấp nhận phần còn lại và đi tiếp", bấm thì
+chạy một lúc rồi dừng y như cũ.
+
+**Bằng chứng.** T-003 `resolution: accepted` (người dùng chấp nhận), ngay sau đó T-004 mở lại cùng nội dung.
+
+**Nguyên nhân gốc.** Chấp nhận chỉ đóng phiếu cũ; khung dựng lại gặp đúng lỗi đó và mở phiếu mới, mà vòng sửa đã hết
+→ dừng lại. Thêm nữa khung chỉ ghi ra đĩa khi G3 đạt, nên dù đi tiếp cũng không có khung để mở.
+
+**Cách sửa.**
+- `engine.ts`: phiếu mới trùng `artifact` + `title` + `detail` với phiếu đã `accepted` (từ lần chốt M2,
+  `ticketsSince`) thì ghi nhận luôn, không chặn.
+- `agents/build.ts` (scaffold): luôn ghi khung; `BAO-CAO-KHUNG.md` ghi số lỗi Validator; G3 vẫn báo trượt đúng sự thật.
+
+**Test.** `engine.test.ts` "Chạy tiếp sau khi chấp nhận phiếu: … không dừng lặp" (trượt khi bỏ phần sửa).
+
+**Còn mở.** Lỗi Validator do mẫu (L-03) vẫn bị gửi cho Thiết kế module, tốn 2 vòng vô ích trước khi dừng. Hướng sửa:
+phân loại lỗi `prompt-*` trong file không sinh từ thiết kế là lỗi của AIPSO, báo thẳng người dùng thay vì mở phiếu.
+
+**Bổ sung (dự án cũ).** Artifact ghi trước bản này chưa có `@input` nên mọi việc khai `userInput` sẽ lệch checkpoint.
+Việc dùng AI (có `version`) được giữ kết quả khi artifact chưa có `@input`, không gọi AI lại cả đội khi cập nhật
+AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) vẫn kiểm lại vì rẻ. Kiểm bằng mô phỏng trên bản sao
+`D:\cafe\.aipso` với AI giả: chỉ `confirm`, `approve-*`, `ui-brief`, `extract` (gộp, code) chạy lại; `ux-pages` vẽ lại
+theo `accent-ladder` + "thêm size XL". Test: `engine.test.ts` "dự án cũ (artifact chưa có @input)…".
+
+---
+
+## L-05 · Cổng đã đạt lại hiện "chưa" sau khi chạy tiếp (05/12/2026)
+
+**Triệu chứng.** Ảnh M3: G1 chưa, G2a chưa nhưng G2 đạt, dù phân tích đã qua G1 từ trước.
+
+**Nguyên nhân gốc.** Việc được bỏ qua (checkpoint khớp) không phát sự kiện `gate`; snapshot của lần chạy mới bắt đầu rỗng.
+
+**Cách sửa.** `engine.ts`, nhánh bỏ qua: việc có `gateId` thì tính lại `gate(prev.data)` và phát kết quả. Bản được
+ghi nhờ chấp nhận phiếu (G3 còn lỗi) vẫn báo trượt, không báo đạt sai.
+
+**Test.** `engine.test.ts` "việc có cổng được bỏ qua…", "bỏ qua bản được ghi nhờ chấp nhận phiếu…".
+
+---
+
+## L-06 · Phiếu "Đã sửa" mà không sửa gì, tốn thêm vòng (05/12/2026)
+
+**Triệu chứng.** Phiếu T-001 hiện "Đã sửa" nhưng G3 trượt y như cũ, rồi T-002, T-003 lặp lại.
+
+**Nguyên nhân gốc.** Agent nhận phiếu chạy lại xong là engine đóng phiếu `fixed`, không xét kết quả có đổi không.
+Thiết kế module chạy bằng code nên ra y hệt; lỗi nằm ở mẫu (L-03), Agent không sửa được.
+
+**Cách sửa.** Chạy lại theo phiếu (`round > 0`) mà mã băm kết quả không đổi thì xử lý như phiếu hết vòng
+(`settleExhausted`): "Có điểm duyệt" dừng hỏi ngay sau 1 vòng thay vì 2, "Agent tự quyết" ghi nhận và đi tiếp.
+
+**Test.** `engine.test.ts` "Agent nhận phiếu chạy lại mà kết quả y hệt…".
+
+**Cùng kiểu, cần để ý.** Việc mở phiếu phải gửi đúng Agent sửa được lỗi đó. Lỗi do mẫu của AIPSO (`stack-packs`)
+không Agent nào sửa được; nay chỉ tốn 1 vòng, phân loại hẳn là việc còn mở ở L-04.

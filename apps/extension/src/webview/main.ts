@@ -251,9 +251,11 @@ function m2View(): HTMLElement {
 
 /* M11 Duyệt giao diện */
 let m11Tab: string | null = null;
+/** Hướng đang xem thử (chỉ trong webview, không chạy Agent). */
+let m11Preview: string | null = null;
 function m11View(): HTMLElement {
   const box = el('section', { class: 'm11-box' });
-  box.innerHTML = renderM11(view, m11Tab);
+  box.innerHTML = renderM11(view, m11Tab, m11Preview);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tab = t.closest<HTMLButtonElement>('button[data-tab]');
@@ -261,15 +263,34 @@ function m11View(): HTMLElement {
       m11Tab = tab.dataset.tab!;
       return screen('M11');
     }
+    const pv = t.closest<HTMLButtonElement>('button[data-preview]');
+    if (pv) {
+      m11Preview = pv.dataset.preview!;
+      m11Tab = null;
+      return screen('M11');
+    }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
-    if (b?.dataset.action === 'ui.choose') post({ type: 'ui.choose', direction: b.dataset.direction! });
+    if (b?.dataset.action === 'ui.choose') {
+      // Hiện lựa chọn ngay (không chờ extension ghi file và gửi lại view), rồi mới gửi đi.
+      const direction = b.dataset.direction!;
+      if (view) view = { ...view, uiChoice: direction };
+      m11Preview = direction;
+      m11Tab = null;
+      screen('M11');
+      post({ type: 'ui.choose', direction });
+    }
     else if (b?.dataset.action === 'ui.approve') post({ type: 'ui.approve' });
     else if (b?.dataset.action === 'ui.openBrowser') post({ type: 'ui.openBrowser' });
   });
   box.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = (new FormData(e.target as HTMLFormElement).get('ui-request') ?? '').toString().trim();
-    if (text.length >= 3) post({ type: 'ui.request', text });
+    if (text.length < 3) return;
+    post({ type: 'ui.request', text });
+    // Báo ngay là đã nhận (Agent UX/UI sửa từ bản gốc + mọi yêu cầu; xong thì màn tự cập nhật).
+    const form = e.target as HTMLFormElement;
+    form.reset();
+    form.after(el('p', { class: 'note', role: 'status' }, `Đã gửi "${text.slice(0, 80)}". Agent UX/UI đang sửa giao diện, xong màn này tự cập nhật.`));
   });
   return box;
 }
