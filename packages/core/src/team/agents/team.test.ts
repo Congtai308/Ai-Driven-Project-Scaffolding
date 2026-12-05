@@ -1,6 +1,6 @@
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Answers, SpecDoc, TeamEvent, TopicFile } from '@aipco/contracts';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,15 @@ import { validatePlan } from '../plan';
 import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './index';
 import { shopvn } from './team-fixture';
 
+
+/** Chép thư mục bằng đọc/ghi từng file: cpSync không chép được vào thư mục tạm có dấu tiếng Việt trên Windows (CI). */
+function copyDir(from: string, to: string): void {
+  mkdirSync(to, { recursive: true });
+  for (const e of readdirSync(from, { withFileTypes: true })) {
+    if (e.isDirectory()) copyDir(join(from, e.name), join(to, e.name));
+    else writeFileSync(join(to, e.name), readFileSync(join(from, e.name)));
+  }
+}
 
 const topic: TopicFile = { name: 'ShopVN', description: 'Web bán hàng thời trang cho shop nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'ban-hang', autoUi: true };
 
@@ -52,7 +61,7 @@ async function go(s: ReturnType<typeof setup>, store: MemoryStore) {
 describe('đội Agent POC theo SRS', () => {
   it('lỗi do mẫu của AIPSO (anchor cố định trong stack-pack): không mở phiếu cho Agent nào, G3 đạt kèm cảnh báo [lỗi mẫu AIPSO] (L-07)', async () => {
     const packs = mkdtempSync(join(tmpdir(), 'packs-'));
-    cpSync(join(dirname(fileURLToPath(import.meta.url)), '../../../../../stack-packs'), packs, { recursive: true });
+    copyDir(join(dirname(fileURLToPath(import.meta.url)), '../../../../../stack-packs'), packs);
     const proc = join(packs, 'core/files/PROCESS.md.eta');
     writeFileSync(proc, `${readFileSync(proc, 'utf8')}
 - Ví dụ \`docs/API.md#khong-co-muc-nay\`
