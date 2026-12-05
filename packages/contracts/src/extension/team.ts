@@ -48,6 +48,8 @@ export const Ticket = z.object({
   status: z.enum(['open', 'closed']),
   /** Cách đóng: fixed (Agent sở hữu sửa xong), accepted (hết vòng sửa, ghi nhận để đi tiếp). Dự án cũ không có. */
   resolution: z.enum(['fixed', 'accepted']).optional(),
+  /** Số vòng sửa tối đa riêng của phiếu (Phản biện: 1); không có thì theo Agent tổng. */
+  maxRounds: z.number().int().positive().optional(),
   round: Int,
   createdAt: IsoDate,
   closedAt: IsoDate.nullable(),

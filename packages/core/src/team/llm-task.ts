@@ -90,6 +90,7 @@ export function llmTask<T>(spec: LlmTaskSpec<T>): TeamTask<T> {
   const { promptVersion, system, pick, maxTokens, ...task } = spec;
   return {
     ...task,
+    version: task.version ?? promptVersion,
     run: (ctx: AgentContext) =>
       askStructured(ctx, { promptVersion, system, schema: spec.output.schema, data: pick ? pick(ctx.inputs) : ctx.inputs, ...(maxTokens ? { maxTokens } : {}) }),
   };

@@ -31,14 +31,21 @@ const score = (n: number) => String(n).replace('.', ',');
 export function renderQuality(v: ProjectView): string {
   const r = v.review;
   if (!r) return '';
-  const issues = r.issues ?? [];
-  const rows = Object.entries(r.byCriterion)
-    .map(([k, n]) => `<tr><th scope="row">${esc(CRITERIA_NAMES[k] ?? k)}</th><td><meter min="0" max="100" value="${Math.max(0, Math.min(100, n))}" low="85" optimum="100">${score(n)}</meter></td><td>${score(n)}</td></tr>`)
+  // Phản biện tick thêm ghi ở criticReview; dữ liệu cũ để lỗ hổng trong review.issues.
+  const issues = v.criticReview?.issues ?? r.issues ?? [];
+  const tickets = v.criticReview?.ticketsOpened ?? r.ticketsOpened;
+  const rows = Object.keys(CRITERIA_NAMES)
+    .map((k) => {
+      const n = (r.byCriterion as Record<string, number | undefined>)[k];
+      return n === undefined
+        ? `<tr><th scope="row">${esc(CRITERIA_NAMES[k] ?? k)}</th><td colspan="2" class="muted">Không áp dụng (không bật Agent Tiêu chí chấp nhận)</td></tr>`
+        : `<tr><th scope="row">${esc(CRITERIA_NAMES[k] ?? k)}</th><td><meter min="0" max="100" value="${Math.max(0, Math.min(100, n))}" low="85" optimum="100">${score(n)}</meter></td><td>${score(n)}</td></tr>`;
+    })
     .join('');
   return `<section class="card quality"><h2>Chất lượng requirement <span class="chip ${r.score >= G1 ? 'ok' : 'missing'}">${score(r.score)}/100 · G1 ${r.score >= G1 ? 'đạt' : 'chưa đạt'}</span></h2>
-<p class="muted">Điểm do code chấm theo ISO/IEC/IEEE 29148, ngưỡng ${G1}. AI đọc thêm theo bảng tiêu chí: mâu thuẫn, thiếu, khả thi, dễ hiểu.</p>
+<p class="muted">Điểm do code chấm theo ISO/IEC/IEEE 29148, ngưỡng ${G1}.${v.criticReview || issues.length ? ' Agent Phản biện (AI) chỉ bắt lỗi nặng: mâu thuẫn, thiếu dữ liệu bắt buộc, trái tài liệu.' : ''}</p>
 <table class="criteria"><tbody>${rows}</tbody></table>
-${issues.length ? `<details open><summary>${issues.length} lỗ hổng AI tìm ra${r.ticketsOpened ? `, ${r.ticketsOpened} phiếu đã gửi Agent sở hữu` : ''}</summary><ul>${issues.slice(0, 30).map((x) => `<li><span class="chip ${x.severity === 'critical' ? 'missing' : ''}">${esc(ISSUE_KIND_NAMES[x.kind] ?? x.kind)} · ${esc(SEVERITY_NAMES[x.severity] ?? x.severity)}</span> <code>${esc(x.target)}</code> ${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
+${issues.length ? `<details open><summary>${issues.length} lỗ hổng AI tìm ra${tickets ? `, ${tickets} phiếu đã gửi Agent sở hữu` : ''}</summary><ul>${issues.slice(0, 30).map((x) => `<li><span class="chip ${x.severity === 'critical' ? 'missing' : ''}">${esc(ISSUE_KIND_NAMES[x.kind] ?? x.kind)} · ${esc(SEVERITY_NAMES[x.severity] ?? x.severity)}</span> <code>${esc(x.target)}</code> ${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
 ${r.findings.length ? `<details><summary>${r.findings.length} chỗ code chấm ghi nhận</summary><ul>${r.findings.slice(0, 30).map((f) => `<li>${esc(f.message)}</li>`).join('')}</ul></details>` : ''}</section>`;
 }
 

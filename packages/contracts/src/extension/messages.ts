@@ -4,7 +4,7 @@ import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
-import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
+import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, Proposal, QualityReview, ScaffoldReport } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
@@ -113,6 +113,8 @@ export const ProjectView = z.object({
   /** Câu trả lời đã lưu ở input/answers.json (khớp đề xuất hiện tại). */
   answers: z.record(z.string(), z.string()).nullable(),
   review: QualityReview.nullable(),
+  /** Lỗ hổng của Agent Phản biện (tick thêm); không bật hoặc dữ liệu cũ thì không có. */
+  criticReview: CriticReview.nullable().optional(),
   architecture: ArchitectureDoc.nullable(),
   /** Kiểm sức chịu kiến trúc với lộ trình (FR-55). */
   archReview: ArchReview.nullable().optional(),

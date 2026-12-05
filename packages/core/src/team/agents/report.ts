@@ -9,6 +9,7 @@ import {
   type ArchReview,
   type ArchitectureDoc,
   type Confirmed,
+  type CriticReview,
   type DomainModel,
   type Proposal,
   type QualityReview,
@@ -25,6 +26,10 @@ export interface ReportInputs {
   domain: DomainModel;
   acceptance: Acceptance;
   review: QualityReview;
+  /** Lỗ hổng của Agent Phản biện (tick thêm); không bật thì không có. Dữ liệu cũ để lỗ hổng trong review.issues. */
+  criticReview?: CriticReview | null;
+  /** false khi không bật Agent Tiêu chí chấp nhận (acceptance rỗng). */
+  hasAcceptance?: boolean;
   architecture: ArchitectureDoc;
   /** Không có ở dữ liệu cũ (trước FR-55). */
   archReview?: ArchReview | null;
@@ -42,6 +47,9 @@ const count = <T>(xs: T[], f: (x: T) => boolean) => xs.filter(f).length;
  */
 export function renderScaffoldReport(i: ReportInputs): string {
   const { bp, spec, domain, acceptance, review, architecture: arch, report } = i;
+  const issues = i.criticReview?.issues ?? review.issues;
+  const hasAcc = i.hasAcceptance !== false;
+  const hasCritic = !!i.criticReview || review.issues.length > 0 || review.ticketsOpened > 0;
   const reqs = spec.requirements;
   const nfrMapped = bp.nfrTrace.filter((t) => t.setting).length;
   const chosen = arch.scores.find((s) => s.pattern === arch.pattern)!;
@@ -62,7 +70,7 @@ export function renderScaffoldReport(i: ReportInputs): string {
       ['Requirement', `${n(reqs.length)}`],
       ['Phân theo ưu tiên', `Must ${count(reqs, (r) => r.priority === 'Must')} · Should ${count(reqs, (r) => r.priority === 'Should')} · Could ${count(reqs, (r) => r.priority === 'Could')}`],
       ['Yêu cầu phi chức năng', `${n(spec.nonFunctional.length)} (${nfrMapped} thành cấu hình khung)`],
-      ['Kịch bản chấp nhận (GWT)', `${n(acceptance.scenarios.length)} (luồng thuận ${kinds('happy')} · lỗi ${kinds('error')} · biên ${kinds('edge')})`],
+      ['Kịch bản chấp nhận (GWT)', hasAcc ? `${n(acceptance.scenarios.length)} (luồng thuận ${kinds('happy')} · lỗi ${kinds('error')} · biên ${kinds('edge')})` : 'Không bật Agent Tiêu chí chấp nhận'],
       ['Điểm chất lượng ISO/IEC/IEEE 29148', `${Math.round(review.score)}/100 (ngưỡng G1: ${G1_THRESHOLD})`],
       ['Mẫu kiến trúc', `${ARCH_LABEL[arch.pattern]} (${chosen.score} điểm)`],
       ['Module', `${n(bp.modules.length)}`],
@@ -83,8 +91,9 @@ export function renderScaffoldReport(i: ReportInputs): string {
       ['Requirements', `${reqs.length} requirement theo ISO/IEC/IEEE 29148, mỗi cái có luồng, lỗi nguyên văn, ràng buộc`, 'Spec Agent', '`docs/REQUIREMENTS.md`'],
       ['Yêu cầu phi chức năng', `${spec.nonFunctional.length} NFR có số đo, ${nfrMapped} ánh xạ thành cấu hình`, 'Spec Agent viết; Scaffold ánh xạ (không AI)', '`docs/ARCHITECTURE.md` mục 6, `backend/src/config/app-config.ts`, `.env.example`'],
       ['Mô hình nghiệp vụ', `${domain.roles.length} vai trò, ${domain.entities.length} entity, ${domain.rules.length} quy tắc BR, ${domain.states.length} vòng đời ST`, 'Agent Mô hình nghiệp vụ', '`.aipso/spec/domain.json`'],
-      ['Tiêu chí chấp nhận', `${acceptance.scenarios.length} kịch bản Given/When/Then, ${acceptance.flows.length} luồng màn hình`, 'Agent Tiêu chí chấp nhận', '`.aipso/spec/acceptance.json`'],
-      ['Phản biện', `Điểm ${Math.round(review.score)}/100 do code chấm, ${review.findings.length} phát hiện của code, ${review.issues.length} lỗ hổng AI tìm theo bảng tiêu chí, ${review.ticketsOpened} phiếu sửa tại nguồn`, 'Agent Phản biện (code chấm điểm, AI đọc theo bảng tiêu chí)', '`.aipso/spec/review.json`'],
+      ['Tiêu chí chấp nhận', hasAcc ? `${acceptance.scenarios.length} kịch bản Given/When/Then, ${acceptance.flows.length} luồng màn hình` : 'Không bật Agent này', 'Agent Tiêu chí chấp nhận', hasAcc ? '`.aipso/spec/acceptance.json`' : '—'],
+      ['Chất lượng requirement (G1)', `Điểm ${Math.round(review.score)}/100 do code chấm, ${review.findings.length} phát hiện của code`, 'Agent tổng (code chấm theo ISO/IEC/IEEE 29148)', '`.aipso/spec/review.json`'],
+      ['Phản biện', hasCritic ? `${issues.length} lỗ hổng AI tìm theo bảng tiêu chí, ${(i.criticReview?.ticketsOpened ?? review.ticketsOpened)} phiếu sửa tại nguồn` : 'Không bật Agent này', 'Agent Phản biện (AI, chỉ bắt lỗi nặng)', i.criticReview ? '`.aipso/spec/critic.json`' : '—'],
       ...(i.archReview?.items.length ? [['Sức chịu kiến trúc', `${i.archReview.items.length} chức năng lộ trình đã thử xếp, ${count(i.archReview.items, (x) => x.verdict === 'core-change')} phải sửa lõi`, 'Agent Phản biện', '`.aipso/design/arch-review.json`']] : []),
       ['Kiến trúc', `${ARCH_LABEL[arch.pattern]}, ${arch.modules.length} module, ADR-001`, 'Agent Kiến trúc', '`docs/ARCHITECTURE.md`, `DECISIONS.md`'],
       ['Lộ trình (chừa chỗ)', `${bp.roadmap.length} chức năng giai đoạn sau, đã xếp module sẽ chứa, chưa tạo bảng/API/trang`, 'Spec Agent đề xuất; Agent Kiến trúc chừa chỗ', '`docs/ARCHITECTURE.md` mục 7'],
@@ -116,15 +125,15 @@ export function renderScaffoldReport(i: ReportInputs): string {
       : []),
     '## 4. Chất lượng requirement (ISO/IEC/IEEE 29148)',
     '',
-    table(['Tiêu chí', 'Điểm'], QUALITY_CRITERIA.map((c) => [QUALITY_LABEL[c], `${Math.round(review.byCriterion[c] ?? 0)}/100`])),
+    table(['Tiêu chí', 'Điểm'], QUALITY_CRITERIA.map((c) => [QUALITY_LABEL[c], review.byCriterion[c] === undefined ? 'Không áp dụng' : `${Math.round(review.byCriterion[c] ?? 0)}/100`])),
     '',
-    ...(review.issues.length
+    ...(issues.length
       ? [
           '### Lỗ hổng Agent Phản biện tìm ra (mâu thuẫn, thiếu, khả thi, dễ hiểu)',
           '',
           'Mức critical và major đã gửi phiếu cho Agent sở hữu sửa tại nguồn; bảng dưới là kết quả vòng phản biện cuối.',
           '',
-          table(['Mã', 'Loại', 'Mức', 'Nội dung'], review.issues.slice(0, 40).map((x) => [x.target, CRITIC_KIND_LABEL[x.kind], x.severity, x.message])),
+          table(['Mã', 'Loại', 'Mức', 'Nội dung'], issues.slice(0, 40).map((x) => [x.target, CRITIC_KIND_LABEL[x.kind], x.severity, x.message])),
           '',
         ]
       : []),

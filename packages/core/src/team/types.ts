@@ -9,6 +9,13 @@ export interface TeamTask<T = unknown> {
   step: PipelineStep;
   /** Loại artifact đầu vào (output.kind của việc khác). */
   inputs: string[];
+  /**
+   * Đầu vào không bắt buộc: có việc làm ra trong kế hoạch (Agent được bật) thì chờ như đầu vào thường;
+   * không có thì bỏ qua, ctx.inputs[k] là undefined. Agent tổng xử lý mọi tổ hợp bật/tắt Agent bằng cơ chế này.
+   */
+  optionalInputs?: string[];
+  /** Phiên bản cách làm (phiên bản prompt): đổi thì checkpoint không còn khớp, việc chạy lại. */
+  version?: string;
   output: { kind: string; path: string; schema: z.ZodType<T>; schemaVersion?: number };
   gateId?: GateId;
   /** Kiểm thêm sau schema; trả danh sách lỗi (rỗng = đạt). */
@@ -21,6 +28,8 @@ export interface TicketDraft {
   severity: Ticket['severity'];
   title: string;
   detail: string;
+  /** Số vòng sửa tối đa cho phiếu này (mặc định theo Agent tổng). Phản biện dùng 1. */
+  maxRounds?: number;
 }
 
 export interface CallRequest {

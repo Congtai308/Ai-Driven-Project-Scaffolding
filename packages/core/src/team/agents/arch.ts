@@ -110,6 +110,8 @@ export function archTask(): TeamTask<ArchitectureDoc> {
     agent: 'arch',
     step: 'design',
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'review'],
+    // Bật Phản biện thì chờ Phản biện xong (phiếu của Phản biện kéo phân tích chạy lại, kiến trúc làm trước thì phí).
+    optionalInputs: ['criticReview'],
     output: { kind: 'architecture', path: ARTIFACT_PATHS.architecture, schema: ArchitectureDoc },
     gateId: 'G2a',
     gate: (d, inputs) => {

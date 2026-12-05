@@ -1,5 +1,11 @@
 import { LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
 
+/** Ô tick Agent ở M1: thiếu hoặc sai kiểu thì bật (giữ chất lượng như trước). */
+function agentsOf(v: unknown): { accept: boolean; critic: boolean; ux: boolean } {
+  const a = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return { accept: a.accept !== false, critic: a.critic !== false, ux: a.ux !== false };
+}
+
 export type DraftResult = { ok: true; form: NewProjectForm } | { ok: false; errors: Record<string, string> };
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -39,7 +45,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
     topic: { name: str(d.name).trim(), description: str(d.description).trim(), uiStyle: d.uiStyle, autoUi: d.autoUi === true },
     source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
     dir: dir ?? '',
-    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true },
+    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, agents: agentsOf(d.agents) },
     preset,
     models,
   };

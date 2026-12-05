@@ -253,6 +253,72 @@ describe('runTeam', () => {
     expect(specRuns).toBe(2);
   });
 
+  it('optionalInputs: không có việc làm ra thì undefined; có thì chờ và đưa hash vào checkpoint', async () => {
+    const seen: unknown[] = [];
+    const b = (): TeamTask => ({ ...task('b', ['a'], { run: async (ctx) => { seen.push(ctx.inputs.c); return { v: 1 }; } }), optionalInputs: ['c'] });
+    const without = await go([task('a', []), b()]);
+    expect(without.res.status).toBe('done');
+    expect(seen).toEqual([undefined]);
+    const withC = await go([task('a', []), task('c', [], { run: async () => ({ v: 7 }) }), b()], { concurrency: 1 });
+    expect(seen.at(-1)).toEqual({ v: 7 });
+    expect(JSON.parse(withC.store.files.get('a/b.json')!).meta.inputs).toHaveProperty('c');
+  });
+
+  it('version (phiên bản prompt) đổi thì chạy lại, giữ nguyên thì bỏ qua', async () => {
+    let runs = 0;
+    const mk = (version: string): TeamTask => ({ ...task('a', [], { run: async () => { runs++; return { v: 1 }; } }), version });
+    const first = await go([mk('p.v1')]);
+    await go([mk('p.v1')], {}, first.store);
+    expect(runs).toBe(1);
+    await go([mk('p.v2')], {}, first.store);
+    expect(runs).toBe(2);
+  });
+
+  it('phiếu maxRounds 1: chỉ chuyển 1 vòng', async () => {
+    let n = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const critic = task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'thiếu', detail: '', maxRounds: 1 }); return { v: 1 }; } });
+    const { res, events } = await go([spec, critic]);
+    expect(res.status).toBe('done');
+    expect(of(events, 'ticket.route')).toHaveLength(1);
+  });
+
+  it('trượt cổng có mở phiếu: không tự làm lại, chờ Agent sở hữu sửa rồi chạy lại và đạt', async () => {
+    const spec = task('spec', [], { run: async (ctx) => ({ v: ctx.feedback.length ? 2 : 1 }) });
+    let qRuns = 0;
+    const quality = task('review', ['spec'], {
+      agent: 'orchestrator',
+      gate: (d) => ((d as { v: number }).v < 2 ? ['dưới ngưỡng'] : []),
+      run: async (ctx) => {
+        qRuns++;
+        const v = (ctx.inputs.spec as { v: number }).v;
+        if (v < 2) ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'dưới ngưỡng', detail: '', maxRounds: 1 });
+        return { v };
+      },
+    });
+    const { res, events } = await go([spec, quality]);
+    expect(res.status).toBe('done');
+    expect(of(events, 'retry')).toHaveLength(0);
+    expect(qRuns).toBe(2);
+  });
+
+  it('trượt cổng có phiếu, hết vòng, Agent tự quyết: ghi nhận, ghi artifact, không lặp', async () => {
+    let qRuns = 0;
+    let n = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const quality = task('review', ['spec'], {
+      agent: 'orchestrator',
+      gate: () => ['dưới ngưỡng'],
+      run: async (ctx) => { qRuns++; ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'dưới ngưỡng', detail: '', maxRounds: 1 }); return { v: 1 }; },
+    });
+    const after = task('arch', ['review'], { step: 'design' });
+    const { res, store } = await go([spec, quality, after], { leftoverTickets: 'accept' });
+    expect(res.status).toBe('done');
+    expect(qRuns).toBe(2);
+    expect(store.files.has('a/review.json')).toBe(true);
+    expect(store.files.has('a/arch.json')).toBe(true);
+  });
+
   it('AwaitUserError: tạm dừng chờ người dùng, không tính lần thử, chạy tiếp được', async () => {
     const store = new MemoryStore();
     let ok = false;

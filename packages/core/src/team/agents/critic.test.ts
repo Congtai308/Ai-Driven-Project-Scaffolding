@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { G1_THRESHOLD, type CriticIssue } from '@aipco/contracts';
 import type { AgentContext } from '../types';
 import { planArchitecture } from './arch';
-import { archStressTask, cleanIssues, CRITIC_MAX_PER_BATCH, CRITIC_PROMPTS, criticTask, scoreQuality } from './critic';
+import { archStressTask, cleanIssues, CRITIC_MAX_PER_BATCH, CRITIC_PROMPTS, criticTask, qualityTask, scoreQuality } from './critic';
 import { sample } from './fixtures';
 
 describe('scoreQuality (chấm 29148 bằng code)', () => {
@@ -117,76 +117,101 @@ describe('cleanIssues (lọc lỗ hổng AI ghi)', () => {
   });
 });
 
-describe('criticTask (FR-52: AI đọc theo bảng tiêu chí)', () => {
+describe('qualityTask (G1, code chấm, luôn chạy)', () => {
   const inputsOf = (s = sample()) => ({ confirmed: s.confirmed, spec: s.spec, domain: s.domain, acceptance: s.acceptance });
 
-  it('không có lỗ hổng: không mở phiếu, điểm vẫn do code chấm', async () => {
+  it('đạt ngưỡng: không mở phiếu, không gọi AI; cổng G1 đạt', async () => {
     const { ctx, tickets, calls } = fakeCtx(inputsOf(), () => ({ issues: [] }));
-    const r = await criticTask().run(ctx);
-    expect(r).toMatchObject({ score: 100, issues: [], ticketsOpened: 0 });
+    const t = qualityTask();
+    const r = await t.run(ctx);
+    expect(t).toMatchObject({ gateId: 'G1', inputs: ['confirmed', 'spec', 'domain'], optionalInputs: ['acceptance'] });
+    expect(r).toMatchObject({ score: 100, ticketsOpened: 0 });
+    expect(t.gate!(r, {})).toEqual([]);
     expect(tickets).toEqual([]);
-    expect(calls.map((c) => c.promptVersion)).toEqual([CRITIC_PROMPTS.review]);
+    expect(calls).toEqual([]);
   });
 
-  it('lỗ hổng critical gửi phiếu nghiêm trọng đúng Agent sở hữu; minor chỉ ghi lại', async () => {
-    const { ctx, tickets } = fakeCtx(inputsOf(), () => ({
-      issues: [
-        issue({ target: 'BR-01', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'BR-01 cho 20 món, R02 cho 20 món mỗi lần', suggestion: 'Thống nhất 20 món mỗi đơn' }),
-        issue({ target: 'R01', kind: 'unclear', severity: 'minor', message: 'Chưa nói có ghi nhớ đăng nhập' }),
-      ],
-    }));
-    const r = await criticTask().run(ctx);
-    expect(r.issues).toHaveLength(2);
-    expect(r.ticketsOpened).toBe(1);
-    expect(tickets).toEqual([expect.objectContaining({ artifact: 'domain', severity: 'critical' })]);
-    expect(tickets[0]!.detail).toContain('[Mâu thuẫn, critical] BR-01');
-    expect(tickets[0]!.detail).toContain('Cách sửa: Thống nhất 20 món mỗi đơn');
-  });
-
-  it('dưới ngưỡng G1: phát hiện của code và lỗ hổng AI gộp chung một phiếu nghiêm trọng mỗi Agent', async () => {
+  it('dưới ngưỡng: mỗi Agent sở hữu một phiếu critical, chỉ 1 vòng', async () => {
     const s = sample();
     s.spec.requirements[0]!.result = 'Phản hồi nhanh';
     s.spec.requirements[1]!.result = 'Thân thiện';
     s.spec.requirements[0]!.title = 'Đăng nhập và đăng xuất';
     s.spec.requirements[1]!.title = 'Đặt món, hủy món';
-    const { ctx, tickets } = fakeCtx(inputsOf(s), () => ({ issues: [issue({ target: 'R02', severity: 'major', message: 'Thiếu bước xác nhận' })] }));
-    const r = await criticTask().run(ctx);
+    const { ctx, tickets } = fakeCtx(inputsOf(s), () => ({ issues: [] }));
+    const t = qualityTask();
+    const r = await t.run(ctx);
     expect(r.score).toBeLessThan(G1_THRESHOLD);
-    expect(tickets).toHaveLength(1);
-    expect(tickets[0]).toMatchObject({ artifact: 'spec', severity: 'critical' });
+    expect(t.gate!(r, {})).not.toEqual([]);
+    expect(tickets).toEqual([expect.objectContaining({ artifact: 'spec', severity: 'critical', maxRounds: 1 })]);
     expect(tickets[0]!.detail).toContain('từ mơ hồ');
-    expect(tickets[0]!.detail).toContain('Thiếu bước xác nhận');
   });
 
-  it('lượt duyệt lại sau khi sửa (pass ≥ 1): chỉ lỗ hổng critical mở phiếu, major chỉ ghi lại (đội Agent không sửa vòng vòng)', async () => {
+  it('không bật Tiêu chí chấp nhận: bỏ tiêu chí kiểm chứng được, điểm chia trên 4 tiêu chí', async () => {
+    const s = sample();
+    const r = scoreQuality(s.confirmed, s.spec, s.domain);
+    expect(r.byCriterion).not.toHaveProperty('verifiable');
+    expect(r.score).toBe(100);
+    const { ctx } = fakeCtx({ confirmed: s.confirmed, spec: s.spec, domain: s.domain }, () => ({ issues: [] }));
+    expect((await qualityTask().run(ctx)).score).toBe(100);
+  });
+});
+
+describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
+  const inputsOf = (s = sample()) => {
+    const review = scoreQuality(s.confirmed, s.spec, s.domain, s.acceptance);
+    return { confirmed: s.confirmed, spec: s.spec, domain: s.domain, acceptance: s.acceptance, review: { ...review, issues: [], ticketsOpened: 0 } };
+  };
+
+  it('không có lỗ hổng: không mở phiếu', async () => {
+    const { ctx, tickets, calls } = fakeCtx(inputsOf(), () => ({ issues: [] }));
+    const t = criticTask();
+    const r = await t.run(ctx);
+    expect(t.output.kind).toBe('criticReview');
+    expect(t.version).toBe(CRITIC_PROMPTS.review);
+    expect(r).toEqual({ issues: [], ticketsOpened: 0 });
+    expect(tickets).toEqual([]);
+    expect(calls.map((c) => c.promptVersion)).toEqual([CRITIC_PROMPTS.review]);
+  });
+
+  it('chỉ lỗ hổng critical mở phiếu (1 vòng); major, minor chỉ ghi lại', async () => {
     const { ctx, tickets } = fakeCtx(inputsOf(), () => ({
       issues: [
-        issue({ target: 'R01', severity: 'major', message: 'Thiếu thông báo khi hết hàng' }),
-        issue({ target: 'R02', kind: 'contradiction', severity: 'critical', message: 'R02 cho 10 ly, BR-01 cho 12 ly' }),
+        issue({ target: 'BR-01', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'BR-01 cho 20 món, R02 cho 50 món', suggestion: 'Thống nhất 20 món mỗi đơn' }),
+        issue({ target: 'R01', kind: 'missing', severity: 'major', message: 'Thiếu thông báo khi hết hàng' }),
+        issue({ target: 'R01', kind: 'unclear', severity: 'minor', message: 'Chưa nói có ghi nhớ đăng nhập' }),
       ],
     }));
-    ctx.pass = 1;
     const r = await criticTask().run(ctx);
-    expect(r.issues).toHaveLength(2);
-    expect(tickets).toEqual([expect.objectContaining({ artifact: 'spec', severity: 'critical' })]);
+    expect(r.issues).toHaveLength(3);
+    expect(r.ticketsOpened).toBe(1);
+    expect(tickets).toEqual([expect.objectContaining({ artifact: 'domain', severity: 'critical', maxRounds: 1 })]);
+    expect(tickets[0]!.detail).toContain('Cách sửa: Thống nhất 20 món mỗi đơn');
     expect(tickets[0]!.detail).not.toContain('hết hàng');
   });
 
-  it('có tài liệu yêu cầu: AI nhận phần trích (dẫn nguồn) để bắt chỗ trái tài liệu', async () => {
-    const s = sample();
-    const extracted = { items: [{ id: 'X01', role: 'Khách hàng', action: 'Đặt đơn không cần tài khoản', data: [], constraints: [], source: { file: 'SRS.docx', loc: 'đoạn 14' }, flags: [], note: '' }], conflicts: [] };
-    const { ctx, calls } = fakeCtx({ ...inputsOf(s), extracted }, () => ({ issues: [] }));
-    const t = criticTask(true);
-    expect(t.inputs).toContain('extracted');
-    await t.run(ctx);
-    expect(JSON.stringify(calls[0]!.data.taiLieu)).toContain('Đặt đơn không cần tài khoản');
-    expect(criticTask().inputs).not.toContain('extracted');
+  it('lượt duyệt lại sau khi sửa (pass ≥ 1): không mở phiếu nữa, chỉ ghi lại', async () => {
+    const { ctx, tickets } = fakeCtx(inputsOf(), () => ({ issues: [issue({ target: 'R02', kind: 'contradiction', severity: 'critical', message: 'R02 cho 10 ly, BR-01 cho 12 ly' })] }));
+    ctx.pass = 1;
+    const r = await criticTask().run(ctx);
+    expect(r.issues).toHaveLength(1);
+    expect(r.ticketsOpened).toBe(0);
+    expect(tickets).toEqual([]);
   });
 
-  it('mỗi lô giữ tối đa 10 lỗ hổng, nặng trước (chạy thật: 17 mục cho 2 requirement làm đội Agent sửa vòng vòng)', async () => {
+  it('có tài liệu yêu cầu: AI nhận phần trích (dẫn nguồn) để bắt chỗ trái tài liệu', async () => {
+    const extracted = { items: [{ id: 'X01', role: 'Khách hàng', action: 'Đặt đơn không cần tài khoản', data: [], constraints: [], source: { file: 'SRS.docx', loc: 'đoạn 14' }, flags: [], note: '' }], conflicts: [] };
+    const { ctx, calls } = fakeCtx({ ...inputsOf(), extracted }, () => ({ issues: [] }));
+    const t = criticTask(true);
+    expect(t.optionalInputs).toContain('extracted');
+    await t.run(ctx);
+    expect(JSON.stringify(calls[0]!.data.taiLieu)).toContain('Đặt đơn không cần tài khoản');
+  });
+
+  it(`mỗi lô giữ tối đa ${CRITIC_MAX_PER_BATCH} lỗ hổng, nặng trước`, async () => {
     const many = Array.from({ length: 14 }, (_, k) => issue({ target: k % 2 ? 'R01' : 'R02', severity: k === 13 ? 'critical' : 'minor', message: `Lỗ hổng ${k}` }));
     const { ctx } = fakeCtx(inputsOf(), () => ({ issues: many }));
     const r = await criticTask().run(ctx);
+    expect(CRITIC_MAX_PER_BATCH).toBe(5);
     expect(r.issues).toHaveLength(CRITIC_MAX_PER_BATCH);
     expect(r.issues[0]).toMatchObject({ severity: 'critical', message: 'Lỗ hổng 13' });
   });
@@ -218,7 +243,7 @@ describe('archStressTask (FR-55: sức chịu kiến trúc với lộ trình)', 
     expect(calls).toEqual([]);
   });
 
-  it('phải sửa lõi ở entity: gửi phiếu cho Mô hình nghiệp vụ; ranh giới module chỉ ghi lại', async () => {
+  it('phải sửa lõi: chỉ ghi vào kết quả cho báo cáo, không gửi phiếu (không kéo phân tích chạy lại)', async () => {
     const { arch, domain } = setup();
     const { ctx, tickets, calls } = fakeCtx({ architecture: arch, domain }, () => ({
       items: [
@@ -237,10 +262,9 @@ describe('archStressTask (FR-55: sức chịu kiến trúc với lộ trình)', 
     const r = await archStressTask().run(ctx);
     expect(calls[0]!.promptVersion).toBe(CRITIC_PROMPTS.stress);
     expect(r.items[0]).toMatchObject({ name: 'Tích điểm', verdict: 'core-change' });
-    expect(r.ticketsOpened).toBe(1);
-    expect(tickets).toEqual([expect.objectContaining({ artifact: 'domain', severity: 'major' })]);
-    expect(tickets[0]!.detail).toContain('ENT-ORDER: Thêm trường tổng tiền');
-    expect(tickets[0]!.detail).not.toContain('Tách phần thanh toán');
+    expect(r.items[0]!.coreChanges).toHaveLength(2);
+    expect(r.ticketsOpened).toBe(0);
+    expect(tickets).toEqual([]);
   });
 
   it('core-change trỏ tới mã không có thì hạ về mở rộng; chức năng AI bỏ sót vẫn có trong kết quả', async () => {
