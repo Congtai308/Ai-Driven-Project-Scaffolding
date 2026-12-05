@@ -73,7 +73,7 @@ export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposa
 }
 
 /**
- * Phần code của Agent UX/UI: bản tóm tắt giao diện. Đọc `review` nên chỉ chạy khi phân tích đã qua G1 và hết vòng phiếu
+ * Phần code của Agent UX/UI: bản tóm tắt giao diện. Đọc `review` và `archReview` nên chỉ chạy khi phân tích đã qua G1, kiến trúc đã kiểm sức chịu và hết vòng phiếu
  * (Agent tổng định tuyến phiếu ngay khi Phản biện xong, kéo các việc phía sau về chờ).
  */
 export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTask<UiBrief> {
@@ -81,7 +81,8 @@ export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTas
     id: 'ui-brief',
     agent: 'ux',
     step: 'design',
-    inputs: ['proposal', 'spec', 'domain', 'acceptance', 'review'],
+    // Chờ cả Phản biện kiến trúc: phiếu của bước đó gửi Mô hình nghiệp vụ sẽ kéo phân tích chạy lại; vẽ trước thì phí lượt vẽ (chạy thật 05/12: 158k token).
+    inputs: ['proposal', 'spec', 'domain', 'acceptance', 'review', 'archReview'],
     output: { kind: 'uiBrief', path: ARTIFACT_PATHS.uiBrief, schema: UiBrief },
     run: async (ctx) => {
       const i = ctx.inputs as { proposal: Proposal; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance };

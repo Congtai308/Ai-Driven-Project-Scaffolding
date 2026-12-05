@@ -80,6 +80,7 @@ function fakeCtx(inputs: Record<string, unknown>, reply: (promptVersion: string,
     runId: 'r1',
     taskId: 'critic',
     attempt: 1,
+    pass: 0,
     level: 'normal',
     inputs,
     feedback: [],
@@ -155,6 +156,31 @@ describe('criticTask (FR-52: AI đọc theo bảng tiêu chí)', () => {
     expect(tickets[0]).toMatchObject({ artifact: 'spec', severity: 'critical' });
     expect(tickets[0]!.detail).toContain('từ mơ hồ');
     expect(tickets[0]!.detail).toContain('Thiếu bước xác nhận');
+  });
+
+  it('lượt duyệt lại sau khi sửa (pass ≥ 1): chỉ lỗ hổng critical mở phiếu, major chỉ ghi lại (đội Agent không sửa vòng vòng)', async () => {
+    const { ctx, tickets } = fakeCtx(inputsOf(), () => ({
+      issues: [
+        issue({ target: 'R01', severity: 'major', message: 'Thiếu thông báo khi hết hàng' }),
+        issue({ target: 'R02', kind: 'contradiction', severity: 'critical', message: 'R02 cho 10 ly, BR-01 cho 12 ly' }),
+      ],
+    }));
+    ctx.pass = 1;
+    const r = await criticTask().run(ctx);
+    expect(r.issues).toHaveLength(2);
+    expect(tickets).toEqual([expect.objectContaining({ artifact: 'spec', severity: 'critical' })]);
+    expect(tickets[0]!.detail).not.toContain('hết hàng');
+  });
+
+  it('có tài liệu yêu cầu: AI nhận phần trích (dẫn nguồn) để bắt chỗ trái tài liệu', async () => {
+    const s = sample();
+    const extracted = { items: [{ id: 'X01', role: 'Khách hàng', action: 'Đặt đơn không cần tài khoản', data: [], constraints: [], source: { file: 'SRS.docx', loc: 'đoạn 14' }, flags: [], note: '' }], conflicts: [] };
+    const { ctx, calls } = fakeCtx({ ...inputsOf(s), extracted }, () => ({ issues: [] }));
+    const t = criticTask(true);
+    expect(t.inputs).toContain('extracted');
+    await t.run(ctx);
+    expect(JSON.stringify(calls[0]!.data.taiLieu)).toContain('Đặt đơn không cần tài khoản');
+    expect(criticTask().inputs).not.toContain('extracted');
   });
 
   it('mỗi lô giữ tối đa 10 lỗ hổng, nặng trước (chạy thật: 17 mục cho 2 requirement làm đội Agent sửa vòng vòng)', async () => {

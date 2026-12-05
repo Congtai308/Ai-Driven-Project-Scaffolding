@@ -4,7 +4,9 @@ import { mkdir } from 'node:fs/promises';
 import {
   nextStep,
   ProjectFile,
+  RunFile as RunFileSchema,
   STORE_PATHS,
+  Ticket,
   STORE_SCHEMA_VERSION,
   type PipelineStep,
   type RunFile,
@@ -39,6 +41,21 @@ function newRunId(d: Date): string {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/**
+ * Lần chạy trước dừng vì còn phiếu nghiêm trọng sau 2 vòng (cần người dùng quyết): bấm Chạy tiếp là chấp nhận phần còn lại.
+ * Đóng các phiếu đang mở với resolution accepted để đội Agent đi tiếp, không sửa lại từ đầu.
+ */
+async function acceptLeftoverTickets(store: AipsoStore, now: () => Date): Promise<void> {
+  const runs = await store.runIds();
+  const last = runs.length ? await store.readJson(STORE_PATHS.run(runs.at(-1)!), RunFileSchema).catch(() => null) : null;
+  if (last?.pauseReason !== 'tickets') return;
+  for (const f of await store.list('issues')) {
+    if (!f.endsWith('.json')) continue;
+    const tk = await store.readJson(`issues/${f}`, Ticket).catch(() => null);
+    if (tk?.status === 'open') await store.writeJson(`issues/${f}`, { ...tk, status: 'closed', resolution: 'accepted', closedAt: now().toISOString() });
+  }
+}
+
 /** Chạy đội Agent trong tiến trình con: giữ run.lock, ghi run.json, steps.jsonl, project.json; gửi sự kiện lên extension. */
 export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
@@ -71,16 +88,22 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     }
     let tasks: TeamTask[];
     let budget: TeamBudget | undefined;
+    let leftoverTickets: 'pause' | 'accept' = 'pause';
+    let ticketsSince: string | null = null;
     if (cmd.demo) tasks = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
     else {
       // Đội Agent thật (bản POC theo SRS): cần AI; đầu vào đọc từ .aipso/input/.
       if (!cmd.ai) throw new Error('Chưa cấu hình AI. Mở "Kiểm tra môi trường" để chọn gói Claude hoặc API key.');
       const loaded = await loadTeamInput(store, project);
       budget = loaded.budget;
+      // Agent tự quyết: phiếu nghiêm trọng còn lại sau 2 vòng được ghi nhận, đi tiếp. Vòng phiếu tính từ lần chốt M2 gần nhất.
+      if (loaded.input.runMode === 'auto') leftoverTickets = 'accept';
+      ticketsSince = loaded.input.answers?.confirmedAt ?? null;
       tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
         // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
         ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
     }
+    await acceptLeftoverTickets(store, now);
     const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
     const runId = newRunId(now());
     const run: RunFile = { id: runId, startedAt: now().toISOString(), finishedAt: null, status: 'running', fromStep: nextStep(project.steps) ?? 'analyze', tokensIn: 0, tokensOut: 0 };
@@ -102,6 +125,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       clock: { now: () => now().getTime(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
       untilStep: cmd.untilStep,
       budget,
+      leftoverTickets,
+      ticketsSince,
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });
@@ -117,7 +142,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       },
     });
     await queue;
-    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut });
+    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut, pauseReason: res.pauseReason });
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {

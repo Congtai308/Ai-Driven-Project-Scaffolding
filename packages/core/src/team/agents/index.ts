@@ -1,6 +1,6 @@
 import type { Approvals } from '@aipco/contracts';
 import type { TeamTask } from '../types';
-import { acceptTask, confirmTask, domainTask, proposeTask, specTask, type TeamInput } from './analysis';
+import { acceptTask, confirmTask, domainTask, fromDocs, proposeTask, specTask, type TeamInput } from './analysis';
 import { archTask } from './arch';
 import { approveDesignTask, designTask, scaffoldTask, type ScaffoldWriter } from './build';
 import { archStressTask, criticTask } from './critic';
@@ -46,9 +46,9 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     proposeTask(o.input),
     confirmTask(o.input),
     specTask(o.input),
-    domainTask(),
+    domainTask(o.input),
     acceptTask(),
-    criticTask(),
+    criticTask(fromDocs(o.input)),
     archTask(),
     // Phản biện kiểm sức chịu kiến trúc với lộ trình trước G2 (FR-55).
     archStressTask(),

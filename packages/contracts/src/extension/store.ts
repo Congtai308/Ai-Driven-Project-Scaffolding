@@ -53,6 +53,8 @@ export const RunFile = z.object({
   fromStep: PipelineStep,
   tokensIn: Int,
   tokensOut: Int,
+  /** Lý do tạm dừng (giống PauseReason); lần chạy cũ không có. Chạy tiếp sau "tickets" là người dùng chấp nhận phiếu còn lại. */
+  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review']).nullable().optional(),
 });
 export type RunFile = z.infer<typeof RunFile>;
 

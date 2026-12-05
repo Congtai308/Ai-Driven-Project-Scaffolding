@@ -13,10 +13,12 @@ import {
   type Confirmed,
   type CriticIssue,
   type DomainModel,
+  type Extracted,
   type SpecDoc,
   type SpecRequirement,
 } from '@aipco/contracts';
 import { askStructured } from '../llm-task';
+import { extractedData } from './analysis';
 import type { AgentContext, TeamTask } from '../types';
 
 type Criterion = (typeof QUALITY_CRITERIA)[number];
@@ -129,7 +131,7 @@ export const CRITIC_BATCH = 15;
 
 /** Phiên bản prompt Agent Phản biện (đổi prompt thì tăng). */
 export const CRITIC_PROMPTS = {
-  review: 'critic-review.v2',
+  review: 'critic-review.v3',
   stress: 'critic-stress.v1',
 } as const;
 
@@ -155,7 +157,11 @@ Quy tắc:
 - KHÔNG ghi phần khung project tự sinh sẵn: mật khẩu băm, trường đăng nhập và vai trò của tài khoản, id, thời điểm tạo/sửa, phiên đăng nhập, đăng xuất, phân trang, kiểm tra kiểu dữ liệu cơ bản (để trống, sai kiểu) đã có trong khung.
 - KHÔNG đề xuất chức năng mới ngoài bộ chức năng đã chốt (chucNang); thiếu chức năng thì chỉ ghi khi requirement đã chốt không làm được nếu thiếu nó.
 - Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Không có lỗ hổng thì trả issues rỗng. Tối đa 10 mục, chỉ giữ chỗ người làm thật sự phải đoán, nặng trước.
-- "phanCanDoc" là các requirement của lượt này; "tatCaRequirement" chỉ để đối chiếu mâu thuẫn chéo, chỉ ghi lỗ hổng có liên quan tới phanCanDoc.`;
+- "phanCanDoc" là các requirement của lượt này; "tatCaRequirement" chỉ để đối chiếu mâu thuẫn chéo, chỉ ghi lỗ hổng có liên quan tới phanCanDoc.
+Khi có "taiLieu" (yêu cầu trích từ tài liệu của người dùng, có dẫn nguồn), tài liệu là nguồn chuẩn:
+- Requirement, entity, vai trò, quy tắc hay kịch bản trái tài liệu (khác con số, thông báo nguyên văn, vai trò, đường dẫn, trạng thái, phạm vi) là contradiction mức critical; message trích nguồn tài liệu.
+- Phần requirement thêm ngoài tài liệu (vai trò, trường, trạng thái, lỗi, ràng buộc tài liệu không nói và không cần để làm) mà gây mâu thuẫn: cách sửa là BỎ phần thêm đó, không thêm quy tắc mới để vá.
+- KHÔNG ghi lỗ hổng đòi chi tiết tài liệu không yêu cầu (ví dụ tài liệu chỉ có món đang bán thì không đòi xử lý size ngừng bán). Chỗ tài liệu bỏ trống mà người làm buộc phải đoán: cách sửa là một mặc định nhỏ nhất không trái tài liệu.`;
 
 const STRESS_SYSTEM = `Bạn là Agent Phản biện trong AIPSO, kiểm sức chịu của kiến trúc trước cổng G2 (FR-55).
 Cho kiến trúc đã chọn (module, entity mỗi module với các trường, phụ thuộc) và danh sách chức năng lộ trình giai đoạn sau.
@@ -211,7 +217,7 @@ export function cleanIssues(raw: CriticIssue[], known: Set<string>): CriticIssue
 }
 
 /** Dữ liệu một lượt AI đọc: phần requirement của lô và phần mô hình, kịch bản liên quan. */
-function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance }, noted: string[]) {
+function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; extracted?: Extracted }, noted: string[]) {
   const ids = new Set(batch.map((r) => r.id));
   const { confirmed, spec, domain, acceptance } = all;
   return {
@@ -227,6 +233,7 @@ function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec
     vongDoi: domain.states,
     kichBan: acceptance.scenarios.filter((s) => ids.has(s.requirement)),
     daGhiNhan: noted,
+    ...(all.extracted ? { taiLieu: extractedData(all.extracted) } : {}),
   };
 }
 
@@ -234,9 +241,11 @@ function reviewBatch(batch: SpecRequirement[], all: { confirmed: Confirmed; spec
 function openTickets(ctx: AgentContext, r: Omit<QualityReview, 'ticketsOpened' | 'issues'>, issues: CriticIssue[]): number {
   let opened = 0;
   const below = r.score < G1_THRESHOLD;
+  // Lượt duyệt lại sau khi sửa: chỉ lỗ hổng critical mới gửi phiếu; major chỉ ghi lại để đội Agent hội tụ, không sửa vòng vòng.
+  const ticketed = (x: CriticIssue) => (ctx.pass > 0 ? x.severity === 'critical' : x.severity !== 'minor');
   for (const owner of REVIEW_OWNERS) {
     const codeLines = below ? r.findings.filter((f) => f.owner === owner).map((f) => f.message) : [];
-    const ai = issues.filter((x) => x.owner === owner && x.severity !== 'minor');
+    const ai = issues.filter((x) => x.owner === owner && ticketed(x));
     if (!codeLines.length && !ai.length) continue;
     const critical = below || ai.some((x) => x.severity === 'critical');
     const aiLines = ai.map((x) => `[${CRITIC_KIND_LABEL[x.kind]}, ${x.severity}] ${x.target}: ${x.message}${x.suggestion ? ` Cách sửa: ${x.suggestion}` : ''}`);
@@ -254,17 +263,17 @@ function openTickets(ctx: AgentContext, r: Omit<QualityReview, 'ticketsOpened' |
  * (FR-52) bằng prompt và model riêng (Settings của Agent Phản biện). Lỗ hổng gửi phiếu cho Agent sở hữu sửa tại nguồn;
  * Agent tổng chạy lại Phản biện sau khi sửa, tối đa 2 vòng (FR-62). Điểm cổng G1 chỉ do code chấm.
  */
-export function criticTask(): TeamTask<QualityReview> {
+export function criticTask(withDocs = false): TeamTask<QualityReview> {
   return {
     id: 'critic',
     agent: 'critic',
     step: 'analyze',
-    inputs: ['confirmed', 'spec', 'domain', 'acceptance'],
+    inputs: ['confirmed', 'spec', 'domain', 'acceptance', ...(withDocs ? ['extracted'] : [])],
     output: { kind: 'review', path: ARTIFACT_PATHS.review, schema: QualityReview },
     gateId: 'G1',
     gate: (d) => (d.score >= G1_THRESHOLD ? [] : [`Điểm chất lượng requirement ${d.score} dưới ngưỡng ${G1_THRESHOLD}`]),
     run: async (ctx) => {
-      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance };
+      const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; extracted?: Extracted };
       const r = scoreQuality(i.confirmed, i.spec, i.domain, i.acceptance);
       const reqs = i.spec.requirements;
       const batches = Array.from({ length: Math.ceil(reqs.length / CRITIC_BATCH) }, (_, k) => reqs.slice(k * CRITIC_BATCH, (k + 1) * CRITIC_BATCH));

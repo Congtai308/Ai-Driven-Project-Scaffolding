@@ -47,7 +47,12 @@ export function activate(context: vscode.ExtensionContext): void {
       sendState: () => {
         reply(stateFor(screen));
         reply({ type: 'run.snapshot', snapshot: runner.snapshot });
-        void screenData(screen, reply);
+        // Lỗi khi chuẩn bị dữ liệu màn không được nuốt: ghi kênh AIPSO và báo lên màn (trước đây M1 kẹt ở "Đang chuẩn bị form…").
+        screenData(screen, reply).catch((e: unknown) => {
+          const msg = e instanceof Error ? e.message : String(e);
+          log.appendLine(`[${screen}] Lỗi chuẩn bị dữ liệu: ${e instanceof Error ? (e.stack ?? msg) : msg}`);
+          reply({ type: 'error', message: `Không mở được màn ${screen}: ${msg}` });
+        });
       },
       postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
@@ -95,7 +100,14 @@ export function activate(context: vscode.ExtensionContext): void {
       }),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
-  const panels = new PanelManager(context, handle, stateFor);
+  /** Lỗi trong router không được nuốt im lặng: ghi kênh AIPSO và báo lên màn đang mở. */
+  const safeHandle = (raw: unknown, screen: ScreenId, reply: (msg: ToWebview) => void) =>
+    handle(raw, screen, reply).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      log.appendLine(`[${screen}] Lỗi xử lý thông điệp: ${e instanceof Error ? (e.stack ?? msg) : msg}`);
+      reply({ type: 'error', message: msg });
+    });
+  const panels = new PanelManager(context, safeHandle, stateFor);
   // Đội Agent chạy ở tiến trình con (dist/runner.cjs) để editor không bị đơ.
   const runner = new RunnerHost({
     fork: (script) => fork(script, [], { silent: true }),
@@ -110,10 +122,11 @@ export function activate(context: vscode.ExtensionContext): void {
         await usage();
         await screenData('M0');
         if (cmd.demo) return;
-        // Đội Agent thật: chờ bạn ở M2 thì mở M2; xong khung thì mở M4 Kết quả.
+        // Đội Agent thật: chờ bạn ở M2 / M11 (duyệt giao diện) / M3 (duyệt thiết kế) thì mở đúng màn đó; xong khung thì mở M4 Kết quả.
         await postView();
         const snap = runner.snapshot;
-        if (status === 'paused' && snap.pauseReason === 'review' && snap.pauseScreen === 'M2') open('M2');
+        const wait = status === 'paused' && snap.pauseReason === 'review' ? snap.pauseScreen : null;
+        if (wait === 'M2' || wait === 'M11' || wait === 'M3') open(wait);
         else if (status === 'done') open('M4');
       })();
     },
@@ -416,7 +429,7 @@ export function activate(context: vscode.ExtensionContext): void {
     panels,
     status,
     vscode.commands.registerCommand('aipso.openUsage', () => open('M7')),
-    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw, reply) => handle(raw, current, reply))),
+    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw, reply) => safeHandle(raw, current, reply))),
     vscode.commands.registerCommand('aipso.newProject', () => open('M1')),
     vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
     vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),
