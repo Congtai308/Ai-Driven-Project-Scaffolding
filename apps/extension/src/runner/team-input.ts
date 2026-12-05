@@ -5,6 +5,7 @@ import {
   Approvals,
   ARTIFACT_PATHS,
   FeatureList,
+  KnowledgeSystem,
   RunOptions,
   sourceTextPath,
   STORE_PATHS,
@@ -73,6 +74,8 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       dirName: basename(dirname(store.root)),
       uiChoice: (await optional(store, STORE_PATHS.uiChoice, z.object({ direction: z.string() })))?.direction ?? null,
       uiRequests: await readRequests(store),
+      // Bộ tri thức đã chép lúc tạo dự án (M10); dự án cũ không có.
+      knowledge: await optional(store, STORE_PATHS.knowledge, KnowledgeSystem),
     },
     approvals: (await optional(store, ARTIFACT_PATHS.approvals, Approvals)) ?? {},
     budget: {

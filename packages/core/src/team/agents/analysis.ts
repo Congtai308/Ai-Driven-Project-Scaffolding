@@ -8,6 +8,7 @@ import {
   type Extracted,
   SpecDoc,
   type AgentChoice,
+  type KnowledgeSystem,
   type Answers,
   type FeatureList,
   type TopicFile,
@@ -36,6 +37,8 @@ export interface TeamInput {
   uiRequests?: string[];
   /** Agent tick thêm ở M1; không có thì bật cả ba. */
   agents?: AgentChoice;
+  /** Bản chép loại hệ thống trong bộ tri thức lúc tạo dự án (.aipso/input/knowledge.json); dự án cũ không có. */
+  knowledge?: KnowledgeSystem | null;
 }
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */
@@ -44,7 +47,16 @@ export const ANALYSIS_PROMPTS = {
   spec: 'spec-requirements.v3',
   domain: 'domain.v3',
   accept: 'acceptance.v3',
+  /** Biến thể khi dự án có bộ tri thức đầy đủ (M10): thêm KB_RULES; dự án cũ giữ phiên bản cũ, không phải chạy lại. */
+  proposeKb: 'spec-propose.v3+kb1',
+  specKb: 'spec-requirements.v3+kb1',
 } as const;
+
+/** Bộ tri thức (M10): chức năng bắt buộc, vai trò, yêu cầu phi chức năng mặc định là nền để không bỏ sót. */
+const KB_RULES = `KHI CÓ BỘ TRI THỨC (dữ liệu "boTriThuc" gồm chucNangBatBuoc, vaiTroThuongGap, phiChucNangMacDinh):
+- features phải phủ MỌI chức năng trong chucNangBatBuoc hợp với đề tài (giữ tên gần nguyên văn); chức năng nào không hợp đề tài thì bỏ và hỏi lại trong questions.
+- Vai trò lấy từ vaiTroThuongGap trước, chỉ thêm vai trò khác khi đề tài cần.
+- nonFunctional bắt đầu từ phiChucNangMacDinh (giữ nguyên số đo), rồi mới bổ sung.`;
 
 const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
 - Stack cố định: React, NestJS, Prisma, PostgreSQL, Docker. Không đề xuất hay hỏi về công nghệ.
@@ -97,10 +109,22 @@ export function extractedData(x: Extracted) {
 /** Phần đề tài mà Agent đọc (L-01: khai userInput để sửa đề tài thì chạy lại). */
 export const topicKey = (t: TeamInput['topic']) => ({ name: t.name, description: t.description, source: t.source });
 
-const topicData = (input: TeamInput, inputs: Record<string, unknown> = {}) => ({
-  deTai: { ten: input.topic.name, moTa: input.topic.description },
-  nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: input.topic.source.system } : { taiLieu: extractedData(inputs.extracted as Extracted) },
-});
+/** Bộ tri thức đầy đủ của dự án (chỉ khi bắt đầu từ bộ tri thức và có bản chép). */
+const kbOf = (input: TeamInput) => (input.topic.source.kind === 'knowledge' ? (input.knowledge ?? null) : null);
+const kbData = (k: KnowledgeSystem) => ({ ten: k.name, chucNangBatBuoc: k.features, vaiTroThuongGap: k.roles.map((r) => `${r.name}: ${r.does}`), phiChucNangMacDinh: k.nfr.map((n) => `${n.label}: ${n.value}`) });
+/** userInput của Agent đọc đề tài: thêm bộ tri thức khi có (sửa bộ tri thức đã chép thì chạy lại). */
+const topicInput = (input: TeamInput) => {
+  const k = kbOf(input);
+  return k ? { ...topicKey(input.topic), boTriThuc: k } : topicKey(input.topic);
+};
+
+const topicData = (input: TeamInput, inputs: Record<string, unknown> = {}) => {
+  const k = kbOf(input);
+  return {
+    deTai: { ten: input.topic.name, moTa: input.topic.description },
+    nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: k ? kbData(k) : input.topic.source.system } : { taiLieu: extractedData(inputs.extracted as Extracted) },
+  };
+};
 
 /** Spec Agent, lượt 1: đề xuất bộ chức năng, lộ trình và câu hỏi định hướng (FR-02, FR-04, FR-46, FR-49). */
 export function proposeTask(input: TeamInput): TeamTask<Proposal> {
@@ -108,11 +132,11 @@ export function proposeTask(input: TeamInput): TeamTask<Proposal> {
     id: 'propose',
     agent: 'spec',
     step: 'analyze',
-    userInput: topicKey(input.topic),
+    userInput: topicInput(input),
     inputs: fromDocs(input) ? ['extracted'] : [],
     output: { kind: 'proposal', path: ARTIFACT_PATHS.proposal, schema: Proposal },
     gate: bannedGate,
-    promptVersion: ANALYSIS_PROMPTS.propose,
+    promptVersion: kbOf(input) ? ANALYSIS_PROMPTS.proposeKb : ANALYSIS_PROMPTS.propose,
     maxTokens: 16_000,
     pick: (i) => topicData(input, i),
     system: `${COMMON}
@@ -128,7 +152,9 @@ NHIỆM VỤ: từ đề tài và nguồn (tài liệu yêu cầu hoặc loại 
   - Có tài liệu: chỉ hỏi chỗ tài liệu thật sự bỏ trống; không hỏi điều tài liệu đã quyết. why trích nguồn tài liệu (file, vị trí) và nói phần còn thiếu. MỌI option phải đúng với mọi câu của tài liệu: giữ con số, vai trò, trường dữ liệu, phạm vi; các option chỉ khác nhau ở chi tiết còn bỏ trống. Không có option nào thêm vai trò, thực thể, trạng thái, chức năng hay hành vi ngoài tài liệu (ví dụ tài liệu chỉ có món đang bán thì không hỏi về size ngừng bán). Tài liệu đủ rõ thì hỏi ít câu hoặc không hỏi.
   - Không có tài liệu: hỏi vai trò, quy mô, điểm khác biệt, ràng buộc, dữ liệu chính, thanh toán; đề tài đã đủ rõ thì hỏi ít câu hơn.
 
-${DOC_RULES}`,
+${DOC_RULES}${kbOf(input) ? `
+
+${KB_RULES}` : ''}`,
   });
 }
 
@@ -168,11 +194,11 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
-    userInput: topicKey(input.topic),
+    userInput: topicInput(input),
     inputs: ['proposal', 'confirmed', ...(fromDocs(input) ? ['extracted'] : [])],
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
-    promptVersion: ANALYSIS_PROMPTS.spec,
+    promptVersion: kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec,
     maxTokens: 48_000,
     pick: (i) => {
       const p = i.proposal as Proposal;
@@ -193,7 +219,9 @@ NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu
 - nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
 - Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
 
-${DOC_RULES}`,
+${DOC_RULES}${kbOf(input) ? `
+
+${KB_RULES}` : ''}`,
   });
 }
 

@@ -1,4 +1,4 @@
-import { parseToExtension, type Feature, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
+import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
 
 type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
@@ -31,6 +31,10 @@ export type RouteDeps = {
   /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string) => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
+  /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
+  kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
+  /** M5 GitHub: init và push ghi vào thư mục dự án nên cần Workspace Trust. */
+  github: (action: 'refresh' | 'init' | 'push' | 'open' | 'copyClone') => void | Promise<void>;
 };
 
 /** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */
@@ -107,6 +111,28 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'ui.openBrowser':
       await d.ui('openBrowser');
+      return;
+    case 'kb.add':
+    case 'kb.import':
+    case 'kb.export':
+      await d.kb(msg.type.slice(3) as 'add' | 'import' | 'export');
+      return;
+    case 'kb.copy':
+    case 'kb.remove':
+      await d.kb(msg.type === 'kb.copy' ? 'copy' : 'remove', msg.id);
+      return;
+    case 'gh.init':
+    case 'gh.push':
+      if (!trusted(d)) return;
+      await d.github(msg.type === 'gh.init' ? 'init' : 'push');
+      return;
+    case 'gh.refresh':
+    case 'gh.open':
+    case 'gh.copyClone':
+      await d.github(msg.type.slice(3) as 'refresh' | 'open' | 'copyClone');
+      return;
+    case 'kb.save':
+      await d.kb('save', msg.id, msg.system);
       return;
     case 'result.open':
       await d.openResult(msg.target);

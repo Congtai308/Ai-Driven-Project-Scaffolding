@@ -4,13 +4,18 @@ import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
-import { LLM_MODELS, MODEL_PRESETS, ProjectFile, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, findKnowledge, LLM_MODELS, MODEL_PRESETS, ProjectFile, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
 import { AipsoStore } from './store/aipso-store.js';
+import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
+import { initRepo } from './github/git.js';
+import { PushError, pushToGithub, type GithubApi } from './github/push.js';
+import { scanSecrets } from './github/secret-scan.js';
+import { buildGithubView, khungOf, type GithubMemo } from './github/view.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
@@ -99,6 +104,8 @@ export function activate(context: vscode.ExtensionContext): void {
           await postView();
         } else await runProject(dir, { stay: true });
       }),
+      kb: (action, id, system) => kbAction(action, id, system),
+      github: (action) => githubAction(action),
       openResult: (target) => withActive(async (dir) => {
         // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
         const out = (await readProjectView(dir))?.scaffold?.outDir ?? '.';
@@ -169,6 +176,104 @@ export function activate(context: vscode.ExtensionContext): void {
   const globalDir = context.globalStorageUri.fsPath;
   const demoDir = join(globalDir, 'demo-project');
   const registry = new ProjectRegistry(globalDir);
+  const knowledge = new KnowledgeStore(globalDir);
+  /** M5 GitHub: trạng thái tạm trong phiên; token chỉ lấy từ đăng nhập GitHub của VS Code khi bấm Đẩy, không lưu. */
+  const ghMemo: GithubMemo = { busy: null, error: null, notice: null, scan: null };
+  const ghState = async () => panels.post({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
+  const githubApi = (token: string): GithubApi => async (method, path, body) => {
+    const res = await fetch(`https://api.github.com${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'AIPSO', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, json: ((await res.json().catch(() => ({}))) ?? {}) as Record<string, unknown> };
+  };
+  const githubAction = async (action: 'refresh' | 'init' | 'push' | 'open' | 'copyClone') => {
+    const dir = activeDir;
+    Object.assign(ghMemo, { error: null, notice: null });
+    const view = await buildGithubView(dir, ghMemo);
+    const khung = view.project?.khungDir;
+    if (action === 'open') {
+      if (view.record) await vscode.env.openExternal(vscode.Uri.parse(view.record.url));
+      return;
+    }
+    if (action === 'copyClone') {
+      if (view.record) await vscode.env.clipboard.writeText(`gh repo clone ${view.record.owner}/${view.record.name}`);
+      ghMemo.notice = 'Đã chép lệnh clone.';
+      return ghState();
+    }
+    if (!dir || !khung) return ghState();
+    try {
+      if (action === 'refresh') {
+        const f = await scanSecrets(khung);
+        ghMemo.scan = { ok: !f.length, findings: f };
+      } else if (action === 'init') {
+        await initRepo(khung);
+        ghMemo.notice = 'Đã khởi tạo git cho thư mục khung (nhánh main, commit đầu).';
+      } else {
+        let token = '';
+        ghMemo.busy = 'Đang chuẩn bị';
+        await ghState();
+        const k = await khungOf(dir);
+        const rec = await pushToGithub({
+          khungDir: khung,
+          store: new AipsoStore(dir),
+          slug: k.slug ?? 'du-an',
+          projectName: k.name,
+          features: k.features,
+          session: async () => {
+            const s = await vscode.authentication.getSession('github', ['repo'], { createIfNone: true });
+            token = s.accessToken;
+            return { token, login: s.account.label };
+          },
+          api: (m, pth, b) => githubApi(token)(m, pth, b),
+          confirm: async (message, detail) => (await vscode.window.showWarningMessage(message, { modal: true, detail }, 'Tạo repo và đẩy')) === 'Tạo repo và đẩy',
+          now: () => new Date(),
+          progress: (t) => { ghMemo.busy = t; void ghState(); },
+        });
+        ghMemo.scan = { ok: true, findings: [] };
+        ghMemo.notice = `Đã đẩy lên ${rec.url} (commit ${rec.commit}).`;
+      }
+    } catch (e) {
+      if (e instanceof PushError) {
+        ghMemo.error = e.message;
+        if (e.findings.length) ghMemo.scan = { ok: false, findings: e.findings };
+      } else {
+        log.appendLine(`[M5] ${(e as Error).message}`);
+        ghMemo.error = 'Thao tác GitHub lỗi. Xem kênh AIPSO trong Output để biết chi tiết.';
+      }
+    } finally {
+      ghMemo.busy = null;
+    }
+    await ghState();
+  };
+  /** M10: gửi bộ tri thức (có sẵn + của tôi) cho mọi màn đang mở; select = loại cần chọn, error = lỗi kiểm cấu trúc. */
+  const kbState = async (select: string | null = null, error: string | null = null) =>
+    panels.post({ type: 'kb.state', builtIn: [...BUILTIN_KNOWLEDGE], mine: await knowledge.mine(), select, error });
+  const kbAction = async (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => {
+    try {
+      let select: string | null = null;
+      if (action === 'add') select = (await knowledge.add()).id;
+      else if (action === 'copy') select = (await knowledge.copy(id!)).id;
+      else if (action === 'save') select = (await knowledge.save(id!, system!)).id;
+      else if (action === 'remove') await knowledge.remove(id!);
+      else if (action === 'import') {
+        const f = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectMany: false, filters: { 'Bộ tri thức AIPSO': ['json'] }, openLabel: 'Nhập bộ tri thức' });
+        if (!f?.[0]) return;
+        const n = await knowledge.importFrom(f[0].fsPath);
+        void vscode.window.showInformationMessage(`AIPSO: đã nhập ${n} loại hệ thống vào Bộ tri thức.`);
+      } else {
+        const f = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(join(homedir(), 'bo-tri-thuc-aipso.json')), filters: { 'Bộ tri thức AIPSO': ['json'] }, saveLabel: 'Xuất bộ tri thức' });
+        if (!f) return;
+        const n = await knowledge.exportTo(f.fsPath);
+        void vscode.window.showInformationMessage(`AIPSO: đã xuất ${n} loại hệ thống của bạn.`);
+      }
+      await kbState(select);
+    } catch (e) {
+      if (e instanceof KnowledgeError) await kbState(id ?? null, e.message);
+      else throw e;
+    }
+  };
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;
   /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (đổi hướng / yêu cầu sửa ở M11 trong lúc đang chạy). */
@@ -251,6 +356,7 @@ export function activate(context: vscode.ExtensionContext): void {
       preset: ai.status.preset,
       models: Object.fromEntries(ai.status.agents.map((a) => [a.agent, a.model])) as NewProjectState['models'],
       errors: m1Errors,
+      systems: [...BUILTIN_KNOWLEDGE.map((k) => ({ name: k.name, features: k.features.length, mine: false })), ...(await knowledge.mine()).map((k) => ({ name: k.name, features: k.features.length, mine: true }))],
     };
   };
   const m1Pick = async (action: 'pickDir' | 'pickDocs' | 'clearDocs', send: (m: ToWebview) => void) => {
@@ -281,7 +387,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     m1Errors = {};
     try {
-      const created = await createProject(r.form, { registry, now: () => new Date(), aipsoVersion });
+      const created = await createProject(r.form, { registry, now: () => new Date(), aipsoVersion, knowledge: async (n) => findKnowledge(n, await knowledge.mine()) });
       m1Docs = [];
       const wrote = await writeModelSettings(created.dir, r.form.preset, r.form.models);
       if (!wrote) log.appendLine(`Dự án ${created.dir} không phải thư mục đang mở: model chọn ở M1 chưa ghi vào Settings của workspace.`);
@@ -369,6 +475,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const screenData = async (screen: ScreenId, send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     if (screen === 'M0') send({ type: 'projects.list', projects: await registry.summaries() });
     else if (screen === 'M1') send({ type: 'm1.state', state: await m1State() });
+    else if (screen === 'M10') send({ type: 'kb.state', builtIn: [...BUILTIN_KNOWLEDGE], mine: await knowledge.mine(), select: null, error: null });
+    else if (screen === 'M5') send({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });

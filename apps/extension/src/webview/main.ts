@@ -1,6 +1,6 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, NewProjectState, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
@@ -10,6 +10,8 @@ import { renderTeam } from './team-view.js';
 import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
 import { renderM11 } from './m11-view.js';
+import { renderKnowledge, type KbViewState } from './knowledge-view.js';
+import { renderGithub } from './github-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -82,6 +84,10 @@ const projView: ProjectsViewState = { filter: 'all', query: '' };
 let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
+/** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
+let kb: KbViewState | null = null;
+/** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
+let gh: GithubView | null = null;
 let range: UsageRange = 14;
 let view: ProjectView | null = null;
 let m2d: M2Draft | null = null;
@@ -297,6 +303,94 @@ function m11View(): HTMLElement {
   return box;
 }
 
+/* M5 GitHub */
+function ghView(): HTMLElement {
+  const box = el('section', { class: 'gh-box' });
+  if (!gh) return loading('Đang đọc git của khung…');
+  box.innerHTML = renderGithub(gh, new Date());
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-gh]');
+    if (b && !b.disabled) post({ type: `gh.${b.dataset.gh}` });
+  });
+  return box;
+}
+
+/* M10 Bộ tri thức */
+function kbDraft(): KnowledgeSystem | null {
+  if (!kb?.selected) return null;
+  const mine = kb.mine.find((k) => k.id === kb!.selected);
+  if (!mine) return null;
+  if (!kb.draft || kb.draft.id !== mine.id) kb.draft = structuredClone(mine);
+  return kb.draft;
+}
+function kbChanged(): void {
+  kb!.dirty = true;
+  kb!.error = null;
+}
+function kbView(): HTMLElement {
+  const box = el('section', { class: 'kb-box' });
+  if (!kb) return loading('Đang đọc bộ tri thức…');
+  box.innerHTML = renderKnowledge(kb);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const sel = t.closest<HTMLButtonElement>('button[data-select]');
+    if (sel) {
+      kb = { ...kb!, selected: sel.dataset.select!, draft: null, dirty: false, error: null };
+      return screen('M10');
+    }
+    const a = t.closest<HTMLButtonElement>('button[data-kb]');
+    if (a && !a.disabled) {
+      const act = a.dataset.kb!;
+      if (act === 'copy' || act === 'remove') post({ type: `kb.${act}`, id: kb!.selected });
+      else if (act === 'save') post({ type: 'kb.save', id: kb!.selected, system: kbDraft() });
+      else post({ type: `kb.${act}` });
+      return;
+    }
+    const d = kbDraft();
+    if (!d) return;
+    const del = t.closest<HTMLButtonElement>('button[data-del]');
+    if (del) {
+      (d[del.dataset.del as 'features' | 'roles' | 'nfr'] as unknown[]).splice(Number(del.dataset.i), 1);
+      kbChanged();
+      return screen('M10');
+    }
+    const row = t.closest<HTMLButtonElement>('button[data-add-row]');
+    if (row) {
+      if (row.dataset.addRow === 'roles') d.roles.push({ name: '', does: '' });
+      else d.nfr.push({ label: '', value: '' });
+      kbChanged();
+      screen('M10');
+    }
+  });
+  box.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = kbDraft();
+    const text = String(new FormData(e.target as HTMLFormElement).get('value') ?? '').trim();
+    if (!d || text.length < 2) return;
+    if (!d.features.some((f) => f.toLowerCase() === text.toLowerCase())) d.features.push(text);
+    kbChanged();
+    screen('M10');
+    app.querySelector<HTMLInputElement>('form[data-add] input')?.focus();
+  });
+  // Gõ vào ô: cập nhật bản nháp, không vẽ lại (giữ con trỏ), chỉ bật nút Lưu.
+  box.addEventListener('input', (e) => {
+    const i = e.target as HTMLInputElement;
+    const path = i.dataset.field;
+    const d = kbDraft();
+    if (!path || !d) return;
+    const [k, idx, f] = path.split('.');
+    if (k === 'name') d.name = i.value;
+    else ((d[k as 'roles' | 'nfr'] as unknown as Record<string, string>[])[Number(idx)]!)[f!] = i.value;
+    kbChanged();
+    const save = app.querySelector<HTMLButtonElement>('button[data-kb="save"]');
+    if (save) { save.disabled = false; save.removeAttribute('title'); }
+  });
+  return box;
+}
+
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
@@ -344,6 +438,14 @@ function screen(id: string): void {
     app.replaceChildren(head, m11View());
     return;
   }
+  if (id === 'M5') {
+    app.replaceChildren(ghView());
+    return;
+  }
+  if (id === 'M10') {
+    app.replaceChildren(kbView());
+    return;
+  }
   if (id === 'M7') {
     app.replaceChildren(el('header', {}, el('h1', {}, 'Usage & hạn mức AI')), usageView());
     return;
@@ -372,6 +474,16 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'm1.state' && 'state' in m) {
     m1 = m.state;
     if (document.body.dataset.screen === 'M1') screen('M1');
+  } else if (m.type === 'gh.state' && 'view' in m) {
+    gh = (m as unknown as Extract<ToWebview, { type: 'gh.state' }>).view;
+    if (document.body.dataset.screen === 'M5') screen('M5');
+  } else if (m.type === 'kb.state' && 'builtIn' in m) {
+    const k = m as unknown as Extract<ToWebview, { type: 'kb.state' }>;
+    // Lỗi kiểm cấu trúc: giữ bản đang sửa để người dùng sửa tiếp; lưu được thì bỏ bản nháp.
+    const selected = k.select ?? kb?.selected ?? k.builtIn[0]?.id ?? null;
+    const keep = k.error && kb?.draft && kb.draft.id === selected;
+    kb = { builtIn: k.builtIn, mine: k.mine, selected, draft: keep ? kb!.draft : null, dirty: keep ? kb!.dirty : false, error: k.error };
+    if (document.body.dataset.screen === 'M10') screen('M10');
   } else if (m.type === 'usage.report' && 'report' in m) {
     usage = { report: m.report, ai: m.ai };
     if (document.body.dataset.screen === 'M7') screen('M7');

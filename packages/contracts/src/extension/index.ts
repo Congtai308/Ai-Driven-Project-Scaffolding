@@ -8,3 +8,5 @@ export * from './models.js';
 export * from './projects.js';
 export * from './usage.js';
 export * from './artifacts.js';
+export * from './knowledge.js';
+export * from './github.js';

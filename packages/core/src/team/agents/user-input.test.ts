@@ -56,3 +56,33 @@ describe('userInput: dữ liệu người dùng đổi thì việc đọc nó ch
     expect(c).not.toContain('scaffold');
   });
 });
+
+describe('Bộ tri thức (M10) trong Spec Agent', () => {
+  const kb = { id: 'ban-hang-do-uong', name: 'Bán hàng đồ uống', copiedFrom: null, features: ['Đặt món mang đi', 'Hẹn giờ lấy'], roles: [{ name: 'Khách', does: 'đặt món' }], nfr: [{ label: 'Phiên đăng nhập', value: '8 giờ' }] };
+  const withKb: TeamInput = { ...base, knowledge: kb };
+  const task = (input: TeamInput, id: string) => (aipsoTasks({ input, approvals: {}, writer: { write: async () => ({ written: 0, skipped: [] }) }, ux }) as TeamTask[]).find((t) => t.id === id)!;
+
+  it('dự án cũ (không có bản chép bộ tri thức): phiên bản prompt và userInput giữ nguyên, không phải chạy lại', () => {
+    expect(task(base, 'propose').version).toBe('spec-propose.v3');
+    expect(task(base, 'spec').version).toBe('spec-requirements.v3');
+  });
+
+  it('có bộ tri thức: propose và spec dùng biến thể +kb1, sửa bộ tri thức đã chép thì chạy lại', () => {
+    expect(task(withKb, 'propose').version).toBe('spec-propose.v3+kb1');
+    expect(task(withKb, 'spec').version).toBe('spec-requirements.v3+kb1');
+    expect(changed(withKb)).toEqual(expect.arrayContaining(['propose', 'spec']));
+  });
+
+  it('Spec Agent nhận chức năng bắt buộc, vai trò, yêu cầu phi chức năng và quy tắc KHI CÓ BỘ TRI THỨC', async () => {
+    let seen: { system: string; user: string } | null = null;
+    const ctx = { runId: 'r', taskId: 'propose', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], openTicket: () => {},
+      call: async (req: { system: string; user: string }) => { seen = req; throw new Error('dừng'); } } as unknown as Parameters<TeamTask['run']>[0];
+    await task(withKb, 'propose').run(ctx).catch(() => {});
+    expect(seen!.system).toContain('KHI CÓ BỘ TRI THỨC');
+    expect(seen!.user).toContain('Hẹn giờ lấy');
+    expect(seen!.user).toContain('Phiên đăng nhập: 8 giờ');
+    seen = null;
+    await task(base, 'propose').run(ctx).catch(() => {});
+    expect(seen!.system).not.toContain('KHI CÓ BỘ TRI THỨC');
+  });
+});

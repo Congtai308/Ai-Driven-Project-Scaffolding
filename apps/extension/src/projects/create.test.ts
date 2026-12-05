@@ -32,6 +32,16 @@ describe('createProject', () => {
     expect((await d.registry.list()).map((p) => p.dir)).toEqual([join(root, 'quan-ca-phe')]);
   });
 
+  it('bắt đầu từ bộ tri thức: chép loại hệ thống vào .aipso/input/knowledge.json (M10); không tìm thấy thì không chép', async () => {
+    const { findKnowledge } = await import('@aipco/contracts');
+    await createProject(form(), { ...deps(), knowledge: async (n: string) => findKnowledge(n, []) });
+    const kb = JSON.parse(await readFile(join(root, 'quan-ca-phe', '.aipso', 'input', 'knowledge.json'), 'utf8'));
+    expect(kb).toMatchObject({ id: 'ban-hang-do-uong', name: 'Bán hàng đồ uống' });
+    expect(kb.features).toContain('Hẹn giờ lấy');
+    await createProject(form({ dir: join(root, 'khac') }), { ...deps(), knowledge: async () => null });
+    await expect(readFile(join(root, 'khac', '.aipso', 'input', 'knowledge.json'), 'utf8')).rejects.toThrow();
+  });
+
   it('tài liệu yêu cầu được chép vào .aipso/input/docs/, trùng tên thì đánh số', async () => {
     await mkdir(join(root, 'src', 'a'), { recursive: true });
     await mkdir(join(root, 'src', 'b'), { recursive: true });

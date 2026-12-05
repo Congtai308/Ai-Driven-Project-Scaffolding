@@ -113,6 +113,10 @@ export const STORE_PATHS = {
   uiChoice: 'input/ui-choice.json',
   /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */
   uiRequests: 'input/ui-requests.jsonl',
+  /** Bản chép loại hệ thống trong bộ tri thức lúc tạo dự án (M10); Spec Agent dùng. */
+  knowledge: 'input/knowledge.json',
+  /** Repo GitHub đã tạo và lần đẩy gần nhất (M5), không có token. */
+  github: 'github.json',
   /** Tài liệu yêu cầu người dùng đưa vào (UC-04 bước 3). */
   docs: 'input/docs',
   metrics: 'metrics/summary.json',

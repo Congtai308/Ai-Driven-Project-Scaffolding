@@ -85,7 +85,11 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     return `<label class="model-row"><span>${esc(AGENT_NAME[a] ?? a)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select>${f.msg}</label>`;
   }).join('');
   const styles = STYLES.map(([id, label]) => `<label class="option style${d.uiStyle === id ? ' on' : ''}"><span class="swatch sw-${id}"></span><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> ${label}</label>`).join('');
-  const systems = KNOWLEDGE_SYSTEMS.map((x) => `<option${d.system === x ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  // Loại hệ thống từ Bộ tri thức (có sẵn + của tôi, M10); extension chưa gửi thì dùng danh sách mặc định.
+  const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));
+  const opt = (x: { name: string; features: number }) => `<option value="${esc(x.name)}"${d.system === x.name ? ' selected' : ''}>${esc(x.name)}${x.features ? ` (${x.features} chức năng)` : ''}</option>`;
+  const mineList = list.filter((x) => x.mine);
+  const systems = `<optgroup label="Có sẵn">${list.filter((x) => !x.mine).map(opt).join('')}</optgroup>${mineList.length ? `<optgroup label="Của tôi">${mineList.map(opt).join('')}</optgroup>` : ''}`;
 
   return `<form class="m1" data-form="m1" novalidate>
 <p class="lead">Nhập đề tài, đội Agent phân tích yêu cầu, thiết kế kiến trúc và dựng khung project chạy được theo best practice.</p>
@@ -96,7 +100,7 @@ ${warn}
 <fieldset><legend>Bắt đầu từ</legend><div class="row2">
 <label class="option${d.sourceKind === 'docs' ? ' on' : ''}"><input type="radio" name="sourceKind" value="docs"${checked(d.sourceKind === 'docs')}><b>Tài liệu yêu cầu</b><span class="muted">SRS, PRD, user stories (Word, PDF, Markdown)</span>
 <button type="button" data-action="m1.pickDocs">Chọn tài liệu…</button>${docsList}${docsErr.msg}</label>
-<label class="option${d.sourceKind === 'knowledge' ? ' on' : ''}"><input type="radio" name="sourceKind" value="knowledge"${checked(d.sourceKind === 'knowledge')}><b>Bộ tri thức</b><span class="muted">Loại hệ thống</span><select name="system">${systems}</select></label>
+<label class="option${d.sourceKind === 'knowledge' ? ' on' : ''}"><input type="radio" name="sourceKind" value="knowledge"${checked(d.sourceKind === 'knowledge')}><b>Bộ tri thức</b><span class="muted">Loại hệ thống</span><select name="system">${systems}</select><button type="button" class="link" data-screen="M10">Quản lý bộ tri thức</button></label>
 </div></fieldset>
 <label>Mô tả ngắn <button type="button" class="link right" data-action="m1.sample">Dùng đề mẫu</button><textarea name="description" rows="3" minlength="10" maxlength="4000" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
 <p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
