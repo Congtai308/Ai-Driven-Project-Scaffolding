@@ -125,7 +125,14 @@ export function activate(context: vscode.ExtensionContext): void {
       log.appendLine(`[${screen}] Lỗi xử lý thông điệp: ${e instanceof Error ? (e.stack ?? msg) : msg}`);
       reply({ type: 'error', message: msg });
     });
-  const panels = new PanelManager(context, safeHandle, stateFor);
+  const panels = new PanelManager(context, safeHandle, stateFor, (sc, reply) => {
+    reply({ type: 'run.snapshot', snapshot: runner.snapshot });
+    screenData(sc, reply).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      log.appendLine(`[${sc}] Lỗi chuẩn bị dữ liệu: ${e instanceof Error ? (e.stack ?? msg) : msg}`);
+      reply({ type: 'error', message: msg });
+    });
+  });
   // Đội Agent chạy ở tiến trình con (dist/runner.cjs) để editor không bị đơ.
   const runner = new RunnerHost({
     fork: (script) => fork(script, [], { silent: true }),

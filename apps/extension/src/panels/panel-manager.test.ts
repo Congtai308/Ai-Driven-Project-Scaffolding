@@ -65,6 +65,20 @@ describe('PanelManager', () => {
     expect(created[1]!.revealed).toBe(1);
   });
 
+  it('chuyển màn trong tab đã mở (M0 → M1): gọi lấy dữ liệu màn mới và trả về đúng tab (trước đây M1 kẹt "Đang chuẩn bị form…")', () => {
+    const ctx = { extensionUri: { path: 'ext' }, subscriptions: [] } as never;
+    const shown: string[] = [];
+    const pm = new PanelManager(ctx, () => {}, (screen) => ({ type: 'state', screen, project: null, env: null }), (screen, reply) => {
+      shown.push(screen);
+      reply({ type: 'error', message: `dữ liệu ${screen}` });
+    });
+    pm.open('M0');
+    expect(shown).toEqual([]); // tab mới: webview gửi "ready" rồi mới lấy dữ liệu
+    pm.open('M1');
+    expect(shown).toEqual(['M1']);
+    expect(created[0]!.posted).toContainEqual({ type: 'error', message: 'dữ liệu M1' });
+  });
+
   it('trả lời thông điệp chỉ gửi về đúng tab đã hỏi', () => {
     const { pm, received } = make();
     pm.open('M0');
