@@ -4,7 +4,7 @@ import type { ScreenId, ToWebview } from '@aipco/contracts';
 import { renderHtml } from './html.js';
 import { placementOf } from './placement.js';
 
-type Entry = { panel: vscode.WebviewPanel; screen: ScreenId };
+type Entry = { panel: vscode.WebviewPanel; screen: ScreenId; reply: (msg: ToWebview) => void };
 
 export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, screen: ScreenId | 'sidebar'): string {
   const dist = vscode.Uri.joinPath(extensionUri, 'dist');
@@ -25,6 +25,8 @@ export class PanelManager implements vscode.Disposable {
     private readonly context: vscode.ExtensionContext,
     private readonly onMessage: (raw: unknown, screen: ScreenId, reply: (msg: ToWebview) => void) => void,
     private readonly stateFor: (screen: ScreenId) => ToWebview,
+    /** Lấy dữ liệu của màn khi chuyển màn trong tab đã mở (tab mới thì webview gửi "ready" rồi mới lấy). */
+    private readonly onShow: (screen: ScreenId, reply: (msg: ToWebview) => void) => void = () => {},
   ) {}
 
   open(screen: ScreenId): void {
@@ -35,6 +37,8 @@ export class PanelManager implements vscode.Disposable {
       found.panel.title = title;
       void found.panel.webview.postMessage(this.stateFor(screen));
       found.panel.reveal();
+      // Trước đây chỉ đổi màn mà không lấy dữ liệu: M1 kẹt "Đang chuẩn bị form…" khi tab chính đã mở sẵn.
+      this.onShow(screen, found.reply);
       return;
     }
     const panel = vscode.window.createWebviewPanel(`aipso.${panelKey}`, title, vscode.ViewColumn.Active, {
@@ -43,10 +47,10 @@ export class PanelManager implements vscode.Disposable {
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist'), vscode.Uri.joinPath(this.context.extensionUri, 'media')],
     });
     panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, 'media', 'aipso-mark.png');
-    const entry: Entry = { panel, screen };
+    const reply = (msg: ToWebview) => void panel.webview.postMessage(msg);
+    const entry: Entry = { panel, screen, reply };
     this.#panels.set(panelKey, entry);
     panel.webview.html = webviewHtml(panel.webview, this.context.extensionUri, screen);
-    const reply = (msg: ToWebview) => void panel.webview.postMessage(msg);
     panel.webview.onDidReceiveMessage((raw) => this.onMessage(raw, entry.screen, reply), undefined, this.context.subscriptions);
     panel.onDidDispose(() => this.#panels.delete(panelKey), undefined, this.context.subscriptions);
   }
