@@ -23,7 +23,7 @@ const RUN_STATE: Record<TeamSnapshot['status'], string> = { idle: 'Chưa chạy'
 const PAUSE: Record<string, string> = {
   user: 'Bạn đã tạm dừng',
   budget: 'Chạm ngân sách bạn đặt',
-  tickets: 'Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết',
+  tickets: 'Còn phiếu nghiêm trọng sau 2 vòng sửa, cần bạn quyết: xem các phiếu Đang mở bên dưới, bấm Chạy tiếp để chấp nhận phần còn lại và đi tiếp',
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
   review: 'Chờ bạn xác nhận',
 };

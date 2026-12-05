@@ -35,6 +35,29 @@ describe('startRun (bộ Agent giả)', () => {
     await expect(readFile(join(root, 'run.lock'))).rejects.toThrow();
   });
 
+  it('dừng vì phiếu nghiêm trọng sau 2 vòng: run.json ghi lý do; bấm Chạy tiếp = chấp nhận phiếu còn lại, không chạy lại từ đầu', async () => {
+    const Data = z.object({ v: z.number() });
+    let specRuns = 0;
+    const tasks = (): TeamTask[] => [
+      { id: 'spec', agent: 'spec', step: 'analyze', inputs: [], output: { kind: 'spec', path: 'spec/spec.json', schema: Data }, run: async () => ({ v: ++specRuns }) },
+      { id: 'critic', agent: 'critic', step: 'analyze', inputs: ['spec'], output: { kind: 'review', path: 'spec/review.json', schema: Data },
+        run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'thiếu', detail: '' }); return { v: 1 }; } },
+    ] as TeamTask[];
+    const first: RunnerMessage[] = [];
+    await startRun(cmd(), { send: (m) => first.push(m), control: { paused: false }, tasks: tasks() });
+    expect(first.at(-1)).toEqual({ type: 'done', status: 'paused' });
+    const runId = (first.find((m) => m.type === 'event') as Extract<RunnerMessage, { type: 'event' }>).event.runId;
+    expect(JSON.parse(await readFile(join(dir, '.aipso', 'runs', runId, 'run.json'), 'utf8'))).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+
+    specRuns = 0;
+    const again: RunnerMessage[] = [];
+    await startRun(cmd(), { send: (m) => again.push(m), control: { paused: false }, tasks: tasks() });
+    expect(again.at(-1)).toEqual({ type: 'done', status: 'done' });
+    expect(specRuns).toBe(0);
+    const t3 = JSON.parse(await readFile(join(dir, '.aipso', 'issues', 'T-003.json'), 'utf8'));
+    expect(t3).toMatchObject({ status: 'closed', resolution: 'accepted' });
+  });
+
   it('run.lock của PID đã chết không chặn startRun', async () => {
     await mkdir(join(dir, '.aipso'), { recursive: true });
     await writeFile(join(dir, '.aipso', 'run.lock'), JSON.stringify({ pid: 2147483646, startedAt: '2026-12-03T00:00:00.000Z' }));

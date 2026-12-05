@@ -37,6 +37,16 @@ export interface TeamOptions {
   llm?: (req: CallRequest, who: CallerInfo) => Promise<CallResult>;
   control?: TeamControl;
   onEvent?: (e: TeamEvent) => void;
+  /**
+   * Phiếu nghiêm trọng còn lại sau khi hết vòng sửa: 'pause' (Có điểm duyệt) tạm dừng cho người dùng quyết,
+   * 'accept' (Agent tự quyết) ghi nhận rồi đi tiếp. Phiếu thường hết vòng luôn được ghi nhận (đóng, resolution accepted).
+   */
+  leftoverTickets?: 'pause' | 'accept';
+  /**
+   * Phiếu tạo từ mốc này (ISO, thường là lúc người dùng chốt M2) tính vào số vòng đã dùng: bấm Chạy tiếp sau khi
+   * hết hạn mức không mở thêm vòng mới. Không đặt thì mỗi lần chạy tính vòng từ 0.
+   */
+  ticketsSince?: string | null;
 }
 
 export interface TeamResult {
@@ -52,7 +62,7 @@ export function levelFor(attempt: number): EscalationLevel {
   return level;
 }
 
-type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; ticketRounds: number; stale: boolean };
+type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; ticketRounds: number; stale: boolean; passes: number };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -101,7 +111,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const budget = o.budget ?? {};
   emit({ kind: 'plan', order, concurrency: limit });
 
-  const runs = new Map<string, TaskRun>(tasks.map((t) => [t.id, { status: 'pending', attempt: 0, problems: [], ticketRounds: 0, stale: false }]));
+  const runs = new Map<string, TaskRun>(tasks.map((t) => [t.id, { status: 'pending', attempt: 0, problems: [], ticketRounds: 0, stale: false, passes: 0 }]));
   const st = (id: string) => runs.get(id)!;
   const data = new Map<string, unknown>();
   const hashes = new Map<string, string>();
@@ -117,6 +127,40 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const openFor = (kind: string) => tickets.filter((t) => t.status === 'open' && t.artifact === kind);
   const handled = new Set<string>();
   let ticketsBlocked = false;
+  const leftover = o.leftoverTickets ?? 'pause';
+
+  // Vòng phiếu đã dùng ở các lần chạy trước (cùng lần chốt M2) vẫn tính.
+  if (o.ticketsSince != null) {
+    const since = o.ticketsSince;
+    for (const tk of tickets) {
+      const owner = prod.get(tk.artifact);
+      if (owner && tk.createdAt >= since) st(owner.id).ticketRounds = Math.max(st(owner.id).ticketRounds, tk.round);
+    }
+  }
+
+  // Ghi file phiếu nối tiếp theo từng phiếu (mở → chuyển vòng → đóng), không ghi chồng cùng lúc.
+  const ticketWrites = new Map<string, Promise<void>>();
+  const writeTicket = (tk: Ticket) => {
+    const snap = { ...tk };
+    const next = (ticketWrites.get(tk.id) ?? Promise.resolve()).then(() => store.write(`issues/${tk.id}.json`, snap));
+    ticketWrites.set(tk.id, next);
+    return next;
+  };
+  /** Hết vòng sửa: ghi nhận phiếu (đóng, resolution accepted) để lần sau không kéo việc chạy lại. */
+  const acceptTicket = (tk: Ticket) => {
+    tk.status = 'closed';
+    tk.resolution = 'accepted';
+    tk.closedAt = iso();
+    void writeTicket(tk);
+    emit({ kind: 'ticket.close', ticketId: tk.id });
+  };
+  /** Phiếu mở mà Agent sở hữu đã hết vòng: phiếu thường ghi nhận; phiếu nghiêm trọng tạm dừng hoặc ghi nhận theo chế độ. */
+  const settleExhausted = (tk: Ticket) => {
+    if (tk.severity === 'critical' && leftover === 'pause') {
+      ticketsBlocked = true;
+      stop ??= 'tickets';
+    } else acceptTicket(tk);
+  };
 
 
   let stop: PauseReason | null = null;
@@ -150,14 +194,12 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       if (r.ticketRounds < maxRounds) {
         r.ticketRounds++;
         tk.round = r.ticketRounds;
+        // Ghi lại số vòng: lần chạy sau (Chạy tiếp) tính vòng đã dùng từ file phiếu.
+        void writeTicket(tk);
         emit({ kind: 'ticket.route', ticketId: tk.id, toTask: owner.id });
         repend(owner.id);
         for (const d of downstreamOf(tasks, owner.id)) repend(d);
-      } else if (tk.severity === 'critical') {
-        // Hết vòng sửa mà còn phiếu nghiêm trọng: không chạy thêm việc phía sau (G1 không đạt).
-        ticketsBlocked = true;
-        stop ??= 'tickets';
-      }
+      } else settleExhausted(tk); // Hết vòng: phiếu nghiêm trọng có thể chặn việc phía sau (G1 không đạt).
     }
   };
 
@@ -180,6 +222,15 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
     // Checkpoint: đầu vào không đổi, dữ liệu không bị sửa tay, không còn phiếu mở → bỏ qua.
     if (r.attempt === 0) {
+      // Phiếu mở từ lần trước mà Agent sở hữu đã hết vòng (tính từ ticketsSince): xử lý như phiếu hết vòng, không làm lại việc.
+      for (const tk of openFor(kind)) if (!handled.has(tk.id) && r.ticketRounds >= maxRounds) {
+        handled.add(tk.id);
+        settleExhausted(tk);
+      }
+      if (stop === 'tickets') {
+        r.status = 'pending';
+        return;
+      }
       const prev = await store.read(t.output.path, Art).catch(() => null);
       if (prev && stableJson(prev.meta.inputs) === stableJson(inHashes) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length) {
         data.set(kind, prev.data);
@@ -200,6 +251,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       runId,
       taskId: t.id,
       attempt: r.attempt,
+      pass: r.passes,
       level,
       inputs,
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
@@ -223,7 +275,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
           closedAt: null,
         };
         tickets.push(tk);
-        writes.push(store.write(`issues/${tk.id}.json`, tk));
+        writes.push(writeTicket(tk));
         emit({ kind: 'ticket.open', ticket: tk });
       },
       call: async (req) => {
@@ -296,10 +348,12 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       });
       data.set(kind, out);
       hashes.set(kind, hash);
+      r.passes++;
       for (const tk of openFor(kind)) {
         tk.status = 'closed';
+        tk.resolution ??= 'fixed';
         tk.closedAt = iso();
-        await store.write(`issues/${tk.id}.json`, tk);
+        await writeTicket(tk);
         emit({ kind: 'ticket.close', ticketId: tk.id });
       }
       r.problems = [];
@@ -349,6 +403,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     await Promise.race(running.values());
   }
 
+  await Promise.all(ticketWrites.values());
   if (fatal) return end('failed', null);
   if (stop) return end('paused', stop);
   if (ticketsBlocked) return end('paused', 'tickets');

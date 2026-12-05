@@ -29,7 +29,7 @@ describe('renderTeam', () => {
     expect(html).toContain('G1 đạt');
     expect(html).toContain('G2 trượt');
     expect(html).toContain('G3 chưa');
-    expect(html).toContain('Còn phiếu nghiêm trọng sau 2 vòng, cần bạn quyết');
+    expect(html).toContain('Còn phiếu nghiêm trọng sau 2 vòng sửa, cần bạn quyết');
     expect(html).toContain('Đã sửa');
   });
   it('tạm dừng vì AI hiện lý do và lời nhắn cần làm gì (đã escape)', () => {

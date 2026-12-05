@@ -46,6 +46,8 @@ export const Ticket = z.object({
   title: z.string().min(1),
   detail: z.string(),
   status: z.enum(['open', 'closed']),
+  /** Cách đóng: fixed (Agent sở hữu sửa xong), accepted (hết vòng sửa, ghi nhận để đi tiếp). Dự án cũ không có. */
+  resolution: z.enum(['fixed', 'accepted']).optional(),
   round: Int,
   createdAt: IsoDate,
   closedAt: IsoDate.nullable(),

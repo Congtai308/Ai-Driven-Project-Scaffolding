@@ -37,10 +37,10 @@ export interface TeamInput {
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */
 export const ANALYSIS_PROMPTS = {
-  propose: 'spec-propose.v2',
-  spec: 'spec-requirements.v2',
-  domain: 'domain.v2',
-  accept: 'acceptance.v2',
+  propose: 'spec-propose.v3',
+  spec: 'spec-requirements.v3',
+  domain: 'domain.v3',
+  accept: 'acceptance.v3',
 } as const;
 
 const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
@@ -48,6 +48,17 @@ const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu
 - Viết tiếng Việt, ngắn gọn, cụ thể. Mã kỹ thuật (module, tên trường) bằng tiếng Anh.
 - Không dùng từ mơ hồ (nhanh, dễ dùng, thân thiện, phù hợp, hợp lý, tối ưu, hiệu quả, linh hoạt, đẹp, đơn giản, một số, khoảng, v.v., nếu cần): thay bằng số đo hoặc hành vi kiểm chứng được.
 - Tuyệt đối không viết các chữ "tùy chọn", "nếu cần", "TBD", "TODO", "v.v." ở bất kỳ đâu, kể cả câu hỏi và đáp án (Validator chặn): phần chọn thêm thì viết "lựa chọn thêm" hoặc nêu cụ thể.`;
+
+/**
+ * Tài liệu yêu cầu (SRS) là nguồn chuẩn: các Agent chỉ được bổ sung theo hướng lấp chỗ trống, không trái tài liệu.
+ * Chạy thật 05/12 (SRS Cà Phê Mộc): câu hỏi đưa ra "size ngừng bán", Mô hình nghiệp vụ thêm "khách có tài khoản"
+ * trái tài liệu, Phản biện bắt mâu thuẫn mãi, đội Agent sửa 6 vòng.
+ */
+const DOC_RULES = `KHI CÓ TÀI LIỆU YÊU CẦU (dữ liệu "taiLieu", mỗi mục có nguồn): tài liệu là nguồn chuẩn, thứ tự ưu tiên: tài liệu > câu trả lời định hướng > mặc định tự chọn.
+- Giữ nguyên mọi con số, giới hạn, thông báo nguyên văn, vai trò, đường dẫn, trạng thái, quy tắc, trường dữ liệu và phạm vi của tài liệu.
+- Không thêm vai trò, thực thể, trường, trạng thái, chức năng, trường hợp lỗi hay ràng buộc mà tài liệu không nói, trừ khi thiếu thì không code được; khi đó thêm mặc định nhỏ nhất, ghi "Mặc định: …", không trái câu nào của tài liệu.
+- Phần tài liệu ghi là không bao gồm hoặc giai đoạn sau thì không đưa vào phạm vi.
+- Câu trả lời định hướng chỉ lấp chỗ tài liệu bỏ trống; câu trả lời nào trái tài liệu thì theo tài liệu.`;
 
 /**
  * Chuỗi nào chứa chữ Validator bộ khung cấm (tùy chọn, nếu cần, TBD, TODO, v.v.), kèm đường dẫn trong dữ liệu.
@@ -65,7 +76,7 @@ const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ b�
 export const fromDocs = (input: TeamInput) => input.topic.source.kind === 'docs';
 
 /** Yêu cầu đã trích, dạng gọn để đưa vào prompt (mã X, nguồn "file vị trí", cờ mơ hồ/mâu thuẫn). */
-function extractedData(x: Extracted) {
+export function extractedData(x: Extracted) {
   return {
     yeuCau: x.items.map((i) => ({
       ma: i.id,
@@ -102,9 +113,15 @@ export function proposeTask(input: TeamInput): TeamTask<Proposal> {
 VAI TRÒ: Spec Agent, lượt đề xuất.
 NHIỆM VỤ: từ đề tài và nguồn (tài liệu yêu cầu hoặc loại hệ thống trong bộ tri thức), đề xuất:
 - slug (kebab-case không dấu), systemType (loại hệ thống), summary (1 câu), goal (mục tiêu đo được).
-- features: bộ chức năng chính, mã F01, F02… liên tục. Mỗi chức năng: name (động từ + đối tượng, một hành vi), description 1 câu, module (kebab-case theo nhóm nghiệp vụ: auth, catalog, orders…), priority Must/Should/Could. Web có tài khoản thì luôn có chức năng đăng ký và đăng nhập ở module auth. Có tài liệu thì mọi chức năng trong tài liệu đều phải có. Không giới hạn số chức năng nhưng không thêm chức năng ngoài phạm vi đề tài.
-- roadmap: 3–8 chức năng giai đoạn sau, dependsOn là mã F liên quan.
-- questions: tối đa 6 câu hỏi định hướng đáng hỏi nhất (vai trò, quy mô, điểm khác biệt, ràng buộc, dữ liệu chính, thanh toán) mà không hỏi thì phải đoán. Mã Q1, Q2…; mỗi câu 2–4 options; suggested là một trong options; why nêu thông tin còn thiếu. Đề tài đã đủ rõ thì hỏi ít câu hơn.`,
+- features: bộ chức năng chính, mã F01, F02… liên tục. Mỗi chức năng: name (động từ + đối tượng), description 1 câu, module (kebab-case theo nhóm nghiệp vụ: auth, catalog, orders…), priority Must/Should/Could. Không giới hạn số chức năng nhưng không thêm chức năng ngoài phạm vi đề tài.
+  - Có tài liệu: mỗi yêu cầu chức năng của tài liệu (FR-01, FR-02…) là ĐÚNG MỘT chức năng, name theo tên trong tài liệu, description bắt đầu bằng mã trong tài liệu, ví dụ "(FR-01) Khách …". Không tách các bước của một yêu cầu thành nhiều chức năng (các bước thành requirement ở lượt sau). Đăng nhập chỉ có khi tài liệu nói; tài khoản do quán cấp thì không có đăng ký.
+  - Không có tài liệu: web có tài khoản thì luôn có chức năng đăng ký và đăng nhập ở module auth.
+- roadmap: 3–8 chức năng giai đoạn sau, dependsOn là mã F liên quan. Có tài liệu thì lấy đúng phần giai đoạn sau của tài liệu (có thể ít hơn 3).
+- questions: tối đa 6 câu hỏi định hướng mà không hỏi thì người làm phải đoán. Mã Q1, Q2…; mỗi câu 2–4 options; suggested là một trong options; why nêu thông tin còn thiếu.
+  - Có tài liệu: chỉ hỏi chỗ tài liệu thật sự bỏ trống; không hỏi điều tài liệu đã quyết. why trích nguồn tài liệu (file, vị trí) và nói phần còn thiếu. MỌI option phải đúng với mọi câu của tài liệu: giữ con số, vai trò, trường dữ liệu, phạm vi; các option chỉ khác nhau ở chi tiết còn bỏ trống. Không có option nào thêm vai trò, thực thể, trạng thái, chức năng hay hành vi ngoài tài liệu (ví dụ tài liệu chỉ có món đang bán thì không hỏi về size ngừng bán). Tài liệu đủ rõ thì hỏi ít câu hoặc không hỏi.
+  - Không có tài liệu: hỏi vai trò, quy mô, điểm khác biệt, ràng buộc, dữ liệu chính, thanh toán; đề tài đã đủ rõ thì hỏi ít câu hơn.
+
+${DOC_RULES}`,
   });
 }
 
@@ -163,22 +180,30 @@ NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu
 - preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
 - fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
 - Chỗ mơ hồ tự chọn mặc định hợp lý và ghi vào constraints dạng "Mặc định: …".
-- nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…`,
+- nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
+- Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
+
+${DOC_RULES}`,
   });
 }
 
 /** Agent Mô hình nghiệp vụ (FR-47). */
-export function domainTask(): TeamTask<DomainModel> {
+export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
+  const docs = !!input && fromDocs(input);
   return llmTask({
     id: 'domain',
     agent: 'domain',
     step: 'analyze',
-    inputs: ['confirmed', 'spec'],
+    inputs: ['confirmed', 'spec', ...(docs ? ['extracted'] : [])],
     output: { kind: 'domain', path: ARTIFACT_PATHS.domain, schema: DomainModel },
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.domain,
     maxTokens: 32_000,
-    pick: (i) => ({ chucNang: (i.confirmed as Confirmed).features, requirements: (i.spec as SpecDoc).requirements }),
+    pick: (i) => ({
+      chucNang: (i.confirmed as Confirmed).features,
+      requirements: (i.spec as SpecDoc).requirements,
+      ...(docs ? { taiLieu: extractedData(i.extracted as Extracted) } : {}),
+    }),
     system: `${COMMON}
 
 VAI TRÒ: Agent Mô hình nghiệp vụ.
@@ -187,7 +212,10 @@ NHIỆM VỤ: từ requirements, lập mô hình nghiệp vụ có mã chuẩn.
 - entities: mã ENT-… viết HOA (ENT-ORDER, ENT-ORDER_ITEM); module là module của chức năng sở hữu dữ liệu; fields camelCase, không liệt kê id và thời điểm tạo/sửa; type ∈ text|longtext|int|money|bool|datetime|enum|ref; rule ghi độ dài, định dạng, các giá trị enum, hoặc mã ENT- được tham chiếu (với ref).
 - permissions: với MỖI requirement, liệt kê các vai trò được phép (role, requirement).
 - rules: quy tắc nghiệp vụ mã BR-01… có số cụ thể, gắn requirement liên quan.
-- states: vòng đời trạng thái (mã ST-…) cho entity có trạng thái; trạng thái đầu tiên là trạng thái khởi tạo, mọi trạng thái khác phải có ít nhất một chuyển vào; transitions ghi vai trò (by) và requirement.`,
+- states: vòng đời trạng thái (mã ST-…) cho entity có trạng thái; trạng thái đầu tiên là trạng thái khởi tạo, mọi trạng thái khác phải có ít nhất một chuyển vào; transitions ghi vai trò (by) và requirement.
+- Có tài liệu: entity và trường theo đúng bảng dữ liệu của tài liệu (tên trường camelCase tiếng Anh, giữ kiểu, độ dài, ràng buộc); vai trò đúng các vai trò tài liệu nêu; quy tắc giữ số và ý của quy tắc trong tài liệu; trạng thái đúng danh sách của tài liệu. Không thêm trường, trạng thái, vai trò tài liệu không có trừ khi requirement cần để code được.
+
+${DOC_RULES}`,
   });
 }
 
@@ -209,6 +237,8 @@ VAI TRÒ: Agent Tiêu chí chấp nhận.
 NHIỆM VỤ: viết kịch bản Given/When/Then đủ trường hợp.
 - MỖI requirement có ít nhất: 1 kịch bản happy (luồng thuận), 1 kịch bản error cho mỗi lỗi trong errors (Then chứa đúng thông báo nguyên văn), 1 kịch bản edge (giá trị biên theo constraints).
 - id dạng AC-R01-1, AC-R01-2…; given/when/then cụ thể, có dữ liệu mẫu (email, số lượng, giá).
+- Dữ liệu mẫu (mã, số điện thoại, giờ, số tiền) đúng định dạng ghi trong constraints của requirement và rule của entity; không tự đặt định dạng khác.
+- Không viết kịch bản cho hành vi requirement không có.
 - flows: mỗi vai trò một luồng màn hình dạng khung chữ (trang → thao tác → trang).`,
   });
 }

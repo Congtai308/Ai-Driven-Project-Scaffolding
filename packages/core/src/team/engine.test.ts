@@ -196,6 +196,63 @@ describe('runTeam', () => {
     expect(after).toBe(0);
   });
 
+  it('ctx.pass đếm số lần việc đã xong trong lần chạy này (0 là lần đầu)', async () => {
+    const passes: number[] = [];
+    const spec = task('spec', [], { run: async (ctx) => ({ v: ctx.feedback.length ? 2 : 1 }) });
+    const critic = task('review', ['spec'], {
+      agent: 'critic',
+      run: async (ctx) => {
+        passes.push(ctx.pass);
+        if ((ctx.inputs.spec as { v: number }).v === 1) ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'thiếu', detail: '' });
+        return { v: 1 };
+      },
+    });
+    await go([spec, critic]);
+    expect(passes).toEqual([0, 1]);
+  });
+
+  it('phiếu thường hết vòng: đóng với resolution accepted, không để mở kéo việc chạy lại lần sau', async () => {
+    let n = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const critic = task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'thiếu', detail: '' }); return { v: 1 }; } });
+    const { res, store } = await go([spec, critic]);
+    expect(res.status).toBe('done');
+    const left = [...store.files.entries()].filter(([k]) => k.startsWith('issues/')).map(([, v]) => JSON.parse(v));
+    expect(left.every((t) => t.status === 'closed')).toBe(true);
+    expect(left.at(-1)).toMatchObject({ status: 'closed', resolution: 'accepted' });
+  });
+
+  it('leftoverTickets accept (Agent tự quyết): phiếu critical hết vòng được ghi nhận, chạy tiếp tới cuối', async () => {
+    let n = 0;
+    let after = 0;
+    const spec = task('spec', [], { run: async () => ({ v: n++ }) });
+    const critic = task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'critical', title: 'thiếu', detail: '' }); return { v: 1 }; } });
+    const arch = task('arch', ['review'], { step: 'design', run: async () => { after++; return { v: 1 }; } });
+    const { res } = await go([spec, critic, arch], { leftoverTickets: 'accept' });
+    expect(res.status).toBe('done');
+    expect(after).toBe(1);
+  });
+
+  it('chạy tiếp: vòng phiếu đã dùng ở lần trước (từ ticketsSince) vẫn tính, không mở thêm 2 vòng mới', async () => {
+    // Lần 1: Phản biện mở phiếu (vòng 1), Spec sửa thì hết hạn mức AI → tạm dừng, phiếu còn mở.
+    const store = new MemoryStore();
+    let specRuns = 0;
+    let limited = true;
+    let v = 0;
+    const tasks = () => [
+      task('spec', [], { run: async () => { specRuns++; if (specRuns === 2 && limited) throw new AiUnavailableError('Hết hạn mức'); return { v: ++v }; } }),
+      task('review', ['spec'], { agent: 'critic', run: async (ctx) => { ctx.openTicket({ artifact: 'spec', severity: 'major', title: 'thiếu', detail: '' }); return { v: 1 }; } }),
+    ];
+    const first = await go(tasks(), { ticketsSince: '1970-01-01T00:00:00.000Z' }, store);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'ai' });
+    // Lần 2: chỉ còn 1 vòng (vòng 2), không phải 2 vòng mới.
+    limited = false;
+    specRuns = 0;
+    const again = await go(tasks(), { ticketsSince: '1970-01-01T00:00:00.000Z' }, store);
+    expect(again.res.status).toBe('done');
+    expect(specRuns).toBe(2);
+  });
+
   it('AwaitUserError: tạm dừng chờ người dùng, không tính lần thử, chạy tiếp được', async () => {
     const store = new MemoryStore();
     let ok = false;

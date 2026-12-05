@@ -54,6 +54,8 @@ export interface AgentContext {
   runId: string;
   taskId: string;
   attempt: number;
+  /** Số lần việc này đã xong trong lần chạy hiện tại (0 = lần đầu; từ 1 là chạy lại sau phiếu). */
+  pass: number;
   level: EscalationLevel;
   inputs: Record<string, unknown>;
   /** Lỗi cổng lần trước và phiếu mở gửi việc này. */
