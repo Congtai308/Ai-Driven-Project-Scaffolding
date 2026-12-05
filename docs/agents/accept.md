@@ -4,7 +4,7 @@
 
 ## Vai trò
 
-Kịch bản Given/When/Then luồng thuận, lỗi, biên; luồng màn hình theo vai trò.
+Kịch bản Given/When/Then luồng thuận, lỗi, biên; luồng màn hình theo vai trò. Agent tick thêm ở M1 (mặc định bật); tắt thì tiêu chí "kiểm chứng được" của G1 không áp dụng.
 
 ## Chạy bằng
 

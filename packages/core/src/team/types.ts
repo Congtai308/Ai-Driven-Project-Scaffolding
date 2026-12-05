@@ -101,7 +101,8 @@ export class RateLimitError extends Error {
  * Agent tổng tạm dừng ngay với lý do "ai", message là việc người dùng cần làm rồi bấm Chạy tiếp.
  */
 export class AiUnavailableError extends Error {
-  constructor(message: string) {
+  /** resumeAt: giờ mở lại (ISO) khi hết hạn mức gói Claude; extension hẹn giờ tự chạy tiếp. */
+  constructor(message: string, readonly resumeAt?: string) {
     super(message);
     this.name = 'AiUnavailableError';
   }

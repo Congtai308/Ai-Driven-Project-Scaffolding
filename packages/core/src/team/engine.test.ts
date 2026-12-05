@@ -319,6 +319,14 @@ describe('runTeam', () => {
     expect(store.files.has('a/arch.json')).toBe(true);
   });
 
+  it('hết hạn mức có giờ mở lại: sự kiện pause mang resumeAt; mất mạng thì không tính lần thử', async () => {
+    const a = task('a', [], { run: async () => { throw new AiUnavailableError('Hết hạn mức', '2026-12-05T06:40:00.000Z'); } });
+    const { res, events } = await go([a]);
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'ai' });
+    expect(of(events, 'pause')).toMatchObject([{ reason: 'ai', detail: 'Hết hạn mức', resumeAt: '2026-12-05T06:40:00.000Z' }]);
+    expect(of(events, 'retry')).toHaveLength(0);
+  });
+
   it('AwaitUserError: tạm dừng chờ người dùng, không tính lần thử, chạy tiếp được', async () => {
     const store = new MemoryStore();
     let ok = false;

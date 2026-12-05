@@ -68,6 +68,10 @@ describe('reduceTeam', () => {
     expect(s.pauseDetail).toBe('Claude Code chưa đăng nhập');
     s = reduceTeam(s, ev({ kind: 'run.start', untilStep: 'scaffold' }));
     expect(s.pauseDetail).toBeNull();
+    s = reduceTeam(s, ev({ kind: 'pause', reason: 'ai', detail: 'Hết hạn mức', resumeAt: '2026-12-05T06:40:00.000Z' }));
+    expect(s.pauseResumeAt).toBe('2026-12-05T06:40:00.000Z');
+    s = reduceTeam(s, ev({ kind: 'run.start', untilStep: 'scaffold' }));
+    expect(s.pauseResumeAt).toBeNull();
   });
 
   it('call cộng token vào việc và tổng; trúng cache đếm riêng', () => {

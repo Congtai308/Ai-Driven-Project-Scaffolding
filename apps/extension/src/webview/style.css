@@ -191,6 +191,9 @@ legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
 .model-row select { margin: 0; font-family: var(--vscode-editor-font-family); }
 .model-row .field-error { grid-column: 1 / -1; }
 .inline { display: flex; align-items: center; }
+/* M1 Đội Agent: ô tick + tên + mô tả (mô tả xuống dòng khi hẹp) */
+.agent-pick { align-items: flex-start; gap: 6px; margin: 4px 0; }
+.agent-pick input { margin-top: 3px; }
 .swatch { display: block; height: 18px; border-radius: 4px; margin-bottom: 6px; }
 
 /* M7 Usage & hạn mức */

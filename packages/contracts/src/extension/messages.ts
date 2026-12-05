@@ -40,6 +40,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.resume') }),
+  /** Hủy hẹn tự chạy tiếp khi gói Claude mở lại. */
+  z.object({ type: z.literal('run.cancelAutoResume') }),
   z.object({ type: z.literal('ai.probe') }),
   z.object({ type: z.literal('ai.setKey') }),
   z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build']) }),
@@ -115,6 +117,8 @@ export const ProjectView = z.object({
   review: QualityReview.nullable(),
   /** Lỗ hổng của Agent Phản biện (tick thêm); không bật hoặc dữ liệu cũ thì không có. */
   criticReview: CriticReview.nullable().optional(),
+  /** Giờ (ISO) extension hẹn tự chạy tiếp sau khi hết hạn mức gói Claude; không hẹn thì không có. */
+  autoResumeAt: z.string().nullable().optional(),
   architecture: ArchitectureDoc.nullable(),
   /** Kiểm sức chịu kiến trúc với lộ trình (FR-55). */
   archReview: ArchReview.nullable().optional(),

@@ -84,7 +84,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
     // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
     if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
-    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail });
+    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
     else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
     else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
@@ -167,6 +167,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
+  let aiResumeAt: string | undefined;
   let awaiting: AwaitUserError | undefined;
   let fatal = false;
   const checkBudget = () => {
@@ -320,6 +321,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         r.attempt--;
         await Promise.all(writes);
         aiDetail ??= e.message;
+        aiResumeAt ??= e.resumeAt;
         stop ??= 'ai';
         r.status = 'pending';
         return;

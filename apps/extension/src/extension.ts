@@ -16,6 +16,7 @@ import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
+import { AutoResume } from './runner/auto-resume.js';
 import { RunnerHost } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
 import { registerUpdater } from './update/vscode-updater.js';
@@ -59,6 +60,10 @@ export function activate(context: vscode.ExtensionContext): void {
       runDemo: () => runDemo(),
       pauseRun: () => runner.pause(),
       resumeRun: () => (activeDir ? runProject(activeDir) : runDemo()),
+      cancelAutoResume: async () => {
+        autoResume.cancel();
+        await postView();
+      },
       testAi: () => testAi(),
       setKey: async () => {
         await vscode.commands.executeCommand('aipso.setApiKey');
@@ -125,19 +130,38 @@ export function activate(context: vscode.ExtensionContext): void {
         // Đội Agent thật: chờ bạn ở M2 / M11 (duyệt giao diện) / M3 (duyệt thiết kế) thì mở đúng màn đó; xong khung thì mở M4 Kết quả.
         await postView();
         const snap = runner.snapshot;
+        // Hết hạn mức gói Claude có giờ mở lại: hẹn tự chạy tiếp (chỉ khi cửa sổ còn mở, đúng dự án, không có lần chạy khác).
+        if (status === 'paused' && snap.pauseReason === 'ai' && snap.pauseResumeAt) {
+          autoResume.schedule(cmd.projectDir, new Date(snap.pauseResumeAt));
+          await postView();
+        }
         const wait = status === 'paused' && snap.pauseReason === 'review' ? snap.pauseScreen : null;
         if (wait === 'M2' || wait === 'M11' || wait === 'M3') open(wait);
         else if (status === 'done') open('M4');
       })();
     },
   });
+  const autoResume = new AutoResume({
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    now: () => Date.now(),
+    resume: (dir) => {
+      log.appendLine(`Tự chạy tiếp ${dir} sau khi gói Claude mở lại.`);
+      void runProject(dir);
+    },
+    activeDir: () => activeDir,
+    busy: () => runner.running,
+  });
+  context.subscriptions.push({ dispose: () => autoResume.cancel() });
   const globalDir = context.globalStorageUri.fsPath;
   const demoDir = join(globalDir, 'demo-project');
   const registry = new ProjectRegistry(globalDir);
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
-    send({ type: 'project.view', view: activeDir ? await readProjectView(activeDir) : null });
+    const view = activeDir ? await readProjectView(activeDir) : null;
+    const hen = autoResume.pending;
+    send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
   };
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
@@ -352,6 +376,8 @@ export function activate(context: vscode.ExtensionContext): void {
     if (await limitBlocks()) return;
     const ai = await aiConfig();
     if (!ai) return;
+    // Bấm Chạy tiếp tay (hoặc tới giờ tự chạy) thì bỏ hẹn cũ.
+    autoResume.cancel();
     activeDir = dir;
     open('M3');
     await postView();

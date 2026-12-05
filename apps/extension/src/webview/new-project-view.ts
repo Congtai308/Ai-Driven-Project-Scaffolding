@@ -104,7 +104,7 @@ ${warn}
 <div class="row3">${presets}</div><div class="models">${models}</div></fieldset>
 <fieldset class="team-pick"><legend>Đội Agent</legend>
 <p class="muted">Luôn chạy: ${MUST.map((m) => `<span class="chip ok">${esc(m)}</span>`).join(' ')}</p>
-${OPTIONAL.map(([k, name, what]) => `<label class="inline"><input type="checkbox" name="agent.${k}"${checked(d.agents[k])}> <b>${esc(name)}</b> <span class="muted">${esc(what)}</span></label>`).join('')}
+${OPTIONAL.map(([k, name, what]) => `<label class="inline agent-pick"><input type="checkbox" name="agent.${k}"${checked(d.agents[k])}><span><b>${esc(name)}</b><span class="muted"> · ${esc(what)}</span></span></label>`).join('')}
 <p class="muted">Tắt bớt thì nhanh và ít token hơn; khung vẫn chạy được.</p></fieldset>
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
 </div>

@@ -29,8 +29,18 @@ describe('renderTeam', () => {
     expect(html).toContain('G1 đạt');
     expect(html).toContain('G2 trượt');
     expect(html).toContain('G3 chưa');
-    expect(html).toContain('Còn phiếu nghiêm trọng sau 2 vòng sửa, cần bạn quyết');
+    expect(html).toContain('Còn phiếu nghiêm trọng sau khi hết vòng sửa, cần bạn quyết');
     expect(html).toContain('Đã sửa');
+  });
+  it('hết hạn mức có hẹn tự chạy tiếp: hiện giờ (giờ máy) và nút Hủy tự chạy; không hẹn thì không có', () => {
+    const at = '2026-12-05T06:40:00.000Z';
+    const d = new Date(at);
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const s = { ...emptySnapshot(), status: 'paused' as const, pauseReason: 'ai' as const, pauseDetail: 'Hết hạn mức', pauseResumeAt: at };
+    const html = renderTeam(s, { autoResumeAt: at } as Parameters<typeof renderTeam>[1]);
+    expect(html).toContain(`Tự chạy tiếp lúc ${hhmm}`);
+    expect(html).toContain('data-action="run.cancelAutoResume"');
+    expect(renderTeam(s, null)).not.toContain('run.cancelAutoResume');
   });
   it('tạm dừng vì AI hiện lý do và lời nhắn cần làm gì (đã escape)', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'ai', pauseDetail: 'Chạy "claude" rồi gõ /login <ngay>' });

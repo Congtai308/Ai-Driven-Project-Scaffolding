@@ -85,7 +85,7 @@ export const TeamEvent = z.discriminatedUnion('kind', [
   ev('ticket.close', { ticketId: z.string() }),
   ev('ratelimit', { taskId: z.string(), waitMs: Int }),
   ev('concurrency', { from: z.number().int().min(1), to: z.number().int().min(1) }),
-  ev('pause', { reason: PauseReason, detail: z.string().optional(), screen: z.string().optional() }),
+  ev('pause', { reason: PauseReason, detail: z.string().optional(), screen: z.string().optional(), resumeAt: IsoDate.optional() }),
   ev('step', { step: PipelineStep, state: StepState }),
   ev('run.end', { status: TeamRunStatus, tokensIn: Int, tokensOut: Int, durationMs: Int }),
 ]);
@@ -130,12 +130,14 @@ export const TeamSnapshot = z.object({
   pauseDetail: z.string().nullable(),
   /** Màn người dùng cần mở để chạy tiếp (khi pauseReason = review). */
   pauseScreen: z.string().nullable(),
+  /** Hết hạn mức gói Claude: giờ mở lại (ISO), extension tự chạy tiếp lúc đó. Bản cũ không có. */
+  pauseResumeAt: IsoDate.nullable().default(null),
 });
 export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
 export function emptySnapshot(): TeamSnapshot {
   const steps: StepStates = { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' };
-  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, pauseReason: null, pauseDetail: null, pauseScreen: null };
+  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, pauseReason: null, pauseDetail: null, pauseScreen: null, pauseResumeAt: null };
 }
 
 const NO_TOKENS = { tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };
@@ -153,6 +155,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       next.pauseReason = null;
       next.pauseDetail = null;
       next.pauseScreen = null;
+      next.pauseResumeAt = null;
       break;
     case 'task.skip':
       next.tasks[e.taskId] = { agent: e.agent, step: e.step, state: 'skipped', attempt: 0, level: 'normal', durationMs: 0, ...NO_TOKENS };
@@ -198,6 +201,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       next.pauseReason = e.reason;
       next.pauseDetail = e.detail ?? null;
       next.pauseScreen = e.screen ?? null;
+      next.pauseResumeAt = e.resumeAt ?? null;
       break;
     case 'step':
       next.steps[e.step] = e.state;
