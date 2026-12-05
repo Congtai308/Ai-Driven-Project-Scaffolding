@@ -1,5 +1,9 @@
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Answers, SpecDoc, TeamEvent, TopicFile } from '@aipco/contracts';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { sha256, stableJson } from '../../util';
 import { runTeam, type TeamOptions } from '../engine';
@@ -9,13 +13,22 @@ import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './
 import { shopvn } from './team-fixture';
 
 
+/** Chép thư mục bằng đọc/ghi từng file: cpSync không chép được vào thư mục tạm có dấu tiếng Việt trên Windows (CI). */
+function copyDir(from: string, to: string): void {
+  mkdirSync(to, { recursive: true });
+  for (const e of readdirSync(from, { withFileTypes: true })) {
+    if (e.isDirectory()) copyDir(join(from, e.name), join(to, e.name));
+    else writeFileSync(join(to, e.name), readFileSync(join(from, e.name)));
+  }
+}
+
 const topic: TopicFile = { name: 'ShopVN', description: 'Web bán hàng thời trang cho shop nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'ban-hang', autoUi: true };
 
-function setup(runMode: 'auto' | 'review', answers: Answers | null = null, approvals = {}, dirName = 'du-an', agents?: TeamInput['agents']) {
+function setup(runMode: 'auto' | 'review', answers: Answers | null = null, approvals = {}, dirName = 'du-an', agents?: TeamInput['agents'], packsDir?: string) {
   const { proposal, replies } = shopvn();
   const written = new Map<string, string>();
   const input: TeamInput = { projectId: '00000000-0000-4000-8000-000000000001', topic, docs: [], features: null, answers, runMode, dirName, ...(agents ? { agents } : {}) };
-  const tasks = aipsoTasks({ input, approvals, writer: { write: async (files) => { for (const [k, v] of files) written.set(k, v); return { written: files.size, skipped: [] }; } } });
+  const tasks = aipsoTasks({ input, approvals, writer: { write: async (files) => { for (const [k, v] of files) written.set(k, v); return { written: files.size, skipped: [] }; } }, ...(packsDir ? { packsDir } : {}) });
   const calls: string[] = [];
   const llm: TeamOptions['llm'] = async (req) => {
     calls.push(req.promptVersion);
@@ -46,6 +59,25 @@ async function go(s: ReturnType<typeof setup>, store: MemoryStore) {
 }
 
 describe('đội Agent POC theo SRS', () => {
+  it('lỗi do mẫu của AIPSO (anchor cố định trong stack-pack): không mở phiếu cho Agent nào, G3 đạt kèm cảnh báo [lỗi mẫu AIPSO] (L-07)', async () => {
+    const packs = mkdtempSync(join(tmpdir(), 'packs-'));
+    copyDir(join(dirname(fileURLToPath(import.meta.url)), '../../../../../stack-packs'), packs);
+    const proc = join(packs, 'core/files/PROCESS.md.eta');
+    writeFileSync(proc, `${readFileSync(proc, 'utf8')}
+- Ví dụ \`docs/API.md#khong-co-muc-nay\`
+`);
+    const s = setup('auto', null, {}, 'du-an', undefined, packs);
+    const store = new MemoryStore();
+    const { res, events } = await go(s, store);
+    expect(res.status).toBe('done');
+    expect(events.filter((e) => e.kind === 'ticket.open' && e.ticket.fromAgent === 'scaffold')).toEqual([]);
+    const report = JSON.parse(store.files.get('design/scaffold.json')!).data;
+    expect(report.validator.errors).toBe(0);
+    expect(report.validator.issues.some((x: string) => x.startsWith('[lỗi mẫu AIPSO] [prompt-anchor]') && x.includes('khong-co-muc-nay'))).toBe(true);
+    expect(events.filter((e) => e.kind === 'gate' && e.gateId === 'G3').at(-1)).toMatchObject({ passed: true });
+    expect(s.written.get('shopvn/BAO-CAO-KHUNG.md')).toContain('lỗi mẫu AIPSO');
+  });
+
   it('"Agent tự quyết": chạy một mạch tới khung đạt Validator, ghi khung vào dự án', async () => {
     const s = setup('auto');
     const store = new MemoryStore();
