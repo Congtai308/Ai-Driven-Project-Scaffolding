@@ -472,3 +472,21 @@ button:has(> svg.i) { display: inline-flex; align-items: center; justify-content
   .kb-row input:nth-child(2) { grid-column: 1; }
   .kb-head .acts { margin-left: 0; }
 }
+
+/* M5 GitHub */
+.gh .hd h1 code.repo { font-size: 20px; font-weight: 600; }
+.ptabs { display: flex; flex-direction: row; flex-wrap: wrap; gap: 22px; border-bottom: 1px solid var(--vscode-panel-border); margin: -4px 0 18px; }
+.ptabs button { border: 0; background: none; color: var(--vscode-descriptionForeground); padding: 0 0 9px; border-radius: 0; min-height: 0; }
+.ptabs button.on { color: var(--vscode-foreground); font-weight: 600; border-bottom: 2px solid var(--vscode-focusBorder); }
+.commits { list-style: none; padding: 0; margin: 0 0 14px; }
+.commits li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+.commits .hash { color: var(--vscode-textLink-foreground); min-width: 64px; }
+.commits .subj { flex: 1; min-width: 0; }
+.clone { display: flex; align-items: center; gap: 8px; border: 1px solid var(--vscode-panel-border); border-radius: 6px; padding: 6px 6px 6px 12px; background: var(--vscode-editor-background); }
+.clone code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch { width: 36px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--vscode-descriptionForeground) 45%, transparent); position: relative; flex: none; opacity: .7; }
+.switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.switch.on { background: var(--vscode-focusBorder); }
+.switch.on::after { left: auto; right: 3px; }
+.gh .team-head { margin: 4px 0 6px; }
+.gh .side h2 { margin: 16px 0 6px; }
