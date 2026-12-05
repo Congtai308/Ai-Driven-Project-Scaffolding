@@ -94,6 +94,9 @@ export function extractedData(x: Extracted) {
   };
 }
 
+/** Phần đề tài mà Agent đọc (L-01: khai userInput để sửa đề tài thì chạy lại). */
+export const topicKey = (t: TeamInput['topic']) => ({ name: t.name, description: t.description, source: t.source });
+
 const topicData = (input: TeamInput, inputs: Record<string, unknown> = {}) => ({
   deTai: { ten: input.topic.name, moTa: input.topic.description },
   nguon: input.topic.source.kind === 'knowledge' ? { boTriThuc: input.topic.source.system } : { taiLieu: extractedData(inputs.extracted as Extracted) },
@@ -105,6 +108,7 @@ export function proposeTask(input: TeamInput): TeamTask<Proposal> {
     id: 'propose',
     agent: 'spec',
     step: 'analyze',
+    userInput: topicKey(input.topic),
     inputs: fromDocs(input) ? ['extracted'] : [],
     output: { kind: 'proposal', path: ARTIFACT_PATHS.proposal, schema: Proposal },
     gate: bannedGate,
@@ -137,6 +141,8 @@ export function confirmTask(input: TeamInput): TeamTask<Confirmed> {
     id: 'confirm',
     agent: 'orchestrator',
     step: 'analyze',
+    // M2: câu trả lời, bộ chức năng, cách chạy (L-01).
+    userInput: { runMode: input.runMode, answers: input.answers, features: input.features },
     inputs: ['proposal'],
     output: { kind: 'confirmed', path: ARTIFACT_PATHS.confirmed, schema: Confirmed },
     run: async (ctx) => {
@@ -162,6 +168,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
+    userInput: topicKey(input.topic),
     inputs: ['proposal', 'confirmed', ...(fromDocs(input) ? ['extracted'] : [])],
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
@@ -197,6 +204,7 @@ export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
     id: 'domain',
     agent: 'domain',
     step: 'analyze',
+    ...(input ? { userInput: topicKey(input.topic) } : {}),
     inputs: ['confirmed', 'spec', ...(docs ? ['extracted'] : [])],
     output: { kind: 'domain', path: ARTIFACT_PATHS.domain, schema: DomainModel },
     gate: bannedGate,

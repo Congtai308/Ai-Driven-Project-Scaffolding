@@ -22,6 +22,8 @@ export function extractPartTask(chunk: SourceChunk): TeamTask<ExtractedPart> {
     id: `extract-${chunk.id}`,
     agent: 'extract',
     step: 'analyze',
+    // Nội dung tài liệu: sửa file thì đọc lại (L-01).
+    userInput: body,
     inputs: [],
     output: { kind: kindOf(chunk), path: extractPartPath(chunk.id), schema: ExtractedPart },
     promptVersion: EXTRACT_PROMPT,
@@ -90,6 +92,7 @@ export function extractTasks(sources: Source[]): TeamTask[] {
     id: 'extract',
     agent: 'extract',
     step: 'analyze',
+    userInput: sources.map((s) => ({ name: s.name, problem: s.problem ?? null })),
     inputs: chunks.map(kindOf),
     output: { kind: 'extracted', path: ARTIFACT_PATHS.extracted, schema: Extracted },
     gate: (d) => (d.items.length ? [] : ['Không trích được yêu cầu nào từ tài liệu']),

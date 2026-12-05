@@ -126,6 +126,8 @@ export const ProjectView = z.object({
   ui: UiDoc.nullable().optional(),
   /** Ảnh chụp: đường dẫn trong .aipso/design/ui → URI webview (extension điền). */
   uiShots: z.record(z.string(), z.string()).optional(),
+  /** Hướng người dùng vừa chọn ở M11 (input/ui-choice.json); khác ui.chosen nghĩa là Agent UX/UI đang/sẽ vẽ lại. */
+  uiChoice: z.string().nullable().optional(),
   /** Người dùng đã bấm "Duyệt giao diện" cho bản ui.json hiện tại. */
   uiApproved: z.boolean().optional(),
   designHash: z.string().nullable(),

@@ -22,7 +22,7 @@ import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
 import { validateBlueprint } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
-import { bannedIn, type TeamInput } from './analysis';
+import { bannedIn, topicKey, type TeamInput } from './analysis';
 import { answerMap, folderName, projectInput, toAnalysis } from './convert';
 import { actorsFrom, dataMatchesDomain, domainToData } from './data';
 import { mapNfr } from './nfr';
@@ -109,6 +109,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     id: 'design',
     agent: 'design',
     step: 'design',
+    userInput: { ...topicKey(input.topic), uiStyle: input.topic.uiStyle },
     version: [PROMPT_VERSIONS.interfaceApi, PROMPT_VERSIONS.interfaceUi].join('+'),
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture'],
     optionalInputs: ['acceptance', 'archReview'],
@@ -148,6 +149,7 @@ export function approveDesignTask(input: TeamInput, approvals: Approvals): TeamT
     id: 'approve-design',
     agent: 'orchestrator',
     step: 'design',
+    userInput: { runMode: input.runMode },
     inputs: ['design', 'architecture'],
     output: { kind: 'designApproval', path: ARTIFACT_PATHS.designApproval, schema: DesignApproval },
     run: async (ctx) => {
@@ -174,6 +176,8 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
     id: 'scaffold',
     agent: 'scaffold',
     step: 'scaffold',
+    // Tên đề tài quyết định thư mục khung (L-01).
+    userInput: { ...topicKey(input.topic), uiStyle: input.topic.uiStyle, dirName: input.dirName },
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'review', 'architecture', 'design', 'designApproval'],
     // Phần của Agent tick thêm: có thì chờ và đưa vào báo cáo; giao diện được duyệt (uiFinal) chặn dựng khung khi bật UX/UI.
     optionalInputs: ['acceptance', 'criticReview', 'archReview', 'uiFinal'],
@@ -195,15 +199,15 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
         validator: { errors: errors.length, warnings: gen.report.warnings, issues: errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`) },
         outDir,
       };
-      if (!errors.length) {
-        const files = new Map(gen.files);
-        files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...i, bp, report, runId: ctx.runId }));
-        const prefix = outDir === '.' ? '' : `${outDir}/`;
-        const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${prefix}${p}`, c])));
-        report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
-      }
+      // Luôn ghi khung (kể cả khi G3 còn lỗi): người dùng chấp nhận phiếu còn lại thì vẫn có khung để mở, BAO-CAO-KHUNG.md ghi số lỗi.
+      // Lần sửa sau ghi đè các file AIPSO đã ghi (fsScaffoldWriter giữ danh sách).
+      const files = new Map(gen.files);
+      files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...i, bp, report, runId: ctx.runId }));
+      const prefix = outDir === '.' ? '' : `${outDir}/`;
+      const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${prefix}${p}`, c])));
+      report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
       // Sửa tại nguồn (FR-57): chữ mơ hồ trong REQUIREMENTS.md đến từ phân tích (Spec); lỗi còn lại do thiết kế module.
-      else {
+      if (errors.length) {
         const fromSpec = (x: (typeof errors)[number]) => x.check === 'mơ-hồ' && x.message.startsWith('docs/REQUIREMENTS.md');
         const groups: [string, typeof errors][] = [['spec', errors.filter(fromSpec)], ['design', errors.filter((x) => !fromSpec(x))]];
         for (const [artifact, mine] of groups) {

@@ -116,5 +116,7 @@ async function uiView(store: AipsoStore, approvals: Approvals | null) {
       if (bytes) uiShots[s.path] = `data:image/jpeg;base64,${bytes.toString('base64')}`;
     }
   }
-  return { ui, uiShots, uiApproved: !!full && approvals?.ui?.hash === full.hash };
+  const choice = await readFile(join(store.root, STORE_PATHS.uiChoice), 'utf8').then((t) => (JSON.parse(t) as { direction?: unknown }).direction).catch(() => null);
+  const uiChoice = typeof choice === 'string' && ui.directions.some((d) => d.id === choice) ? choice : null;
+  return { ui, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash };
 }

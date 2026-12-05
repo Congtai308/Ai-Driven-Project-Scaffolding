@@ -81,6 +81,7 @@ export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTas
     id: 'ui-brief',
     agent: 'ux',
     step: 'design',
+    userInput: { name: topic.name, uiStyle: topic.uiStyle },
     // Chờ cả Phản biện kiến trúc: phiếu của bước đó gửi Mô hình nghiệp vụ sẽ kéo phân tích chạy lại; vẽ trước thì phí lượt vẽ (chạy thật 05/12: 158k token).
     inputs: ['proposal', 'spec', 'domain', 'review'],
     optionalInputs: ['acceptance', 'criticReview', 'archReview'],
