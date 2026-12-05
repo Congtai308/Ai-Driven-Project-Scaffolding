@@ -4,16 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { sha256, stableJson } from '../../util';
 import { runTeam, type TeamOptions } from '../engine';
 import { MemoryStore } from '../memory-store';
+import { validatePlan } from '../plan';
 import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './index';
 import { shopvn } from './team-fixture';
 
 
 const topic: TopicFile = { name: 'ShopVN', description: 'Web bán hàng thời trang cho shop nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'ban-hang', autoUi: true };
 
-function setup(runMode: 'auto' | 'review', answers: Answers | null = null, approvals = {}, dirName = 'du-an') {
+function setup(runMode: 'auto' | 'review', answers: Answers | null = null, approvals = {}, dirName = 'du-an', agents?: TeamInput['agents']) {
   const { proposal, replies } = shopvn();
   const written = new Map<string, string>();
-  const input: TeamInput = { projectId: '00000000-0000-4000-8000-000000000001', topic, docs: [], features: null, answers, runMode, dirName };
+  const input: TeamInput = { projectId: '00000000-0000-4000-8000-000000000001', topic, docs: [], features: null, answers, runMode, dirName, ...(agents ? { agents } : {}) };
   const tasks = aipsoTasks({ input, approvals, writer: { write: async (files) => { for (const [k, v] of files) written.set(k, v); return { written: files.size, skipped: [] }; } } });
   const calls: string[] = [];
   const llm: TeamOptions['llm'] = async (req) => {
@@ -23,7 +24,7 @@ function setup(runMode: 'auto' | 'review', answers: Answers | null = null, appro
     if (!r) throw new Error(`Không có trả lời giả cho ${req.promptVersion}`);
     return { text: JSON.stringify(r), tokensIn: 10, tokensOut: 20, cacheHit: false };
   };
-  return { tasks, llm, written, calls, proposal, replies };
+  return { tasks, llm, written, calls, proposal, replies, input };
 }
 
 
@@ -162,15 +163,51 @@ describe('đội Agent POC theo SRS', () => {
     expect(bao).toContain('| Tích điểm thành viên | Mở rộng, không sửa lõi | loyalty | Thêm bảng điểm, đọc đơn hàng |');
   });
 
-  it('Phản biện vẫn thấy lỗ hổng nghiêm trọng sau 2 vòng: tạm dừng chờ người dùng, không thiết kế tiếp', async () => {
+  it('Phản biện vẫn thấy lỗi nặng sau 1 vòng sửa: chỉ ghi lại, không bắt sửa nữa, đi tiếp tới khung', async () => {
     const s = setup('auto');
     s.replies[CRITIC_PROMPTS.review] = { issues: [{ target: 'R07', kind: 'missing', severity: 'critical', owner: 'spec', message: 'Thiếu thời hạn hủy đơn', suggestion: '' }] };
     specRevises(s);
     const store = new MemoryStore();
     const { res } = await go(s, store);
-    expect(res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
-    expect(store.files.has('design/modules.json')).toBe(false);
-    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(3);
+    expect(res.status).toBe('done');
+    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
+    expect(JSON.parse(store.files.get('spec/critic.json')!).data).toMatchObject({ ticketsOpened: 0, issues: [expect.objectContaining({ target: 'R07' })] });
+    expect(store.files.has('design/modules.json')).toBe(true);
+  });
+
+  it('8 tổ hợp bật/tắt Agent tick thêm: kế hoạch hợp lệ, Agent tắt không có trong kế hoạch', () => {
+    for (const accept of [true, false]) for (const critic of [true, false]) for (const ux of [true, false]) {
+      const s = setup('auto');
+      const input = { ...s.input, agents: { accept, critic, ux } };
+      const ids = aipsoTasks({ input, approvals: {}, writer: { write: async () => ({ written: 0, skipped: [] }) }, ux: { skillsDir: 'x', uiDir: 'y' } }).map((t) => t.id);
+      expect(() => validatePlan(aipsoTasks({ input, approvals: {}, writer: { write: async () => ({ written: 0, skipped: [] }) }, ux: { skillsDir: 'x', uiDir: 'y' } }))).not.toThrow();
+      expect(ids.includes('accept')).toBe(accept);
+      expect(ids.includes('critic') && ids.includes('arch-review')).toBe(critic);
+      expect(ids.includes('ux-direction')).toBe(ux);
+      expect(ids).toEqual(expect.arrayContaining(['spec', 'domain', 'quality', 'arch', 'design', 'scaffold']));
+    }
+  });
+
+  it('tắt cả ba Agent tick thêm: chạy tới khung, Validator 0 lỗi, không gọi AI Tiêu chí chấp nhận / Phản biện', async () => {
+    const s = setup('auto', null, {}, 'du-an', { accept: false, critic: false, ux: false });
+    const store = new MemoryStore();
+    const { res } = await go(s, store);
+    expect(res.status).toBe('done');
+    expect(s.calls).not.toContain(ANALYSIS_PROMPTS.accept);
+    expect(s.calls).not.toContain(CRITIC_PROMPTS.review);
+    const review = JSON.parse(store.files.get('spec/review.json')!).data;
+    expect(review.byCriterion).not.toHaveProperty('verifiable');
+    const scaffold = JSON.parse(store.files.get('design/scaffold.json')!).data;
+    expect(scaffold.validator.errors).toBe(0);
+    expect(s.written.get('shopvn/BAO-CAO-KHUNG.md')).toContain('Không bật Agent này');
+  });
+
+  it('chỉ tắt Tiêu chí chấp nhận: vẫn tới khung Validator 0 lỗi', async () => {
+    const s = setup('auto', null, {}, 'du-an', { accept: false, critic: true, ux: false });
+    const store = new MemoryStore();
+    const { res } = await go(s, store);
+    expect(res.status).toBe('done');
+    expect(JSON.parse(store.files.get('design/scaffold.json')!).data.validator.errors).toBe(0);
   });
 
 });

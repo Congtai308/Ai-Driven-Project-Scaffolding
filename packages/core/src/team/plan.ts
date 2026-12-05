@@ -30,6 +30,11 @@ export function producerOf(tasks: TeamTask[]): Map<string, TeamTask> {
   return new Map(tasks.map((t) => [t.output.kind, t]));
 }
 
+/** Đầu vào thật của một việc trong kế hoạch: đầu vào bắt buộc + đầu vào không bắt buộc có việc làm ra. */
+export function inputsIn(t: TeamTask, outs: { has(kind: string): boolean }): string[] {
+  return [...t.inputs, ...(t.optionalInputs ?? []).filter((k) => outs.has(k) && !t.inputs.includes(k))];
+}
+
 /** Kiểm kế hoạch: không trùng mã, không trùng đầu ra (song song có khóa), đầu vào có người làm, không vòng. */
 export function validatePlan(tasks: TeamTask[]): void {
   const ids = new Set<string>();
@@ -45,7 +50,7 @@ export function validatePlan(tasks: TeamTask[]): void {
   const done = new Set<string>();
   let left = [...tasks];
   while (left.length) {
-    const ready = left.filter((t) => t.inputs.every((k) => done.has(prod.get(k)!.id)));
+    const ready = left.filter((t) => inputsIn(t, outs).every((k) => done.has(prod.get(k)!.id)));
     if (!ready.length) throw new PlanError(`Phụ thuộc vòng: ${left.map((t) => t.id).join(', ')}`);
     for (const t of ready) done.add(t.id);
     left = left.filter((t) => !done.has(t.id));
@@ -55,7 +60,7 @@ export function validatePlan(tasks: TeamTask[]): void {
 function children(tasks: TeamTask[]): Map<string, TeamTask[]> {
   const m = new Map<string, TeamTask[]>(tasks.map((t) => [t.id, []]));
   const prod = producerOf(tasks);
-  for (const t of tasks) for (const k of t.inputs) {
+  for (const t of tasks) for (const k of inputsIn(t, prod)) {
     const p = prod.get(k);
     if (p) m.get(p.id)!.push(t);
   }

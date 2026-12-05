@@ -14,6 +14,8 @@ export type RouteDeps = {
   runDemo: () => void;
   pauseRun: () => void;
   resumeRun: () => void;
+  /** Hủy hẹn tự chạy tiếp (hết hạn mức gói Claude). */
+  cancelAutoResume: () => void | Promise<void>;
   /** Thử kết nối AI: gọi AI 1 lượt ngắn trong thư mục tạm, không đụng workspace nên không cần Workspace Trust. */
   testAi: () => void | Promise<void>;
   setKey: () => void | Promise<void>;
@@ -111,6 +113,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'run.pause':
       d.pauseRun();
+      return;
+    case 'run.cancelAutoResume':
+      await d.cancelAutoResume();
       return;
     case 'run.demo':
     case 'run.resume':

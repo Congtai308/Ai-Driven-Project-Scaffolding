@@ -74,6 +74,10 @@ describe('createTeamLlm', () => {
     expect((e1 as RateLimitError).retryAfterMs).toBe(3000);
     const un = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: fakeProviders(async () => { throw new LlmUnavailableError('chưa đăng nhập'); }).providerFor });
     await expect(un(req, who())).rejects.toThrow(new AiUnavailableError('chưa đăng nhập'));
+    const at = new Date('2026-12-05T06:40:00.000Z');
+    const lim = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: fakeProviders(async () => { throw new LlmUnavailableError('hết hạn mức', at); }).providerFor });
+    const e3 = (await lim(req, who()).catch((x: unknown) => x)) as AiUnavailableError;
+    expect(e3.resumeAt).toBe('2026-12-05T06:40:00.000Z');
   });
 
   it('Agent không dùng AI (Scaffold) gọi AI → AiUnavailableError', async () => {

@@ -10,7 +10,7 @@ import {
   type TeamEventInput,
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../util';
-import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
+import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inputsIn, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
 import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
 
 /** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
@@ -84,7 +84,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
     // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
     if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
-    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail });
+    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
     else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
     else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
@@ -140,6 +140,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   // Ghi file phiếu nối tiếp theo từng phiếu (mở → chuyển vòng → đóng), không ghi chồng cùng lúc.
   const ticketWrites = new Map<string, Promise<void>>();
+  /** Số vòng tối đa của một phiếu: riêng của phiếu (Phản biện 1 vòng) nhưng không quá mức của Agent tổng. */
+  const limitOf = (tk: Ticket) => Math.min(maxRounds, tk.maxRounds ?? maxRounds);
   const writeTicket = (tk: Ticket) => {
     const snap = { ...tk };
     const next = (ticketWrites.get(tk.id) ?? Promise.resolve()).then(() => store.write(`issues/${tk.id}.json`, snap));
@@ -165,6 +167,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
+  let aiResumeAt: string | undefined;
   let awaiting: AwaitUserError | undefined;
   let fatal = false;
   const checkBudget = () => {
@@ -191,7 +194,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       if (!owner || st(owner.id).status !== 'done') continue;
       const r = st(owner.id);
       handled.add(tk.id);
-      if (r.ticketRounds < maxRounds) {
+      if (r.ticketRounds < limitOf(tk)) {
         r.ticketRounds++;
         tk.round = r.ticketRounds;
         // Ghi lại số vòng: lần chạy sau (Chạy tiếp) tính vòng đã dùng từ file phiếu.
@@ -213,17 +216,19 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     if (!stepState.has(t.step) || stepState.get(t.step) === 'pending') setStep(t.step, 'running');
     const inputs: Record<string, unknown> = {};
     const inHashes: Record<string, string> = {};
-    for (const k of t.inputs) {
+    for (const k of inputsIn(t, prod)) {
       inputs[k] = data.get(k);
       inHashes[k] = hashes.get(k)!;
     }
+    // Đổi cách làm (phiên bản prompt) thì kết quả cũ không còn dùng được.
+    if (t.version) inHashes['@version'] = sha256(t.version);
     const kind = t.output.kind;
     const Art = artifactOf(t.output.schema);
 
     // Checkpoint: đầu vào không đổi, dữ liệu không bị sửa tay, không còn phiếu mở → bỏ qua.
     if (r.attempt === 0) {
       // Phiếu mở từ lần trước mà Agent sở hữu đã hết vòng (tính từ ticketsSince): xử lý như phiếu hết vòng, không làm lại việc.
-      for (const tk of openFor(kind)) if (!handled.has(tk.id) && r.ticketRounds >= maxRounds) {
+      for (const tk of openFor(kind)) if (!handled.has(tk.id) && r.ticketRounds >= limitOf(tk)) {
         handled.add(tk.id);
         settleExhausted(tk);
       }
@@ -247,6 +252,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     emit({ kind: 'task.start', taskId: t.id, agent: t.agent, step: t.step, attempt: r.attempt, level });
     const t0 = clock.now();
     const writes: Promise<void>[] = [];
+    const openedNow: Ticket[] = [];
     const ctx: AgentContext = {
       runId,
       taskId: t.id,
@@ -273,8 +279,10 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
           round: 0,
           createdAt: iso(),
           closedAt: null,
+          ...(d.maxRounds ? { maxRounds: d.maxRounds } : {}),
         };
         tickets.push(tk);
+        openedNow.push(tk);
         writes.push(writeTicket(tk));
         emit({ kind: 'ticket.open', ticket: tk });
       },
@@ -289,6 +297,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     };
 
     let out: unknown;
+    let outOk = false;
     let problems: string[] = [];
     try {
       out = await t.run(ctx);
@@ -312,6 +321,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         r.attempt--;
         await Promise.all(writes);
         aiDetail ??= e.message;
+        aiResumeAt ??= e.resumeAt;
         stop ??= 'ai';
         r.status = 'pending';
         return;
@@ -335,10 +345,25 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       if (!parsed.success) problems = parsed.error.issues.map((i) => `${i.path.length ? i.path.join('.') : '(gốc)'}: ${i.message}`);
       else {
         out = parsed.data;
+        outOk = true;
         problems = t.gate?.(out, inputs) ?? [];
       }
     }
     emit({ kind: 'gate', taskId: t.id, gateId: t.gateId ?? null, passed: !problems.length, problems });
+
+    // Cổng trượt mà việc đã mở phiếu (dữ liệu đúng schema): lỗi nằm ở Agent sở hữu, tự làm lại không đổi gì.
+    // Chờ Agent sở hữu sửa xong (việc này chạy lại như việc phía sau); phiếu hết vòng mà được ghi nhận thì đi tiếp.
+    if (problems.length && outOk && openedNow.length) {
+      routeTickets();
+      if (openedNow.some((tk) => tk.status === 'open')) {
+        r.problems = [];
+        r.attempt = 0;
+        r.status = 'pending';
+        checkBudget();
+        return;
+      }
+      problems = [];
+    }
 
     if (!problems.length) {
       const hash = sha256(stableJson(out));
@@ -380,7 +405,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const ready = () =>
     order
       .map((id) => byId.get(id)!)
-      .filter((t) => st(t.id).status === 'pending' && t.inputs.every((k) => st(prod.get(k)!.id).status === 'done'));
+      .filter((t) => st(t.id).status === 'pending' && inputsIn(t, prod).every((k) => st(prod.get(k)!.id).status === 'done'));
 
   for (;;) {
     if (o.control?.paused) stop ??= 'user';

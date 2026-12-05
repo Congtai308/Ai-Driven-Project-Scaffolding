@@ -55,6 +55,21 @@ export const TopicFile = z.object({
 });
 export type TopicFile = z.infer<typeof TopicFile>;
 
+/**
+ * Agent tick thêm ở M1. Bắt buộc (luôn chạy): Trích xuất (khi có tài liệu), Spec, Mô hình nghiệp vụ, Kiến trúc;
+ * Agent tổng, Scaffold, Validator chạy bằng code. Mặc định bật cả ba để giữ chất lượng như trước.
+ */
+export const AgentChoice = z.object({
+  /** Tiêu chí chấp nhận: kịch bản Given/When/Then, luồng màn hình. */
+  accept: z.boolean().default(true),
+  /** Phản biện (AI): chỉ bắt lỗi nặng, 1 vòng sửa; kèm kiểm sức chịu kiến trúc với lộ trình. */
+  critic: z.boolean().default(true),
+  /** UX/UI: mockup, duyệt giao diện ở M11. */
+  ux: z.boolean().default(true),
+});
+export type AgentChoice = z.infer<typeof AgentChoice>;
+export const ALL_AGENTS: AgentChoice = { accept: true, critic: true, ux: true };
+
 /** .aipso/input/run-options.json: cách chạy và ngân sách người dùng đặt (để trống = không giới hạn). */
 export const RunOptions = z.object({
   runMode: z.enum(['auto', 'review']),
@@ -62,6 +77,8 @@ export const RunOptions = z.object({
   budgetMinutes: z.number().int().positive().nullable(),
   workers: z.number().int().min(1).max(6),
   buildAfterScaffold: z.boolean(),
+  /** Dự án cũ không có: bật cả ba. */
+  agents: AgentChoice.default(ALL_AGENTS),
 });
 export type RunOptions = z.infer<typeof RunOptions>;
 

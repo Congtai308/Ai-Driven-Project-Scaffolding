@@ -14,6 +14,8 @@ export interface NewProjectDraft {
   budgetMinutes: string;
   workers: string;
   buildAfterScaffold: boolean;
+  /** Agent tick thêm (mặc định bật cả ba). */
+  agents: { accept: boolean; critic: boolean; ux: boolean };
   preset: ModelPreset;
   models: Record<LlmAgent, string>;
 }
@@ -38,12 +40,19 @@ const STYLES: [NewProjectDraft['uiStyle'], string][] = [
   ['am-cung', 'Ấm cúng'],
   ['toi-gian', 'Tối giản'],
 ];
+/** Agent luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
+const MUST = ['Trích xuất (khi có tài liệu)', 'Spec', 'Mô hình nghiệp vụ', 'Kiến trúc'];
+const OPTIONAL: ['accept' | 'critic' | 'ux', string, string][] = [
+  ['accept', 'Tiêu chí chấp nhận', 'kịch bản Given/When/Then, luồng màn hình'],
+  ['critic', 'Phản biện', 'AI bắt lỗi nặng, sửa 1 vòng; kiểm kiến trúc với lộ trình'],
+  ['ux', 'UX/UI', 'vẽ mockup, bạn duyệt giao diện ở M11'],
+];
 const AGENTS: LlmAgent[] = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'fix', 'build'];
 
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
     name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, runMode: 'auto',
-    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, preset: s.preset, models: { ...s.models },
+    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
   };
 }
 
@@ -93,6 +102,10 @@ ${warn}
 <p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
 <fieldset><legend>Model AI cho từng Agent</legend><p class="muted">Gói nhanh chỉ để điền sẵn; đổi từng Agent bên dưới. Lưu vào Settings của workspace khi tạo dự án.</p>
 <div class="row3">${presets}</div><div class="models">${models}</div></fieldset>
+<fieldset class="team-pick"><legend>Đội Agent</legend>
+<p class="muted">Luôn chạy: ${MUST.map((m) => `<span class="chip ok">${esc(m)}</span>`).join(' ')}</p>
+${OPTIONAL.map(([k, name, what]) => `<label class="inline agent-pick"><input type="checkbox" name="agent.${k}"${checked(d.agents[k])}><span><b>${esc(name)}</b><span class="muted"> · ${esc(what)}</span></span></label>`).join('')}
+<p class="muted">Tắt bớt thì nhanh và ít token hơn; khung vẫn chạy được.</p></fieldset>
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
 </div>
 <aside class="card"><h2>Lần chạy này</h2>
