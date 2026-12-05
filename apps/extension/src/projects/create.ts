@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { ProjectFile, STORE_PATHS, STORE_SCHEMA_VERSION, type NewProjectForm, type TopicFile } from '@aipco/contracts';
+import { ProjectFile, STORE_PATHS, STORE_SCHEMA_VERSION, type KnowledgeSystem, type NewProjectForm, type TopicFile } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import type { ProjectRegistry } from './registry.js';
 
@@ -17,6 +17,8 @@ export interface CreateDeps {
   now: () => Date;
   aipsoVersion: string;
   newId?: () => string;
+  /** Tìm loại hệ thống trong bộ tri thức (có sẵn + của tôi) để chép vào dự án; không có thì không chép. */
+  knowledge?: (name: string) => Promise<KnowledgeSystem | null>;
 }
 
 /** Tên file không trùng trong docs/: SRS.md, SRS-2.md, SRS-3.md… */
@@ -60,6 +62,9 @@ export async function createProject(form: NewProjectForm, d: CreateDeps): Promis
     source = { kind: 'docs', files };
   } else {
     source = { kind: 'knowledge', system: form.source.system };
+    // Chép loại hệ thống vào dự án (M10): dự án tự chứa, sửa bộ tri thức sau này không đổi dự án đã tạo.
+    const k = await d.knowledge?.(form.source.system);
+    if (k) await store.writeJson(STORE_PATHS.knowledge, k);
   }
   const topic: TopicFile = { ...form.topic, source };
   await store.writeJson(STORE_PATHS.topic, topic);

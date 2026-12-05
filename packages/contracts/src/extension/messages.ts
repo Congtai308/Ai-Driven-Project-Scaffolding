@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KnowledgeSystem } from './knowledge.js';
 import { EnvReport } from './env.js';
 import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
@@ -63,6 +64,13 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000) }),
   z.object({ type: z.literal('ui.approve') }),
   z.object({ type: z.literal('ui.openBrowser') }),
+  /** M10 Bộ tri thức: thêm, sao chép, lưu, xóa loại của tôi; nhập, xuất file JSON. */
+  z.object({ type: z.literal('kb.add') }),
+  z.object({ type: z.literal('kb.copy'), id: z.string().max(60) }),
+  z.object({ type: z.literal('kb.save'), id: z.string().max(60), system: KnowledgeSystem }),
+  z.object({ type: z.literal('kb.remove'), id: z.string().max(60) }),
+  z.object({ type: z.literal('kb.import') }),
+  z.object({ type: z.literal('kb.export') }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -76,6 +84,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
+  /** M10: loại có sẵn, loại của tôi, loại vừa thêm/lưu để chọn, lỗi kiểm cấu trúc. */
+  z.object({ type: z.literal('kb.state'), builtIn: z.array(KnowledgeSystem), mine: z.array(KnowledgeSystem), select: z.string().nullable(), error: z.string().nullable() }),
   /** Dự án đang làm việc (M2, M3, M4); null khi chưa chọn dự án. */
   z.object({ type: z.literal('project.view'), view: z.lazy(() => ProjectView).nullable() }),
 ]);
@@ -102,6 +112,8 @@ export const NewProjectState = z.object({
   preset: ModelPreset,
   models: z.record(LlmAgent, z.string()),
   errors: z.record(z.string(), z.string()),
+  /** Loại hệ thống chọn được ở "Bộ tri thức" (có sẵn + của tôi). */
+  systems: z.array(z.object({ name: z.string(), features: z.number().int(), mine: z.boolean() })).default([]),
 });
 export type NewProjectState = z.infer<typeof NewProjectState>;
 
