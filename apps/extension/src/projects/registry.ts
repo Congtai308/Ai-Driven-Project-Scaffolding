@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ProjectFile, ProjectIndex, RunFile, STORE_PATHS, type ProjectIndexEntry, type AipsoProjectStatus, type ProjectSummary } from '@aipco/contracts';
+import { ARTIFACT_PATHS, ProjectFile, ProjectIndex, RunFile, STORE_PATHS, type ProjectIndexEntry, type AipsoProjectStatus, type ProjectSummary } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { latestBackup } from './backup.js';
 
@@ -18,6 +18,27 @@ const NEXT: Record<AipsoProjectStatus, string | null> = {
   failed: 'Xem lỗi rồi chạy lại',
   missing: 'Tìm lại thư mục',
 };
+
+/** Đọc một trường của artifact .aipso/ mà không cần schema đầy đủ (M0 chỉ cần số đếm); hỏng hoặc thiếu thì null. */
+async function peek<T>(store: AipsoStore, rel: string, pick: (data: Record<string, unknown>) => T | undefined): Promise<T | null> {
+  try {
+    const raw = JSON.parse(await readFile(join(store.root, rel), 'utf8')) as { data?: Record<string, unknown> };
+    return (raw.data && pick(raw.data)) ?? null;
+  } catch {
+    return null;
+  }
+}
+const len = (x: unknown) => (Array.isArray(x) ? x.length : undefined);
+
+/** Dòng quy mô dưới tên dự án ở M0: khung (module, requirement) → chức năng đã chốt → chức năng đề xuất. */
+async function detailOf(store: AipsoStore): Promise<string | null> {
+  const counts = await peek(store, ARTIFACT_PATHS.scaffold, (d) => d.counts as { modules?: number; requirements?: number } | undefined);
+  if (counts?.modules) return `${counts.modules} module · ${counts.requirements ?? 0} requirement`;
+  const confirmed = await peek(store, ARTIFACT_PATHS.confirmed, (d) => len(d.features));
+  if (confirmed) return `${confirmed} chức năng đã chốt`;
+  const proposed = await peek(store, ARTIFACT_PATHS.proposal, (d) => len(d.features));
+  return proposed ? `${proposed} chức năng đề xuất` : null;
+}
 
 /** Chỉ mục dự án AIPSO trên máy (globalStorage/projects.json, FR-25) và tóm tắt cho M0. */
 export class ProjectRegistry {
@@ -92,6 +113,9 @@ export class ProjectRegistry {
       next: NEXT[status],
       updatedAt: last ? (last.finishedAt ?? last.startedAt) : e.lastOpenedAt,
       hasBackup,
+      detail: await detailOf(store),
+      pauseReason: last?.status === 'paused' ? (last.pauseReason ?? null) : null,
+      pauseScreen: last?.status === 'paused' ? (last.pauseScreen ?? null) : null,
     };
   }
 }

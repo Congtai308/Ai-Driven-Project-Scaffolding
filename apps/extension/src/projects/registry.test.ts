@@ -64,6 +64,22 @@ describe('ProjectRegistry', () => {
     expect(s!.steps?.design).toBe('paused');
   });
 
+  it('tóm tắt M0: chờ ở màn nào (M2/M3/M11) và dòng quy mô từ khung, chức năng đã chốt hoặc đề xuất', async () => {
+    const dir = join(root, 'p1');
+    await project(dir, { analyze: 'done', design: 'paused' });
+    await run(dir, { id: '20261203-000000-bbbb', status: 'paused', pauseReason: 'review', pauseScreen: 'M3' });
+    const store = new AipsoStore(dir);
+    const meta = { kind: 'x', owner: 'spec', schemaVersion: 1, inputs: {}, hash: 'a'.repeat(64), runId: 'r', producedAt: '2026-12-03T00:00:00.000Z' };
+    await store.writeJson('spec/proposal.json', { meta, data: { features: [{}, {}, {}] } });
+    const reg = new ProjectRegistry(root, now);
+    await reg.upsert({ id: ID, name: 'x', dir });
+    expect((await reg.summaries())[0]).toMatchObject({ pauseReason: 'review', pauseScreen: 'M3', detail: '3 chức năng đề xuất' });
+    await store.writeJson('spec/confirmed.json', { meta, data: { features: [{}, {}] } });
+    expect((await reg.summaries())[0]!.detail).toBe('2 chức năng đã chốt');
+    await store.writeJson('design/scaffold.json', { meta, data: { counts: { modules: 6, requirements: 18, entities: 9, endpoints: 20, pages: 7 } } });
+    expect((await reg.summaries())[0]!.detail).toBe('6 module · 18 requirement');
+  });
+
   it('tóm tắt: xong tới bước dựng khung → done, việc tiếp "Build đủ chức năng"', async () => {
     const dir = join(root, 'p1');
     await project(dir, { analyze: 'done', design: 'done', scaffold: 'done' });

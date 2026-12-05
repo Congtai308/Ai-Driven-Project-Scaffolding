@@ -39,7 +39,7 @@ describe('renderProjects', () => {
     expect(html.match(/class="seg /g)).toHaveLength(4);
     expect(html).toContain('10 phút trước');
     expect(html).toContain('26.800 token');
-    expect(html).toMatch(/data-action="resume"[^>]*>Chạy tiếp/);
+    expect(html).toMatch(/data-action="resume"[^>]*>(<svg[\s\S]*?<\/svg>)?Chạy tiếp/);
     expect(html).toMatch(/data-action="open"[^>]*>Mở thư mục/);
   });
 
@@ -53,5 +53,25 @@ describe('renderProjects', () => {
 
   it('escape tên dự án', () => {
     expect(renderProjects([p({ name: '<img src=x>' })], { filter: 'all', query: '' }, now)).toContain('&lt;img src=x&gt;');
+  });
+
+  it('chờ bạn duyệt (M2/M3/M11): chip xanh đúng màn, liên kết mở màn duyệt (không chạy), đếm vào "Chờ bạn"', () => {
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '' }, now);
+    expect(html).toContain('Chờ bạn duyệt kiến trúc');
+    expect(html).toMatch(/data-action="review"[^>]*data-review="M3"[^>]*>Duyệt kiến trúc/);
+    expect(html).toMatch(/data-filter="waiting"[^>]*>Chờ bạn <b>1<\/b>/);
+    expect(html).toContain('Bước 2 · Kiến trúc');
+  });
+
+  it('khung giống mockup: tiêu đề, nút Dự án mới, cột Model và 4 nút bàn giao tắt kèm lý do, dòng quy mô, tên mở thư mục', () => {
+    const html = renderProjects([p({ detail: '6 module · 18 requirement' })], { filter: 'all', query: '' }, now);
+    expect(html).toContain('<h1>Tất cả dự án</h1>');
+    expect(html).toContain('data-action="new"');
+    expect(html).toContain('Web · GitHub · ZIP · HDSD');
+    expect((html.match(/<button type="button" class="ic sm" disabled title="Chưa có/g) ?? []).length).toBe(4);
+    expect(html).toContain('6 module · 18 requirement');
+    expect(html).toMatch(/class="name" data-action="open"/);
+    expect(html).toMatch(/data-filter="web"[^>]*disabled/);
+    expect(html).not.toContain('style=');
   });
 });

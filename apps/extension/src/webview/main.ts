@@ -109,7 +109,7 @@ function projectsView(): HTMLElement {
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b) return;
     if (b.dataset.action === 'new') go('M1');
-    else post({ type: 'projects.action', id: b.dataset.id, action: b.dataset.action });
+    else post({ type: 'projects.action', id: b.dataset.id, action: b.dataset.action, ...(b.dataset.review ? { screen: b.dataset.review } : {}) });
   });
   box.addEventListener('input', (e) => {
     const i = e.target as HTMLInputElement;
@@ -212,7 +212,9 @@ function teamView(): HTMLElement {
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
     const b = t.closest<HTMLButtonElement>('button[data-action]');
-    if (b && !b.disabled) vscode.postMessage({ type: b.dataset.action });
+    if (!b || b.disabled) return;
+    if (b.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
+    else vscode.postMessage({ type: b.dataset.action });
   });
   return box;
 }

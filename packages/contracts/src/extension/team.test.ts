@@ -22,6 +22,26 @@ const ticket = {
 } as const;
 
 describe('reduceTeam', () => {
+  it('M3 "Vừa xong": ghi việc xong, làm lại, phiếu mở, cổng; mới nhất trước, tối đa 6; bỏ qua (đã có) không ghi; nhớ giờ bắt đầu', () => {
+    let s = reduceTeam(emptySnapshot(), ev({ kind: 'run.start', untilStep: 'scaffold' }));
+    expect(s.startedAt).toBe('2026-12-03T00:00:00.000Z');
+    s = reduceTeam(s, ev({ kind: 'task.skip', taskId: 'propose', agent: 'spec', step: 'analyze' }));
+    expect(s.recent).toEqual([]);
+    s = reduceTeam(s, ev({ kind: 'task.start', taskId: 'spec', agent: 'spec', step: 'analyze', attempt: 1, level: 'normal' }));
+    s = reduceTeam(s, ev({ kind: 'task.done', taskId: 'spec', durationMs: 1200, hash: 'a'.repeat(64) }));
+    s = reduceTeam(s, ev({ kind: 'retry', taskId: 'spec', attempt: 2, level: 'fix-from-log', reason: 'thiếu R07' }));
+    s = reduceTeam(s, ev({ kind: 'ticket.open', ticket }));
+    s = reduceTeam(s, ev({ kind: 'gate', taskId: 'quality', gateId: 'G1', passed: true, problems: [] }));
+    expect(s.recent).toEqual([
+      { at: '2026-12-03T00:00:00.000Z', kind: 'gate', agent: null, taskId: 'quality', detail: 'G1 đạt' },
+      { at: '2026-12-03T00:00:00.000Z', kind: 'ticket', agent: 'critic', taskId: null, detail: 'R07 mâu thuẫn R12 → spec' },
+      { at: '2026-12-03T00:00:00.000Z', kind: 'retry', agent: 'spec', taskId: 'spec', detail: 'lần 2: thiếu R07' },
+      { at: '2026-12-03T00:00:00.000Z', kind: 'done', agent: 'spec', taskId: 'spec', detail: '' },
+    ]);
+    for (let i = 0; i < 10; i++) s = reduceTeam(s, ev({ kind: 'gate', taskId: 'q', gateId: 'G2', passed: false, problems: [] }));
+    expect(s.recent).toHaveLength(6);
+  });
+
   it('task.start rồi task.done đổi trạng thái việc', () => {
     let s = reduceTeam(emptySnapshot(), ev({ kind: 'run.start', untilStep: 'scaffold' }));
     s = reduceTeam(s, ev({ kind: 'task.start', taskId: 'spec', agent: 'spec', step: 'analyze', attempt: 1, level: 'normal' }));
