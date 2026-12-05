@@ -16,6 +16,12 @@ export interface TeamTask<T = unknown> {
   optionalInputs?: string[];
   /** Phiên bản cách làm (phiên bản prompt): đổi thì checkpoint không còn khớp, việc chạy lại. */
   version?: string;
+  /**
+   * Dữ liệu người dùng mà việc đọc ngoài artifact (đề tài, câu trả lời M2, hướng giao diện, yêu cầu sửa, cách chạy…).
+   * Agent tổng băm vào checkpoint: đổi thì việc và phần phía sau chạy lại, không bị "Đã có, bỏ qua".
+   * Việc nào đọc TeamInput/approvals trong run() thì PHẢI khai báo ở đây (xem docs/NHAT-KY-SUA-LOI.md, lỗi L-01).
+   */
+  userInput?: unknown;
   output: { kind: string; path: string; schema: z.ZodType<T>; schemaVersion?: number };
   gateId?: GateId;
   /** Kiểm thêm sau schema; trả danh sách lỗi (rỗng = đạt). */

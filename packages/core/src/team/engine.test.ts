@@ -412,4 +412,46 @@ describe('runTeam', () => {
     expect(res.status).toBe('failed');
     expect(of(events, 'run.end')).toMatchObject([{ status: 'failed' }]);
   });
+
+  it('userInput (dữ liệu người dùng ngoài artifact) đổi thì việc và phần phía sau chạy lại, giữ nguyên thì bỏ qua', async () => {
+    const store = new MemoryStore();
+    const seen: string[] = [];
+    const tasks = (choice: string) => [
+      { ...task('pick', [], { run: async () => { seen.push(`pick:${choice}`); return { v: choice.length }; } }), userInput: { choice } } as TeamTask,
+      task('draw', ['pick'], { run: async () => { seen.push('draw'); return { v: 1 }; } }),
+    ];
+    await go(tasks('a'), {}, store);
+    await go(tasks('a'), {}, store);
+    expect(seen).toEqual(['pick:a', 'draw']);
+    await go(tasks('bb'), {}, store);
+    expect(seen).toEqual(['pick:a', 'draw', 'pick:bb', 'draw']);
+  });
+
+  it('Chạy tiếp sau khi chấp nhận phiếu: việc mở lại phiếu y hệt thì phiếu được ghi nhận ngay, không dừng lặp', async () => {
+    const store = new MemoryStore();
+    const tasks = () => [
+      task('design', [], { run: async () => ({ v: 1 }) }),
+      task('scaffold', ['design'], {
+        step: 'scaffold',
+        run: async (ctx) => { ctx.openTicket({ artifact: 'design', severity: 'critical', title: 'Khung chưa qua Validator: 1 lỗi', detail: '[prompt-anchor] x' }); return { v: 1 }; },
+        gate: () => ['[prompt-anchor] x'],
+      }),
+    ];
+    const since = '1970-01-01T00:00:00.000Z';
+    const first = await go(tasks(), { ticketsSince: since }, store);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'tickets' });
+    // Bộ chạy (acceptLeftoverTickets) ghi nhận phiếu còn mở trước khi chạy tiếp.
+    for (const [k, v] of store.files) if (k.startsWith('issues/')) {
+      const t = JSON.parse(v);
+      if (t.status === 'open') store.files.set(k, JSON.stringify({ ...t, status: 'closed', resolution: 'accepted', closedAt: '1970-01-01T00:00:01.000Z' }));
+    }
+    // Lần 2 (bấm Chạy tiếp): phiếu hết vòng được chấp nhận; khung chạy lại mở phiếu y hệt → ghi nhận luôn, đi tiếp tới cuối.
+    const again = await go(tasks(), { ticketsSince: since }, store);
+    expect(again.res.status).toBe('done');
+    const left = [...store.files.entries()].filter(([k]) => k.startsWith('issues/')).map(([, v]) => JSON.parse(v));
+    expect(left.filter((t) => t.status === 'open')).toEqual([]);
+    // Lần 3: không mở thêm phiếu mới, không dừng.
+    const third = await go(tasks(), { ticketsSince: since }, store);
+    expect(third.res.status).toBe('done');
+  });
 });

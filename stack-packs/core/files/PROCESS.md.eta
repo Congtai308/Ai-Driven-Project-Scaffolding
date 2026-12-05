@@ -17,7 +17,7 @@
 
 ## Quy tắc đọc tài liệu (tiết kiệm token)
 - Không đọc toàn bộ `docs/` một lúc.
-- Đọc theo anchor nếu task chỉ định, ví dụ `docs/API.md#auth` → chỉ đọc mục đó.
+- Đọc theo anchor nếu task chỉ định (dạng docs/API.md#<module>) → chỉ đọc mục đó.
 - Đã đọc trong task trước và không đổi → không đọc lại.
 
 ## Khi kiểm tra fail

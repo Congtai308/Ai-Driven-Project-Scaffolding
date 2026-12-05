@@ -49,6 +49,27 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).not.toContain('style=');
   });
 
+  it('xem thử hướng khác ngay (không chạy Agent): nút Xem mỗi hướng, ảnh và thẻ theo hướng đang xem (L-02)', () => {
+    const v: ProjectView = { ...choosing, uiShots: { ...choosing.uiShots, 'work/b/menu/desktop-fold.jpg': 'data:image/jpeg;base64,Qg==' } };
+    const shotB = { ...page('menu', 'b'), check: check({ shots: [{ w: 1440 as const, path: 'work/b/menu/desktop-fold.jpg' }] }) };
+    const withB: ProjectView = { ...v, ui: { ...v.ui!, pages: [page('menu', 'a'), shotB] } };
+    const h = renderM11(withB, 'menu', 'b');
+    expect(h).toContain('data-preview="a"');
+    expect(h).toContain('src="data:image/jpeg;base64,Qg=="');
+    expect(h).toMatch(/class="dir on[^"]*"[^>]*data-dir="b"/);
+    expect(h).toContain('Đang xem');
+  });
+
+  it('đã chọn hướng mới khác bản đã vẽ: hiện "Đã chọn" ở hướng mới, báo đang vẽ lại, ẩn Duyệt giao diện (L-02)', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'b' }, uiChoice: 'a' };
+    const h = renderM11(v, 'menu');
+    expect(h).toMatch(/data-dir="a"[\s\S]*Đã chọn[\s\S]*data-dir="b"/);
+    expect(h).not.toContain('data-action="ui.approve"');
+    expect(h).toMatch(/vẽ các trang theo hướng Sổ cái trung tính/);
+    expect(h).not.toContain('data-action="ui.choose" data-direction="a"');
+    expect(h).toContain('data-action="ui.choose" data-direction="b"');
+  });
+
   it('chưa có giao diện: hướng dẫn chạy tiếp', () => {
     expect(renderM11(base, null)).toMatch(/chưa vẽ giao diện/i);
   });

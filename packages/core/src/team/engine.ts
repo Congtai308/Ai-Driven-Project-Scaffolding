@@ -156,6 +156,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     void writeTicket(tk);
     emit({ kind: 'ticket.close', ticketId: tk.id });
   };
+  /** Phiếu cùng artifact, tiêu đề, chi tiết đã được ghi nhận (accepted) trong lần chốt M2 hiện tại. */
+  const acceptedBefore = (tk: Ticket) =>
+    tickets.some((x) => x !== tk && x.resolution === 'accepted' && x.artifact === tk.artifact && x.title === tk.title && x.detail === tk.detail && (o.ticketsSince == null || x.createdAt >= o.ticketsSince));
   /** Phiếu mở mà Agent sở hữu đã hết vòng: phiếu thường ghi nhận; phiếu nghiêm trọng tạm dừng hoặc ghi nhận theo chế độ. */
   const settleExhausted = (tk: Ticket) => {
     if (tk.severity === 'critical' && leftover === 'pause') {
@@ -222,6 +225,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     }
     // Đổi cách làm (phiên bản prompt) thì kết quả cũ không còn dùng được.
     if (t.version) inHashes['@version'] = sha256(t.version);
+    // Dữ liệu người dùng ngoài artifact (chọn hướng, yêu cầu sửa, câu trả lời M2…): đổi thì không bỏ qua.
+    if (t.userInput !== undefined) inHashes['@input'] = sha256(stableJson(t.userInput));
     const kind = t.output.kind;
     const Art = artifactOf(t.output.schema);
 
@@ -285,6 +290,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         openedNow.push(tk);
         writes.push(writeTicket(tk));
         emit({ kind: 'ticket.open', ticket: tk });
+        // Người dùng đã chấp nhận phiếu y hệt (bấm Chạy tiếp sau khi hết vòng): ghi nhận luôn, không dừng lặp lại.
+        if (acceptedBefore(tk)) acceptTicket(tk);
       },
       call: async (req) => {
         if (!o.llm) throw new AiUnavailableError('Chưa cấu hình AI cho bộ chạy');
