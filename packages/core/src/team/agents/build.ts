@@ -143,6 +143,17 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
   };
 }
 
+/** Nhãn ghi trước lỗi do mẫu của AIPSO trong báo cáo khung (M4, BAO-CAO-KHUNG.md). */
+export const AIPSO_TEMPLATE_TAG = '[lỗi mẫu AIPSO]';
+
+/**
+ * Lỗi Validator do chính AIPSO (mẫu stack-pack, bộ ghép PROMPT/TASKS): tham chiếu file hoặc anchor trong tài liệu khung
+ * không khớp. Không Agent nào sửa được nên không gửi phiếu (trước đây gửi Thiết kế module, tốn vòng vô ích, L-03/L-07).
+ */
+export function isAipsoTemplateError(x: { check: string }): boolean {
+  return x.check === 'prompt' || x.check === 'prompt-anchor' || x.check === 'prompt-tham-chiếu';
+}
+
 /** Điểm duyệt sau bước Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
 export function approveDesignTask(input: TeamInput, approvals: Approvals): TeamTask<z.infer<typeof DesignApproval>> {
   return {
@@ -190,13 +201,21 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
       const pack = loadComposedPack(PACK_ID, packsDir);
       const bp = blueprintOf(input, i, i.design, pack.version);
       const gen = generatePackage(bp, { packsDir });
-      const errors = gen.report.issues.filter((x) => x.severity === 'error');
+      const all = gen.report.issues.filter((x) => x.severity === 'error');
+      // Lỗi do mẫu của AIPSO (L-07): không Agent nào sửa được, không mở phiếu, không làm G3 trượt; ghi thành cảnh báo
+      // "[lỗi mẫu AIPSO]" ở M4 và BAO-CAO-KHUNG.md để báo nhóm phát triển. Golden/CLI vẫn coi là lỗi.
+      const fromAipso = all.filter(isAipsoTemplateError);
+      const errors = all.filter((x) => !isAipsoTemplateError(x));
       const outDir = khungDir(input, bp.project.slug);
       const report: ScaffoldReport = {
         slug: bp.project.slug,
         files: gen.files.size + 1,
         counts: { requirements: bp.requirements.length, entities: bp.entities.length, endpoints: bp.endpoints.length, pages: bp.pages.length, modules: bp.modules.length },
-        validator: { errors: errors.length, warnings: gen.report.warnings, issues: errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`) },
+        validator: {
+          errors: errors.length,
+          warnings: gen.report.warnings + fromAipso.length,
+          issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...fromAipso.slice(0, 10).map((x) => `${AIPSO_TEMPLATE_TAG} [${x.check}] ${x.message}`)],
+        },
         outDir,
       };
       // Luôn ghi khung (kể cả khi G3 còn lỗi): người dùng chấp nhận phiếu còn lại thì vẫn có khung để mở, BAO-CAO-KHUNG.md ghi số lỗi.

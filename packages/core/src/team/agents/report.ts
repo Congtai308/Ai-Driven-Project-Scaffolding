@@ -57,12 +57,14 @@ export function renderScaffoldReport(i: ReportInputs): string {
   const kinds = (k: Acceptance['scenarios'][number]['kind']) => count(acceptance.scenarios, (s) => s.kind === k);
   const accounts = (role: string) => bp.seed.accounts.filter((a) => a.role === role).map((a) => a.email).join(', ') || '—';
   const g3 = `${report.validator.errors} lỗi, ${report.validator.warnings} cảnh báo`;
+  const aipsoBugs = report.validator.issues.filter((x) => x.startsWith('[lỗi mẫu AIPSO]'));
 
   return [
     `# Báo cáo khung project: ${bp.project.name}`,
     '',
     `> Do AIPSO sinh sau khi dựng khung (lần chạy \`${i.runId}\`). Số liệu lấy từ \`.aipso/\` của dự án. Khung đã qua cổng G3 (Validator ${g3}).`,
     '',
+    ...(aipsoBugs.length ? ['> **Có lỗi mẫu AIPSO** (không ảnh hưởng chạy khung, Agent không sửa được). Báo nhóm phát triển kèm các dòng sau:', ...aipsoBugs.map((x) => `> - ${x}`), ''] : []),
     '## 1. Số liệu chính',
     '',
     table(['Chỉ số', 'Giá trị'], [

@@ -98,8 +98,7 @@ chạy một lúc rồi dừng y như cũ.
 
 **Test.** `engine.test.ts` "Chạy tiếp sau khi chấp nhận phiếu: … không dừng lặp" (trượt khi bỏ phần sửa).
 
-**Còn mở.** Lỗi Validator do mẫu (L-03) vẫn bị gửi cho Thiết kế module, tốn 2 vòng vô ích trước khi dừng. Hướng sửa:
-phân loại lỗi `prompt-*` trong file không sinh từ thiết kế là lỗi của AIPSO, báo thẳng người dùng thay vì mở phiếu.
+**Đã xử lý tiếp ở L-07:** lỗi Validator do mẫu (L-03) không còn bị gửi cho Thiết kế module.
 
 **Bổ sung (dự án cũ).** Artifact ghi trước bản này chưa có `@input` nên mọi việc khai `userInput` sẽ lệch checkpoint.
 Việc dùng AI (có `version`) được giữ kết quả khi artifact chưa có `@input`, không gọi AI lại cả đội khi cập nhật
@@ -135,4 +134,26 @@ Thiết kế module chạy bằng code nên ra y hệt; lỗi nằm ở mẫu (L
 **Test.** `engine.test.ts` "Agent nhận phiếu chạy lại mà kết quả y hệt…".
 
 **Cùng kiểu, cần để ý.** Việc mở phiếu phải gửi đúng Agent sửa được lỗi đó. Lỗi do mẫu của AIPSO (`stack-packs`)
-không Agent nào sửa được; nay chỉ tốn 1 vòng, phân loại hẳn là việc còn mở ở L-04.
+không Agent nào sửa được; từ L-07 không mở phiếu cho loại lỗi này nữa.
+
+---
+
+## L-07 · Lỗi do mẫu của AIPSO bị gửi phiếu cho Thiết kế module (05/12/2026)
+
+**Triệu chứng.** G3 trượt vì lỗi của chính AIPSO (vd. L-03), phiếu gửi Thiết kế module; Agent chạy lại không đổi gì,
+tốn vòng rồi dừng chờ người dùng.
+
+**Nguyên nhân gốc.** `scaffoldTask` (`packages/core/src/team/agents/build.ts`) gửi mọi lỗi Validator (trừ chữ mơ hồ
+của REQUIREMENTS.md) cho Thiết kế module, kể cả lỗi tham chiếu/anchor giữa các tài liệu khung do mẫu stack-pack và bộ
+ghép PROMPT/TASKS sinh ra, thứ không Agent nào sửa được.
+
+**Cách sửa.** `isAipsoTemplateError` (check `prompt`, `prompt-anchor`, `prompt-tham-chiếu`): không mở phiếu, không tính
+vào lỗi G3, ghi thành cảnh báo có nhãn `[lỗi mẫu AIPSO]` trong `design/scaffold.json` (M4 "ghi chú của Validator") và
+khối cảnh báo đầu `BAO-CAO-KHUNG.md` để người dùng báo nhóm phát triển. CLI/golden (`validatePackage`) vẫn coi là lỗi,
+nên lỗi mẫu vẫn bị chặn ở `npm run golden` và test khi phát triển.
+
+**Test.** `agents/team.test.ts` "lỗi do mẫu của AIPSO…": chép stack-packs ra thư mục tạm, chèn anchor sai vào
+PROCESS.md.eta; kiểm không có phiếu từ Dựng khung, G3 đạt, cảnh báo và báo cáo có nhãn.
+
+**Cùng kiểu, cần để ý.** Thêm loại kiểm mới trong `validate.ts` thì quyết định ngay: Agent nào sửa được (gửi phiếu
+đúng Agent sở hữu) hay lỗi của AIPSO (thêm vào `isAipsoTemplateError`). Đừng để rơi vào nhánh mặc định "gửi Thiết kế module".
