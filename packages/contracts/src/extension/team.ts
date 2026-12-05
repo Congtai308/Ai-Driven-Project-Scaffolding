@@ -112,6 +112,18 @@ export const TaskView = z.object({
 });
 export type TaskView = z.infer<typeof TaskView>;
 
+/** Một dòng "Vừa xong" ở M3: việc xong, làm lại, phiếu mở, kết quả cổng. */
+export const RecentItem = z.object({
+  at: IsoDate,
+  kind: z.enum(['done', 'retry', 'ticket', 'gate']),
+  agent: AgentId.nullable(),
+  taskId: z.string().nullable(),
+  detail: z.string(),
+});
+export type RecentItem = z.infer<typeof RecentItem>;
+/** Số dòng "Vừa xong" giữ lại. */
+export const RECENT_MAX = 6;
+
 /** Trạng thái đội Agent để vẽ M3; gộp từ dòng TeamEvent bằng reduceTeam. */
 export const TeamSnapshot = z.object({
   runId: z.string().nullable(),
@@ -132,12 +144,16 @@ export const TeamSnapshot = z.object({
   pauseScreen: z.string().nullable(),
   /** Hết hạn mức gói Claude: giờ mở lại (ISO), extension tự chạy tiếp lúc đó. Bản cũ không có. */
   pauseResumeAt: IsoDate.nullable().default(null),
+  /** Giờ bắt đầu lần chạy (M3: thời gian đã chạy). */
+  startedAt: IsoDate.nullable().default(null),
+  /** M3 "Vừa xong", mới nhất trước. */
+  recent: z.array(RecentItem).default([]),
 });
 export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
 export function emptySnapshot(): TeamSnapshot {
   const steps: StepStates = { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' };
-  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, pauseReason: null, pauseDetail: null, pauseScreen: null, pauseResumeAt: null };
+  return { runId: null, status: 'idle', steps, tasks: {}, tickets: [], gates: {}, tokens: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, pauseReason: null, pauseDetail: null, pauseScreen: null, pauseResumeAt: null, startedAt: null, recent: [] };
 }
 
 const NO_TOKENS = { tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };
@@ -145,6 +161,9 @@ const NO_TOKENS = { tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };
 /** Hàm thuần: trả snapshot mới, không sửa snapshot đầu vào. */
 export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
   const next: TeamSnapshot = { ...s, runId: e.runId, tasks: { ...s.tasks }, tickets: [...s.tickets], gates: { ...s.gates }, steps: { ...s.steps } };
+  const note = (r: Omit<RecentItem, 'at'>) => {
+    next.recent = [{ at: e.at, ...r }, ...(s.recent ?? [])].slice(0, RECENT_MAX);
+  };
   const patch = (id: string, p: Partial<TaskView>) => {
     const cur = next.tasks[id];
     if (cur) next.tasks[id] = { ...cur, ...p };
@@ -152,6 +171,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
   switch (e.kind) {
     case 'run.start':
       next.status = 'running';
+      next.startedAt = e.at;
       next.pauseReason = null;
       next.pauseDetail = null;
       next.pauseScreen = null;
@@ -170,15 +190,20 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'task.done':
       patch(e.taskId, { state: 'done', durationMs: e.durationMs });
+      note({ kind: 'done', agent: next.tasks[e.taskId]?.agent ?? null, taskId: e.taskId, detail: '' });
       break;
     case 'task.fail':
       patch(e.taskId, { state: 'failed' });
       break;
     case 'retry':
       patch(e.taskId, { state: 'retrying', attempt: e.attempt, level: e.level });
+      note({ kind: 'retry', agent: next.tasks[e.taskId]?.agent ?? null, taskId: e.taskId, detail: `lần ${e.attempt}: ${e.reason.slice(0, 160)}` });
       break;
     case 'gate':
-      if (e.gateId) next.gates[e.gateId] = e.passed;
+      if (e.gateId) {
+        next.gates[e.gateId] = e.passed;
+        note({ kind: 'gate', agent: null, taskId: e.taskId, detail: `${e.gateId} ${e.passed ? 'đạt' : 'trượt'}` });
+      }
       break;
     case 'call':
       next.tokens = s.tokens + e.tokensIn + e.tokensOut;
@@ -193,6 +218,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'ticket.open':
       next.tickets = [...next.tickets.filter((t) => t.id !== e.ticket.id), e.ticket];
+      note({ kind: 'ticket', agent: e.ticket.fromAgent, taskId: null, detail: `${e.ticket.title.slice(0, 160)} → ${e.ticket.toAgent}` });
       break;
     case 'ticket.close':
       next.tickets = next.tickets.map((t) => (t.id === e.ticketId ? { ...t, status: 'closed' } : t));

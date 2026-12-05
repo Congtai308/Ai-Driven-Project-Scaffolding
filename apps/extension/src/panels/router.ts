@@ -21,7 +21,7 @@ export type RouteDeps = {
   setKey: () => void | Promise<void>;
   /** Gửi dữ liệu của màn vừa mở (M0 danh sách dự án, M1 trạng thái form, M7 usage, M9 AI). */
   screenData: (screen: ScreenId) => void | Promise<void>;
-  projectAction: (id: string, action: ProjectAction) => void | Promise<void>;
+  projectAction: (id: string, action: ProjectAction, screen?: 'M2' | 'M3' | 'M11') => void | Promise<void>;
   m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   saveLimits: (limits: UsageLimits) => void | Promise<void>;
@@ -77,7 +77,7 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'projects.action':
       if (NEEDS_TRUST.has(msg.action) && !trusted(d)) return;
-      await d.projectAction(msg.id, msg.action);
+      await d.projectAction(msg.id, msg.action, msg.screen);
       return;
     case 'm1.pickDir':
     case 'm1.pickDocs':
