@@ -70,7 +70,7 @@ export function activate(context: vscode.ExtensionContext): void {
         await screenData('M7');
       },
       screenData: (sc) => screenData(sc, reply),
-      projectAction: (id, action) => projectAction(id, action),
+      projectAction: (id, action, sc) => projectAction(id, action, sc),
       m1: (action) => m1Pick(action, reply),
       createProject: (draft) => createFromDraft(draft, reply),
       saveLimits: (l) => saveLimits(l),
@@ -323,9 +323,16 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
     }
   };
-  const projectAction = async (id: string, action: string) => {
+  const projectAction = async (id: string, action: string, sc?: 'M2' | 'M3' | 'M11') => {
     const entry = await registry.get(id);
     if (!entry) return;
+    // Mở màn duyệt của dự án (M0 "Duyệt chức năng", "Duyệt kiến trúc"…): chọn dự án, không chạy đội Agent.
+    if (action === 'review') {
+      activeDir = entry.dir;
+      open(sc ?? 'M3');
+      await postView();
+      return;
+    }
     if (action === 'open') await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(entry.dir), { forceNewWindow: true });
     else if (action === 'remove') await registry.remove(id);
     else if (action === 'relocate') {

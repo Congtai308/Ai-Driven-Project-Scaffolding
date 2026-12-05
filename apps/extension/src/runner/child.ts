@@ -116,6 +116,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     };
     const steps = { ...project.steps };
     // Có cấu hình AI thì nối cầu nối AI; mỗi lời gọi một dòng calls.jsonl (NFR-04).
+    let pauseScreen: string | null = null;
     const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
     const res = await runTeam({
       llm,
@@ -130,6 +131,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });
+        if (e.kind === 'pause') pauseScreen = e.screen ?? null;
         if (e.kind === 'step') {
           steps[e.step] = e.state;
           const snapshot = { ...project!, steps: { ...steps } };
@@ -142,7 +144,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       },
     });
     await queue;
-    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut, pauseReason: res.pauseReason });
+    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut, pauseReason: res.pauseReason, pauseScreen });
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {

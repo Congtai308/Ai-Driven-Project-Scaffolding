@@ -67,3 +67,48 @@ describe('renderTeam', () => {
     for (const a of ['run.demo', 'run.pause', 'run.resume']) expect(html).toContain(`data-action="${a}"`);
   });
 });
+
+describe('renderTeam theo mockup M3', () => {
+  const t = (agent: string, step: string, state: string, over = {}) => ({ agent, step, state, attempt: 1, level: 'normal', durationMs: 42_000, tokensIn: 1000, tokensOut: 200, calls: 1, cacheHits: 0, ...over }) as TeamSnapshot['tasks'][string];
+
+  it('gộp việc theo Agent: avatar, @handle, dòng trạng thái, thanh tiến độ; nút chạy lại và log tắt kèm lý do', () => {
+    const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'extract-P01': t('extract', 'analyze', 'skipped'), 'extract-P02': t('extract', 'analyze', 'done'), propose: t('spec', 'analyze', 'running', { attempt: 2 }) } };
+    const html = renderTeam(s);
+    expect(html.match(/<li class="agent"/g)).toHaveLength(2);
+    expect(html).toMatch(/data-agent="extract"[\s\S]*Xong · 2 việc · 1 đã có, bỏ qua/);
+    expect(html).toMatch(/data-agent="spec"[\s\S]*Đang làm <code>propose<\/code> · lần 2/);
+    expect(html).toContain('@spec');
+    expect(html).toContain('class="av-badge work"');
+    expect(html).toMatch(/disabled title="Chưa có: chạy lại riêng một Agent"/);
+    expect(html).not.toContain('style=');
+  });
+
+  it('thanh 4 bước có cổng chính; ô của bước Build ghi "chưa có"; Vừa xong theo tên Agent', () => {
+    const s: TeamSnapshot = {
+      ...emptySnapshot(), status: 'running', gates: { G1: true }, steps: { analyze: 'done', design: 'running', scaffold: 'pending', build: 'pending' },
+      recent: [{ at: '2026-12-05T07:00:00.000Z', kind: 'done', agent: 'domain', taskId: 'domain', detail: '' }],
+    };
+    const html = renderTeam(s);
+    expect(html).toMatch(/Phân tích yêu cầu<\/b> · <span class="">G1 đạt/);
+    expect(html).toContain('@domain xong <code>domain</code>');
+    expect(html).toContain('Ngân sách còn');
+    expect(html).toContain('chưa có');
+    expect(html).toContain('data-action="run.pause"');
+  });
+
+  it('chờ duyệt kiến trúc (M3d): các mẫu chấm điểm, Kiến trúc đã chọn, nút Duyệt và chạy tiếp; ô hỏi lại tắt (chưa có)', () => {
+    const architecture = {
+      pattern: 'modular-monolith', scores: [{ pattern: 'modular-monolith', score: 2, reasons: ['mỗi module một thư mục'] }, { pattern: 'mvc-layered', score: 1, reasons: ['ít module'] }],
+      modules: [{ id: 'menu', name: 'Xem menu', requirements: ['R01'], entities: ['ENT-01'], dependsOn: [] }], roadmap: [], contractHash: '8a3b59c306f33ab0',
+    };
+    const s = { ...emptySnapshot(), status: 'paused' as const, pauseReason: 'review' as const, pauseScreen: 'M3' };
+    const html = renderTeam(s, { name: 'Quán <cà phê>', runMode: 'review', architecture } as unknown as Parameters<typeof renderTeam>[1]);
+    expect(html).toContain('Quán &lt;cà phê&gt;');
+    expect(html).toContain('Chờ bạn duyệt');
+    expect(html).toContain('data-action="design.approve"');
+    expect(html).toContain('Kiến trúc đã chọn');
+    expect(html).toMatch(/class="option on"[\s\S]*Modular monolith/);
+    expect(html).toMatch(/<input type="text" disabled/);
+    expect(html).toContain('8a3b…ab0');
+  });
+});
