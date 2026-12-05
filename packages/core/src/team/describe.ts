@@ -45,7 +45,7 @@ function loopSection(): string {
 |---|---|
 ${levelRows()}
 
-7. Sửa tại nguồn: phiếu mở gửi một việc đã xong thì việc đó chạy lại với phiếu trong phản hồi, các việc phía sau chạy lại nếu đầu vào đổi. Mỗi việc nhận tối đa ${MAX_TICKET_ROUNDS} vòng phiếu; hết vòng mà còn phiếu \`critical\` thì tạm dừng để người dùng quyết.
+7. Sửa tại nguồn: phiếu mở gửi một việc đã xong thì việc đó chạy lại với phiếu trong phản hồi, các việc phía sau chạy lại nếu đầu vào đổi. Mỗi việc nhận tối đa ${MAX_TICKET_ROUNDS} vòng phiếu, tính cả vòng đã dùng ở lần chạy trước kể từ lần chốt M2 (Chạy tiếp không mở vòng mới). Hết vòng: phiếu thường được ghi nhận (đóng, \`resolution: accepted\`); phiếu \`critical\` thì tạm dừng để người dùng quyết ở chế độ Có điểm duyệt (bấm Chạy tiếp là chấp nhận), hoặc ghi nhận rồi đi tiếp ở chế độ Agent tự quyết.
 8. Gặp 429: chờ theo thời gian lỗi báo (mặc định ${RATE_LIMIT_WAIT_MS / 1000} giây), giảm số việc song song đi 1 (tối thiểu 1), không tính lần thử.
 9. AI không dùng được (chưa cài hoặc chưa đăng nhập Claude Code, sai API key, model không dùng được, model từ chối): tạm dừng ngay, không tính lần thử, báo người dùng cần làm gì; sửa xong bấm Chạy tiếp.
 10. Gọi AI qua cầu nối: model theo Settings \`aipso.models.<agent>\` và gói nhanh; nấc \`stronger-model\` và \`split\` dùng model cấp kế tiếp trong bảng năng lực; cùng model, phiên bản prompt và đầu vào thì dùng lại kết quả trong cache (không tốn token); đầu ra bị cắt thì tính là trượt lần thử; mỗi lời gọi ghi một dòng \`runs/<id>/calls.jsonl\` (model, phiên bản prompt, token, không có nội dung prompt).
