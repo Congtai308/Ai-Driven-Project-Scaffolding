@@ -40,6 +40,17 @@ describe('Dashboard (M8): số liệu thật từ .aipso', () => {
     expect(v.byAgent).toEqual([{ agent: 'build', tokens: 6700 }, { agent: 'design', tokens: 800 }, { agent: 'spec', tokens: 350 }]);
     expect(v.runs.map((r) => r.runId)).toEqual(['20261206-020000-bbbb', '20261206-010000-aaaa']);
     expect(v.runs[0]).toMatchObject({ project: 'cafe', status: 'done', minutes: 30, tokens: 3400, pauseReason: null });
+    // Theo dự án: task, G4, lần chạy cuối; kết quả các lần chạy; việc cần xử lý (G4 trượt).
+    expect(v.perProject).toEqual([{ id: 'id-cafe', name: 'cafe', steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 2, tokens: 4000, minutes: 40, tasksDone: 2, tasksTotal: 3, g4Passed: 1, g4Total: 2, lastRunAt: '2026-12-06T02:00:00.000Z', lastStatus: 'done' }]);
+    expect(v.runStats).toEqual({ done: 1, paused: 1, failed: 0, running: 0, byReason: { review: 1 } });
+    expect(v.issues).toEqual([{ tone: 'neg', title: 'Module orders trượt G4', detail: 'Sau 0 vòng sửa; bấm Build tiếp ở Tổng quan để làm lại', projectId: 'id-cafe', project: 'cafe', action: 'build' }]);
+  });
+
+  it('lần chạy cuối lỗi hoặc dừng chờ duyệt thành việc cần xử lý, lỗi xếp trước', async () => {
+    const a = await project('cafe');
+    await put(join(a.dir, '.aipso', 'runs', '20261206-030000-cccc', 'run.json'), { id: '20261206-030000-cccc', startedAt: '2026-12-06T03:00:00.000Z', finishedAt: '2026-12-06T03:01:00.000Z', status: 'paused', fromStep: 'design', tokensIn: 1, tokensOut: 1, pauseReason: 'review' });
+    const v = await readDashboard([a], null);
+    expect(v.issues.map((i) => [i.tone, i.title, i.action])).toEqual([['neg', 'Module orders trượt G4', 'build'], ['blue', 'Chờ bạn duyệt', 'review']]);
   });
 
   it('chọn một dự án thì chỉ tính dự án đó; dự án chưa chạy thì số liệu rỗng, thời gian null', async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderGithub } from './github-view.js';
 
 const now = new Date('2026-12-05T08:10:00.000Z');
-const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false }, checks: [], scan: null, busy: null, error: null, notice: null };
+const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false, repoName: null, topics: [], branch: null }, checks: [], scan: null, busy: null, error: null, notice: null };
 const git = { branch: 'main', branches: [{ name: 'main', commits: 3, merged: true, current: true }, { name: 'mod/menu', commits: 2, merged: true, current: false }], commits: [{ hash: '9f2e1ab', subject: 'chore: khung <project>', at: '2026-12-05T08:00:00.000Z' }], dirty: 0, remote: null };
 
 describe('renderGithub (M5)', () => {
@@ -30,7 +30,7 @@ describe('renderGithub (M5)', () => {
     expect(h).toContain('Đã ghép vào main');
     expect(h).toContain('chore: khung &lt;project&gt;');
     expect(h).toContain('gh repo clone nhom4/quan-ca-phe-aipso');
-    expect(h).toMatch(/aria-checked="true"[^>]*title="Luôn bật: repo AIPSO tạo ra luôn là private"/);
+    expect(h).toMatch(/Repo riêng tư[\s\S]*?Luôn bật/);
     expect(h).toContain('Story');
     expect(h).not.toMatch(/data-ptab="story"[^>]*disabled/);
     expect(h).not.toContain('style=');
@@ -47,11 +47,11 @@ describe('renderGithub (M5)', () => {
 
 describe('renderGithub: công tắc thật, kiểm theo nhánh, khung rõ', () => {
   it('công tắc tự đẩy và đẩy nhánh module bấm được, đúng trạng thái; commit sau mỗi task luôn bật', () => {
-    const h = renderGithub({ ...base, git, options: { autoPush: true, pushModuleBranches: false } }, now);
+    const h = renderGithub({ ...base, git, options: { ...base.options, autoPush: true } }, now);
     expect(h).toMatch(/<button type="button" class="switch on" role="switch" aria-checked="true" data-gh-opt="autoPush"/);
     expect(h).toMatch(/<button type="button" class="switch" role="switch" aria-checked="false" data-gh-opt="pushModuleBranches"/);
     expect(h).toContain('Commit sau mỗi task');
-    expect(h).not.toContain('aria-disabled="true" title="Chưa có');
+    expect(h).not.toContain('title="Chưa có');
   });
 
   it('bảng Nhánh: worker và kết quả G4 thật; nhánh đã ghép rồi xóa vẫn hiện; các khối có khung', () => {
@@ -65,6 +65,29 @@ describe('renderGithub: công tắc thật, kiểm theo nhánh, khung rõ', () =
     expect(h).toContain('G4 trượt');
     expect(h).toContain('mod/orders');
     expect(h).toContain('Đã ghép, đã xóa nhánh');
-    expect(h.match(/<section class="card/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(h.match(/<section class="box/g)!.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('renderGithub: khối Kho và Lần đẩy gần nhất (mockup v2)', () => {
+  const record = { owner: 'nhom4', name: 'quan-ca-phe-aipso', url: 'https://github.com/nhom4/quan-ca-phe-aipso', pushedAt: '2026-12-05T08:00:00.000Z', commit: '9f2e1ab', branch: 'main' };
+  it('chưa đẩy: đổi được tên repo, chọn nhánh chính trong các nhánh không phải mod/*, topics mặc định hiện sẵn; nút Lưu', () => {
+    const h = renderGithub({ ...base, git }, now);
+    expect(h).toMatch(/<input[^>]*name="repoName"[^>]*value="quan-ca-phe-aipso"(?![^>]*disabled)/);
+    expect(h).toMatch(/<select[^>]*name="branch"[^>]*><option value="main" selected>main<\/option><\/select>/);
+    expect(h).toContain('name="topics"');
+    expect(h).toContain('aipso-generated');
+    expect(h).toContain('data-gh="config"');
+    expect(h).toContain('Chưa đẩy lần nào');
+  });
+  it('đã đẩy: tên repo khóa kèm lý do; topics đã lưu hiện thành chip (escape); khối Lần đẩy gần nhất có lúc, nhánh, commit, quét', () => {
+    const h = renderGithub({ ...base, git, record, options: { ...base.options, topics: ['cafe', 'react'] }, scan: { ok: true, findings: [] } }, now);
+    expect(h).toMatch(/name="repoName"[^>]*disabled/);
+    expect(h).toContain('Đã tạo repo, đổi tên trên GitHub');
+    expect(h).toContain('value="cafe, react"');
+    expect(h).toContain('<span class="chip blue">cafe</span>');
+    expect(h).toContain('Lần đẩy gần nhất');
+    expect(h).toContain('main · 9f2e1ab');
+    expect(h).toContain('0 phát hiện');
   });
 });

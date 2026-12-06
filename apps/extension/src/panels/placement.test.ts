@@ -30,6 +30,11 @@ describe('renderHtml', () => {
     expect(withMark).toContain('data-mark="vscode-webview://abc/media/aipso-mark.png"');
     expect(html).not.toContain('data-mark');
   });
+  it('thư mục media cho avatar Agent (data-media), không có thì không ghi', () => {
+    const withMedia = renderHtml({ cspSource: 'vscode-webview://abc', nonce: 'N', scriptUri: 's', styleUri: 'c', screen: 'M3', mediaUri: 'vscode-webview://abc/media' });
+    expect(withMedia).toContain('data-media="vscode-webview://abc/media"');
+    expect(html).not.toContain('data-media');
+  });
   it('không tải gì từ mạng', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
@@ -69,6 +74,9 @@ function deps(trusted = true) {
     openFile: (f) => { calls.push(`file:${f}`); },
     saveOptions: (o) => { calls.push(`opts:${o.runMode}:${o.workers}:${o.buildAfterScaffold}`); },
     sidebarCommand: (c) => { calls.push(`side:${c}`); },
+    ghConfig: (c) => { calls.push(`ghcfg:${c.repoName ?? '-'}:${c.topics.join(',')}:${c.branch ?? '-'}`); },
+    settings: (p) => { calls.push(`set:${p.key}:${'value' in p ? String(p.value) : ''}`); },
+    openSettingsJson: () => { calls.push('settingsJson'); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
@@ -232,5 +240,17 @@ describe('tab dự án, công tắc GitHub, khung bên', () => {
     expect(no.calls[0]).toMatch(/^error:/);
     expect(no.calls[1]).toMatch(/^error:/);
     expect(no.calls[2]).toBe('file:PROMPT.md');
+  });
+  it('M12 Cài đặt ghi Settings không cần Workspace Trust; M5 Kho ghi vào dự án nên cần', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'settings.set', patch: { key: 'model', agent: 'build', value: 'claude-opus-5-5' } }, d);
+    await routeMessage({ type: 'settings.set', patch: { key: 'workers', value: 2 } }, d);
+    await routeMessage({ type: 'settings.openJson' }, d);
+    await routeMessage({ type: 'gh.config', repoName: 'a-aipso', topics: ['react'], branch: 'main' }, d);
+    expect(calls.slice(0, 3)).toEqual(['set:model:claude-opus-5-5', 'set:workers:2', 'settingsJson']);
+    expect(calls[3]).toMatch(/^error:.*Workspace Trust/);
+    const t = deps(true);
+    await routeMessage({ type: 'gh.config', repoName: 'a-aipso', topics: ['react'], branch: 'main' }, t.d);
+    expect(t.calls).toEqual(['ghcfg:a-aipso:react:main']);
   });
 });

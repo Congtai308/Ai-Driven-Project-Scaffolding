@@ -14,6 +14,36 @@ export const DashboardRun = z.object({
 });
 export type DashboardRun = z.infer<typeof DashboardRun>;
 
+const StepState = z.enum(['pending', 'running', 'done', 'paused', 'failed']);
+
+/** Một dòng bảng "Theo dự án" trên Dashboard. */
+export const DashboardProjectRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  steps: z.object({ analyze: StepState, design: StepState, scaffold: StepState, build: StepState }),
+  runs: Int,
+  tokens: Int,
+  minutes: z.number().nonnegative().nullable(),
+  tasksDone: Int,
+  tasksTotal: Int,
+  g4Passed: Int,
+  g4Total: Int,
+  lastRunAt: z.string().nullable(),
+  lastStatus: z.enum(['running', 'done', 'paused', 'failed']).nullable(),
+});
+export type DashboardProjectRow = z.infer<typeof DashboardProjectRow>;
+
+/** Một việc cần xử lý trên Dashboard; action cho biết nút đi đâu. */
+export const DashboardIssue = z.object({
+  tone: z.enum(['neg', 'warn', 'blue']),
+  title: z.string(),
+  detail: z.string(),
+  projectId: z.string().nullable(),
+  project: z.string().nullable(),
+  action: z.enum(['review', 'resume', 'env', 'usage', 'build']).nullable(),
+});
+export type DashboardIssue = z.infer<typeof DashboardIssue>;
+
 /**
  * Dashboard (M8): chỉ số thật của các dự án trên máy (không có số minh họa). Chỉ số chưa đo được thì null
  * (vd. chưa build, chưa có lời gọi tính tiền theo token).
@@ -42,6 +72,14 @@ export const DashboardView = z.object({
   /** Token theo Agent: lời gọi AI (calls.jsonl) + phiên Claude Code của Build Agent. */
   byAgent: z.array(z.object({ agent: z.string(), tokens: Int })),
   runs: z.array(DashboardRun),
+  /** Từng dự án: bước, lần chạy, token, task, G4, lần chạy cuối. */
+  perProject: z.array(DashboardProjectRow).default([]),
+  /** Việc cần xử lý, nặng trước: lần chạy lỗi, chờ duyệt, phiếu còn lại, G4 trượt, thiếu môi trường, chạm hạn mức. */
+  issues: z.array(DashboardIssue).default([]),
+  /** Kết quả các lần chạy (mọi lần, không chỉ 12 lần gần nhất) và lý do dừng. */
+  runStats: z.object({ done: Int, paused: Int, failed: Int, running: Int, byReason: z.record(z.string(), Int) }).default({ done: 0, paused: 0, failed: 0, running: 0, byReason: {} }),
+  /** Môi trường và hạn mức tháng (extension điền); null khi chưa kiểm. */
+  health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;
 
@@ -52,8 +90,26 @@ export const StoryEvent = z.object({
   title: z.string(),
   detail: z.string(),
   tone: z.enum(['pos', 'neg', 'warn', 'blue', 'muted']),
+  /** Lần chạy chứa mốc này (null: không gắn được lần chạy nào). */
+  runId: z.string().nullable().default(null),
+  /** Mốc đội Agent dừng chờ bạn (duyệt, phiếu còn lại, bạn bấm Tạm dừng). */
+  needsYou: z.boolean().default(false),
 });
 export type StoryEvent = z.infer<typeof StoryEvent>;
+
+/** Một lần chạy trên Story (M6): số thứ tự, thời gian, kết quả. */
+export const StoryRun = z.object({
+  id: z.string(),
+  /** Lần chạy thứ mấy của dự án (1 = đầu tiên). */
+  n: z.number().int().positive(),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable(),
+  status: z.enum(['running', 'done', 'paused', 'failed']),
+  pauseReason: z.string().nullable(),
+  minutes: z.number().nonnegative().nullable(),
+  tokens: Int,
+});
+export type StoryRun = z.infer<typeof StoryRun>;
 
 /** Story (M6): dòng thời gian thật của một dự án, mới nhất trước, kèm tóm tắt và giả định Agent tự quyết. */
 export const StoryView = z.object({
@@ -62,5 +118,7 @@ export const StoryView = z.object({
   events: z.array(StoryEvent),
   /** Dòng giả định trong DECISIONS.md của khung (Agent tự quyết thay vì hỏi). */
   assumptions: z.array(z.string()),
+  /** Các lần chạy, mới nhất trước; mốc gắn vào lần chạy qua runId. */
+  runs: z.array(StoryRun).default([]),
 });
 export type StoryView = z.infer<typeof StoryView>;

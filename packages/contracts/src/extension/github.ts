@@ -28,6 +28,12 @@ export const GithubOptions = z.object({
   autoPush: z.boolean().default(false),
   /** Đẩy cả nhánh mod/<module> còn trên máy (chế độ song song) cùng nhánh chính. */
   pushModuleBranches: z.boolean().default(false),
+  /** Khối Kho: tên repo tự đặt cho lần đẩy đầu (giữ đuôi -aipso), null = <slug>-aipso. */
+  repoName: z.string().regex(/^[a-z0-9][a-z0-9-]{0,43}-aipso$/).nullable().default(null),
+  /** Topics của repo (chữ thường, số, "-"); rỗng = bộ mặc định của AIPSO. */
+  topics: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,49}$/)).max(20).default([]),
+  /** Nhánh đẩy làm nhánh chính; null = nhánh đang đứng của khung. */
+  branch: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/).nullable().default(null),
 });
 export type GithubOptions = z.infer<typeof GithubOptions>;
 export const GITHUB_OPTIONS_PATH = 'input/github-options.json';

@@ -26,14 +26,18 @@ describe('renderProjects', () => {
 
   it('lọc theo trạng thái và tìm theo tên (không phân biệt dấu, hoa thường)', () => {
     const list = [p({ name: 'Quán Cà Phê Online' }), p({ id: 'b', name: 'Đặt lịch phòng khám', status: 'paused' })];
-    expect(renderProjects(list, { filter: 'paused', query: '' }, now)).not.toContain('Quán Cà Phê Online');
-    const found = renderProjects(list, { filter: 'all', query: 'dat lich' }, now);
-    expect(found).toContain('Đặt lịch phòng khám');
-    expect(found).not.toContain('Quán Cà Phê Online');
+    // Danh sách chính chỉ còn thẻ khớp lọc (cột phải "Cần bạn", "Hoạt động" vẫn tóm tắt mọi dự án).
+    const cards = (h: string) => [...h.matchAll(/<article class="pcard"[\s\S]*?<\/article>/g)].map((m) => m[0]);
+    const paused = cards(renderProjects(list, { filter: 'paused', query: '' }, now));
+    expect(paused).toHaveLength(1);
+    expect(paused[0]).toContain('Đặt lịch phòng khám');
+    const found = cards(renderProjects(list, { filter: 'all', query: 'dat lich' }, now));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('Đặt lịch phòng khám');
   });
 
-  it('một dòng: tên, thư mục, chip trạng thái, 4 đoạn tiến độ, thời gian tương đối, nút việc tiếp và Mở thư mục', () => {
-    const html = renderProjects([p({ status: 'paused', next: 'Chạy tiếp', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' }, lastRun: { id: 'r', status: 'paused', at: '2026-12-04T01:00:00.000Z', tokens: 26800 } })], { filter: 'all', query: '' }, now);
+  it('dạng bảng, một dòng: tên, thư mục, chip trạng thái, 4 đoạn tiến độ, thời gian tương đối, nút việc tiếp và Mở thư mục', () => {
+    const html = renderProjects([p({ status: 'paused', next: 'Chạy tiếp', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' }, lastRun: { id: 'r', status: 'paused', at: '2026-12-04T01:00:00.000Z', tokens: 26800 } })], { filter: 'all', query: '', layout: 'table' }, now);
     expect(html).toContain('D:\\projects\\quan-ca-phe');
     expect(html).toContain('Tạm dừng');
     expect(html.match(/class="seg /g)).toHaveLength(4);
@@ -56,7 +60,7 @@ describe('renderProjects', () => {
   });
 
   it('chờ bạn duyệt (M2/M3/M11): chip xanh đúng màn, liên kết mở màn duyệt (không chạy), đếm vào "Chờ bạn"', () => {
-    const html = renderProjects([p({ status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '' }, now);
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '', layout: 'table' }, now);
     expect(html).toContain('Chờ bạn duyệt kiến trúc');
     expect(html).toMatch(/data-action="review"[^>]*data-review="M3"[^>]*>Duyệt kiến trúc/);
     expect(html).toMatch(/data-filter="waiting"[^>]*>Chờ bạn <b>1<\/b>/);
@@ -64,14 +68,36 @@ describe('renderProjects', () => {
   });
 
   it('khung giống mockup: tiêu đề, nút Dự án mới, cột Model và 4 nút bàn giao tắt kèm lý do, dòng quy mô, tên mở thư mục', () => {
-    const html = renderProjects([p({ detail: '6 module · 18 requirement' })], { filter: 'all', query: '' }, now);
+    const html = renderProjects([p({ detail: '6 module · 18 requirement' })], { filter: 'all', query: '', layout: 'table' }, now);
     expect(html).toContain('<h1>Tất cả dự án</h1>');
     expect(html).toContain('data-action="new"');
-    expect(html).toContain('Web · GitHub · ZIP · HDSD');
+    // Tiêu đề bàn giao và 4 nút dùng chung lưới 4 ô: chữ nằm thẳng trên icon.
+    expect(html).toContain('<span class="ho-grid ho-head"><span>Web</span><span>GitHub</span><span>ZIP</span><span>HDSD</span></span>');
+    expect(html).toContain('Việc tiếp theo');
     expect((html.match(/<button type="button" class="ic sm" disabled title="Chưa có/g) ?? []).length).toBe(4);
     expect(html).toContain('6 module · 18 requirement');
     expect(html).toMatch(/class="name" data-action="open"/);
     expect(html).toMatch(/data-filter="web"[^>]*disabled/);
+    expect(html).not.toContain('style=');
+  });
+  it('dạng thẻ (mặc định): 4 bước có nhãn, nguồn, cách chạy, số liệu tổng, GitHub đã đẩy bấm được; cột phải Cần bạn, Hoạt động, Theo bước; sắp xếp', () => {
+    const stats = { createdAt: '2026-12-01T00:00:00.000Z', runs: 4, tokens: 1_133_884, tasksDone: 11, tasksTotal: 11, g4Passed: 4, g4Total: 4, source: { kind: 'knowledge' as const, label: 'Bán hàng <đồ uống>' }, runMode: 'auto' as const, github: 'nhom4/quan-aipso' };
+    const list = [p({ status: 'done', stats, lastRun: { id: 'r', status: 'done', at: '2026-12-04T01:00:00.000Z', tokens: 5 } }), p({ id: 'b', name: 'Bé', status: 'paused', pauseReason: 'review', pauseScreen: 'M2' })];
+    const html = renderProjects(list, { filter: 'all', query: '' }, now);
+    expect(html.match(/<article class="pcard"/g)).toHaveLength(2);
+    expect(html).toContain('<ol class="pstep"');
+    expect(html).toContain('Bán hàng &lt;đồ uống&gt;');
+    expect(html).toContain('Agent tự quyết');
+    expect(html).toContain('1,1 tr');
+    expect(html).toContain('11 / 11');
+    expect(html).toMatch(/data-action="github" data-id="[^"]+" title="Đã đẩy: nhom4\/quan-aipso/);
+    expect(html).toContain('Cần bạn xử lý');
+    expect(html).toContain('Hoạt động gần đây');
+    expect(html).toContain('Dự án theo bước');
+    expect(html).toMatch(/data-layout="cards" aria-pressed="true"/);
+    // Cần bạn trước: dự án chờ duyệt xếp trên dự án đã xong.
+    const byStatus = renderProjects(list, { filter: 'all', query: '', sort: 'status' }, now);
+    expect(byStatus.indexOf('<article class="pcard" data-tone="blue"')).toBeLessThan(byStatus.indexOf('<article class="pcard" data-tone="pos"'));
     expect(html).not.toContain('style=');
   });
 });

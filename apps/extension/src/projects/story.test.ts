@@ -39,6 +39,12 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     expect(v.events.find((e) => e.title === 'Module orders đạt G4')!.detail).toContain('abcdef1');
     expect(v.assumptions).toEqual(['Giờ mở cửa: 07:00–21:00']);
     expect(v.summary.tasksDone).toBe(1);
+    // Lần chạy mới nhất trước, đánh số theo thứ tự bắt đầu; mốc build gắn vào lần chạy chứa nó; dừng chờ duyệt là "cần bạn".
+    expect(v.runs.map((r) => [r.id, r.n, r.status])).toEqual([['r2', 2, 'done'], ['r1', 1, 'paused']]);
+    expect(v.runs[0]!.minutes).toBe(20);
+    expect(v.events.find((e) => e.title === 'Module orders đạt G4')!.runId).toBe('r2');
+    expect(v.events.find((e) => e.title === 'Cổng G1 đạt')!.runId).toBe('r1');
+    expect(v.events.filter((e) => e.needsYou).map((e) => e.title)).toEqual(['Tạm dừng: chờ bạn duyệt']);
   });
 
   it('thư mục không có dự án AIPSO: null', async () => {

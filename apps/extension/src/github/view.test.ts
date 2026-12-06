@@ -44,7 +44,7 @@ describe('buildGithubView: công tắc và kết quả kiểm theo nhánh', () =
     await mkdir(join(dir, 'cafe'));
     await writeFile(join(dir, 'cafe', 'README.md'), '# x');
     await initRepo(join(dir, 'cafe'));
-    expect((await buildGithubView(dir, memo)).options).toEqual({ autoPush: false, pushModuleBranches: false });
+    expect((await buildGithubView(dir, memo)).options).toEqual({ autoPush: false, pushModuleBranches: false, repoName: null, topics: [], branch: null });
     await store.writeJson('input/github-options.json', { autoPush: true, pushModuleBranches: false });
     const part = (p: string, branch: string | null, passed: boolean) => ({ meta: { ...meta, owner: 'build' }, data: { part: p, tasks: ['T04'], commit: 'abcdef1234', rounds: 1, g4: { passed, steps: [], hdsdMissing: [] }, mode: branch ? 'parallel' : 'sequential', branch, reverted: [], assumptions: [], tokensIn: 1, tokensOut: 1 } });
     await store.writeJson('modules/orders/module.json', part('orders', 'mod/orders', true));

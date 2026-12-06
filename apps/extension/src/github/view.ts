@@ -30,25 +30,26 @@ export interface GithubMemo {
 
 /** Dữ liệu M5 cho dự án đang làm. */
 export async function buildGithubView(dir: string | null, memo: GithubMemo): Promise<GithubView> {
-  const base = { git: null, record: null, repoName: null, options: { autoPush: false, pushModuleBranches: false }, checks: [] as BranchCheck[], ...memo };
+  const base = { git: null, record: null, repoName: null, options: GithubOptions.parse({}), checks: [] as BranchCheck[], ...memo };
   if (!dir) return { project: null, ...base };
   const k = await khungOf(dir);
   const project = { name: k.name, slug: k.slug, khungDir: k.khungDir };
   if (!k.khungDir) return { project, ...base };
+  const options = await readGithubOptions(dir);
   return {
     project,
     ...base,
     git: await readRepo(k.khungDir).catch(() => null),
     record: await new AipsoStore(dir).readJson(STORE_PATHS.github, GithubRecord).catch(() => null),
-    options: await readGithubOptions(dir),
+    options,
     checks: await branchChecks(dir),
-    repoName: k.slug ? repoName(k.slug) : null,
+    repoName: options.repoName ?? (k.slug ? repoName(k.slug) : null),
   };
 }
 
 /** Công tắc Cấu hình GitHub của dự án (mặc định tắt). */
 export async function readGithubOptions(dir: string): Promise<GithubOptions> {
-  return (await new AipsoStore(dir).readJson(GITHUB_OPTIONS_PATH, GithubOptions).catch(() => null)) ?? { autoPush: false, pushModuleBranches: false };
+  return (await new AipsoStore(dir).readJson(GITHUB_OPTIONS_PATH, GithubOptions).catch(() => null)) ?? GithubOptions.parse({});
 }
 
 /** Kết quả kiểm các phần build có nhánh riêng (chế độ song song): cột Worker, Kiểm tra của bảng Nhánh. */

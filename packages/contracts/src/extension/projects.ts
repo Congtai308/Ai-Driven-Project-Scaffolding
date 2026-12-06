@@ -42,6 +42,24 @@ export const ProjectSummary = z.object({
   /** Lý do tạm dừng và màn cần mở của lần chạy gần nhất (M0: "Chờ bạn duyệt kiến trúc"…). */
   pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review']).nullable().optional(),
   pauseScreen: z.string().nullable().optional(),
+  /** Số liệu tổng của dự án cho M0 (thẻ dự án); dự án mất thư mục thì null. */
+  stats: z
+    .object({
+      createdAt: IsoDate,
+      runs: z.number().int().nonnegative(),
+      tokens: z.number().int().nonnegative(),
+      tasksDone: z.number().int().nonnegative(),
+      tasksTotal: z.number().int().nonnegative(),
+      g4Passed: z.number().int().nonnegative(),
+      g4Total: z.number().int().nonnegative(),
+      /** Nguồn đầu vào: tài liệu yêu cầu (số file) hoặc loại hệ thống của bộ tri thức. */
+      source: z.object({ kind: z.enum(['docs', 'knowledge']), label: z.string() }).nullable(),
+      runMode: z.enum(['auto', 'review']).nullable(),
+      /** Repo GitHub đã đẩy (owner/name), chưa đẩy thì null. */
+      github: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ProjectSummary = z.infer<typeof ProjectSummary>;
 

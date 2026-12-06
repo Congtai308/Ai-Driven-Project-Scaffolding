@@ -1,4 +1,4 @@
-import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
+import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type SettingsPatch, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
 
 type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
@@ -41,6 +41,11 @@ export type RouteDeps = {
   openFile: (path: string) => void | Promise<void>;
   /** Tab Cấu hình: lưu cách chạy (ghi .aipso/input/run-options.json, cần Workspace Trust). */
   saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean }) => void | Promise<void>;
+  /** M5 Kho: tên repo, topics, nhánh chính (ghi .aipso/input/github-options.json, cần Workspace Trust). */
+  ghConfig: (c: { repoName: string | null; topics: string[]; branch: string | null }) => void | Promise<void>;
+  /** M12 Cài đặt: ghi Settings aipso.* phạm vi người dùng (không đụng workspace nên không cần Workspace Trust). */
+  settings: (patch: SettingsPatch) => void | Promise<void>;
+  openSettingsJson: () => void | Promise<void>;
   /** Khung bên: mở Cài đặt hoặc trợ giúp. */
   sidebarCommand: (cmd: 'settings' | 'help') => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
@@ -150,6 +155,16 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'gh.option':
       if (!trusted(d)) return;
       await d.ghOption(msg.key, msg.value);
+      return;
+    case 'gh.config':
+      if (!trusted(d)) return;
+      await d.ghConfig({ repoName: msg.repoName, topics: msg.topics, branch: msg.branch });
+      return;
+    case 'settings.set':
+      await d.settings(msg.patch);
+      return;
+    case 'settings.openJson':
+      await d.openSettingsJson();
       return;
     case 'project.options':
       if (!trusted(d)) return;

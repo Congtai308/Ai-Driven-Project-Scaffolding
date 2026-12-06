@@ -38,12 +38,37 @@ const P: Record<string, string> = {
   chat: '<path d="M4.5 18.5l1.2-3.6A7.5 7.5 0 1 1 9 18.2z"/>',
   loop: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
   box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  chev: '<path d="M7 10l5 5 5-5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>',
+  zap: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  coin: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  monitor: '<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20.5h6M12 16.5v4"/>',
+  upload: '<path d="M12 20V9M7.5 13.5L12 9l4.5 4.5M5 4h14"/>',
+  reset: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>',
 };
 
 export type IconName = keyof typeof P;
 
 /** Biểu tượng nét (stroke = màu chữ hiện tại). */
 export const icon = (name: string, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${P[name] ?? ''}</svg>`;
+
+/**
+ * Agent có ảnh avatar (media/agents/<id>.png): 9 ảnh bộ agent-avatars-9 + 4 ảnh vẽ cùng phong cách (orchestrator, extract, fix, build).
+ * Agent lạ dùng hình vẽ SVG.
+ */
+export const PHOTO_AGENTS: ReadonlySet<string> = new Set(['orchestrator', 'extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'scaffold', 'fix', 'build', 'validator']);
+let mediaBase: string | null = null;
+/** main.ts gọi một lần với data-media của trang (URI webview của thư mục media/); null = chỉ dùng SVG (test, xem trước). */
+export function setMediaBase(base: string | null): void {
+  mediaBase = base ? base.replace(/\/+$/, '') : null;
+}
 
 /** [màu áo, màu nền, tóc] theo mockup. */
 const AV: Record<string, [string, string, string]> = {
@@ -82,6 +107,13 @@ export type AvatarState = 'work' | 'done' | 'off' | '';
 
 /** Avatar Agent; state: work (vòng đang làm + ba chấm), done (dấu tích), off (mờ, không chạy). size theo px, chỉ 20/24/28/44. */
 export function avatar(agent: string, size: 20 | 24 | 28 | 44 = 44, state: AvatarState = ''): string {
+  if (mediaBase && PHOTO_AGENTS.has(agent)) {
+    const badge = state === 'done'
+      ? '<span class="av-badge done"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></span>'
+      : state === 'work' ? '<span class="av-badge work"><i></i><i></i><i></i></span>' : '';
+    const src = `${mediaBase}/agents/${agent}.png`.replace(/"/g, '%22');
+    return `<span class="av av-${size} photo${state ? ` ${state}` : ''}" aria-hidden="true"><img src="${src}" alt="" width="${size}" height="${size}">${badge}</span>`;
+  }
   const [hue, tint, hair] = AV[agent] ?? AV.validator!;
   const acc = ACC[agent]?.(hue) ?? '';
   const ring = state === 'work' ? `<circle cx="32" cy="32" r="30.5" fill="none" stroke="${hue}" stroke-width="2.6" stroke-dasharray="48 144" stroke-linecap="round" transform="rotate(-40 32 32)"/>` : '';

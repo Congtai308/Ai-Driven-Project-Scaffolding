@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>AIPSO extension – mockup</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--chrome:#f8f8f8;--chrome-bd:#e5e5e5;--chrome-tx:#3b3b3b;--frame:#f2f6f6;--sheet:#fff;--raised:#f4f6f8;--border:#dcdfe3;--rule:#e8eaed;--control:#bcc1c6;--text:#131416;--text2:#2b2d30;--muted:#4b4e52;--blue:#0a5cab;--blue-strong:#08447f;--blue-soft:#eaf1f9;--orange:#c4560c;--orange-strong:#a84708;--pos:#1e7b4f;--pos-soft:#e3f3ea;--neg:#c4242a;--neg-soft:#fbe7e8;--warn:#92400e;--warn-soft:#fdf1dc;--sel:#e3e9e9;--hero:#26282b}
+body.dark{--chrome:#181818;--chrome-bd:#2b2b2b;--chrome-tx:#cccccc;--frame:#181818;--sheet:#1f1f1f;--raised:#262729;--border:#3a3d41;--rule:#2f3134;--control:#55595e;--text:#e8e9ea;--text2:#d4d6d8;--muted:#a7abb0;--blue:#5aa5ec;--blue-strong:#8cc1f2;--blue-soft:#1c2b3b;--orange:#e07a32;--orange-strong:#f08f4a;--pos:#55c38d;--pos-soft:#1d3327;--neg:#f07178;--neg-soft:#3a2224;--warn:#e3a640;--warn-soft:#3a2f1c;--sel:#2a2d2e;--hero:#111214}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;height:1000px;overflow:hidden;font:14px/1.45 "IBM Plex Sans","Segoe UI",sans-serif;color:var(--text);background:var(--sheet);-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:30px 1fr 22px}
+.mono{font-family:"IBM Plex Mono",Consolas,monospace}.num{font-variant-numeric:tabular-nums}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.title{background:var(--chrome);border-bottom:1px solid var(--chrome-bd);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--chrome-tx);position:relative}
+.title .menu{position:absolute;left:14px;display:flex;gap:16px}
+.win{display:grid;grid-template-columns:48px 264px 1fr;min-height:0}
+.act{background:var(--chrome);border-right:1px solid var(--chrome-bd);display:flex;flex-direction:column;align-items:center;padding-top:6px;color:#8a8a8a}
+.act span{width:48px;height:46px;display:flex;align-items:center;justify-content:center}
+.act span svg.i{width:22px;height:22px;stroke-width:1.5}
+.act span.on{border-left:2px solid var(--blue)}
+.act img{width:26px;height:26px}
+/* khung bên: giống thanh bên của web */
+.side{background:var(--frame);border-right:1px solid var(--chrome-bd);display:flex;flex-direction:column;padding:0 12px 12px;min-height:0}
+.side .cap{height:34px;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.brand{display:flex;align-items:center;gap:8px;margin:2px 0 14px}
+.brand img{width:34px;height:34px}
+.wm{display:flex;align-items:center;gap:3px;font:700 15px/1 "IBM Plex Sans";letter-spacing:.03em}
+.wm b{color:#fff;padding:5px 6px;border-radius:5px;transform:skew(-8deg)}
+.wm .a{background:#08589A}.wm .p{background:#E8661A;margin-top:-8px}.wm .s{background:#0F9149}
+.newrow{display:flex;gap:8px;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 14px;border-radius:6px;border:1px solid var(--control);background:var(--sheet);color:var(--text);font:500 13.5px "IBM Plex Sans";white-space:nowrap}
+.btn.pri{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.btn.blue{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.btn.danger{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 55%,transparent)}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.btn.ic{width:34px;padding:0}
+.btn.ic.sm{width:30px}
+.btn.dis{opacity:.45}
+.nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:14px}
+.nav a .r{margin-left:auto;font-size:12px;color:var(--muted)}
+.nav a .r.g{color:var(--pos)}
+.nav a.on{background:var(--sel);font-weight:600}
+.kbd{font:500 10.5px "IBM Plex Mono";border:1px solid var(--border);border-radius:4px;padding:1px 4px;color:var(--muted)}
+.sl{font-size:12px;color:var(--muted);margin:14px 0 6px;padding-left:2px}
+.rp{display:flex;align-items:center;gap:9px;height:30px;padding:0 4px;font-size:13.5px}
+.rp .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.rp .s{font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.stack{display:flex}.stack>*{margin-right:-7px}
+.quota{margin-top:auto;font-size:12px;color:var(--muted)}
+.qbar{height:4px;border-radius:2px;background:var(--rule);margin:6px 0 12px}.qbar b{display:block;height:100%;width:25%;background:var(--blue);border-radius:2px}
+.me{display:flex;align-items:center;gap:10px;font-size:13px}
+.me .av{width:30px;height:30px;border-radius:50%;background:var(--raised);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--muted)}
+/* editor */
+.ed{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--sheet)}
+.tabs{height:35px;background:var(--chrome);border-bottom:1px solid var(--chrome-bd);display:flex;flex:none}
+.tab{display:flex;align-items:center;gap:7px;padding:0 14px;font-size:13px;color:#7a7a7a;border-right:1px solid var(--chrome-bd)}
+.tab img{width:15px;height:15px}
+.tab.on{background:var(--sheet);color:var(--text);border-top:2px solid var(--blue)}
+.view{padding:26px 32px;overflow:hidden;flex:1;min-height:0}
+.status{background:var(--chrome);border-top:1px solid var(--chrome-bd);display:flex;align-items:center;gap:18px;padding:0 12px;font-size:12px;color:var(--chrome-tx)}
+.status .st-a{display:flex;align-items:center;gap:5px}
+.status svg.i{width:13px;height:13px}
+/* nội dung */
+.hd{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
+.hd h1{font-size:22px;font-weight:600;line-height:1.25;display:flex;align-items:center;gap:10px}
+.hd .sub{color:var(--text2);margin-top:4px;font-size:14px}
+.hd .acts{margin-left:auto;display:flex;gap:8px;flex:none}
+h2{font-size:16px;font-weight:600;margin-bottom:10px}
+.mu{color:var(--muted)}.small{font-size:12.5px}.b{font-weight:600}
+.cols{display:grid;gap:28px;align-items:start}.cols>*{min-width:0}
+.card{border:1px solid var(--border);border-radius:8px;padding:16px 18px;background:var(--sheet)}
+.panel{background:var(--raised);border-radius:8px;padding:16px 18px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:500;background:var(--raised);color:var(--text2);white-space:nowrap}
+.chip.pos{background:var(--pos-soft);color:var(--pos)}.chip.blue{background:var(--blue-soft);color:var(--blue)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.neg{background:var(--neg-soft);color:var(--neg)}
+.pill{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--border);border-radius:999px;font-size:13.5px;background:var(--sheet)}
+.pill.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
+.pill b{font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-size:12.5px;font-weight:600;color:var(--text2);text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:11px 10px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.bar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden}.bar b{display:block;height:100%;background:var(--blue);border-radius:3px}
+.bar.pos b{background:var(--pos)}
+.inp{border:1px solid var(--control);border-radius:6px;height:40px;padding:0 12px;display:flex;align-items:center;background:var(--sheet);font-size:15px}
+.lab{font-weight:600;font-size:14px;margin-bottom:6px}
+.seg{display:flex;align-items:center;border:1px solid var(--control);border-radius:6px;height:36px}
+.seg span{width:34px;text-align:center}.seg b{width:28px;text-align:center;font-weight:600}
+.tg{width:36px;height:20px;border-radius:10px;background:var(--blue);position:relative;flex:none}.tg::after{content:"";position:absolute;right:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+.tg.off{background:var(--control)}.tg.off::after{right:auto;left:3px}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:14px}
+.kv+.kv{border-top:1px solid var(--rule)}
+.ptabs{display:flex;gap:26px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.ptabs span{padding:0 0 9px;color:var(--text2);font-size:14px}.ptabs span.on{color:var(--text);font-weight:600;border-bottom:2px solid var(--blue)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+.steps .s{font-size:13.5px}.steps .s .ln{height:4px;border-radius:2px;background:var(--rule);margin-bottom:7px;overflow:hidden}.steps .s .ln b{display:block;height:100%;background:var(--pos)}
+.steps .s.run .ln b{background:var(--blue)}
+.code{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.ok{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}.blue{color:var(--blue)}
+a.lk{color:var(--blue);text-decoration:underline;font-size:13.5px}
+/* v2: khung rõ cho mọi thành phần */
+.view{padding:22px 28px}
+.box{border:1px solid var(--border);border-radius:10px;background:var(--sheet);box-shadow:0 1px 2px rgba(16,24,40,.05);min-width:0;overflow:visible}
+body.dark .box{box-shadow:none;border-color:#43474c}
+.box>.bh{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);font-weight:600;font-size:14px;background:color-mix(in srgb,var(--raised) 55%,var(--sheet));border-radius:10px 10px 0 0;min-height:44px}
+.box>.bh>svg.i{color:var(--blue)}
+.box>.bh .r{margin-left:auto;display:flex;align-items:center;gap:8px;font-weight:400}
+.box>.bb{padding:14px 16px}
+.box.accent{border-color:var(--orange);box-shadow:0 0 0 1px color-mix(in srgb,var(--orange) 35%,transparent)}
+.box.accent>.bh{background:color-mix(in srgb,var(--orange) 9%,var(--sheet))}.box.accent>.bh>svg.i{color:var(--orange)}
+.kpis{display:grid}
+.kpi{padding:12px 16px;border-left:1px solid var(--rule)}.kpi:first-child{border-left:0}
+.kpi .l{font-size:12.5px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:600;line-height:1.3}.kpi .s{font-size:12px;color:var(--muted)}
+.foot{display:flex;align-items:center;gap:8px;padding:10px 16px;font-size:13px;color:var(--text2);border-top:1px solid var(--rule)}
+.sel{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;height:30px;padding:0 8px 0 10px;border:1px solid var(--control);border-radius:6px;background:var(--sheet);font-size:13px;font-weight:500}
+.sel.open{border-color:var(--blue);box-shadow:0 0 0 2px color-mix(in srgb,var(--blue) 25%,transparent)}
+.dd{position:absolute;left:10px;top:44px;z-index:5;width:330px;background:var(--sheet);border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
+.dd .o{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;font-size:13px}.dd .o.on{background:var(--blue-soft);color:var(--blue)}
+.dd .o:first-child{border-bottom:1px solid var(--rule);border-radius:0;margin-bottom:2px}
+table.mt th{background:var(--raised);font-size:12px;padding:8px 12px}table.mt td{padding:7px 12px}
+table.mt tr.grp td{background:color-mix(in srgb,var(--raised) 60%,var(--sheet));font-size:12px;font-weight:600;color:var(--muted);padding:5px 12px;text-transform:uppercase;letter-spacing:.03em}
+table.mt tr.tot td{font-weight:600;border-bottom:0}
+table.mt tbody tr:last-child td{border-bottom:0}
+.snav{border:1px solid var(--border);border-radius:10px;padding:6px;background:var(--sheet);align-self:start}
+.snav a{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:6px;font-size:13.5px;color:var(--text)}
+.snav a.on{background:var(--blue-soft);color:var(--blue);font-weight:600;box-shadow:inset 2px 0 0 var(--blue)}
+.rc{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:8px;padding:9px 12px}
+.rc.on{border-color:var(--blue);background:var(--blue-soft)}
+.rd{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--control);flex:none;display:inline-block;position:relative}
+.rc.on .rd{border-color:var(--blue)}.rc.on .rd::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--blue)}
+.pc{border:1px solid var(--border);border-radius:8px;padding:10px 12px}.pc.on{border:2px solid var(--blue);background:var(--blue-soft);padding:9px 11px}
+.seg2{display:inline-flex;border:1px solid var(--control);border-radius:7px;padding:2px;gap:2px;background:var(--raised)}
+.seg2 span{padding:4px 11px;border-radius:5px;font-size:13px;white-space:nowrap}.seg2 span.on{background:var(--sheet);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.grpbox{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.grpbox .gh{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--raised);font-size:13.5px}
+.grpbox:not(.closed) .gh{border-bottom:1px solid var(--rule)}
+.ar{display:flex;align-items:center;gap:12px;padding:8px 12px}.ar+.ar{border-top:1px solid var(--rule)}
+.mchip{font:500 11px "IBM Plex Mono",monospace;border:1px solid var(--border);border-radius:4px;padding:0 5px;color:var(--muted);margin-left:4px}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.kv2{font-size:20px;font-weight:600}
+.ev{display:flex;align-items:center;gap:9px;padding:7px 0}.ev+.ev{border-top:1px solid var(--rule)}
+.mod{display:flex;align-items:center;gap:10px;padding:8px 0}.mod+.mod{border-top:1px solid var(--rule)}
+.fl{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}.fl+.fl{border-top:1px solid var(--rule)}.fl svg.i{color:var(--muted)}
+.th{border:1px solid var(--border);border-radius:6px;background:#fbf7f2;overflow:hidden;flex:none}.th i{display:block;height:34px;border-radius:3px;background:#efe4d6}
+.cm{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13.5px}.cm+.cm{border-top:1px solid var(--rule)}
+.opt{display:flex;align-items:center;gap:12px;padding:9px 0}.opt+.opt{border-top:1px solid var(--rule)}
+.se{display:flex;align-items:center;gap:10px;height:36px}.se+.se{border-top:1px solid var(--rule)}
+.sic{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--control);display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
+.sic.pos{border-color:var(--pos);color:var(--pos)}.sic.warn{border-color:var(--warn);color:var(--warn)}.sic.blue{border-color:var(--blue);color:var(--blue)}
+.dec{display:flex;gap:10px;padding:8px 0}.dec+.dec{border-top:1px solid var(--rule)}
+.chart{display:flex;align-items:flex-end;gap:8px;height:190px;border-bottom:1px solid var(--border)}
+.cb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%}
+.cb b{display:block;width:70%;max-width:28px;background:var(--blue);border-radius:4px 4px 0 0}
+.cb>span:last-child{position:relative;top:22px;height:0;font-size:11px}
+.fld{margin-bottom:12px}.fld .inp{height:34px;font-size:14px;gap:8px}
+.lab.small{font-size:12.5px;margin-bottom:4px}
+.steps{margin-bottom:12px}
+.chart{margin-bottom:22px}
+
+</style></head>
+<body>
+<div class="title"><div class="menu"><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Terminal</span></div><span id="wt">quan-ca-phe — Visual Studio Code</span><span id="sw"></span></div>
+<div class="win">
+  <div class="act" id="act"></div>
+  <div class="side" id="side"></div>
+  <div class="ed"><div class="tabs" id="tabs"></div><div class="view" id="view"></div></div>
+</div>
+<div class="status" id="status"></div>
+<script>
+const [S, MODE, SHOT] = (location.hash.slice(1) || 'M12').split('-');
+addEventListener('hashchange', () => location.reload());
+if (MODE === 'dark') document.body.classList.add('dark');
+const P = {
+  plus:'<path d="M12 5v14M5 12h14"/>', search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  chart:'<path d="M4 4v16h16M8 16v-5M12 16V8M16 16v-8"/>', folder:'<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+  users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.6a3.2 3.2 0 0 1 0 6.2M18 14.8c2 .6 3 2.4 3 5.2"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', branch:'<circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="7.5" r="2"/><path d="M6 7.5v9M18 9.5c0 4.5-6 4-12 7"/>',
+  gauge:'<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4-5"/>', cpu:'<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/>',
+  shield:'<path d="M12 3l7 3v6c0 4.2-3 7.4-7 9-4-1.6-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.8.7-.8 1.4M12 16.5h.01"/>',
+  pause:'<path d="M9 6v12M15 6v12"/>', refresh:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', term:'<path d="M5 8l4 4-4 4M12 17h7"/>',
+  rocket:'<path d="M9.5 14.5l-3-3c1.2-4.5 5.3-8.5 12.5-8.5 0 7.2-4 11.3-8.5 12.5z"/><path d="M6.5 11.5L4 11l3-3.5h3.5M12.5 17.5L13 20l3.5-3v-3.5M7 17c-1.5 1.5-2 4-2 4s2.5-.5 4-2"/><circle cx="15" cy="9" r="1.6"/>',
+  cloud:'<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9a4.5 4.5 0 0 1 .5 9.5"/><path d="M12 12.5V20M9 15l3-3 3 3"/>',
+  down:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>', file:'<path d="M6.5 3h8l4 4v14h-12z"/><path d="M14.5 3v4h4M9.5 13h5M9.5 16.5h5"/>',
+  copy:'<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V5a1.5 1.5 0 0 0-1.5-1.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h3.5"/>',
+  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  more:'<circle cx="6" cy="12" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="18" cy="12" r=".8"/>', ext:'<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5.5a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5v-13a.5.5 0 0 1 .5-.5H10"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', alert:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>', trash:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>', play:'<path d="M8 5.5v13l10-6.5z"/>',
+  files:'<path d="M8 3.5h7l4 4V17H8z"/><path d="M5 7v13.5h10"/>', git:'<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6.5c5 0 8 1.5 8 3.5"/>',
+  run:'<path d="M7 5v14l11-7z"/>', ext2:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  db:'<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  chat:'<path d="M4.5 18.5l1.2-3.6A7.5 7.5 0 1 1 9 18.2z"/>', loop:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', box:'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+};
+const ic = (n, s) => `<svg class="i" viewBox="0 0 24 24" ${s ? `style="width:${s}px;height:${s}px"` : ''}>${P[n]}</svg>`;
+const AV = {
+  lead:['#1b6c80','#dcecef','M21 26c0-8 5-12 11-12s11 4 11 12c-3-3-6-5-11-5s-8 2-11 5z'],
+  spec:['#2f70bb','#e2ecf8','M21 27c-1-9 5-14 11-14 7 0 12 5 11 14-2-5-6-7-11-7-6 0-9 2-11 7z'],
+  design:['#b4235a','#f8e3ea','M21 30c0-6 2-9 5-10h12c3 1 5 4 5 10-1-3-3-5-5-5H26c-2 0-4 2-5 5z'],
+  scaffold:['#a86f0c','#f6ecd6','M21 30c0-3 1-5 2-6h18c1 1 2 3 2 6-2-2-4-3-11-3s-9 1-11 3z'],
+  build:['#1e7b4f','#dff1e7','M22 27c0-7 4-11 10-11s10 4 10 11c-3-3-6-4-10-4s-7 1-10 4z'],
+  test:['#4b4e52','#ebedee','M21 27c0-8 5-13 11-13s11 5 11 13c-2-4-6-6-11-6s-9 2-11 6z'],
+  extract:['#0e7c86','#dcf0f1','M21 28c0-8 4-13 11-13s11 5 11 13c-3-4-6-5-11-5s-8 1-11 5z'],
+  domain:['#7a4b2a','#f1e6dc','M21 26c0-7 5-12 11-12s11 5 11 12c-2-2-5-4-11-4s-9 2-11 4z'],
+  accept:['#5b7d1e','#e8f0d9','M22 28c0-8 4-12 10-12s10 4 10 12c-2-4-5-5-10-5s-8 1-10 5z'],
+  critic:['#b42318','#f8e1df','M21 27c0-9 5-13 11-13s11 4 11 13c-3-5-6-6-11-6s-8 1-11 6z'],
+  arch:['#5a3ea8','#ebe5f7','M21 27c0-8 5-13 11-13s11 5 11 13c-3-4-6-5-11-5s-8 1-11 5z'],
+  ux:['#c2366e','#fae3ec','M20 30c0-10 5-16 12-16s12 6 12 16c-1-5-4-9-12-9s-11 4-12 9z'],
+  fix:['#9a4a0a','#fbe9dc','M22 27c0-7 4-11 10-11s10 4 10 11c-3-3-6-4-10-4s-7 1-10 4z'],
+};
+function av(k, size = 40, st = '') {
+  const [hue, tint, hair] = AV[k];
+  const acc = {
+    lead:`<path d="M20 28a12 12 0 0 1 24 0" fill="none" stroke="#131416" stroke-width="2.6" stroke-linecap="round"/><rect x="17.5" y="26" width="5" height="8" rx="2" fill="#131416"/><rect x="41.5" y="26" width="5" height="8" rx="2" fill="#131416"/><path d="M20 33c0 5 4 7 8 7" fill="none" stroke="#131416" stroke-width="1.8" stroke-linecap="round"/>`,
+    spec:`<circle cx="27.5" cy="29" r="3.6" fill="none" stroke="#131416" stroke-width="1.8"/><circle cx="36.5" cy="29" r="3.6" fill="none" stroke="#131416" stroke-width="1.8"/><path d="M31.1 29h1.8" stroke="#131416" stroke-width="1.8"/>`,
+    design:`<path d="M20 24c0-8 6-12 12-12s12 4 12 12z" fill="${hue}"/><rect x="19" y="22" width="26" height="4" rx="2" fill="#131416" opacity=".85"/><circle cx="32" cy="11.5" r="2.5" fill="${hue}"/>`,
+    scaffold:`<path d="M19 25a13 11 0 0 1 26 0z" fill="#e0a526"/><rect x="16" y="24" width="32" height="3.4" rx="1.7" fill="#c48a12"/><rect x="30.5" y="14" width="3" height="10" rx="1" fill="#c48a12"/>`,
+    build:`<path d="M19 33c-1-12 5-19 13-19s14 7 13 19c-2-6-6-9-13-9s-11 3-13 9z" fill="${hue}"/><rect x="22" y="47" width="20" height="12" rx="1.5" fill="#131416"/><rect x="24" y="49" width="16" height="8" fill="#2a3a33"/><path d="M26 52h6M26 54.5h9" stroke="#7fd3a8" stroke-width="1.2"/>`,
+    extract:`<rect x="23" y="45" width="18" height="13" rx="1.5" fill="#fff" stroke="#131416" stroke-width="1.6"/><path d="M26 49h12M26 52.5h9M26 55.5h11" stroke="#131416" stroke-width="1.2"/>`,
+    domain:`<rect x="22" y="45" width="20" height="12" fill="#fff" stroke="#131416" stroke-width="1.5"/><path d="M22 49h20M22 53h20M29 45v12M35 45v12" stroke="#131416" stroke-width="1"/>`,
+    accept:`<rect x="24" y="44" width="16" height="15" rx="1.5" fill="#fff" stroke="#131416" stroke-width="1.6"/><path d="M27 49l2 2 3-3M27 54.5l2 2 3-3" fill="none" stroke="#5b7d1e" stroke-width="1.7"/><path d="M34 50h3M34 55.5h3" stroke="#131416" stroke-width="1.2"/>`,
+    critic:`<path d="M41 10h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-4 4v-4h-2a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z" fill="#fff" stroke="#131416" stroke-width="1.6"/><path d="M48 13v6M48 21.6v.4" stroke="#b42318" stroke-width="2.3" stroke-linecap="round"/>`,
+    fix:`<path d="M37 44l9 9" stroke="#131416" stroke-width="3" stroke-linecap="round"/><circle cx="35" cy="42" r="4.5" fill="none" stroke="#131416" stroke-width="2.4"/><path d="M33 37.5l2.5 4" stroke="#fff" stroke-width="2"/>`,
+    arch:`<rect x="21" y="45" width="22" height="13" rx="1" fill="#fff" stroke="#131416" stroke-width="1.5"/><path d="M24 55h6v-4h5v-3h5" fill="none" stroke="#5a3ea8" stroke-width="1.6"/><path d="M21 45l4-3h18" fill="none" stroke="#131416" stroke-width="1.2"/>`,
+    ux:`<circle cx="32" cy="51" r="7.5" fill="#fff" stroke="#131416" stroke-width="1.5"/><circle cx="29" cy="48.5" r="1.6" fill="#e65c0a"/><circle cx="34.5" cy="48" r="1.6" fill="#2f70bb"/><circle cx="36" cy="52.5" r="1.6" fill="#1e7b4f"/><circle cx="30" cy="54" r="1.9" fill="#fff" stroke="#131416" stroke-width="1"/>`,
+    test:`<circle cx="42" cy="40" r="6" fill="#fff" stroke="#131416" stroke-width="2"/><path d="M46.3 44.3l5 5" stroke="#131416" stroke-width="2.6" stroke-linecap="round"/>`,
+  }[k];
+  const ring = st === 'work' ? `<circle cx="32" cy="32" r="30.5" fill="none" stroke="${hue}" stroke-width="2.6" stroke-dasharray="48 144" stroke-linecap="round" transform="rotate(-40 32 32)"/>` : '';
+  const badge = st === 'done' ? `<span style="position:absolute;right:-2px;bottom:-2px;width:${size > 30 ? 16 : 12}px;height:${size > 30 ? 16 : 12}px;border-radius:50%;background:#1e7b4f;border:2px solid var(--sheet);display:flex;align-items:center;justify-content:center"><svg width="8" height="8" viewBox="0 0 12 12"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></span>`
+    : st === 'work' ? `<span style="position:absolute;right:-6px;bottom:-3px;background:var(--sheet);border:1px solid var(--border);border-radius:999px;padding:2px 4px;display:flex;gap:2px">${'<i style="width:3px;height:3px;border-radius:50%;background:var(--text);display:block"></i>'.repeat(3)}</span>` : '';
+  const dim = st === 'off' ? `<span style="position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.55)"></span>` : '';
+  return `<span style="position:relative;display:inline-block;width:${size}px;height:${size}px;flex:none"><svg width="${size}" height="${size}" viewBox="0 0 64 64" style="display:block"><circle cx="32" cy="32" r="30" fill="${tint}"/><path d="M14 60c1-11 8-17 18-17s17 6 18 17" fill="${hue}"/><path d="M27 43l5 6 5-6" fill="none" stroke="#fff" stroke-width="2" opacity=".9"/><circle cx="32" cy="28" r="11" fill="#f1d2b6"/><path d="${hair}" fill="#2a2522"/>${acc}${ring}</svg>${dim}${badge}</span>`;
+}
+
+/* ---------- khung chung ---------- */
+const NAV = [['M8','chart','Tổng quan',''],['M0','folder','Dự án','<span class="r">5</span>'],['M3','users','Đội Agent','<span class="r g">4 đang làm</span>'],['M6','clock','Story',''],['M5','branch','GitHub','<span class="r">3 nhánh</span>'],['M7','gauge','Usage & hạn mức',''],['M2x','cpu','Model AI','']];
+const navOn = { M12:'', M11:'M3', M3a:'M3', M10:'', M2a:'M0', M3d:'M3', M0:'M0', M1:'', M2:'M0', M3:'M3', M4:'M0', M5:'M5', M6:'M6', M7:'M7', M8:'M8', M9:'' }[S];
+document.getElementById('act').innerHTML = `<span>${ic('files')}</span><span>${ic('search')}</span><span>${ic('git')}</span><span>${ic('run')}</span><span>${ic('ext2')}</span><span class="on"><img src="aipso-mark.png" alt="AIPSO"></span>`;
+document.getElementById('side').innerHTML = `
+  <div class="cap"><span>AIPSO</span><span style="display:flex;gap:10px">${ic('refresh',14)}${ic('more',14)}</span></div>
+  <div class="brand"><img src="aipso-mark.png" alt=""><span class="wm"><b class="a">AI</b><b class="p">P</b><b class="s">SO</b></span></div>
+  <div class="newrow"><span class="btn pri" style="flex:1">${ic('plus')} Dự án mới</span><span class="btn ic" aria-label="Tìm">${ic('search')}</span></div>
+  <nav class="nav">${NAV.map(([id, i, t, r]) => `<a class="${id === navOn ? 'on' : ''}">${ic(i, 17)} ${t} ${r}</a>`).join('')}</nav>
+  <div class="sl">Dự án gần đây</div>
+  ${[['Quán Cà Phê Online','Web đang chạy','var(--pos)'],['Đặt lịch phòng khám','Đang chạy','var(--warn)'],['Quản lý thư viện','Chờ bạn duyệt','var(--blue)']].map(([t, s, c]) => `<div class="rp"><i class="dot" style="background:${c}"></i><span class="t">${t}</span><span class="s" style="color:${c}">${s}</span></div>`).join('')}
+  <div class="sl">Đội Agent</div>
+  <div style="display:flex;align-items:center;gap:14px;padding-left:2px"><span class="stack">${av('lead',26,'work')}${av('build',26,'work')}${av('build',26,'work')}${av('design',26)}</span><span class="small mu" style="margin-left:6px">3 / 3 worker</span></div>
+  <div class="quota" style="margin-top:auto">
+    <nav class="nav" style="margin-bottom:10px"><a class="${S === 'M9' ? 'on' : ''}">${ic('shield',17)} Kiểm tra môi trường <span class="r g">${S === 'M9' ? '' : 'Đủ'}</span></a><a class="${S === 'M10' ? 'on' : ''}">${ic('files',17)} Bộ tri thức</a><a class="${S === 'M12' ? 'on' : ''}">${ic('gear',17)} Cài đặt</a><a>${ic('help',17)} Trợ giúp & phím tắt</a></nav>
+    Hạn mức tháng <b style="color:var(--text)">1,24</b> / 5 triệu token<div class="qbar"><b></b></div>
+    <div class="me"><span class="av">TV</span><div><div class="b">Trưởng nhóm</div><div class="small"><i class="dot" style="background:var(--pos)"></i> Claude Code đã kết nối</div></div></div>
+  </div>`;
+const TABS = { M12:'Cài đặt', M11:'Duyệt giao diện', M3a:'Đội Agent', M10:'Bộ tri thức', M2a:'Quán Cà Phê Online', M3d:'Đội Agent', M0:'Dự án', M1:'Dự án mới', M2:'Quán Cà Phê Online', M3:'Đội Agent', M4:'Quán Cà Phê Online', M5:'GitHub', M6:'Story', M7:'Usage & hạn mức', M8:'Dashboard', M9:'Kiểm tra môi trường' };
+const extraTab = { M3d:'requirements.md', M3:'requirements.md', M4:'README.md', M2:'spec.md' }[S];
+document.getElementById('tabs').innerHTML = `<div class="tab on"><img src="aipso-mark.png" alt=""> AIPSO: ${TABS[S]}</div>${extraTab ? `<div class="tab">${ic('file',14)} ${extraTab}</div>` : ''}`;
+const stLine = { M11:'AIPSO: chờ bạn duyệt giao diện', M3a:'AIPSO: bước 1/3 · phân tích yêu cầu', M3d:'AIPSO: chờ bạn duyệt kiến trúc', M2a:'AIPSO: @spec đang hỏi 3 câu', M3:'AIPSO: bước 4/4 · Build 3 module song song', M9:'AIPSO: thiếu Claude Code', M1:'AIPSO: sẵn sàng', M4:'AIPSO: khung project đang chạy' }[S] || 'AIPSO: Quán Cà Phê Online · web đang chạy';
+document.getElementById('status').innerHTML = `<span class="st-a">${ic('git')} main</span><span class="st-a">${ic('rocket')} ${stLine}</span><span style="margin-left:auto">Hạn mức tháng 25%</span><span class="st-a"><i class="dot" style="background:var(--pos)"></i> Claude Code</span>`;
+const V = document.getElementById('view');
+
+/* ---------- màn hình ---------- */
+const stepBar = (n, run) => `<div class="steps">${[['Phân tích yêu cầu','G1 đạt'],['Kiến trúc','G2 đạt'],['Dựng khung','G3 0 lỗi'],['Build đủ chức năng','G4 đạt']].map(([t, g], i) => {
+  const done = i < n, r = i === n && run;
+  return `<div class="s ${r ? 'run' : ''}"><div class="ln"><b style="width:${done ? 100 : r ? 62 : 0}%"></b></div><b>${t}</b> <span class="mu">· ${done ? g : r ? run : 'chờ'}</span></div>`; }).join('')}</div>`;
+
+const SC = {};
+/* ---------- v2 (06/12/2026): khung rõ cho mọi thành phần ---------- */
+Object.assign(P, {
+  chev:'<path d="M7 10l5 5 5-5"/>', lock:'<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/>', zap:'<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>', globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
+  layers:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>', target:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  coin:'<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>', list:'<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  monitor:'<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20.5h6M12 16.5v4"/>', filter:'<path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',
+  upload:'<path d="M12 20V9M7.5 13.5L12 9l4.5 4.5M5 4h14"/>', reset:'<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>',
+});
+const box = (t, i, r, b, st = '', bst = '') => `<section class="box" style="${st}"><div class="bh">${i ? ic(i, 16) : ''}<span>${t}</span>${r ? `<span class="r">${r}</span>` : ''}</div><div class="bb" style="${bst}">${b}</div></section>`;
+const sel = (v, w = 150, open = false) => `<span class="sel${open ? ' open' : ''}" style="width:${w}px"><span>${v}</span>${ic('chev', 14)}</span>`;
+const kpis = (items) => `<div class="kpis" style="grid-template-columns:repeat(${items.length},1fr)">${items.map(([l, v, s, c]) => `<div class="kpi"><div class="l">${l}</div><div class="v num"${c ? ` style="color:${c}"` : ''}>${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('')}</div>`;
+const tg = (on, lock) => lock ? `<span class="chip" style="gap:5px">${ic('lock', 12)} Luôn bật</span>` : `<span class="tg${on ? '' : ' off'}"></span>`;
+const seg2 = (opts, on) => `<span class="seg2">${opts.map((o, i) => `<span class="${i === on ? 'on' : ''}">${o}</span>`).join('')}</span>`;
+const ptabs = (on) => `<div class="ptabs">${['Tổng quan', 'Story', 'GitHub', 'File', 'Cấu hình'].map((t, i) => `<span class="${i === on ? 'on' : ''}">${t}</span>`).join('')}</div>`;
+const gateChips = (gs) => gs.map(([g, st]) => `<span class="chip ${st === 'ok' ? 'pos' : st === 'run' ? 'blue' : ''}">${st === 'ok' ? ic('check', 12) : ''}${g} ${st === 'ok' ? 'đạt' : st === 'run' ? 'đang chạy' : 'chưa'}</span>`).join('');
+
+/* ---------- M12 Cài đặt · AI và model ---------- */
+SC.M12 = () => {
+  const MODELS = { H: ['Haiku 5.5', '0,1 / 0,5'], S: ['Sonnet 5.5', '2 / 10'], O: ['Opus 5.5', '4 / 20'], F: ['Fable 5.2', '8 / 40'] };
+  const groups = [
+    ['Phân tích yêu cầu', [['extract', 'Trích xuất', 'Đọc SRS, PRD, user stories', 'H'], ['spec', 'Spec', 'Hỏi lại, viết requirements', 'S'], ['domain', 'Mô hình nghiệp vụ', 'Vai trò, dữ liệu, quy tắc', 'S'], ['accept', 'Tiêu chí chấp nhận', 'GWT, luồng màn hình', 'S'], ['critic', 'Phản biện', 'Chấm ISO 29148, tìm lỗ hổng', 'O']]],
+    ['Kiến trúc và giao diện', [['arch', 'Kiến trúc', 'Chọn mẫu kiến trúc, viết ADR', 'O', 'open'], ['design', 'Thiết kế module', 'Bảng, API, trang của từng module', 'S'], ['ux', 'UX/UI', 'Vẽ mockup, chọn phong cách', 'S']]],
+    ['Dựng khung và build', [['fix', 'Sửa khung', 'Sửa khung khi G3 chưa đạt', 'S'], ['build', 'Build', 'Viết code theo từng module', 'O', 'own']]],
+  ];
+  const rows = groups.map(([g, list]) => `<tr class="grp"><td colspan="5">${g}</td></tr>` + list.map(([k, n, d, m, f]) => `<tr><td><div style="display:flex;align-items:center;gap:10px">${av(k, 28)}<div style="min-width:0"><div><b>${n}</b> <span class="small mu">@${k}</span></div><div class="small mu ell">${d}</div></div></div></td><td style="position:relative">${sel(MODELS[m][0], 150, f === 'open')}${f === 'open' ? `<div class="dd"><div class="o mu small">Theo gói Cân bằng: Opus 5.5</div>${Object.entries(MODELS).map(([kk, [l, p]], i) => `<div class="o${kk === 'O' ? ' on' : ''}"><span style="width:16px">${kk === 'O' ? ic('check', 14) : ''}</span><span class="b">${l}</span><span class="small mu" style="margin-left:auto">${['nhanh, rẻ', 'cân bằng', 'mạnh', 'mạnh nhất'][i]} · ${p}</span></div>`).join('')}</div>` : ''}</td><td>${f === 'own' ? `<span class="chip blue">Tự đặt</span><span class="btn ic sm" title="Về theo gói" style="height:24px;width:24px;vertical-align:middle;margin-left:4px">${ic('reset', 13)}</span>` : '<span class="chip">Theo gói</span>'}</td><td class="num small" style="color:var(--text2);white-space:nowrap">${MODELS[m][1]}</td><td><span class="chip pos">${ic('check', 12)} Đạt</span></td></tr>`).join('')).join('');
+  return `
+ <div class="hd" style="margin-bottom:12px"><div><h1>Cài đặt</h1><div class="sub">Áp dụng cho mọi dự án trên máy này. Lưu vào Settings của editor (<span class="code">aipso.*</span>), không ghi bí mật vào dự án.</div></div><div class="acts"><span class="btn">${ic('file')} Mở settings.json</span><span class="btn pri">${ic('check')} Lưu thay đổi</span></div></div>
+ <div class="ptabs">${['AI và model', 'Đội Agent', 'Build và worker', 'GitHub', 'Hạn mức', 'Môi trường', 'Giao diện, ngôn ngữ', 'Nâng cao'].map((t, i) => `<span class="${i === 0 ? 'on' : ''}">${t}</span>`).join('')}</div>
+ <div class="cols" style="grid-template-columns:1fr 318px;gap:16px">
+   ${box('Model từng Agent', 'users', `<span class="small mu">giá USD / 1 triệu token (vào / ra)</span><span class="btn sm">${ic('reset', 13)} Đặt lại theo gói</span>`, `
+    <table class="mt"><thead><tr><th>Agent</th><th style="width:172px">Model</th><th style="width:118px">Nguồn</th><th style="width:78px">Giá</th><th style="width:70px">Kiểm</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="foot">${ic('alert', 14)} Phản biện nên khác model với Spec để không tự chấm bài của mình.</div>`, '', 'padding:0')}
+  <div style="display:flex;flex-direction:column;gap:14px">
+    ${box('Nguồn AI', 'zap', '', `
+     <div class="rc on"><i class="rd"></i><div style="flex:1"><div class="b small">Gói Claude trên máy</div><div class="small mu">Claude Code đã đăng nhập · không cần key</div></div></div>
+     <div class="rc"><i class="rd"></i><div style="flex:1"><div class="b small">API key Anthropic</div><div class="small mu">Lưu trong SecretStorage</div></div><span class="btn sm">${ic('key', 13)} Đặt key</span></div>
+     <div style="display:flex;align-items:center;gap:8px;margin-top:2px"><span class="btn sm">${ic('play', 13)} Thử kết nối</span><span class="chip pos">${ic('check', 12)} Kết nối được · 1,2 giây</span></div>`, '', 'display:flex;flex-direction:column;gap:8px')}
+    ${box('Gói nhanh', 'layers', '', [['Tiết kiệm', 'Haiku phân tích, Sonnet build', '≈ 0,9 tr'], ['Cân bằng', 'Opus cho Phản biện, Kiến trúc', '≈ 1,1 tr', 1], ['Mạnh nhất', 'Opus cho thiết kế, UX, build', '≈ 1,3 tr']].map(([t, d, c, on]) => `<div class="rc${on ? ' on' : ''}" style="padding:8px 12px"><i class="rd"></i><div style="flex:1"><div class="b small">${t}</div><div class="small mu">${d}</div></div><span class="small mu num">${c}</span></div>`).join('') + '<div class="small mu">Token ước tính cho đề mẫu chuẩn. Đổi gói thì các Agent "Theo gói" đổi theo, Agent "Tự đặt" giữ nguyên.</div>', '', 'display:flex;flex-direction:column;gap:6px')}
+    ${box('Không dùng model', 'cpu', '', `<div style="display:flex;gap:10px;align-items:center">${av('lead', 26)}${av('scaffold', 26)}${av('test', 26)}<span class="small" style="color:var(--text2)">Agent tổng, Scaffold, Validator chạy bằng code, không tốn token.</span></div>`)}
+  </div>
+ </div>`;
+};
+
+/* ---------- M3 Đội Agent ---------- */
+SC.M3 = () => {
+  const row = (k, n, id, model, line, pct, metric, st, acts = 'pause,refresh,term') => `<div class="ar">${av(k, 34, st)}<div style="flex:1;min-width:0"><div><b>${n}</b> <span class="mu small">@${id}</span> <span class="mchip">${model}</span></div><div class="small mu ell">${line}</div></div><div class="bar${st === 'done' ? ' pos' : ''}" style="width:120px"><b style="width:${pct}%"></b></div><span class="num small" style="width:62px;text-align:right">${metric}</span><span style="display:flex;gap:4px;width:96px;justify-content:flex-end">${acts.split(',').filter(Boolean).map((a) => `<span class="btn ic sm" style="height:28px;width:28px">${ic(a, 14)}</span>`).join('')}</span></div>`;
+  const grp = (t, gate, meta, body, open = true, avs = '') => `<div class="grpbox${open ? '' : ' closed'}"><div class="gh">${ic(open ? 'chev' : 'run', 13)}<b>${t}</b> ${gate}<span class="mu small" style="margin-left:auto">${meta}</span>${avs ? `<span class="stack" style="margin-left:10px">${avs}</span>` : ''}</div>${open ? body : ''}</div>`;
+  return `
+ <div class="hd"><div><h1>Quán Cà Phê Online <span class="chip blue">Đang build</span></h1><div class="sub">Build 2 module song song · 9 / 14 task · còn khoảng 6 phút · cách chạy Agent tự quyết</div></div><div class="acts"><span class="btn">${ic('file')} Xem PROMPT.md</span><span class="btn danger">${ic('pause')} Tạm dừng</span></div></div>
+ <section class="box" style="padding:12px 16px 10px;margin-bottom:14px">${stepBar(3, 'đang build')}<div style="display:flex;gap:6px;margin-top:-10px">${gateChips([['G1', 'ok'], ['G2a', 'ok'], ['G2', 'ok'], ['G3', 'ok'], ['G4', 'run']])}</div></section>
+ <div class="cols" style="grid-template-columns:1fr 316px;gap:16px">
+  ${box('Đội Agent', 'users', `${seg2(['Tất cả 14', 'Đang làm 3', 'Xong 10'], 0)}<span class="small" style="color:var(--text2)">Worker song song</span><span class="seg" style="height:28px"><span>−</span><b>2</b><span>+</span></span>`, `
+   ${grp('Phân tích yêu cầu', '<span class="chip pos">' + ic('check', 12) + 'G1 đạt</span>', '5 Agent · 4 phút · 312 nghìn token', '', false, av('extract', 22, 'done') + av('spec', 22, 'done') + av('domain', 22, 'done') + av('accept', 22, 'done') + av('critic', 22, 'done'))}
+   ${grp('Kiến trúc và giao diện', '<span class="chip pos">' + ic('check', 12) + 'G2 đạt</span>', '3 Agent · 9 phút · 690 nghìn token', '', false, av('arch', 22, 'done') + av('design', 22, 'done') + av('ux', 22, 'done'))}
+   ${grp('Dựng khung project', '<span class="chip pos">' + ic('check', 12) + 'G3 đạt</span>', '117 giây · 6/6 bước', row('scaffold', 'Scaffold', 'scaffold', 'code', 'Xong · 100 file, checklist 39/39, không dùng token', 100, '1 giây', 'done', 'refresh,term') + row('fix', 'Sửa khung', 'fix', 'Sonnet 5.5', 'Không cần sửa · G3 đạt lần đầu', 100, '—', 'done', 'term'))}
+   ${grp('Build đủ chức năng', '<span class="chip blue">G4 đang chạy</span>', '2 / 2 worker · 9 / 14 task', row('lead', 'Agent tổng', 'lead', 'code', 'đã ghép mod/menu · chờ @build-2', 64, '8 phút', 'work') + row('build', 'Build · mod/menu', 'build-1', 'Opus 5.5', 'Đã ghép vào main · 3/3 task · G4 đạt', 100, '3/3 task', 'done', 'refresh,term') + row('build', 'Build · mod/orders', 'build-2', 'Opus 5.5', 'T08 · viết backend/src/modules/orders/orders.service.ts', 58, '4/7 task', 'work') + row('test', 'Tích hợp + HDSD', 'build', 'Opus 5.5', 'Chờ ghép đủ module', 0, 'chờ', 'off', 'term'))}`, '', 'padding:10px;display:flex;flex-direction:column;gap:8px')}
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Chi phí lần chạy', 'coin', '', `<div class="k2"><div><div class="small mu">Token</div><div class="kv2 num">1,42 tr</div></div><div><div class="small mu">Ngân sách còn</div><div class="kv2 num">71%</div></div><div><div class="small mu">Trả về làm lại</div><div class="kv2 num">1</div></div><div><div class="small mu">Bạn can thiệp</div><div class="kv2 num">0</div></div></div><div class="bar" style="margin-top:10px"><b style="width:29%"></b></div><div class="small mu" style="margin-top:5px">Đã dùng 29% ngân sách 5 triệu token của lần chạy</div>`)}
+   ${box('Chất lượng requirement', 'target', '<span class="chip pos">96,1 / 100</span>', [['Đơn nghĩa', 100], ['Đơn nhất', 84.2], ['Truy vết được', 100], ['Đầy đủ', 100]].map(([l, v]) => `<div style="display:flex;align-items:center;gap:10px;padding:5px 0"><span class="small" style="width:96px">${l}</span><div class="bar pos" style="flex:1"><b style="width:${v}%;${v < 90 ? 'background:var(--warn)' : ''}"></b></div><span class="num small" style="width:34px;text-align:right">${String(v).replace('.', ',')}</span></div>`).join('') + '<div class="small mu" style="margin-top:4px">Code chấm theo ISO/IEC/IEEE 29148, ngưỡng 85.</div>')}
+   ${box('Vừa xong', 'clock', '<a class="lk small">Story</a>', [['build', '@build-1 đạt T07 module menu · lint, test pass', '1 phút'], ['lead', '@lead ghép mod/menu vào main · G4 đạt', '2 phút'], ['build', '@build-2 commit 7b21d0f T06 orders', '4 phút'], ['lead', '@lead trả T06 về làm lại: thiếu thông báo lỗi', '6 phút']].map(([k, t, m]) => `<div class="ev">${av(k, 22)}<span class="small" style="flex:1">${t}</span><span class="small mu">${m}</span></div>`).join(''), '', 'padding:6px 14px')}
+  </div>
+ </div>`;
+};
+
+/* ---------- M4 Kết quả (Tổng quan dự án) ---------- */
+SC.M4 = () => {
+  const thumb = (w, h) => `<div class="th" style="width:${w}px;height:${h}px"><div style="height:10px;background:#3b2417"></div><div style="padding:6px;display:grid;grid-template-columns:repeat(${w > 150 ? 4 : 2},1fr);gap:4px">${'<i></i>'.repeat(w > 150 ? 8 : 4)}</div><div style="margin:4px 6px;height:12px;border-radius:3px;background:#d9822b"></div></div>`;
+  return `
+ <div class="hd" style="margin-bottom:12px"><div><h1>Quán Cà Phê Online <span class="chip pos">${ic('check', 12)} G3 đạt</span></h1><div class="sub">Khung project ở <span class="code">D:\\projects\\quan-ca-phe</span> · 19 requirement · 2 module · Validator sạch</div></div><div class="acts"><span class="btn">${ic('folder')} Mở thư mục</span><span class="btn">${ic('file')} PROMPT.md</span><span class="btn">${ic('files')} Báo cáo khung</span><span class="btn ic">${ic('more')}</span></div></div>
+ ${ptabs(0)}
+ <div class="cols" style="grid-template-columns:1fr 340px;gap:16px;margin-bottom:14px;align-items:stretch">
+  ${box('Khung project chạy được', 'box', gateChips([['G1', 'ok'], ['G2', 'ok'], ['G3', 'ok'], ['G4', '']]), kpis([['Requirement', '19'], ['Module', '2'], ['Bảng dữ liệu', '5'], ['API', '10'], ['Trang', '9'], ['File khung', '100']]) + `<div class="foot" style="border-top:1px solid var(--rule)">${ic('alert', 14)} Bước tiếp theo: build đủ chức năng ở khối bên cạnh, hoặc mở PROMPT.md để build bằng Claude Code.</div>`, 'display:flex;flex-direction:column', 'padding:0;flex:1;display:flex;flex-direction:column;justify-content:space-between')}
+  <section class="box accent"><div class="bh">${ic('rocket', 16)}<span>Build đủ chức năng</span></div><div class="bb">
+   <div class="small" style="color:var(--text2);margin-bottom:6px">Cách build</div>${seg2(['Lần lượt', 'Song song (worktree)'], 1)}
+   <div style="display:flex;align-items:center;justify-content:space-between;margin:12px 0"><span class="small" style="color:var(--text2)">Worker</span><span class="seg" style="height:30px"><span>−</span><b>2</b><span>+</span></span></div>
+   <span class="btn pri" style="width:100%">${ic('play', 14)} Build đủ chức năng</span>
+   <div class="small mu" style="margin-top:8px">Ước tính ≈ 14 phút · ≈ 4 triệu token. Mỗi module qua G4 rồi commit; trượt thì hoàn tác.</div></div></section>
+ </div>
+ <div style="display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:14px;margin-bottom:14px">
+  ${box('Kết quả các bước', 'check', '', [['Phân tích · requirements', '19 yêu cầu', ''], ['Kiến trúc · module', '2 module', ''], ['Dựng khung · G3', 'Đạt · 117 giây', 'ok'], ['Build · G4', 'Chưa build', 'mu']].map(([l, v, c]) => `<div class="kv small"><span>${l}</span><b class="${c}">${v}</b></div>`).join(''), '', 'padding:4px 16px')}
+  ${box('Module', 'layers', '<span class="small mu">theo thứ tự phụ thuộc</span>', [['menu', '3 trang · 4 API · MenuItem, Category', 'T04–T06'], ['orders', '4 trang · 6 API · Order, OrderItem', 'T07–T10']].map(([m, d, t]) => `<div class="mod"><span class="code b">mod/${m}</span><span class="small mu" style="flex:1">${d}</span><span class="chip">${t}</span></div>`).join('') + '<div class="small mu" style="margin-top:6px">Nền tảng T01–T03 làm trước, Tích hợp + HDSD làm sau cùng.</div>', '', 'padding:8px 16px')}
+  ${box('Chạy thử khung', 'monitor', '<span class="chip pos">health · db ok</span>', [['Frontend', ':3000', 'Vite 8'], ['Backend', ':4000/api/health', 'NestJS 11'], ['Cơ sở dữ liệu', ':5432', 'PostgreSQL 16']].map(([l, p, v]) => `<div class="kv small"><span>${l} <span class="mu">${v}</span></span><span class="code">${p}</span></div>`).join('') + `<span class="btn sm dis" style="margin-top:8px">${ic('ext', 13)} Mở web (sau khi build)</span>`, '', 'padding:4px 16px 12px')}
+ </div>
+ <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:14px">
+  ${box('Giao diện đã duyệt · Ấm cúng rang xay', 'eye', '<a class="lk small">Xem bản lớn</a>', `<div style="display:flex;gap:12px;align-items:flex-end">${thumb(300, 140)}${thumb(80, 140)}<div class="small" style="color:var(--text2);flex:1">6 trang · máy tính 1440 px và điện thoại 390 px · duyệt lúc 07:44<div style="display:flex;gap:4px;margin-top:8px">${['#3b2417', '#fbf7f2', '#d9822b', '#5b7d1e'].map((c) => `<span style="width:22px;height:14px;border-radius:3px;background:${c};border:1px solid var(--border)"></span>`).join('')}</div></div></div>`)}
+  ${box('Tài liệu khung', 'files', '<a class="lk small">Tab File</a>', [['PROMPT.md', 'Prompt duy nhất để build'], ['docs/TASKS.md', '14 task theo module'], ['docs/REQUIREMENTS.md', '19 requirement'], ['docs/API.md', '10 endpoint'], ['BAO-CAO-KHUNG.md', 'Kết quả G3']].map(([f, d]) => `<div class="fl">${ic('file', 14)}<span class="code">${f}</span><span class="small mu" style="margin-left:auto">${d}</span></div>`).join(''), '', 'padding:6px 16px')}
+ </div>`;
+};
+
+/* ---------- M5 GitHub ---------- */
+SC.M5 = () => `
+ <div class="hd" style="margin-bottom:12px"><div><h1>GitHub <span class="chip">${ic('lock', 12)} Riêng tư</span></h1><div class="sub"><span class="code">truong-nhom/quan-ca-phe-online-aipso</span> · 23 commit · 3 nhánh · đẩy lần cuối 22:10</div></div><div class="acts"><span class="btn">${ic('ext')} Mở trên GitHub</span><span class="btn pri">${ic('upload')} Đẩy lên GitHub</span></div></div>
+ ${ptabs(2)}
+ <div class="cols" style="grid-template-columns:1fr 340px;gap:16px">
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Nhánh', 'branch', '<span class="small mu">mỗi module một nhánh, ghép theo thứ tự phụ thuộc</span>', `<table class="mt"><thead><tr><th>Nhánh</th><th>Worker</th><th>Task</th><th>Kiểm tra</th><th>Commit</th><th style="text-align:right">Trạng thái</th></tr></thead><tbody>${[
+    ['main', 'lead', '@lead', '9 / 14', '<span class="chip pos">' + ic('check', 12) + ' G4 đạt</span>', 'a41c9e2', '<span class="chip">Mặc định</span>'],
+    ['mod/menu', 'build', '@build-1', '3 / 3', '<span class="chip pos">' + ic('check', 12) + ' G4 đạt · 0 vòng sửa</span>', '7b21d0f', '<span class="chip pos">Đã ghép</span>'],
+    ['mod/orders', 'build', '@build-2', '4 / 7', '<span class="chip blue">Đang chạy</span>', 'c09e1aa', '<span class="chip warn">Đang làm</span>'],
+   ].map(([b, k, w, t, c, h, s]) => `<tr><td class="code b">${b}</td><td><span style="display:inline-flex;align-items:center;gap:6px">${av(k, 22)}${w}</span></td><td class="num">${t}</td><td>${c}</td><td class="code mu">${h}</td><td style="text-align:right">${s}</td></tr>`).join('')}</tbody></table>`, '', 'padding:0')}
+   ${box('Commit gần đây', 'git', '<a class="lk small">Xem tất cả 23</a>', [['build', 'feat(menu): trang menu lọc theo danh mục [T05]', 'mod/menu', '7b21d0f', '4 phút'], ['lead', 'merge: mod/menu vào main sau G4 đạt', 'main', 'a41c9e2', '3 phút'], ['build', 'feat(orders): service tạo đơn, kiểm giờ lấy [T08]', 'mod/orders', 'c09e1aa', '1 phút'], ['build', 'feat(core): đăng nhập, khung frontend [T03]', 'main', '51f0b3d', '12 phút'], ['scaffold', 'chore: khung project từ AIPSO', 'main', '0d4e7a2', '22 phút']].map(([k, m, b, h, t]) => `<div class="cm">${av(k, 26)}<div style="flex:1;min-width:0"><div class="ell">${m}</div><div class="small mu"><span class="code">${b}</span> · ${t} trước</div></div><span class="code small mu">${h}</span></div>`).join(''), '', 'padding:4px 16px')}
+   ${box('Lần đẩy gần nhất', 'upload', '<span class="chip pos">' + ic('check', 12) + ' Thành công</span>', `<div style="display:grid;grid-template-columns:repeat(3,1fr)"><div><div class="small mu">Lúc</div><b>06/12 22:10</b></div><div><div class="small mu">Đẩy</div><b>main · 23 commit</b></div><div><div class="small mu">Quét bí mật</div><b class="ok">0 phát hiện</b></div></div>`)}
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Cấu hình đẩy', 'sliders', '', [['Tự đẩy sau khi build xong', 'Xong phần Tích hợp thì đẩy main', tg(true)], ['Đẩy cả nhánh module', 'Đẩy thêm các nhánh mod/* còn trên máy', tg(false)], ['Commit sau mỗi task', 'Agent tổng commit, không để Agent tự commit', tg(1, 1)], ['Quét bí mật trước khi đẩy', 'Có phát hiện thì dừng, không đẩy', tg(1, 1)], ['Repo riêng tư', 'Tạo repo ở chế độ private', tg(1, 1)]].map(([t, d, c]) => `<div class="opt"><div style="flex:1"><div class="b small">${t}</div><div class="small mu">${d}</div></div>${c}</div>`).join(''), '', 'padding:2px 16px')}
+   ${box('Kho', 'git', '', `<div class="lab small">Tên repo</div><div class="inp code" style="height:34px;font-size:13px;margin-bottom:10px">quan-ca-phe-online-aipso</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"><div><div class="lab small">Nhánh chính</div>${sel('main', 140)}</div><div><div class="lab small">Tài khoản</div><div class="small" style="padding-top:6px"><i class="dot" style="background:var(--pos)"></i> Đăng nhập VS Code</div></div></div>
+    <div class="lab small">Chủ đề (topics)</div><div style="display:flex;flex-wrap:wrap;gap:5px">${['aipso-generated', 'react', 'nestjs', 'postgresql', 'prisma'].map((t) => `<span class="chip blue">${t}</span>`).join('')}</div>`)}
+  </div>
+ </div>`;
+
+/* ---------- M6 Story ---------- */
+SC.M6 = () => {
+  const ev = (t, i, c, title, d, chip = '') => `<div class="se"><span class="num small mu" style="width:40px">${t}</span><span class="sic ${c}">${ic(i, 13)}</span><b class="small">${title}</b><span class="small mu ell" style="flex:1">${d}</span>${chip}</div>`;
+  const run = (n, time, st, meta, body, open = true) => `<section class="box"><div class="bh">${ic(open ? 'chev' : 'run', 13)}<span>Lần chạy ${n}</span><span class="small mu" style="font-weight:400">${time}</span><span class="r">${st}<span class="small mu num">${meta}</span></span></div>${open ? `<div class="bb" style="padding:4px 16px">${body}</div>` : ''}</section>`;
+  const gates = (gs) => gs.map((g) => `<span class="chip pos" style="font-size:11.5px">${ic('check', 11)}${g}</span>`).join(' ');
+  return `
+ <div class="hd" style="margin-bottom:12px"><div><h1>Story của Quán Cà Phê Online</h1><div class="sub">Mọi việc đội Agent đã làm, theo từng lần chạy. Bấm một sự kiện để mở chi tiết.</div></div><div class="acts"><span class="btn">${ic('down')} Xuất Markdown</span></div></div>
+ ${ptabs(1)}
+ <section class="box" style="margin-bottom:14px">${kpis([['Tổng thời gian chạy', '21 phút'], ['Lần chạy', '4'], ['Task xong', '11 / 11'], ['Lần cần bạn', '5', 'duyệt 3 · trả lời 1 · tạm dừng 1'], ['Token', '1,1 triệu']])}</section>
+ <div class="cols" style="grid-template-columns:1fr 316px;gap:16px">
+  <div style="display:flex;flex-direction:column;gap:10px">
+   <div style="display:flex;align-items:center;gap:8px">${['Tất cả', 'Cổng kiểm duyệt', 'Build', 'Cần bạn', 'Tạm dừng'].map((t, i) => `<span class="pill${i === 0 ? ' on' : ''}" style="height:30px;font-size:13px">${t}</span>`).join('')}<span class="inp" style="margin-left:auto;width:220px;height:32px;font-size:13px;color:var(--muted);gap:8px">${ic('search', 14)} Tìm sự kiện…</span></div>
+   ${run(4, '06/12 · 07:46', '<span class="chip pos">Xong</span>', '1 phút · 0 token', ev('07:46', 'play', '', 'Bắt đầu', 'Chạy tiếp từ bước Kiến trúc và giao diện') + ev('07:46', 'shield', 'pos', 'Cổng kiểm duyệt', '', gates(['G1', 'G2a', 'G2', 'G3'])) + ev('07:47', 'check', 'pos', 'Khung project chạy được', 'Báo cáo ở BAO-CAO-KHUNG.md'))}
+   ${run(3, '06/12 · 07:36 – 07:45', '<span class="chip warn">Chờ bạn duyệt</span>', '9 phút · 607.674 token', ev('07:36', 'play', '', 'Bắt đầu', 'Từ bước Kiến trúc và giao diện') + ev('07:38', 'shield', 'pos', 'Cổng kiểm duyệt', '', gates(['G1', 'G2a', 'G2'])) + ev('07:44', 'eye', 'blue', '@ux vẽ xong mockup', '3 hướng phong cách, đề xuất Ấm cúng rang xay') + ev('07:45', 'pause', 'warn', 'Tạm dừng', 'Chờ bạn duyệt giao diện ở M11', '<a class="lk small">Mở M11</a>'))}
+   ${run(2, '06/12 · 07:30 – 07:35', '<span class="chip">Bạn tạm dừng</span>', '5 phút · 149.894 token', ev('07:30', 'play', '', 'Bắt đầu', 'Từ bước Phân tích yêu cầu') + ev('07:33', 'chat', 'blue', '@spec hỏi 3 câu', 'Bạn trả lời: giờ mở cửa, cách thanh toán, số món tối đa') + ev('07:35', 'pause', 'warn', 'Tạm dừng', 'Bạn bấm Tạm dừng'))}
+   ${run(1, '06/12 · 07:12 · 6 sự kiện', '<span class="chip">Lỗi kết nối</span>', '2 phút · 0 token', '', false)}
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Agent tự quyết', 'list', '<a class="lk small">DECISIONS.md</a>', [['D-03', '@build-2', 'Giờ lấy làm tròn 15 phút, theo BR-04'], ['D-02', '@design', 'Gộp Category vào module menu vì chỉ 1 API'], ['D-01', '@spec', 'Thanh toán mock, không cổng thật']].map(([c, a, t]) => `<div class="dec"><span class="code small b">${c}</span><div style="flex:1"><div class="small">${t}</div><div class="small mu">${a}</div></div></div>`).join(''), '', 'padding:4px 16px')}
+   ${box('Lần cần bạn', 'bell', '<span class="chip">5</span>', [['07:45', 'Duyệt giao diện', 'warn', 'chờ'], ['07:35', 'Bạn bấm Tạm dừng', '', '—'], ['07:33', 'Trả lời 3 câu của @spec', 'pos', '2 phút'], ['07:21', 'Duyệt kiến trúc', 'pos', '1 phút'], ['07:15', 'Duyệt chức năng', 'pos', '3 phút']].map(([t, l, c, w]) => `<div class="kv small"><span><span class="num mu" style="margin-right:8px">${t}</span>${l}</span><span class="${c}">${w}</span></div>`).join('') + '<div class="small mu" style="margin-top:4px">Cột phải: thời gian bạn phản hồi.</div>', '', 'padding:2px 16px 10px')}
+  </div>
+ </div>`;
+};
+
+/* ---------- M7 Usage & hạn mức ---------- */
+SC.M7 = () => {
+  const days = [['23/11', 0], ['24/11', 0], ['25/11', 120], ['26/11', 0], ['27/11', 0], ['28/11', 64], ['29/11', 0], ['30/11', 0], ['01/12', 210], ['02/12', 0], ['03/12', 95], ['04/12', 0], ['05/12', 180], ['06/12', 1134]];
+  const max = 1134;
+  return `
+ <div class="hd" style="margin-bottom:14px"><div><h1>Usage & hạn mức AI</h1><div class="sub">Tháng 12/2026 · AIPSO tự đo từng lời gọi. Gói Claude không cho đọc hạn mức của gói nên chi phí hiện "—".</div></div><div class="acts">${seg2(['7 ngày', '14 ngày', '31 ngày'], 1)}</div></div>
+ <section class="box" style="margin-bottom:14px">${kpis([['Tháng này', '1,80 tr', 'token · 36% hạn mức 5 tr'], ['Token vào', '1,41 tr', '78%'], ['Token ra', '392 nghìn', '22%'], ['Cache trúng', '37%', '13 / 35 lời gọi'], ['Chi phí ước tính', '—', 'gói Claude']])}</section>
+ <div class="cols" style="grid-template-columns:1fr 316px;gap:16px">
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Token theo ngày', 'chart', '<span class="small mu">nghìn token · hôm nay tô đậm</span>', `<div class="chart" style="height:170px">${days.map(([d, v], i) => `<div class="cb"><span class="small mu num">${v || ''}</span><b style="height:${v ? Math.max(3, (v / max) * 150) : 0}px;${i === days.length - 1 ? '' : 'opacity:.45'}"></b><span class="small mu">${d}</span></div>`).join('')}</div>`, '', 'padding:12px 16px 30px')}
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+    ${box('Theo model', 'cpu', '', `<table class="mt"><thead><tr><th>Model</th><th style="text-align:right">Token</th><th style="text-align:right">Chi phí</th></tr></thead><tbody>${[['Sonnet 5.5', '1.512.330'], ['Opus 5.5', '288.104'], ['Haiku 5.5', '0']].map(([m, t]) => `<tr><td>${m}</td><td class="num" style="text-align:right">${t}</td><td class="mu" style="text-align:right">—</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num" style="text-align:right">1.800.434</td><td class="mu" style="text-align:right">—</td></tr></tbody></table>`, '', 'padding:0')}
+    ${box('Theo Agent', 'users', '', [['ux', 'UX/UI', 982, 100], ['build', 'Build', 640, 65], ['design', 'Thiết kế module', 69, 7], ['spec', 'Spec', 51, 5], ['domain', 'Mô hình NV', 32, 3]].map(([k, t, v, p]) => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0">${av(k, 22)}<span class="small" style="width:104px">${t}</span><div class="bar" style="flex:1"><b style="width:${p}%"></b></div><span class="num small" style="width:62px;text-align:right">${v} ng</span></div>`).join(''), '', 'padding:6px 16px')}
+   </div>
+   ${box('Theo dự án', 'folder', '', `<table class="mt"><thead><tr><th>Dự án</th><th>Lần chạy</th><th style="text-align:right">Token</th><th style="width:34%">Tỉ lệ</th></tr></thead><tbody>${[['Quán Cà Phê Online', 4, '1.133.884', 63], ['Đặt lịch phòng khám', 2, '666.550', 37]].map(([n, r, t, p]) => `<tr><td class="b">${n}</td><td class="num">${r}</td><td class="num" style="text-align:right">${t}</td><td><div class="bar"><b style="width:${p}%"></b></div></td></tr>`).join('')}</tbody></table>`, '', 'padding:0')}
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px">
+   ${box('Nguồn AI', 'zap', '<a class="lk small">Cài đặt</a>', `<div class="rc on" style="padding:10px 12px"><i class="dot" style="background:var(--pos)"></i><div><div class="b small">Gói Claude qua Claude Code</div><div class="small mu">Không cần API key · hạn mức gói do Anthropic quản lý</div></div></div>`)}
+   ${box('Hạn mức của bạn', 'gauge', '', `
+    <div class="fld"><div class="lab small">Token mỗi tháng</div><div class="inp num"><span style="flex:1">5.000.000</span><span class="small mu">token</span></div><div class="bar" style="margin-top:6px"><b style="width:36%"></b></div><div class="small mu" style="margin-top:3px">Đã dùng 36%</div></div>
+    <div class="fld"><div class="lab small">USD mỗi tháng</div><div class="inp num"><span style="flex:1">0</span><span class="small mu">0 = không đặt</span></div></div>
+    <div class="fld"><div class="lab small">Tối đa mỗi lần chạy</div><div class="inp num"><span style="flex:1">800.000</span><span class="small mu">token</span></div></div>
+    <div class="fld" style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div class="lab small" style="margin:0">Báo khi dùng tới</div><div class="small mu">0 = không báo</div></div><div class="inp num" style="width:84px"><span style="flex:1">80</span><span class="small mu">%</span></div></div>
+    <div class="lab small">Khi chạm hạn mức</div>
+    <div class="rc on" style="padding:8px 12px;margin-bottom:6px"><i class="rd"></i><span class="small"><b>Tạm dừng</b>, không chạy lần mới</span></div>
+    <div class="rc" style="padding:8px 12px;margin-bottom:12px"><i class="rd"></i><span class="small"><b>Chỉ cảnh báo</b>, vẫn chạy</span></div>
+    <span class="btn pri" style="width:100%">${ic('check', 14)} Lưu hạn mức</span>`)}
+  </div>
+ </div>`;
+};
+
+V.innerHTML = SC[S]();
+if (!SHOT) {
+  const list = [['M12','Cài đặt'],['M3','Đội Agent'],['M4','Kết quả'],['M5','GitHub'],['M6','Story'],['M7','Usage']];
+  const sw = document.getElementById('sw');
+  sw.style.cssText = 'position:absolute;right:10px;display:flex;gap:4px;font-size:12px';
+  sw.innerHTML = list.map(([id, t]) => '<a href="#' + id + (MODE === 'dark' ? '-dark' : '') + '" style="padding:2px 8px;border-radius:4px;text-decoration:none;color:inherit;' + (id === S ? 'background:var(--orange);color:#fff' : 'border:1px solid var(--chrome-bd)') + '">' + t + '</a>').join('') +
+    '<a href="#' + S + (MODE === 'dark' ? '' : '-dark') + '" style="padding:2px 8px;border-radius:4px;text-decoration:none;color:inherit;border:1px solid var(--chrome-bd)">' + (MODE === 'dark' ? 'Sáng' : 'Tối') + '</a>';
+}
+</script>
+</body></html>

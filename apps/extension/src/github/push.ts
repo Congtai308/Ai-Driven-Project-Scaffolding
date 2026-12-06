@@ -26,6 +26,10 @@ export interface PushDeps {
   progress?: (text: string) => void;
   /** Công tắc "Đẩy cả nhánh module": đẩy thêm các nhánh mod/* còn trên máy. */
   pushModuleBranches?: boolean;
+  /** Khối Kho ở M5: tên repo tự đặt (chỉ dùng ở lần đẩy đầu), topics, nhánh đẩy làm nhánh chính. */
+  repoName?: string | null;
+  topics?: string[] | null;
+  branch?: string | null;
 }
 
 /** Lỗi người dùng cần biết (bí mật, hủy, GitHub từ chối): hiện nguyên văn ở M5. */
@@ -35,7 +39,7 @@ export class PushError extends Error {
   }
 }
 
-const TOPICS = ['aipso-generated', 'react', 'nestjs', 'postgresql', 'prisma', 'typescript'];
+export const TOPICS = ['aipso-generated', 'react', 'nestjs', 'postgresql', 'prisma', 'typescript'];
 
 /** Tên repo: <slug>-aipso, trùng thì <slug>-2-aipso…; chỉ a-z, 0-9, "-", tối đa 50 ký tự. */
 export function repoName(slug: string, n = 1): string {
@@ -66,6 +70,8 @@ export async function pushToGithub(d: PushDeps): Promise<GithubRecord> {
   if (!repo) await initRepo(d.khungDir);
   else if (repo.dirty) await commitAll(d.khungDir, 'chore: cập nhật khung AIPSO');
   repo = (await readRepo(d.khungDir))!;
+  const branch = d.branch || repo.branch;
+  if (!repo.branches.some((b) => b.name === branch)) throw new PushError(`Nhánh ${branch} không có trong thư mục khung. Chọn nhánh khác ở khối Kho.`);
 
   say('Quét bí mật');
   const findings = await scanSecrets(d.khungDir);
@@ -78,28 +84,37 @@ export async function pushToGithub(d: PushDeps): Promise<GithubRecord> {
   const record = await readRecord(d.store);
   let owner = login;
   let name: string;
-  if (record && record.owner === login) name = record.name;
-  else {
-    // Lần đầu: chọn tên chưa có trên tài khoản, hỏi xác nhận, tạo repo private.
-    let n = 1;
-    for (; ; n++) {
-      const r = await d.api('GET', `/repos/${login}/${repoName(d.slug, n)}`);
-      if (r.status === 404) break;
-      if (r.status !== 200) throw new PushError(`GitHub trả lỗi ${r.status} khi kiểm tên repo.`);
-      if (n > 20) throw new PushError('Không tìm được tên repo trống.');
+  if (record && record.owner === login) {
+    name = record.name;
+    if (d.topics?.length) await d.api('PUT', `/repos/${login}/${name}/topics`, { names: d.topics });
+  } else {
+    // Lần đầu: tên người dùng đặt (phải còn trống) hoặc tên chưa có trên tài khoản; hỏi xác nhận, tạo repo private.
+    if (d.repoName) {
+      const r = await d.api('GET', `/repos/${login}/${d.repoName}`);
+      if (r.status === 200) throw new PushError(`Repo ${login}/${d.repoName} đã có trên tài khoản. Đổi tên repo ở khối Kho rồi đẩy lại.`);
+      if (r.status !== 404) throw new PushError(`GitHub trả lỗi ${r.status} khi kiểm tên repo.`);
+      name = d.repoName;
+    } else {
+      let n = 1;
+      for (; ; n++) {
+        const r = await d.api('GET', `/repos/${login}/${repoName(d.slug, n)}`);
+        if (r.status === 404) break;
+        if (r.status !== 200) throw new PushError(`GitHub trả lỗi ${r.status} khi kiểm tên repo.`);
+        if (n > 20) throw new PushError('Không tìm được tên repo trống.');
+      }
+      name = repoName(d.slug, n);
     }
-    name = repoName(d.slug, n);
     const files = (await git(d.khungDir, ['ls-files'])).split('\n').filter(Boolean).length;
     const ok = await d.confirm(
       `Tạo repo riêng tư ${login}/${name} và đẩy khung lên GitHub?`,
-      `Nhánh ${repo.branch}, ${repo.branches.find((b) => b.current)?.commits ?? 0} commit, ${files} file. Quét bí mật: sạch. Repo để chế độ riêng tư (private).`,
+      `Nhánh ${branch}, ${repo.branches.find((b) => b.name === branch)?.commits ?? 0} commit, ${files} file. Quét bí mật: sạch. Repo để chế độ riêng tư (private).`,
     );
     if (!ok) throw new PushError('Đã hủy, chưa tạo repo và chưa đẩy.');
     say('Tạo repo riêng tư');
     const description = `${d.projectName} – ${d.features} chức năng. React + NestJS + PostgreSQL.`.slice(0, 350);
     const c = await d.api('POST', '/user/repos', { name, private: true, description, has_wiki: false, auto_init: false });
     if (c.status !== 201) throw new PushError(`GitHub không tạo được repo (mã ${c.status}): ${String(c.json.message ?? '')}`);
-    await d.api('PUT', `/repos/${login}/${name}/topics`, { names: TOPICS });
+    await d.api('PUT', `/repos/${login}/${name}/topics`, { names: d.topics?.length ? d.topics : TOPICS });
   }
   const check = await d.api('GET', `/repos/${owner}/${name}`);
   if (check.status !== 200) throw new PushError(`Không đọc được repo ${owner}/${name} trên GitHub (mã ${check.status}).`);
@@ -112,7 +127,7 @@ export async function pushToGithub(d: PushDeps): Promise<GithubRecord> {
   else if (remote !== `${url}.git`) await git(d.khungDir, ['remote', 'set-url', 'origin', `${url}.git`]);
   const target = d.pushUrl ? d.pushUrl(owner, name) : 'origin';
   try {
-    await git(d.khungDir, ['push', '-q', ...(d.pushUrl ? [] : ['-u']), target, `${repo.branch}:${repo.branch}`], authEnv(token), 180_000);
+    await git(d.khungDir, ['push', '-q', ...(d.pushUrl ? [] : ['-u']), target, `${branch}:${branch}`], authEnv(token), 180_000);
     if (d.pushModuleBranches) {
       const mods = repo.branches.map((b) => b.name).filter((n) => n.startsWith('mod/'));
       if (mods.length) {
@@ -125,9 +140,9 @@ export async function pushToGithub(d: PushDeps): Promise<GithubRecord> {
     const msg = String((e as { stderr?: string }).stderr ?? (e as Error).message).split('\n').filter((l) => l && !l.includes(token)).slice(-2).join(' ');
     throw new PushError(`git push lỗi: ${msg}`);
   }
-  const commit = (await git(d.khungDir, ['rev-parse', '--short', 'HEAD'])).trim();
+  const commit = (await git(d.khungDir, ['rev-parse', '--short', branch])).trim();
   owner = login;
-  const rec: GithubRecord = { owner, name, url, pushedAt: d.now().toISOString(), commit, branch: repo.branch };
+  const rec: GithubRecord = { owner, name, url, pushedAt: d.now().toISOString(), commit, branch };
   await d.store.writeJson(STORE_PATHS.github, rec);
   return rec;
 }

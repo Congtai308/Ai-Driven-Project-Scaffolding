@@ -10,8 +10,9 @@ import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
 import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, Proposal, QualityReview, ScaffoldReport, G3Report, BuildPartResult, BuildRequest } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
+import { SettingsPatch, SettingsView } from './settings.js';
 
-export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
+export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12']);
 export type ScreenId = z.infer<typeof ScreenId>;
 
 /** Màn mở tab riêng để đặt cạnh code; các màn còn lại dùng chung một tab chính. */
@@ -30,6 +31,7 @@ export const SCREEN_TITLE: Record<ScreenId, string> = {
   M9: 'Kiểm tra môi trường',
   M10: 'Bộ tri thức',
   M11: 'Duyệt giao diện',
+  M12: 'Cài đặt',
 };
 
 /** Chỉ mở bằng trình duyệt các địa chỉ trên máy (website do AIPSO chạy). */
@@ -49,7 +51,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ai.probe') }),
   z.object({ type: z.literal('ai.setKey') }),
   // review: mở màn duyệt (M2/M3/M11) của dự án mà không chạy đội Agent.
-  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build', 'review']), screen: z.enum(['M2', 'M3', 'M11']).optional() }),
+  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build', 'review', 'github']), screen: z.enum(['M2', 'M3', 'M11']).optional() }),
   z.object({ type: z.literal('m1.pickDir') }),
   z.object({ type: z.literal('m1.pickDocs') }),
   z.object({ type: z.literal('m1.clearDocs') }),
@@ -100,6 +102,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('gh.push') }),
   z.object({ type: z.literal('gh.open') }),
   z.object({ type: z.literal('gh.copyClone') }),
+  /** M5 Kho: tên repo (chỉ trước lần đẩy đầu), topics, nhánh chính. null = theo mặc định của AIPSO. */
+  z.object({ type: z.literal('gh.config'), repoName: z.string().max(60).nullable(), topics: z.array(z.string().max(50)).max(20), branch: z.string().max(100).nullable() }),
+  /** M12 Cài đặt: đổi một Settings aipso.*; mở settings.json của người dùng. */
+  z.object({ type: z.literal('settings.set'), patch: SettingsPatch }),
+  z.object({ type: z.literal('settings.openJson') }),
 ]);
 export type ToExtension = z.infer<typeof ToExtension>;
 
@@ -124,6 +131,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   /** M11: yêu cầu vừa gửi giống đổi nghiệp vụ (term: từ khóa của đề khớp được), hỏi người dùng có mở phiếu không. */
   z.object({ type: z.literal('ui.confirmBusiness'), text: z.string(), term: z.string() }),
   z.object({ type: z.literal('kb.state'), builtIn: z.array(KnowledgeSystem), mine: z.array(KnowledgeSystem), select: z.string().nullable(), error: z.string().nullable() }),
+  /** M12 Cài đặt: bảng model, gói nhanh, Settings hiện tại (AiStatus đi riêng qua ai.status). */
+  z.object({ type: z.literal('settings.state'), view: SettingsView }),
   /** Dự án đang làm việc (M2, M3, M4); null khi chưa chọn dự án. */
   z.object({ type: z.literal('project.view'), view: z.lazy(() => ProjectView).nullable() }),
 ]);

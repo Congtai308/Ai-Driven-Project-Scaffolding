@@ -22,6 +22,7 @@ ${item('M3', 'users', 'Đội Agent', teamRight, s?.team.status === 'running' ? 
 ${item('M6', 'clock', 'Story')}
 ${item('M5', 'branch', 'GitHub')}
 ${item('M7', 'gauge', 'Usage & hạn mức')}
+${item('M12', 'cpu', 'Model AI')}
 </nav>`;
   const recent = s?.recent.length
     ? `<p class="sl">Dự án gần đây</p><ul class="side-recent">${s.recent
@@ -38,7 +39,7 @@ ${item('M7', 'gauge', 'Usage & hạn mức')}
   const tools = `<nav class="bottom" aria-label="Công cụ">
 ${item('M9', 'shield', 'Kiểm tra môi trường', envRight, s?.env ? (s.env.ok ? 'g' : 'neg') : '')}
 ${item('M10', 'files', 'Bộ tri thức')}
-<button type="button" class="nav" data-cmd="settings">${icon('gear')}<span class="t">Cài đặt</span></button>
+${item('M12', 'gear', 'Cài đặt')}
 <button type="button" class="nav" data-cmd="help">${icon('help')}<span class="t">Trợ giúp &amp; phím tắt</span></button>
 </nav>`;
   const quota = s

@@ -119,4 +119,11 @@ describe('renderTeam: bước build', () => {
     const html = renderTeam(s);
     expect(html).toContain('mod/orders · &lt;đang ghép&gt;');
   });
+  it('chưa chạy lần nào: hiện sẵn đội 12 Agent theo 4 bước, trạng thái Sẵn sàng (mockup v2)', () => {
+    const html = renderTeam(emptySnapshot());
+    expect(html.match(/class="agent ready"/g)).toHaveLength(12);
+    expect(html.match(/>Sẵn sàng</g)).toHaveLength(12);
+    for (const a of ['extract', 'critic', 'arch', 'ux', 'scaffold', 'fix', 'orchestrator', 'build']) expect(html).toContain(`data-agent="${a}"`);
+    expect(html).toContain('12 Agent · sẵn sàng');
+  });
 });

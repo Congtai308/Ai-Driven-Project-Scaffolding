@@ -21,7 +21,7 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     const html = renderSidebar(null, 'mark.png');
     expect(html).toContain('src="mark.png"');
     expect(html).toContain('data-go="M1"');
-    for (const s of ['M8', 'M0', 'M3', 'M6', 'M5', 'M7', 'M9', 'M10']) expect(html).toContain(`data-go="${s}"`);
+    for (const s of ['M8', 'M0', 'M3', 'M6', 'M5', 'M7', 'M12', 'M9', 'M10']) expect(html).toContain(`data-go="${s}"`);
     expect(html.match(/<svg class="i"/g)!.length).toBeGreaterThanOrEqual(10);
   });
 
@@ -38,7 +38,8 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     expect(html).toContain('5 triệu token');
     expect(html).toContain('data-w="25"');
     expect(html).toContain('Claude Code');
-    expect(html).toContain('data-cmd="settings"');
+    // Model AI và Cài đặt cùng mở màn Cài đặt (M12).
+    expect(html.match(/data-go="M12"/g)).toHaveLength(2);
     expect(html).toContain('data-cmd="help"');
     expect(html).not.toContain('style=');
   });

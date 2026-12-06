@@ -8,7 +8,7 @@ import { readStory } from './projects/story.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, LLM_MODELS, MODEL_PRESETS, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -77,6 +77,7 @@ export function activate(context: vscode.ExtensionContext): void {
       setKey: async () => {
         await vscode.commands.executeCommand('aipso.setApiKey');
         await screenData('M7');
+        await screenData('M12');
       },
       screenData: (sc) => screenData(sc, reply),
       projectAction: (id, action, sc) => projectAction(id, action, sc),
@@ -149,8 +150,34 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
         await postView();
       }),
+      ghConfig: (c) => withActive(async (dir) => {
+        Object.assign(ghMemo, { error: null, notice: null });
+        const store = new AipsoStore(dir);
+        const cur = await readGithubOptions(dir);
+        const pushed = await store.readJson(STORE_PATHS.github, GithubRecord).catch(() => null);
+        const repoName = c.repoName?.trim().toLowerCase() || null;
+        if (pushed && repoName && repoName !== pushed.name) {
+          ghMemo.error = `Repo đã tạo là ${pushed.owner}/${pushed.name}; đổi tên trên GitHub rồi bấm Đọc lại, AIPSO không đổi tên repo đã đẩy.`;
+          return ghState();
+        }
+        const next = GithubOptions.safeParse({ ...cur, repoName: pushed ? cur.repoName : repoName, topics: [...new Set(c.topics.map((t) => t.trim().toLowerCase()).filter(Boolean))], branch: c.branch || null });
+        if (!next.success) {
+          ghMemo.error = 'Tên repo chỉ gồm chữ thường, số, "-" và kết thúc bằng "-aipso" (tối đa 50 ký tự); topics chỉ gồm chữ thường, số, "-".';
+          return ghState();
+        }
+        await store.writeJson(GITHUB_OPTIONS_PATH, next.data);
+        ghMemo.notice = 'Đã lưu cấu hình kho, áp dụng ở lần đẩy sau.';
+        await ghState();
+      }),
+      settings: (p) => saveSetting(p),
+      openSettingsJson: async () => {
+        await vscode.commands.executeCommand('workbench.action.openSettingsJson');
+      },
       sidebarCommand: async (cmd) => {
-        if (cmd === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', 'aipso');
+        if (cmd === 'settings') {
+          open('M12');
+          await screenData('M12');
+        }
         else await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'README.md'));
       },
       dashboard: async (id) => {
@@ -310,7 +337,7 @@ export function activate(context: vscode.ExtensionContext): void {
           api: (m, pth, b) => githubApi(token)(m, pth, b),
           confirm: async (message, detail) => (await vscode.window.showWarningMessage(message, { modal: true, detail }, 'Tạo repo và đẩy')) === 'Tạo repo và đẩy',
           now: () => new Date(),
-          pushModuleBranches: (await readGithubOptions(dir)).pushModuleBranches,
+          ...(({ pushModuleBranches, repoName, topics, branch }) => ({ pushModuleBranches, repoName, topics, branch }))(await readGithubOptions(dir)),
           progress: (t) => { ghMemo.busy = t; void ghState(); },
         });
         ghMemo.scan = { ok: true, findings: [] };
@@ -420,6 +447,39 @@ export function activate(context: vscode.ExtensionContext): void {
     await cfg.update('limit.perRunTokens', l.perRunTokens, g);
     await screenData('M7');
     void vscode.window.showInformationMessage('AIPSO: đã lưu hạn mức.');
+  };
+
+  /* ---------- M12 Cài đặt: Settings aipso.* phạm vi người dùng ---------- */
+  const settingsView = async (): Promise<SettingsView> => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const int = (k: string, d: number) => Math.floor(Number(cfg.get<number>(k) ?? d) || d);
+    const githubSignedIn = await Promise.resolve(vscode.authentication.getSession('github', ['repo'], { silent: true })).then((x) => !!x, () => false);
+    return {
+      models: LLM_MODELS.map(({ id, label, tier, usdInPerM, usdOutPerM }) => ({ id, label, tier, usdInPerM, usdOutPerM })),
+      presets: MODEL_PRESETS,
+      workers: Math.min(6, Math.max(1, int('workers', 3))),
+      backup: { maxRuns: int('backup.maxRuns', 20), maxMB: int('backup.maxMB', 500) },
+      limits: limits(),
+      updateCheck: cfg.get<boolean>('update.check') !== false,
+      githubSignedIn,
+    };
+  };
+  /** Ghi một Settings người dùng chọn ở M12 (phạm vi người dùng). Chọn đúng model của gói thì bỏ "tự đặt" để Agent đi theo gói. */
+  const saveSetting = async (p: SettingsPatch) => {
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const g = vscode.ConfigurationTarget.Global;
+    if (p.key === 'model') {
+      const preset = ModelPreset.catch('balanced').parse(cfg.get('models.preset'));
+      await cfg.update(`models.${p.agent}`, p.value === null || p.value === MODEL_PRESETS[preset][p.agent] ? undefined : p.value, g);
+    } else if (p.key === 'models.reset') {
+      for (const a of LLM_AGENTS) await cfg.update(`models.${a}`, undefined, g);
+    } else await cfg.update(p.key, p.value, g);
+    if (p.key === 'model' || p.key === 'models.reset') {
+      const left = LLM_AGENTS.filter((a) => { const i = cfg.inspect(`models.${a}`); return i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined; });
+      if (left.length) void vscode.window.showWarningMessage(`AIPSO: thư mục này đặt model riêng cho ${left.join(', ')} trong .vscode/settings.json, giá trị đó vẫn được dùng.`);
+    }
+    await screenData('M12');
+    void refreshSidebar();
   };
 
   /* ---------- M1 Dự án mới (UC-04) ---------- */
@@ -533,7 +593,13 @@ export function activate(context: vscode.ExtensionContext): void {
         else void vscode.window.showWarningMessage('AIPSO: thư mục này không chứa dự án đó (khác id trong .aipso/project.json).');
       }
     } else if (action === 'restore') await restore(id, entry.dir);
-    else if (action === 'build') {
+    else if (action === 'github') {
+      // M0: nút GitHub của thẻ dự án mở màn GitHub của đúng dự án đó.
+      activeDir = entry.dir;
+      open('M5');
+      await screenData('M5');
+      return;
+    } else if (action === 'build') {
       // M0 "Build đủ chức năng": mở M4 để chọn Lần lượt/Song song rồi bấm build.
       activeDir = entry.dir;
       open('M4');
@@ -571,8 +637,23 @@ export function activate(context: vscode.ExtensionContext): void {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
     } else if (screen === 'M6') send({ type: 'story.state', view: activeDir ? await readStory(activeDir) : null });
-    else if (screen === 'M8') send({ type: 'dashboard.state', view: await readDashboard(await registry.list(), dashSelected) });
+    else if (screen === 'M8') {
+      const view = await readDashboard(await registry.list(), dashSelected);
+      // Môi trường và hạn mức tháng: thêm vào việc cần xử lý (nặng trước) để Dashboard bao quát mọi vấn đề.
+      const lim = (await usage()).limit;
+      const missing = env ? env.checks.filter((c) => c.status === 'missing').map((c) => c.label) : [];
+      view.health = { envOk: env ? !missing.length : null, envMissing: missing, quotaPercent: lim.percent, quotaLevel: lim.level };
+      const extra: typeof view.issues = [];
+      if (missing.length) extra.push({ tone: 'neg', title: `Thiếu ${missing.length} thành phần môi trường`, detail: missing.join(', '), projectId: null, project: null, action: 'env' });
+      if (lim.level === 'over' || lim.level === 'warn') extra.push({ tone: lim.level === 'over' ? 'neg' : 'warn', title: lim.level === 'over' ? 'Đã hết hạn mức tháng' : `Đã dùng ${Math.round(lim.percent ?? 0)}% hạn mức tháng`, detail: lim.onLimit === 'pause' && lim.level === 'over' ? 'Không chạy lần mới cho tới khi nâng hạn mức' : 'Xem Usage & hạn mức', projectId: null, project: null, action: 'usage' });
+      view.issues = [...extra, ...view.issues].sort((x, y) => ({ neg: 0, warn: 1, blue: 2 })[x.tone] - ({ neg: 0, warn: 1, blue: 2 })[y.tone]);
+      send({ type: 'dashboard.state', view });
+    }
     else if (screen === 'M9') await postAi(send);
+    else if (screen === 'M12') {
+      await postAi(send);
+      send({ type: 'settings.state', view: await settingsView() });
+    }
     else if (screen === 'M2' || screen === 'M3' || screen === 'M4' || screen === 'M11') await postView(send);
   };
 
