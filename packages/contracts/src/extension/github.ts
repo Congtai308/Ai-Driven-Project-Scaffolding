@@ -22,6 +22,27 @@ export const GithubRecord = z.object({
 });
 export type GithubRecord = z.infer<typeof GithubRecord>;
 
+/** .aipso/input/github-options.json: công tắc "Cấu hình GitHub" ở M5. */
+export const GithubOptions = z.object({
+  /** Build đủ chức năng xong (mọi phần đạt G4) thì tự đẩy lên GitHub. */
+  autoPush: z.boolean().default(false),
+  /** Đẩy cả nhánh mod/<module> còn trên máy (chế độ song song) cùng nhánh chính. */
+  pushModuleBranches: z.boolean().default(false),
+});
+export type GithubOptions = z.infer<typeof GithubOptions>;
+export const GITHUB_OPTIONS_PATH = 'input/github-options.json';
+
+/** Kết quả kiểm của một phần build (bảng Nhánh ở M5): worker, G4, đã ghép hay chưa. */
+export const BranchCheck = z.object({
+  branch: z.string(),
+  part: z.string(),
+  tasks: z.array(z.string()),
+  g4: z.boolean(),
+  rounds: z.number().int().nonnegative(),
+  commit: z.string(),
+});
+export type BranchCheck = z.infer<typeof BranchCheck>;
+
 /** Dữ liệu màn M5 extension gửi xuống. */
 export const GithubView = z.object({
   /** Dự án đang làm và thư mục khung; null khi chưa chọn dự án. */
@@ -33,6 +54,10 @@ export const GithubView = z.object({
   repoName: z.string().nullable(),
   /** Kết quả quét bí mật gần nhất (đã che giá trị). */
   scan: z.object({ ok: z.boolean(), findings: z.array(z.string()) }).nullable(),
+  /** Công tắc Cấu hình GitHub (input/github-options.json). */
+  options: GithubOptions,
+  /** Kết quả kiểm từng phần build (G4, vòng sửa, commit) để hiện cột Worker/Kiểm tra của bảng Nhánh. */
+  checks: z.array(BranchCheck),
   /** Việc đang làm (đang đẩy…) hoặc null. */
   busy: z.string().nullable(),
   error: z.string().nullable(),

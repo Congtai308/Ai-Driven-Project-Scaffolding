@@ -1,6 +1,7 @@
 // Màn M4 (Kết quả, UC-08) và khối duyệt thiết kế trên M3. Chỉ import kiểu để webview không phải gộp zod.
 import type { ProjectView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
+import { projectTabs, type ProjectTab } from './project-tabs.js';
 import { esc } from './team-view.js';
 
 /** Giống ARCH_LABEL và QUALITY_LABEL trong @aipco/contracts (test kiểm). */
@@ -110,7 +111,7 @@ export function renderG3(v: ProjectView): string {
 <ul class="g3-steps">${steps}</ul>${patches}${design}${fixes}</section>`;
 }
 
-export function renderResult(v: ProjectView | null): string {
+export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview'): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
   if (!s) {
@@ -130,9 +131,13 @@ export function renderResult(v: ProjectView | null): string {
 <button type="button" data-action="result.report">${icon('files')}Mở báo cáo khung</button>
 <button type="button" data-screen="M5">${icon('branch')}GitHub</button></div>`;
   const issues = s.validator.issues.length ? `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú của Validator</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '';
-  return `<div class="result">
-<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div></div>
+  const head = `<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div></div>
 ${toolbar}
+${projectTabs(tab)}`;
+  if (tab === 'files') return `<div class="result">${head}${renderFiles(v)}</div>`;
+  if (tab === 'config') return `<div class="result">${head}${renderConfig(v)}</div>`;
+  return `<div class="result">
+${head}
 <div class="m4-top">${renderHero(v, built)}${renderBuild(v)}</div>
 <div class="m4-cards">${renderSteps(v, ok)}${renderParts(v)}</div>
 ${issues}
@@ -141,6 +146,40 @@ ${renderUi(v)}
 ${renderQuality(v)}
 ${renderArchitecture(v)}
 </div>`;
+}
+
+/** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */
+function renderFiles(v: ProjectView): string {
+  const files = v.files ?? [];
+  const what: Record<string, string> = {
+    'PROMPT.md': 'Prompt một lần cho Coding Agent',
+    'CLAUDE.md': 'Quy tắc tổng, stack, bảng mặc định',
+    'PROCESS.md': 'Quy trình mỗi task',
+    'DECISIONS.md': 'Giả định Agent tự quyết',
+    'HISTORY.md': 'Lịch sử build',
+    'BAO-CAO-KHUNG.md': 'Báo cáo khung, G3',
+    'README.md': 'Cài đặt và chạy',
+    'docs/TASKS.md': 'Danh sách task theo module',
+    'docs/HDSD.md': 'Hướng dẫn sử dụng web',
+  };
+  const rows = files
+    .map((f) => `<li><button type="button" class="file" data-file="${esc(f)}">${icon('file')}<span><b>${esc(f)}</b>${what[f] ? `<span class="small muted block">${esc(what[f]!)}</span>` : ''}</span></button></li>`)
+    .join('');
+  return `<section class="card"><div class="card-head"><h2>${icon('files')}Tài liệu trong khung</h2><span class="small muted">Bấm để mở trong editor</span></div>${rows ? `<ul class="file-list">${rows}</ul>` : '<p class="muted">Chưa có tài liệu nào.</p>'}</section>`;
+}
+
+/** Tab Cấu hình: cách chạy của dự án (input/run-options.json); lưu áp dụng cho lần chạy sau. */
+function renderConfig(v: ProjectView): string {
+  const o = v.options ?? { runMode: 'auto' as const, workers: 3, buildAfterScaffold: false };
+  const radio = (value: string, label: string, hint: string) =>
+    `<label class="opt"><input type="radio" name="runMode" value="${value}"${o.runMode === value ? ' checked' : ''}><span><b>${label}</b><span class="small muted block">${hint}</span></span></label>`;
+  return `<section class="card config"><div class="card-head"><h2>${icon('gear')}Cách chạy</h2><span class="small muted">Áp dụng cho lần chạy sau</span></div>
+<form data-form="options">
+<fieldset class="runmode"><legend>Kiểu chạy</legend>${radio('auto', 'Agent tự quyết', 'Làm lại đến khi đạt, phiếu còn lại sau 2 vòng được ghi nhận')}${radio('review', 'Có điểm duyệt', 'Dừng chờ bạn duyệt chức năng, thiết kế, giao diện')}</fieldset>
+<label class="field"><span><b>Số worker</b><span class="small muted block">Số việc chạy cùng lúc; build song song dùng số này</span></span><input type="number" name="workers" min="1" max="6" value="${o.workers}"></label>
+<label class="field check"><input type="checkbox" name="buildAfterScaffold"${o.buildAfterScaffold ? ' checked' : ''}><span><b>Xong khung thì build luôn</b><span class="small muted block">Không cần bấm "Build đủ chức năng"</span></span></label>
+<button type="button" class="primary" data-action="options.save">${icon('check')}Lưu cấu hình</button>
+</form></section>`;
 }
 
 /** Khối nền tối trên M4: web đã build thì địa chỉ + Mở website; chưa build thì số liệu khung. */
@@ -174,7 +213,7 @@ function renderSteps(v: ProjectView, ok: boolean): string {
   const parts = v.build?.parts ?? [];
   const passed = parts.filter((p) => p.g4.passed).length;
   const row = (k: string, val: string, tone = '') => `<div class="kv"><span>${k}</span><b class="${tone}">${val}</b></div>`;
-  return `<section class="card"><h2>Kết quả các bước</h2>
+  return `<section class="card"><div class="card-head"><h2>${icon('check')}Kết quả các bước</h2></div>
 ${row('Phân tích · requirements', `${num(s.counts.requirements)} yêu cầu`)}
 ${row('Kiến trúc · module', `${num(s.counts.modules)} module`)}
 ${row('Dựng khung · G3', ok ? 'Đạt' : 'Chưa đạt', ok ? 'ok' : 'neg')}
@@ -195,7 +234,7 @@ function renderParts(v: ProjectView): string {
         `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span></td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num">${num(p.tokensIn + p.tokensOut)}</td></tr>`,
     )
     .join('');
-  return `<section class="card parts"><h2>Build từng phần</h2><div class="table-wrap"><table class="build-parts"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token</th></tr></thead><tbody>${rows}</tbody></table></div>
+  return `<section class="card parts"><div class="card-head"><h2>${icon('branch')}Build từng phần</h2><span class="small muted">G4 + commit mỗi phần</span></div><div class="table-wrap"><table class="build-parts"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token</th></tr></thead><tbody>${rows}</tbody></table></div>
 <details><summary>Dựng lại khung</summary><p class="muted">Đề hoặc thiết kế đổi thì khung phải dựng lại; việc này ghi đè code đã build (vẫn còn trong lịch sử git).</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details></section>`;
 }
 

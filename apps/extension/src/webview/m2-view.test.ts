@@ -235,3 +235,26 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).not.toContain('style=');
   });
 });
+
+describe('M4: tab dự án (Tổng quan, File, Cấu hình)', () => {
+  const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
+  it('thanh tab có đủ 5 tab, tab đang mở đánh dấu', () => {
+    const html = renderResult(view({ scaffold }), 'overview');
+    for (const t of ['overview', 'story', 'github', 'files', 'config']) expect(html).toContain(`data-ptab="${t}"`);
+    expect(html).toMatch(/data-ptab="overview" class="on"/);
+  });
+  it('tab File: mỗi tài liệu một nút mở (thoát HTML)', () => {
+    const html = renderResult(view({ scaffold, files: ['PROMPT.md', 'docs/TASKS.md', 'docs/<x>.md'] }), 'files');
+    expect(html).toContain('data-file="PROMPT.md"');
+    expect(html).toContain('data-file="docs/TASKS.md"');
+    expect(html).toContain('docs/&lt;x&gt;.md');
+    expect(html).toMatch(/data-ptab="files" class="on"/);
+  });
+  it('tab Cấu hình: cách chạy, số worker, tự build sau khung; nút lưu', () => {
+    const html = renderResult(view({ scaffold, options: { runMode: 'review', workers: 4, buildAfterScaffold: true } }), 'config');
+    expect(html).toMatch(/name="runMode" value="review" checked/);
+    expect(html).toMatch(/name="workers"[^>]*value="4"/);
+    expect(html).toMatch(/name="buildAfterScaffold" checked/);
+    expect(html).toContain('data-action="options.save"');
+  });
+});

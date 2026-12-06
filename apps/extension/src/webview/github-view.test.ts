@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderGithub } from './github-view.js';
 
 const now = new Date('2026-12-05T08:10:00.000Z');
-const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', scan: null, busy: null, error: null, notice: null };
+const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false }, checks: [], scan: null, busy: null, error: null, notice: null };
 const git = { branch: 'main', branches: [{ name: 'main', commits: 3, merged: true, current: true }, { name: 'mod/menu', commits: 2, merged: true, current: false }], commits: [{ hash: '9f2e1ab', subject: 'chore: khung <project>', at: '2026-12-05T08:00:00.000Z' }], dirty: 0, remote: null };
 
 describe('renderGithub (M5)', () => {
@@ -31,6 +31,8 @@ describe('renderGithub (M5)', () => {
     expect(h).toContain('chore: khung &lt;project&gt;');
     expect(h).toContain('gh repo clone nhom4/quan-ca-phe-aipso');
     expect(h).toMatch(/aria-checked="true"[^>]*title="Luôn bật: repo AIPSO tạo ra luôn là private"/);
+    expect(h).toContain('Story');
+    expect(h).not.toMatch(/data-ptab="story"[^>]*disabled/);
     expect(h).not.toContain('style=');
   });
 
@@ -40,5 +42,29 @@ describe('renderGithub (M5)', () => {
     expect(h).toContain('role="alert">Không đẩy');
     expect(h).toMatch(/data-gh="push" disabled/);
     expect(h).toContain('Đẩy lên GitHub…');
+  });
+});
+
+describe('renderGithub: công tắc thật, kiểm theo nhánh, khung rõ', () => {
+  it('công tắc tự đẩy và đẩy nhánh module bấm được, đúng trạng thái; commit sau mỗi task luôn bật', () => {
+    const h = renderGithub({ ...base, git, options: { autoPush: true, pushModuleBranches: false } }, now);
+    expect(h).toMatch(/<button type="button" class="switch on" role="switch" aria-checked="true" data-gh-opt="autoPush"/);
+    expect(h).toMatch(/<button type="button" class="switch" role="switch" aria-checked="false" data-gh-opt="pushModuleBranches"/);
+    expect(h).toContain('Commit sau mỗi task');
+    expect(h).not.toContain('aria-disabled="true" title="Chưa có');
+  });
+
+  it('bảng Nhánh: worker và kết quả G4 thật; nhánh đã ghép rồi xóa vẫn hiện; các khối có khung', () => {
+    const checks = [
+      { branch: 'mod/menu', part: 'menu', tasks: ['T04'], g4: true, rounds: 1, commit: 'abc1234' },
+      { branch: 'mod/orders', part: 'orders', tasks: ['T05'], g4: false, rounds: 2, commit: 'def5678' },
+    ];
+    const h = renderGithub({ ...base, git, checks }, now);
+    expect(h).toContain('@build');
+    expect(h).toContain('G4 đạt');
+    expect(h).toContain('G4 trượt');
+    expect(h).toContain('mod/orders');
+    expect(h).toContain('Đã ghép, đã xóa nhánh');
+    expect(h.match(/<section class="card/g)!.length).toBeGreaterThanOrEqual(3);
   });
 });

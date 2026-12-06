@@ -2,6 +2,7 @@
 import type { StoryView } from '@aipco/contracts';
 import { icon } from './art.js';
 import { tokensShort } from './dashboard-view.js';
+import { projectTabs } from './project-tabs.js';
 import { esc } from './team-view.js';
 
 export type StoryFilter = 'all' | 'gate' | 'build' | 'pause';
@@ -36,6 +37,7 @@ export function renderStory(v: StoryView | null, filter: StoryFilter): string {
   const shown = v.assumptions.slice(0, SHOW_ASSUMPTIONS).map((a) => `<li>${esc(a)}</li>`).join('');
   const more = v.assumptions.length > SHOW_ASSUMPTIONS ? `<p class="small muted">và ${v.assumptions.length - SHOW_ASSUMPTIONS} giả định khác trong DECISIONS.md</p>` : '';
   return `<section class="story"><div class="hd"><div><h1>Story của ${esc(v.project)}</h1><p class="sub">${sub}</p></div></div>
+${projectTabs('story')}
 <div class="story-grid"><div><div class="filters" role="group" aria-label="Lọc mốc">${pills}</div>
 ${items ? `<ol class="timeline">${items}</ol>` : '<p class="muted">Không có mốc nào ở mục này.</p>'}</div>
 <aside><section class="panel"><h2>Tóm tắt</h2><dl class="sum">
