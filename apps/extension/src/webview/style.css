@@ -623,3 +623,43 @@ table.runs td.num { white-space: nowrap; }
 .dash .picker select { width: auto; }
 .table-wrap .build-parts { display: table; margin: 4px 0 8px; }
 .m4-cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* ---------------- M6 Story ---------------- */
+.story-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 28px; align-items: start; }
+.story .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.story .pill { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--sheet); color: var(--vscode-foreground); }
+.story .pill[aria-pressed='true'] { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 600; outline: 0; }
+ol.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+ol.timeline li.tl-day { margin: 4px 0 8px 68px; font-weight: 600; font-size: 13px; }
+ol.timeline li.ev { display: grid; grid-template-columns: 48px 32px 1fr; gap: 12px; align-items: start; padding-bottom: 16px; position: relative; }
+ol.timeline li.ev::before { content: ''; position: absolute; left: 75px; top: 34px; bottom: 2px; width: 1px; background: var(--rule); }
+ol.timeline li.ev:last-child::before { display: none; }
+ol.timeline .t { color: var(--vscode-descriptionForeground); padding-top: 6px; font-size: 13px; }
+ol.timeline .dot-ic { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; background: var(--sheet); position: relative; z-index: 1; }
+ol.timeline .ev.pos .dot-ic { border-color: var(--pos); color: var(--pos); }
+ol.timeline .ev.neg .dot-ic { border-color: var(--neg); color: var(--neg); }
+ol.timeline .ev.warn .dot-ic { border-color: var(--warn); color: var(--warn); }
+ol.timeline .ev.blue .dot-ic { border-color: var(--blue); color: var(--blue); }
+ol.timeline .ev b { display: block; padding-top: 5px; }
+ol.timeline .ev p { margin: 2px 0 0; font-size: 13px; }
+.panel { background: var(--raised); border-radius: 8px; padding: 16px 18px; margin-bottom: 18px; }
+dl.sum { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 0; }
+dl.sum dt { color: var(--vscode-descriptionForeground); font-size: 12.5px; }
+dl.sum dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; }
+ol.assume { padding-left: 20px; margin: 0 0 6px; display: grid; gap: 6px; }
+@media (max-width: 760px) { .story-grid { grid-template-columns: 1fr; } }
+dl.sum dd { text-align: left; }
+
+/* ---------------- Thanh bên theo mockup: logo, icon từng mục ---------------- */
+.brand { align-items: center; gap: 8px; margin: 2px 0 14px; }
+.brand img { width: 34px; height: 34px; flex: none; }
+.brand .wm { display: flex; align-items: center; gap: 3px; font-weight: 700; font-size: 15px; letter-spacing: .03em; }
+.brand .wm b { color: #fff; padding: 5px 6px; border-radius: 5px; transform: skew(-8deg); }
+.brand .wm .a { background: var(--brand-blue); }
+.brand .wm .p { background: #e8661a; margin-top: -8px; }
+.brand .wm .s { background: var(--brand-green); }
+body[data-screen='sidebar'] button.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; }
+button.nav { display: flex; align-items: center; gap: 10px; min-height: 34px; border-radius: 6px; width: 100%; }
+button.nav svg.i { color: var(--vscode-descriptionForeground); }
+button.nav:hover svg.i { color: var(--vscode-foreground); }
+nav button.nav, nav button.nav:has(> svg.i) { display: flex; justify-content: flex-start; text-align: left; }

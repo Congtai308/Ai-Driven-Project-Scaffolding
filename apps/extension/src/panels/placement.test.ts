@@ -25,6 +25,11 @@ describe('renderHtml', () => {
     expect(html).toContain("script-src 'nonce-N0nce'");
     expect(html).toContain('<script nonce="N0nce" src="vscode-webview://abc/webview.js">');
   });
+  it('logo AIPSO từ thư mục media của extension (thanh bên, đầu trang)', () => {
+    const withMark = renderHtml({ cspSource: 'vscode-webview://abc', nonce: 'N', scriptUri: 's', styleUri: 'c', screen: 'sidebar', markUri: 'vscode-webview://abc/media/aipso-mark.png' });
+    expect(withMark).toContain('data-mark="vscode-webview://abc/media/aipso-mark.png"');
+    expect(html).not.toContain('data-mark');
+  });
   it('không tải gì từ mạng', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });

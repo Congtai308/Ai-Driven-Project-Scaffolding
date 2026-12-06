@@ -1,11 +1,13 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
 import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
+import { icon } from './art.js';
 import { renderDashboard } from './dashboard-view.js';
+import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
@@ -26,6 +28,7 @@ type Incoming =
   | { type: 'm1.state'; state: NewProjectState }
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: 'dashboard.state'; view: DashboardView }
+  | { type: 'story.state'; view: StoryView | null }
   | { type: 'project.view'; view: ProjectView | null }
   | { type: 'ui.confirmBusiness'; text: string; term: string }
   | { type: string };
@@ -49,17 +52,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 const go = (screen: string) => vscode.postMessage({ type: 'navigate', screen });
 
 function sidebar(): void {
-  const btn = (screen: string, text: string, cls = 'nav') => {
-    const b = el('button', { class: cls, type: 'button' }, text);
+  const btn = (screen: string, text: string, ic: string, cls = 'nav') => {
+    const b = el('button', { class: cls, type: 'button' });
+    b.innerHTML = `${icon(ic)}<span>${text}</span>`;
     b.addEventListener('click', () => go(screen));
     return b;
   };
+  const mark = document.body.dataset.mark;
+  const brand = el('div', { class: 'brand', 'aria-label': 'AIPSO' });
+  if (mark) brand.append(el('img', { src: mark, alt: '', width: '34', height: '34' }));
+  brand.append(el('span', { class: 'wm' }, el('b', { class: 'a' }, 'AI'), el('b', { class: 'p' }, 'P'), el('b', { class: 's' }, 'SO')));
   app.replaceChildren(
-    el('div', { class: 'brand', 'aria-label': 'AIPSO' }, el('b', { class: 'a' }, 'AI'), el('b', { class: 'p' }, 'P'), el('b', { class: 's' }, 'SO')),
-    btn('M1', '+ Dự án mới', 'primary'),
+    brand,
+    btn('M1', 'Dự án mới', 'plus', 'primary'),
     el('nav', { 'aria-label': 'Màn hình' },
-      btn('M8', 'Tổng quan'), btn('M0', 'Dự án'), btn('M3', 'Đội Agent'), btn('M6', 'Story'), btn('M5', 'GitHub'), btn('M7', 'Usage & hạn mức')),
-    el('nav', { class: 'bottom', 'aria-label': 'Công cụ' }, btn('M9', 'Kiểm tra môi trường'), btn('M10', 'Bộ tri thức')),
+      btn('M8', 'Tổng quan', 'chart'), btn('M0', 'Dự án', 'folder'), btn('M3', 'Đội Agent', 'users'), btn('M6', 'Story', 'clock'), btn('M5', 'GitHub', 'branch'), btn('M7', 'Usage & hạn mức', 'gauge')),
+    el('nav', { class: 'bottom', 'aria-label': 'Công cụ' }, btn('M9', 'Kiểm tra môi trường', 'shield'), btn('M10', 'Bộ tri thức', 'files')),
   );
 }
 
@@ -88,6 +96,8 @@ let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
 let dash: DashboardView | null = null;
+let story: { view: StoryView | null } | null = null;
+let storyFilter: StoryFilter = 'all';
 /** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
 let kb: KbViewState | null = null;
 /** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
@@ -174,6 +184,25 @@ function newProjectView(): HTMLElement {
       screen('M1');
     } else if (a === 'm1.create') post({ type: 'm1.create', draft });
     else post({ type: a });
+  });
+  return box;
+}
+
+/* M6 Story */
+function storyView(): HTMLElement {
+  if (!story) return loading('Đang dựng dòng thời gian…');
+  const box = el('section', { class: 'm6-box' });
+  box.innerHTML = renderStory(story.view, storyFilter);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const f = t.closest<HTMLButtonElement>('button[data-filter]');
+    if (f) {
+      storyFilter = f.dataset.filter as StoryFilter;
+      screen('M6');
+      return;
+    }
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) go(s.dataset.screen!);
   });
   return box;
 }
@@ -490,6 +519,10 @@ function screen(id: string): void {
     app.replaceChildren(kbView());
     return;
   }
+  if (id === 'M6') {
+    app.replaceChildren(storyView());
+    return;
+  }
   if (id === 'M8') {
     app.replaceChildren(dashView());
     return;
@@ -532,6 +565,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     const keep = k.error && kb?.draft && kb.draft.id === selected;
     kb = { builtIn: k.builtIn, mine: k.mine, selected, draft: keep ? kb!.draft : null, dirty: keep ? kb!.dirty : false, error: k.error };
     if (document.body.dataset.screen === 'M10') screen('M10');
+  } else if (m.type === 'story.state' && 'view' in m) {
+    story = { view: m.view };
+    if (document.body.dataset.screen === 'M6') screen('M6');
   } else if (m.type === 'dashboard.state' && 'view' in m) {
     dash = m.view;
     if (document.body.dataset.screen === 'M8') screen('M8');

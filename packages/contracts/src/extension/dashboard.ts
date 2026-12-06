@@ -44,3 +44,23 @@ export const DashboardView = z.object({
   runs: z.array(DashboardRun),
 });
 export type DashboardView = z.infer<typeof DashboardView>;
+
+/** Một mốc trên Story (M6), đọc từ run.json, steps.jsonl, kết quả build từng phần. */
+export const StoryEvent = z.object({
+  at: z.string(),
+  kind: z.enum(['run', 'gate', 'build', 'pause']),
+  title: z.string(),
+  detail: z.string(),
+  tone: z.enum(['pos', 'neg', 'warn', 'blue', 'muted']),
+});
+export type StoryEvent = z.infer<typeof StoryEvent>;
+
+/** Story (M6): dòng thời gian thật của một dự án, mới nhất trước, kèm tóm tắt và giả định Agent tự quyết. */
+export const StoryView = z.object({
+  project: z.string(),
+  summary: DashboardView.shape.kpi,
+  events: z.array(StoryEvent),
+  /** Dòng giả định trong DECISIONS.md của khung (Agent tự quyết thay vì hỏi). */
+  assumptions: z.array(z.string()),
+});
+export type StoryView = z.infer<typeof StoryView>;

@@ -13,6 +13,7 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, s
     nonce: randomBytes(16).toString('base64'),
     scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.js')).toString(),
     styleUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.css')).toString(),
+    markUri: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'aipso-mark.png')).toString(),
     screen,
   });
 }

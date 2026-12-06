@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DashboardView } from './dashboard.js';
+import { DashboardView, StoryView } from './dashboard.js';
 import { KnowledgeSystem } from './knowledge.js';
 import { GithubView } from './github.js';
 import { EnvReport } from './env.js';
@@ -104,6 +104,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
   /** M8 Dashboard: chỉ số thật của các dự án trên máy. */
   z.object({ type: z.literal('dashboard.state'), view: DashboardView }),
+  /** M6 Story: dòng thời gian của dự án đang mở (null = chưa chọn dự án). */
+  z.object({ type: z.literal('story.state'), view: StoryView.nullable() }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
   /** M10: loại có sẵn, loại của tôi, loại vừa thêm/lưu để chọn, lỗi kiểm cấu trúc. */

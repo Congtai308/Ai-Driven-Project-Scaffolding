@@ -3,6 +3,7 @@ import { readdir, readFile, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
+import { readStory } from './projects/story.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
@@ -533,7 +534,8 @@ export function activate(context: vscode.ExtensionContext): void {
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
-    } else if (screen === 'M8') send({ type: 'dashboard.state', view: await readDashboard(await registry.list(), dashSelected) });
+    } else if (screen === 'M6') send({ type: 'story.state', view: activeDir ? await readStory(activeDir) : null });
+    else if (screen === 'M8') send({ type: 'dashboard.state', view: await readDashboard(await registry.list(), dashSelected) });
     else if (screen === 'M9') await postAi(send);
     else if (screen === 'M2' || screen === 'M3' || screen === 'M4' || screen === 'M11') await postView(send);
   };
