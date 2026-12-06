@@ -73,6 +73,8 @@ describe('Build Agent trong Agent tổng', () => {
     const seq = (await setup('sequential')).tasks();
     expect(() => validatePlan(seq)).not.toThrow();
     const by = (ts: TeamTask[], id: string) => ts.find((t) => t.id === id)!;
+    // Dựng lại khung → G3 chạy lại → nền tảng (và mọi phần sau) build lại, kể cả khi kết quả chuẩn bị y hệt.
+    expect(by(seq, 'build-foundation').inputs).toEqual(['buildPreflight', 'g3']);
     expect(by(seq, 'build-module:menu').inputs).toEqual(['build:foundation']);
     expect(by(seq, 'build-module:orders').inputs).toEqual(['build:menu']);
     expect(by(seq, 'build-module:reports').inputs).toEqual(['build:orders']);

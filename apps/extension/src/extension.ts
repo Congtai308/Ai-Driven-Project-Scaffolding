@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process';
-import { readdir, statfs } from 'node:fs/promises';
+import { readdir, readFile, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
-import { confirmRescaffold, requestBuild, waitHealthy } from './projects/build-actions.js';
+import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
@@ -142,7 +142,8 @@ export function activate(context: vscode.ExtensionContext): void {
           term.show();
           term.sendText('npm run db:up; npm run dev:all');
           const ok = await waitHealthy(async () => (await fetch('http://localhost:4000/api/health', { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null, 180_000);
-          if (ok) await vscode.env.openExternal(vscode.Uri.parse('http://localhost:3000'));
+          const pages = await readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { pages?: { route: string; auth: string }[] }).pages ?? []).catch(() => []);
+          if (ok) await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:3000${homeRoute(pages)}`));
           else void vscode.window.showWarningMessage('AIPSO: backend chưa báo health sau 3 phút. Xem terminal "AIPSO: website".');
         }
       }),

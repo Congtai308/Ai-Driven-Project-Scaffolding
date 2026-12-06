@@ -27,3 +27,10 @@ export async function waitHealthy(probe: () => Promise<number | null>, timeoutMs
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
+
+/** Trang mở khi bấm "Mở website": "/" nếu có; không thì trang công khai đầu tiên không có tham số; rồi trang bất kỳ không tham số. */
+export function homeRoute(pages: { route: string; auth: string }[]): string {
+  const plain = pages.filter((p) => p.route !== '*' && !p.route.includes(':'));
+  if (plain.some((p) => p.route === '/')) return '/';
+  return (plain.find((p) => p.auth === 'public') ?? plain[0])?.route ?? '/';
+}

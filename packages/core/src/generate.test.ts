@@ -62,6 +62,11 @@ describe('golden: web bán hàng (S1)', () => {
     expect(result.files.get('PROMPT.md')).toContain('npm run doctor -- --fix');
   });
 
+  it('frontend đọc .env ở gốc khung (VITE_API_URL): vite.config có envDir ".."', () => {
+    expect(result.files.get('frontend/vite.config.ts')).toMatch(/envDir: '\.\.'/);
+    expect(result.files.get('.env.example')).toContain('VITE_API_URL=');
+  });
+
   it('chèn lưu ý phiên bản vào skill', () => {
     expect(result.files.get('.claude/skills/crud-module/SKILL.md')).toContain('Prisma 7');
     expect(result.files.get('.claude/skills/crud-module/SKILL.md')).not.toContain('VERSION_NOTES');

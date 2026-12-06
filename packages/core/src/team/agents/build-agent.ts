@@ -198,5 +198,5 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     partTask(m, parallel ? ['build:foundation', ...m.dependsOn.filter((d) => mods.some((x) => x.moduleId === d)).map((d) => `build:${d}`)] : [i ? kindOf(mods[i - 1]!) : 'build:foundation']),
   );
   const integrationInputs = !mods.length ? ['build:foundation'] : parallel ? mods.map(kindOf) : [kindOf(mods.at(-1)!)];
-  return [preflight, partTask(plan.foundation, ['buildPreflight']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
+  return [preflight, partTask(plan.foundation, ['buildPreflight', 'g3']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
 }

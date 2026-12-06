@@ -34,3 +34,13 @@ describe('M4: yêu cầu build', () => {
     expect(await waitHealthy(async () => 503, 20, 1)).toBe(false);
   });
 });
+
+describe('M4: Mở website mở trang đầu tiên của web', () => {
+  it('có "/" thì mở "/"; không có thì trang công khai đầu tiên không tham số; không có gì thì "/"', async () => {
+    const { homeRoute } = await import('./build-actions.js');
+    expect(homeRoute([{ route: '/menu', auth: 'public' }, { route: '/', auth: 'public' }])).toBe('/');
+    expect(homeRoute([{ route: '/login', auth: 'guest' }, { route: '/menu/:id', auth: 'public' }, { route: '/menu', auth: 'public' }, { route: '*', auth: 'public' }])).toBe('/menu');
+    expect(homeRoute([{ route: '/quan-tri', auth: 'STAFF' }])).toBe('/quan-tri');
+    expect(homeRoute([])).toBe('/');
+  });
+});
