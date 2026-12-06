@@ -5,6 +5,7 @@ import type { BuildPart } from '../../assemble/modules';
 import { AiUnavailableError, AwaitUserError, RateLimitError } from '../types';
 import type { CodeAgent } from './code-agent';
 import { fixViolations } from './fix-guard';
+import { G3Blocked } from './g3-checks';
 import type { Git } from './git';
 import type { Shell } from './shell';
 import { appendDecisions, BUILD_FORBIDDEN, parseBuildVerdict, tickTasks, zoneViolations } from './zones';
@@ -118,7 +119,8 @@ export function fixPromptFor(g4: G4Report | null, reverted: string[], extra: str
   ].join('\n');
 }
 
-const SKIP_CHANGED = /\.tsbuildinfo$/;
+/** Không tính vào diff: file trình biên dịch tự ghi; dữ liệu AIPSO khi khung nằm ngay thư mục dự án (C2). */
+const SKIP_CHANGED = /\.tsbuildinfo$|^\.aipso\//;
 
 /**
  * Một phần build trên một thư mục (spec mục 6.2): phiên Claude Code có công cụ (nạp settings khung) → kiểm diff theo vùng
@@ -129,12 +131,21 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
   const { git, part } = i;
   const maxRounds = i.runMode === 'auto' ? BUILD_FIX_ROUNDS + 1 : BUILD_FIX_ROUNDS;
   const saved = await i.progress.load();
-  const resumed = !!saved?.base && (await git.isAncestor(saved.base));
+  // Tiến độ chỉ dùng lại trong đúng thư mục đã tạo ra nó: worktree của module (song song) hoặc nhánh chính (worktree null).
+  // Đổi song song → lần lượt giữa chừng thì làm phiên mới trên nhánh chính (review cuối, I5).
+  const owner = i.mode === 'parallel' && i.finalize === 'branch' && !i.prompt ? i.dir : null;
+  const sameDir = (saved?.worktree ?? null) === owner;
+  // Đang ghép nhánh chính vào worktree (xung đột): base là HEAD nhánh chính, là tổ tiên của MERGE_HEAD (review cuối, C1).
+  const inHistory = async (sha: string) => (await git.isAncestor(sha)) || ((await git.mergeInProgress()) && (await git.isAncestor(sha, 'MERGE_HEAD')));
+  const resumed = !!saved?.base && sameDir && (await inHistory(saved.base));
   let base = resumed ? saved!.base : await git.head();
   let session = resumed ? saved!.sessionId : null;
   // Bấm Chạy tiếp sau khi hết vòng: thử lại từ đầu số vòng, vẫn tiếp đúng phiên.
   let round = resumed && saved!.round < maxRounds ? saved!.round : 0;
   await i.progress.update({ base, sessionId: session, round });
+  // File (ngoài file cấm) đã đổi trước khi phiên chạy: người dùng sửa khi tạm dừng, giữ nguyên, không tính vi phạm (I9).
+  const keep = new Set((await git.changed(base)).filter((p) => !BUILD_FORBIDDEN.some((re) => re.test(p))));
+  let freshRetry = false;
 
   const integ = integrationOf(part);
   const sharedOk = new Set<string>();
@@ -183,11 +194,19 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     if (res.unavailable) throw new AiUnavailableError(res.unavailable);
     if (res.limitKind === 'plan') throw new AiUnavailableError('Hết hạn mức gói Claude khi Build Agent đang chạy. Chờ mở lại rồi bấm Chạy tiếp.', res.resumeAt ?? undefined);
     if (res.limitKind === 'rate') throw new RateLimitError();
+    // Phiên cũ không còn (CLI đổi máy, xóa lịch sử): bỏ mã phiên, làm phiên mới một lần, không tính vòng sửa (I5).
+    if (res.code !== 0 && /no conversation found/i.test(res.text) && !freshRetry) {
+      freshRetry = true;
+      session = null;
+      await i.progress.update({ sessionId: null });
+      prompt = [buildPrompt(part, i.mode), ...(i.feedback ? ['', 'Phản hồi từ AIPSO:', i.feedback] : [])].join('\n');
+      continue;
+    }
 
     // Kiểm diff bằng code: ngoài vùng sở hữu, file cấm, đổi thư viện/scripts → hoàn tác.
     const changed = (await git.changed(base)).filter((p) => !SKIP_CHANGED.test(p));
     const zone = part.restricted ? [...part.zone, ...sharedOk, ...(i.extraZone ?? [])] : [];
-    const bad = new Set(zoneViolations(changed, zone, { allowHdsd: integ, allowNotes: integ }));
+    const bad = new Set(zoneViolations(changed.filter((p) => !keep.has(p)), zone, { allowHdsd: integ, allowNotes: integ }));
     for (const p of changed.filter((x) => /(^|\/)package\.json$/.test(x) && !bad.has(x))) {
       const before = await git.raw(['show', `${base}:${p}`]).catch(() => null);
       const after = existsSync(join(i.dir, p)) ? readFileSync(join(i.dir, p), 'utf8') : null;
@@ -221,7 +240,14 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     }
 
     i.note(`G4${round ? ` · vòng ${round}` : ''}`);
-    const g4 = await i.g4(i.dir);
+    let g4: G4Report;
+    try {
+      g4 = await i.g4(i.dir);
+    } catch (e) {
+      // Docker tắt, cổng 4000 bận: làm lại không khỏi, dừng chờ người dùng (I8).
+      if (e instanceof G3Blocked) throw new AwaitUserError('M3', e.message);
+      throw e;
+    }
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');
     if (g4.passed && verdict.done && !now.length) {
       if (i.finalize === 'main') {
@@ -237,7 +263,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     }
 
     if (round >= maxRounds) {
-      throw new AwaitUserError('M3', `${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs, sửa rồi bấm Chạy tiếp (Build Agent tiếp tục đúng phiên).`);
+      throw new AwaitUserError('M3', `${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
     }
     round++;
     await i.progress.update({ round });

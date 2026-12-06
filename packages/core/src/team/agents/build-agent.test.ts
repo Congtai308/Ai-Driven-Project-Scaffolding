@@ -165,3 +165,26 @@ describe('hồ sơ Build Agent', () => {
     expect(checkProfiles(s.tasks().filter((t) => t.agent === 'build'))).toEqual([]);
   });
 });
+
+describe('sửa theo review: quyền và .aipso trong khung', () => {
+  it('C3: không cho npm ci, uninstall, update, prune (worktree nối node_modules của nhánh chính)', async () => {
+    const { buildPermissions } = await import('./build-agent');
+    const s = await setup('parallel');
+    writeFileSync(join(s.khung, '.claude-settings-tam'), '');
+    mkdirSync(join(s.khung, '.claude'), { recursive: true });
+    writeFileSync(join(s.khung, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(npm ci:*)', 'Bash(npm run:*)'], deny: [] } }));
+    const p = buildPermissions(s.khung, 'parallel', PLAN.modules[0]!);
+    expect(p.allow).not.toContain('Bash(npm ci:*)');
+    for (const d of ['Bash(npm ci:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)']) expect(p.deny).toContain(d);
+  });
+
+  it('C2: khung nằm ngay thư mục dự án: chuẩn bị loại .aipso/ khỏi git của khung trước khi commit', async () => {
+    const s = await setup('sequential');
+    mkdirSync(join(s.khung, '.aipso', 'input'), { recursive: true });
+    writeFileSync(join(s.khung, '.aipso', 'input', 'topic.json'), '{}');
+    const pre = buildTeamTasks({ request: { mode: 'sequential', workers: 1, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false }, plan: PLAN, rt: { ...s.rt, projectDir: s.khung, aipsoDir: join(s.khung, '.aipso') }, runMode: 'review' })[0]!;
+    await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never);
+    expect(readFileSync(join(s.khung, '.git', 'info', 'exclude'), 'utf8')).toMatch(/^\/\.aipso\/$/m);
+    expect((await s.git.raw(['ls-files', '.aipso'])).trim()).toBe('');
+  });
+});

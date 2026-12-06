@@ -42,3 +42,10 @@ describe('vùng sở hữu của Build Agent', () => {
     expect(parseBuildVerdict('không có json')).toEqual({ done: false, assumptions: [], needShared: [] });
   });
 });
+
+describe('I7: cấu hình của cổng G4 là file cấm ở mọi phần build', () => {
+  it('eslint, tsconfig, forbidden-patterns, .claude, rules không được sửa kể cả ở nền tảng/tích hợp', () => {
+    const gates = ['frontend/eslint.config.js', 'backend/eslint.config.mjs', 'eslint.config.js', 'scripts/forbidden.mjs', 'forbidden-patterns.json', 'tsconfig.json', 'backend/tsconfig.build.json', 'frontend/tsconfig.app.json', '.claude/settings.json', 'rules/backend.md'];
+    expect(zoneViolations(gates, [], { allowHdsd: true, allowNotes: true })).toEqual(gates);
+  });
+});

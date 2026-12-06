@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, statfsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, buildPartPath, STORE_PATHS, type BuildRequest, type G3Report } from '@aipco/contracts';
 import type { BuildPart, buildPlan } from '../../assemble/modules';
 import { sha256 } from '../../util';
@@ -39,7 +39,7 @@ export const MIN_DISK_GB = 3;
 export const MIN_RAM_GB = 1;
 
 /** Cấm riêng của Build (thêm vào deny của khung): Agent tổng commit, không cài gói mới, không reset DB. */
-const BUILD_DENY = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)', 'Bash(git checkout:*)', 'Bash(git merge:*)', 'Bash(git stash:*)', 'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npx prisma migrate reset:*)', 'Edit(acceptance/**)', 'Edit(PROMPT.md)', 'Edit(CONSTITUTION.md)', 'Edit(backend/prisma/schema.prisma)', 'Edit(.aipso/**)'];
+const BUILD_DENY = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)', 'Bash(git checkout:*)', 'Bash(git merge:*)', 'Bash(git stash:*)', 'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npm ci:*)', 'Bash(npm add:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)', 'Bash(npx prisma migrate reset:*)', 'Edit(acceptance/**)', 'Edit(PROMPT.md)', 'Edit(CONSTITUTION.md)', 'Edit(backend/prisma/schema.prisma)', 'Edit(.aipso/**)'];
 /** Song song: module khác chạy cùng lúc trên cùng máy (cổng, DB dùng chung). */
 const PARALLEL_DENY = ['Bash(npm run dev:*)', 'Bash(npm run db:*)', 'Bash(npx playwright:*)', 'Bash(npm run acceptance:*)'];
 const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
@@ -66,7 +66,7 @@ export function buildPermissions(khung: string, mode: BuildRequest['mode'], part
   } catch {
     /* khung không có settings: chỉ dùng quyền mặc định */
   }
-  const allow = [...new Set([...BASE_ALLOW, ...(p.allow ?? []).filter((x) => !/^Bash\(git (add|commit|init)/.test(x) && !/^Bash\(npm install/.test(x))])];
+  const allow = [...new Set([...BASE_ALLOW, ...(p.allow ?? []).filter((x) => !/^Bash\(git (add|commit|init)/.test(x) && !/^Bash\(npm (install|ci|i|add|uninstall|update|prune)\b/.test(x))])];
   const docsDeny = part.key === 'integration' ? [] : ['Edit(docs/**)'];
   const deny = [...new Set([...(p.deny ?? []), ...BUILD_DENY, ...docsDeny, ...(mode === 'parallel' && part.key.startsWith('mod:') ? PARALLEL_DENY : [])])];
   return { allow, deny };
@@ -134,9 +134,19 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
       let gitInitialized = false;
       if (!(await git.isRepo())) {
         await git.init();
-        await git.commitAll('chore: khung AIPSO');
         gitInitialized = true;
-      } else await git.commitAll('chore: khung trước khi build');
+      }
+      // Khung nằm ngay thư mục dự án (outDir "."): dữ liệu AIPSO không vào git của khung, không bị kiểm vùng hay stash.
+      if (existsSync(join(khung, '.aipso'))) {
+        const exclude = join(khung, '.git', 'info', 'exclude');
+        const cur = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+        if (!/^\/\.aipso\/$/m.test(cur)) {
+          mkdirSync(dirname(exclude), { recursive: true });
+          writeFileSync(exclude, `${cur.trimEnd()}${cur.trim() ? '\n' : ''}/.aipso/\n`, 'utf8');
+        }
+        await git.raw(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '.aipso']);
+      }
+      await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10 };
     },
   };

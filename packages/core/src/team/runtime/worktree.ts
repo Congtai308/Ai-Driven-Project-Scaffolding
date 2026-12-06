@@ -42,7 +42,7 @@ export type ParallelInput = Omit<BuildSessionInput, 'dir' | 'git' | 'finalize' |
 
 const LINK_DIRS = ['node_modules', 'backend/node_modules', 'frontend/node_modules'];
 const ENV_FILES = ['.env', 'backend/.env', 'frontend/.env'];
-const NOISE = /\.tsbuildinfo$/;
+const NOISE = /\.tsbuildinfo$|^\.aipso\//;
 
 /**
  * Dọn nhánh chính trước khi ghép: lần ghép dở (tạm dừng, tắt VS Code giữa lúc ghép) thì hủy; thay đổi chưa commit
@@ -100,7 +100,7 @@ async function mergeOf(git: Git, branch: string): Promise<{ commit: string; pre:
   return null;
 }
 
-type Outcome = { kind: 'ok'; commit: string; g4: G4Report } | { kind: 'conflict'; conflicts: string[]; mainHead: string } | { kind: 'g4'; g4: G4Report };
+type Outcome = { kind: 'ok'; commit: string; g4: G4Report } | { kind: 'conflict'; conflicts: string[]; mainHead: string; clean: boolean } | { kind: 'g4'; g4: G4Report };
 
 /**
  * Một module chạy song song (spec mục 6.3): worktree riêng <wtRoot>/<module> trên nhánh mod/<module> (node_modules nối
@@ -120,12 +120,11 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
   await d.queue.run(async () => {
     for (const n of await recoverMain(d)) i.note(n);
     if (existsSync(join(wt, '.git')) || (await mergeOf(d.mainGit, branch))) return;
-    const saved = await i.progress.load();
     const base = await d.mainGit.head();
     i.note(`tạo worktree ${branch}`);
     await d.mainGit.worktreeAdd(wt, branch, base);
-    // Tiến độ của lần làm trên nhánh chính (lần lượt) không dùng được trong worktree mới: phiên mới từ base mới.
-    if (saved?.worktree !== wt) await i.progress.update({ sessionId: null, round: 0, base, worktree: wt, branch });
+    // Worktree vừa tạo (lần đầu, hoặc lần trước dừng sau khi gỡ worktree): tiến độ cũ không còn đúng, phiên mới từ base mới (I5).
+    await i.progress.update({ sessionId: null, round: 0, base, worktree: wt, branch });
   });
   if (existsSync(join(wt, '.git'))) {
     linkWorktree(d, wt);
@@ -182,12 +181,21 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
       for (const n of await recoverMain(d)) i.note(n);
       let pre: string | null;
       const done = await mergeOf(d.mainGit, branch);
+      const tip = (await d.mainGit.raw(['rev-parse', branch])).trim();
       if (done) pre = done.pre;
-      else {
+      else if (await d.mainGit.isAncestor(tip)) {
+        // Nhánh không có gì mới so với nhánh chính (worker không đổi file): không có lần ghép nào để làm hay hoàn tác (I4).
+        pre = null;
+      } else {
         pre = await d.mainGit.head();
         i.note(`đang ghép ${branch}`);
         const m = await d.mainGit.merge(branch, `merge: module ${id} (${ids})`);
-        if (!m.ok) return { kind: 'conflict', conflicts: m.conflicts, mainHead: pre };
+        if (!m.ok) {
+          // Ghép nhánh chính vào worktree ngay trong hàng ghép (nhánh chính chưa bị module khác đổi/hoàn tác giữa chừng, I6),
+          // để nguyên dấu xung đột cho worker giải; diff của worker tính từ đúng HEAD nhánh chính đã ghép vào.
+          const wm = await wgit.mergeKeep(mainBranch, `merge: nhánh chính vào ${branch}`);
+          return { kind: 'conflict', conflicts: wm.conflicts, mainHead: pre, clean: wm.ok };
+        }
       }
       i.note('G4 sau ghép');
       const g4 = await d.mainG4();
@@ -196,19 +204,20 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
         await d.mainGit.resetHard(pre);
         return { kind: 'g4', g4 };
       }
-      const commit = (await mergeOf(d.mainGit, branch))!.commit;
+      const commit = (await mergeOf(d.mainGit, branch))?.commit ?? (await d.mainGit.head());
       const tasksMd = join(d.mainDir, 'docs', 'TASKS.md');
       if (existsSync(tasksMd)) writeFileSync(tasksMd, tickTasks(readFileSync(tasksMd, 'utf8'), i.part.taskIds), 'utf8');
       const dec = join(d.mainDir, 'DECISIONS.md');
       if (existsSync(dec) && result?.assumptions.length) writeFileSync(dec, appendDecisions(readFileSync(dec, 'utf8'), i.part.taskIds[0]!, result.assumptions), 'utf8');
       await d.mainGit.commitAll(`chore(build): ${ids} đạt G4 sau ghép module ${id}`);
+      // Xóa tiến độ trước khi gỡ worktree: dừng giữa chừng không để lại tiến độ trỏ vào worktree đã mất (I5).
+      await i.progress.clear();
       await d.mainGit.worktreeRemove(wt);
       await d.mainGit.branchDelete(branch);
       return { kind: 'ok', commit, g4 };
     });
 
     if (out.kind === 'ok') {
-      await i.progress.clear();
       i.note('đã ghép');
       return {
         part: id,
@@ -227,13 +236,12 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
     merges++;
     if (merges > maxMerges) throw new AwaitUserError('M3', `Module ${id} chưa ghép được vào nhánh chính sau ${merges - 1} vòng sửa (worktree ${wt} còn giữ). Xem log rồi bấm Chạy tiếp.`);
     if (out.kind === 'conflict') {
-      // Ghép nhánh chính vào worktree, để nguyên dấu xung đột cho worker giải; diff tính từ HEAD nhánh chính.
-      const m = await wgit.mergeKeep(mainBranch, `merge: nhánh chính vào ${branch}`);
+      // Nhánh chính đã được ghép vào worktree trong hàng ghép; diff của worker tính từ HEAD nhánh chính đó.
       await i.progress.update({ base: out.mainHead });
-      extraZone = m.conflicts;
-      feedback = m.ok
+      extraZone = out.conflicts;
+      feedback = out.clean
         ? `Nhánh chính vừa có thay đổi mới, AIPSO đã ghép vào thư mục của bạn. Kiểm lại (lint, typecheck, build, test) rồi báo xong.`
-        : `Ghép vào nhánh chính bị xung đột ở: ${m.conflicts.join(', ')}. AIPSO đã ghép nhánh chính vào thư mục của bạn; mở các file đó, giải các dấu <<<<<<< ======= >>>>>>> (giữ thay đổi của cả hai bên), rồi kiểm lại.`;
+        : `Ghép vào nhánh chính bị xung đột ở: ${out.conflicts.join(', ')}. AIPSO đã ghép nhánh chính vào thư mục của bạn; mở các file đó, giải các dấu <<<<<<< ======= >>>>>>> (giữ thay đổi của cả hai bên), rồi kiểm lại.`;
     } else {
       const bad = out.g4.steps.find((s) => !s.ok);
       feedback = [

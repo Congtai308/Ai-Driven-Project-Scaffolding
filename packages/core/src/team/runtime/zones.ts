@@ -15,6 +15,13 @@ export const BUILD_FORBIDDEN: RegExp[] = [
   /^\.aipso\//,
   /^playwright\.config\.ts$/,
   /(^|\/)package-lock\.json$/,
+  // Cấu hình của chính cổng G4: Agent đổi được là nới được lint, typecheck, quy tắc, quyền (review cuối, I7).
+  /(^|\/)eslint\.config\.[cm]?js$/,
+  /(^|\/)tsconfig[^/]*\.json$/,
+  /^scripts\/forbidden\.mjs$/,
+  /^forbidden-patterns\.json$/,
+  /^\.claude\//,
+  /^rules\//,
 ];
 
 /** Glob đơn giản của vùng sở hữu: "thư/mục/**" (mọi file bên dưới) hoặc đường dẫn file chính xác. */

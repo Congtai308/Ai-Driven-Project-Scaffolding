@@ -16,8 +16,8 @@ export interface Git {
   isRepo(): Promise<boolean>;
   init(): Promise<void>;
   head(): Promise<string>;
-  /** sha còn trong lịch sử HEAD (người dùng chưa reset mất). */
-  isAncestor(sha: string): Promise<boolean>;
+  /** sha còn trong lịch sử của ref (mặc định HEAD; người dùng chưa reset mất). */
+  isAncestor(sha: string, ref?: string): Promise<boolean>;
   /** File khác so với base (gồm file chưa track, file xóa), đường dẫn tương đối dấu '/'. */
   changed(base: string): Promise<string[]>;
   /** File về nội dung ở base; file không có ở base thì xóa. */
@@ -94,6 +94,9 @@ export function gitAt(cwd: string): Git {
     identity = name.stdout.trim() && email.stdout.trim() ? [] : IDENTITY;
     return identity;
   };
+  /** Pathspec loại .aipso/ khi nó nằm trong khung mà chưa bị ignore (đã ignore thì git tự bỏ, thêm pathspec lại báo lỗi). */
+  const noAipso = async (): Promise<string[]> =>
+    existsSync(join(cwd, '.aipso')) && (await run(['check-ignore', '-q', '.aipso'])).code !== 0 ? ['--', '.', ':(exclude).aipso'] : [];
   const g: Git = {
     cwd,
     isRepo: async () => existsSync(join(cwd, '.git')),
@@ -104,7 +107,7 @@ export function gitAt(cwd: string): Git {
       await must(['config', 'core.autocrlf', 'false']);
     },
     head: async () => (await must(['rev-parse', 'HEAD'])).trim(),
-    isAncestor: async (sha) => (await run(['merge-base', '--is-ancestor', sha, 'HEAD'])).code === 0,
+    isAncestor: async (sha, ref = 'HEAD') => (await run(['merge-base', '--is-ancestor', sha, ref])).code === 0,
     async changed(base) {
       const tracked = zsplit(await must(['diff', '--name-only', '-z', base]));
       const untracked = zsplit(await must(['ls-files', '--others', '--exclude-standard', '-z']));
@@ -120,7 +123,8 @@ export function gitAt(cwd: string): Git {
       }
     },
     async commitAll(msg) {
-      await must(['add', '-A']);
+      // Dữ liệu AIPSO (khung nằm ngay thư mục dự án) không bao giờ vào git của khung.
+      await must(['add', '-A', ...(await noAipso())]);
       // Đang ghép (đã giải xung đột): vẫn phải commit để kết thúc lần ghép, kể cả khi nội dung trùng HEAD.
       if ((await run(['diff', '--cached', '--quiet'])).code === 0 && !(await g.mergeInProgress())) return null;
       await must([...(await who()), 'commit', '-q', '-m', msg]);
@@ -129,7 +133,8 @@ export function gitAt(cwd: string): Git {
     dirty: async () => (await must(['status', '--porcelain'])).trim().length > 0,
     async stash(msg) {
       if (!(await g.dirty())) return null;
-      await must([...(await who()), 'stash', 'push', '-u', '-m', msg]);
+      // Không cất dữ liệu AIPSO (khung nằm ngay thư mục dự án).
+      await must([...(await who()), 'stash', 'push', '-u', '-m', msg, ...(await noAipso())]);
       return msg;
     },
     mergeInProgress: async () => (await run(['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0,
