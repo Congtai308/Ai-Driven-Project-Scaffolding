@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { CLAUDE_CLI_PATTERNS } from '@aipco/llm';
+import { CLAUDE_CLI_PATTERNS, parseResetAt } from '@aipco/llm';
 
 /** Một phiên Claude Code có công cụ trong thư mục khung (Agent sửa khung, Build Agent). */
 export interface CodeAgentRun {
@@ -13,6 +13,15 @@ export interface CodeAgentRun {
   resume?: string;
   timeoutMs: number;
   signal?: AbortSignal;
+  /**
+   * Nguồn settings Claude Code nạp. 'local' (mặc định, Agent sửa khung): không nạp quyền và hook của khung.
+   * 'project,local' (Build Agent): nạp .claude/settings.json của khung để hook đo chỉ số chặng 2 chạy.
+   */
+  settingSources?: 'local' | 'project,local';
+  /** Gọi ngay khi biết mã phiên (dòng init): lưu lại để tạm dừng giữa chừng vẫn chạy tiếp đúng phiên. */
+  onSession?(id: string): void;
+  /** Mỗi lượt trả lời của Agent: token của lượt đó và công cụ vừa gọi (M3 hiện tiến độ). */
+  onProgress?(p: { tokensIn: number; tokensOut: number; tool: string | null }): void;
 }
 
 export interface CodeAgentResult {
@@ -24,6 +33,10 @@ export interface CodeAgentResult {
   tokensOut: number;
   /** Hết hạn mức gói Claude hoặc bị giới hạn tần suất: Agent tổng tạm dừng rồi chạy tiếp. */
   limited: boolean;
+  /** 'plan' = hết hạn mức gói (chờ tới giờ mở lại); 'rate' = 429 tạm thời (giảm song song, chờ rồi làm lại). */
+  limitKind: 'plan' | 'rate' | null;
+  /** Giờ mở lại (ISO) khi hết hạn mức gói và CLI có ghi giờ. */
+  resumeAt: string | null;
   /** CLI chưa cài, chưa đăng nhập, mất mạng: câu hướng dẫn người dùng (làm lại không khỏi); null = không gặp. */
   unavailable: string | null;
 }
@@ -38,7 +51,7 @@ export type AgentProcess = (
   stdin: string,
   env: Record<string, string | undefined>,
   cwd: string,
-  o: { timeoutMs: number; signal?: AbortSignal },
+  o: { timeoutMs: number; signal?: AbortSignal; onStdoutLine?: (line: string) => void },
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 function spawnProcess(bin: string): AgentProcess {
@@ -47,6 +60,7 @@ function spawnProcess(bin: string): AgentProcess {
       const child = spawn(bin, args, { cwd, env: env as NodeJS.ProcessEnv, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let stdout = '';
       let stderr = '';
+      let partial = '';
       const kill = () => {
         if (child.exitCode !== null || child.pid === undefined) return;
         if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
@@ -57,9 +71,18 @@ function spawnProcess(bin: string): AgentProcess {
         kill();
       }, o.timeoutMs);
       o.signal?.addEventListener('abort', kill, { once: true });
-      child.stdout.setEncoding('utf8').on('data', (s: string) => (stdout += s));
+      child.stdout.setEncoding('utf8').on('data', (s: string) => {
+        stdout += s;
+        if (!o.onStdoutLine) return;
+        const parts = (partial + s).split('
+');
+        partial = parts.pop() ?? '';
+        for (const l of parts) o.onStdoutLine(l);
+      });
       child.stderr.setEncoding('utf8').on('data', (s: string) => (stderr += s));
       const done = (code: number) => {
+        if (partial && o.onStdoutLine) o.onStdoutLine(partial);
+        partial = '';
         clearTimeout(timer);
         o.signal?.removeEventListener('abort', kill);
         resolve({ code, stdout, stderr });
@@ -71,6 +94,12 @@ function spawnProcess(bin: string): AgentProcess {
       child.on('close', (code) => done(code ?? 1));
       child.stdin.end(stdin, 'utf8');
     });
+}
+
+interface StreamLine {
+  type?: string;
+  session_id?: string;
+  message?: { usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }; content?: { type?: string; name?: string }[] };
 }
 
 interface ResultLine {
@@ -86,7 +115,7 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
   return {
     async run(r) {
       // Chỉ nạp settings "local" (khung không có): hook đo chỉ số và danh sách quyền của khung dành cho Build, không áp vào đây.
-      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--strict-mcp-config', '--setting-sources', 'local'];
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--strict-mcp-config', '--setting-sources', r.settingSources ?? 'local'];
       if (r.allow.length) args.push('--allowedTools', r.allow.join(','));
       if (r.deny.length) args.push('--disallowedTools', r.deny.join(','));
       if (r.model) args.push('--model', r.model);
@@ -94,7 +123,25 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
       const env: Record<string, string | undefined> = { ...process.env, CI: '1', ANTHROPIC_API_KEY: o.mode === 'apiKey' ? o.apiKey : undefined };
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
-      const out = await run(args, r.prompt, env, r.cwd, { timeoutMs: r.timeoutMs, signal: r.signal });
+      let session: string | null = null;
+      const onStdoutLine = (line: string) => {
+        let j: StreamLine;
+        try {
+          j = JSON.parse(line) as StreamLine;
+        } catch {
+          return;
+        }
+        if (j.session_id && j.session_id !== session) {
+          session = j.session_id;
+          r.onSession?.(session);
+        }
+        if (j.type === 'assistant' && j.message) {
+          const u = j.message.usage;
+          const tool = j.message.content?.find((c) => c.type === 'tool_use')?.name ?? null;
+          if (u || tool) r.onProgress?.({ tokensIn: (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0), tokensOut: u?.output_tokens ?? 0, tool });
+        }
+      };
+      const out = await run(args, r.prompt, env, r.cwd, { timeoutMs: r.timeoutMs, signal: r.signal, onStdoutLine });
       const res = out.stdout
         .split('\n')
         .map((l) => {
@@ -120,13 +167,17 @@ ${out.stderr}`;
             : failedRun && NETWORK.test(all)
               ? 'Không kết nối được máy chủ Claude (mạng). Kiểm tra mạng rồi bấm Chạy tiếp.'
               : null;
+      const limitKind = !failedRun ? null : PLAN_LIMIT.test(text) || /usage limit/i.test(text) ? ('plan' as const) : LIMIT.test(text) ? ('rate' as const) : null;
+      const reset = limitKind === 'plan' ? parseResetAt(text, new Date()) : undefined;
       return {
         code: out.code,
         text,
-        sessionId: res?.session_id ?? null,
+        sessionId: res?.session_id ?? session,
         tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
         tokensOut: u.output_tokens ?? 0,
-        limited: failedRun && (PLAN_LIMIT.test(text) || LIMIT.test(text)),
+        limited: limitKind !== null,
+        limitKind,
+        resumeAt: reset ? reset.toISOString() : null,
         unavailable,
       };
     },
