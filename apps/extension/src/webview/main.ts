@@ -1,12 +1,14 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView, SidebarState, SettingsView } from '@aipco/contracts';
 import './style.css';
-import { renderAi } from './ai-view.js';
+import { setMediaBase } from './art.js';
+import { renderEnv } from './env-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
-import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
-import { icon } from './art.js';
+import { renderProjects, type ProjectFilter, type ProjectsLayout, type ProjectsSort, type ProjectsViewState } from './projects-view.js';
 import { renderDashboard } from './dashboard-view.js';
+import { renderSidebar } from './sidebar-view.js';
+import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
@@ -15,6 +17,7 @@ import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
 import { renderGithub } from './github-view.js';
+import { renderSettings, type SettingsTab } from './settings-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
@@ -29,6 +32,7 @@ type Incoming =
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: 'dashboard.state'; view: DashboardView }
   | { type: 'story.state'; view: StoryView | null }
+  | { type: 'sidebar.state'; state: SidebarState }
   | { type: 'project.view'; view: ProjectView | null }
   | { type: 'ui.confirmBusiness'; text: string; term: string }
   | { type: string };
@@ -36,12 +40,12 @@ type Incoming =
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
 const vscode = acquireVsCodeApi();
 const app = document.getElementById('app')!;
+setMediaBase(document.body.dataset.media ?? null);
 
 const TITLE: Record<string, string> = {
   M0: 'Dự án', M1: 'Dự án mới', M2: 'Chức năng & hỏi lại', M3: 'Đội Agent', M4: 'Kết quả', M5: 'GitHub', M6: 'Story',
-  M7: 'Usage & hạn mức', M8: 'Dashboard', M9: 'Kiểm tra môi trường', M10: 'Bộ tri thức', M11: 'Duyệt giao diện',
+  M7: 'Usage & hạn mức', M8: 'Dashboard', M9: 'Kiểm tra môi trường', M10: 'Bộ tri thức', M11: 'Duyệt giao diện', M12: 'Cài đặt',
 };
-const STATUS: Record<EnvCheck['status'], string> = { ok: 'Đạt', missing: 'Thiếu', warn: 'Cần xử lý', optional: 'Không bắt buộc' };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
   const n = document.createElement(tag);
@@ -51,40 +55,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 };
 const go = (screen: string) => vscode.postMessage({ type: 'navigate', screen });
 
+let sideState: SidebarState | null = null;
 function sidebar(): void {
-  const btn = (screen: string, text: string, ic: string, cls = 'nav') => {
-    const b = el('button', { class: cls, type: 'button' });
-    b.innerHTML = `${icon(ic)}<span>${text}</span>`;
-    b.addEventListener('click', () => go(screen));
-    return b;
-  };
-  const mark = document.body.dataset.mark;
-  const brand = el('div', { class: 'brand', 'aria-label': 'AIPSO' });
-  if (mark) brand.append(el('img', { src: mark, alt: '', width: '34', height: '34' }));
-  brand.append(el('span', { class: 'wm' }, el('b', { class: 'a' }, 'AI'), el('b', { class: 'p' }, 'P'), el('b', { class: 's' }, 'SO')));
-  app.replaceChildren(
-    brand,
-    btn('M1', 'Dự án mới', 'plus', 'primary'),
-    el('nav', { 'aria-label': 'Màn hình' },
-      btn('M8', 'Tổng quan', 'chart'), btn('M0', 'Dự án', 'folder'), btn('M3', 'Đội Agent', 'users'), btn('M6', 'Story', 'clock'), btn('M5', 'GitHub', 'branch'), btn('M7', 'Usage & hạn mức', 'gauge')),
-    el('nav', { class: 'bottom', 'aria-label': 'Công cụ' }, btn('M9', 'Kiểm tra môi trường', 'shield'), btn('M10', 'Bộ tri thức', 'files')),
-  );
+  app.innerHTML = renderSidebar(sideState, document.body.dataset.mark ?? null);
+  applySizes(app);
 }
-
-function envTable(report: EnvReport): HTMLElement {
-  const recheck = el('button', { class: 'primary', type: 'button' }, 'Kiểm tra lại');
-  recheck.addEventListener('click', () => vscode.postMessage({ type: 'env.recheck' }));
-  const rows = report.checks.map((c) =>
-    el('tr', {},
-      el('th', { scope: 'row' }, c.label),
-      el('td', {}, c.required),
-      el('td', {}, c.found ?? '–'),
-      el('td', {}, el('span', { class: `chip ${c.status}` }, STATUS[c.status])),
-      el('td', { class: 'hint' }, c.hint ?? '')));
-  return el('section', {},
-    el('table', {}, el('thead', {}, el('tr', {}, ...['Thành phần', 'Cần', 'Trên máy', 'Kết quả', 'Cách xử lý'].map((h) => el('th', { scope: 'col' }, h)))), el('tbody', {}, ...rows)),
-    el('p', { class: 'muted' }, `Kiểm lúc ${new Date(report.checkedAt).toLocaleString('vi-VN')}`),
-    recheck);
+// Khung bên: bấm mục menu, dự án gần đây, Cài đặt, Trợ giúp (gắn một lần, nội dung vẽ lại khi có dữ liệu mới).
+if (document.body.dataset.screen === 'sidebar') {
+  app.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const g = t.closest<HTMLButtonElement>('button[data-go]');
+    if (g) return go(g.dataset.go!);
+    const r = t.closest<HTMLButtonElement>('button[data-project]');
+    if (r) return post({ type: 'projects.action', id: r.dataset.project, action: r.dataset.done === 'true' ? 'build' : 'review', screen: 'M3' });
+    const c = t.closest<HTMLButtonElement>('button[data-cmd]');
+    if (c) post({ type: 'sidebar.command', cmd: c.dataset.cmd });
+  });
 }
 
 let env: EnvReport | null = null;
@@ -98,12 +84,18 @@ let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | n
 let dash: DashboardView | null = null;
 let story: { view: StoryView | null } | null = null;
 let storyFilter: StoryFilter = 'all';
+let storyQuery = '';
 /** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
 let kb: KbViewState | null = null;
 /** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
 let gh: GithubView | null = null;
 let range: UsageRange = 14;
+/** M12: Settings hiện tại (extension gửi) và tab đang mở. */
+let settings: SettingsView | null = null;
+let sTab: SettingsTab = 'ai';
 let view: ProjectView | null = null;
+/** Tab đang mở của M4 (Tổng quan, File, Cấu hình). */
+let m4Tab: ProjectTab = 'overview';
 let m2d: M2Draft | null = null;
 const post = (m: unknown) => vscode.postMessage(m);
 /** CSP của webview chặn style viết trong thẻ: HTML ghi số đo vào data-h/data-w, gán kích thước bằng JS (CSSOM được phép). */
@@ -118,6 +110,7 @@ function projectsView(): HTMLElement {
   const box = el('section', { class: 'm0-box' });
   if (!projects) return loading('Đang đọc danh sách dự án…');
   box.innerHTML = renderProjects(projects, projView, new Date());
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLButtonElement>('button[data-filter]');
@@ -126,10 +119,22 @@ function projectsView(): HTMLElement {
       screen('M0');
       return;
     }
+    const l = t.closest<HTMLButtonElement>('button[data-layout]');
+    if (l) {
+      projView.layout = l.dataset.layout as ProjectsLayout;
+      screen('M0');
+      return;
+    }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b) return;
     if (b.dataset.action === 'new') go('M1');
     else post({ type: 'projects.action', id: b.dataset.id, action: b.dataset.action, ...(b.dataset.review ? { screen: b.dataset.review } : {}) });
+  });
+  box.addEventListener('change', (e) => {
+    const sel = e.target as HTMLSelectElement;
+    if (!sel.matches('[data-psort]')) return;
+    projView.sort = sel.value as ProjectsSort;
+    screen('M0');
   });
   box.addEventListener('input', (e) => {
     const i = e.target as HTMLInputElement;
@@ -192,7 +197,7 @@ function newProjectView(): HTMLElement {
 function storyView(): HTMLElement {
   if (!story) return loading('Đang dựng dòng thời gian…');
   const box = el('section', { class: 'm6-box' });
-  box.innerHTML = renderStory(story.view, storyFilter);
+  box.innerHTML = renderStory(story.view, storyFilter, storyQuery);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLButtonElement>('button[data-filter]');
@@ -203,6 +208,17 @@ function storyView(): HTMLElement {
     }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) go(s.dataset.screen!);
+  });
+  // Gõ tìm: vẽ lại danh sách, giữ con trỏ trong ô.
+  box.addEventListener('input', (e) => {
+    const i = e.target as HTMLInputElement;
+    if (!i.matches('[data-story-search]')) return;
+    storyQuery = i.value;
+    const pos = i.selectionStart ?? i.value.length;
+    screen('M6');
+    const again = app.querySelector<HTMLInputElement>('[data-story-search]');
+    again?.focus();
+    again?.setSelectionRange(pos, pos);
   });
   return box;
 }
@@ -218,8 +234,12 @@ function dashView(): HTMLElement {
     post({ type: 'dashboard.select', id: v || null });
   });
   box.addEventListener('click', (e) => {
-    const s = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-screen]');
-    if (s) go(s.dataset.screen!);
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    // Việc cần xử lý: duyệt mở Đội Agent (dòng báo có nút tới đúng màn), chạy tiếp, build mở Tổng quan.
+    const p = t.closest<HTMLButtonElement>('button[data-project]');
+    if (p) post({ type: 'projects.action', id: p.dataset.project, action: p.dataset.act, ...(p.dataset.act === 'review' ? { screen: 'M3' } : {}) });
   });
   return box;
 }
@@ -232,6 +252,8 @@ function usageView(): HTMLElement {
   applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const sc = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (sc) return go(sc.dataset.screen!);
     const r = t.closest<HTMLButtonElement>('button[data-range]');
     if (r) {
       range = Number(r.dataset.range) as UsageRange;
@@ -240,21 +262,74 @@ function usageView(): HTMLElement {
     }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b) return;
-    if (b.dataset.action === 'limits.save') {
-      const f = new FormData(box.querySelector<HTMLFormElement>('form')!);
-      const n = (k: string) => Math.max(0, Number(f.get(k) ?? 0) || 0);
-      post({ type: 'limits.save', limits: { monthlyTokens: Math.floor(n('monthlyTokens')), monthlyUsd: n('monthlyUsd'), warnPercent: Math.min(100, Math.floor(n('warnPercent'))), onLimit: f.get('onLimit') === 'warn' ? 'warn' : 'pause', perRunTokens: Math.floor(n('perRunTokens')) } });
-    } else post({ type: b.dataset.action });
+    if (b.dataset.action === 'limits.save') saveLimits(box);
+    else post({ type: b.dataset.action });
   });
   return box;
 }
 
-function aiView(): HTMLElement {
-  const box = el('div', { class: 'ai-box' });
-  box.innerHTML = renderAi(ai);
+/** Form hạn mức (M7, M12): đọc form[data-form="limits"] rồi gửi limits.save. */
+function saveLimits(root: HTMLElement): void {
+  const form = root.querySelector<HTMLFormElement>('form[data-form="limits"]');
+  if (!form) return;
+  const f = new FormData(form);
+  const n = (k: string) => Math.max(0, Number(f.get(k) ?? 0) || 0);
+  post({ type: 'limits.save', limits: { monthlyTokens: Math.floor(n('monthlyTokens')), monthlyUsd: n('monthlyUsd'), warnPercent: Math.min(100, Math.floor(n('warnPercent'))), onLimit: f.get('onLimit') === 'warn' ? 'warn' : 'pause', perRunTokens: Math.floor(n('perRunTokens')) } });
+}
+
+/* M12 Cài đặt: đổi là gửi settings.set ngay (extension ghi Settings rồi gửi lại settings.state). */
+function settingsView(): HTMLElement {
+  const box = el('section', { class: 'm12-box' });
+  const lines = env?.checks.map((c) => ({ label: c.label, status: c.status })) ?? null;
+  box.innerHTML = renderSettings(ai, settings, sTab, lines);
+  const set = (patch: Record<string, unknown>) => post({ type: 'settings.set', patch });
   box.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]');
-    if (b && !b.disabled) vscode.postMessage({ type: b.dataset.action });
+    const t = e.target as HTMLElement;
+    const tab = t.closest<HTMLButtonElement>('button[data-stab]');
+    if (tab) {
+      sTab = tab.dataset.stab as SettingsTab;
+      return screen('M12');
+    }
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button');
+    if (!b || b.disabled) return;
+    // Nút nằm trong label của radio (vd. Đặt key): không để bấm nút chọn luôn radio.
+    if (b.closest('label')) e.preventDefault();
+    if (b.dataset.setAct === 'openJson') post({ type: 'settings.openJson' });
+    else if (b.dataset.set === 'models.reset') set({ key: 'models.reset' });
+    else if (b.dataset.resetAgent) set({ key: 'model', agent: b.dataset.resetAgent, value: null });
+    else if (b.dataset.step === 'workers' && settings) set({ key: 'workers', value: Math.min(6, Math.max(1, settings.workers + Number(b.dataset.d))) });
+    else if (b.dataset.setBool) set({ key: b.dataset.setBool, value: b.getAttribute('aria-checked') !== 'true' });
+    else if (b.dataset.action === 'limits.save') saveLimits(box);
+    else if (b.dataset.action) post({ type: b.dataset.action });
+  });
+  box.addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement | HTMLSelectElement;
+    if (t.matches('select.model')) set({ key: 'model', agent: t.dataset.agent, value: t.value });
+    else if (t.matches('input[type="radio"][name="ai.mode"], input[type="radio"][name="models.preset"]')) set({ key: t.name, value: t.value });
+    else if (t.matches('input[data-set-num]')) {
+      const i = t as HTMLInputElement;
+      const v = Math.floor(Number(i.value));
+      // Ngoài khoảng thì không gửi (extension cũng kiểm lại); báo ngay trên ô.
+      const ok = Number.isFinite(v) && v >= Number(i.min) && v <= Number(i.max);
+      i.setAttribute('aria-invalid', String(!ok));
+      if (ok) set({ key: i.dataset.setNum, value: v });
+    }
+  });
+  return box;
+}
+
+/* M9 Kiểm tra môi trường + AI và model */
+function envView(): HTMLElement {
+  const box = el('section', { class: 'm9-box' });
+  box.innerHTML = renderEnv(env as Parameters<typeof renderEnv>[0], ai);
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLButtonElement>('button[data-screen]');
+    if (s) return go(s.dataset.screen!);
+    const b = t.closest<HTMLButtonElement>('button[data-action]');
+    if (b && !b.disabled) post({ type: b.dataset.action });
   });
   return box;
 }
@@ -380,8 +455,23 @@ function ghView(): HTMLElement {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    const o = t.closest<HTMLButtonElement>('button[data-gh-opt]');
+    if (o && !o.disabled) {
+      post({ type: 'gh.option', key: o.dataset.ghOpt, value: o.getAttribute('aria-checked') !== 'true' });
+      return;
+    }
     const b = t.closest<HTMLButtonElement>('button[data-gh]');
-    if (b && !b.disabled) post({ type: `gh.${b.dataset.gh}` });
+    if (!b || b.disabled) return;
+    if (b.dataset.gh === 'config') {
+      const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="gh-config"]')!);
+      const repoName = f.get('repoName');
+      post({
+        type: 'gh.config',
+        repoName: typeof repoName === 'string' && repoName.trim() ? repoName.trim() : null,
+        topics: String(f.get('topics') ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20),
+        branch: (f.get('branch') as string | null) || null,
+      });
+    } else post({ type: `gh.${b.dataset.gh}` });
   });
   return box;
 }
@@ -462,7 +552,7 @@ function kbView(): HTMLElement {
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
-  box.innerHTML = renderResult(view);
+  box.innerHTML = renderResult(view, m4Tab);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -476,6 +566,12 @@ function resultView(): HTMLElement {
       post({ type: 'build.start', mode });
     } else if (b?.dataset.action === 'build.rescaffold') post({ type: 'build.rescaffold' });
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
+    else if (b?.dataset.action === 'options.save') {
+      const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
+      post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold') });
+    }
+    const fb = t.closest<HTMLButtonElement>('button[data-file]');
+    if (fb) post({ type: 'file.open', path: fb.dataset.file });
   });
   return box;
 }
@@ -484,15 +580,15 @@ function screen(id: string): void {
   document.body.dataset.screen = id;
   const head = el('header', {}, el('h1', {}, TITLE[id] ?? id));
   if (id === 'M9') {
-    app.replaceChildren(head, env ? envTable(env) : el('p', { class: 'muted' }, 'Đang kiểm tra môi trường…'), aiView());
+    app.replaceChildren(envView());
     return;
   }
   if (id === 'M3') {
-    app.replaceChildren(head, teamView());
+    app.replaceChildren(teamView());
     return;
   }
   if (id === 'M0') {
-    app.replaceChildren(el('header', {}, el('h1', {}, 'Tất cả dự án')), projectsView());
+    app.replaceChildren(projectsView());
     return;
   }
   if (id === 'M1') {
@@ -527,8 +623,12 @@ function screen(id: string): void {
     app.replaceChildren(dashView());
     return;
   }
+  if (id === 'M12') {
+    app.replaceChildren(settingsView());
+    return;
+  }
   if (id === 'M7') {
-    app.replaceChildren(el('header', {}, el('h1', {}, 'Usage & hạn mức AI')), usageView());
+    app.replaceChildren(usageView());
     return;
   }
   app.replaceChildren(head, el('div', { class: 'card' }, el('b', {}, 'Đang làm'), el('p', { class: 'muted' }, 'Màn hình này đang được xây dựng theo mockup đã duyệt.')));
@@ -543,12 +643,17 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'env.report' && 'report' in m) {
     env = m.report;
     if (document.body.dataset.screen === 'M9') screen('M9');
+    else if (document.body.dataset.screen === 'M12' && sTab === 'env') screen('M12');
   } else if (m.type === 'run.snapshot' && 'snapshot' in m) {
     team = m.snapshot;
     if (document.body.dataset.screen === 'M3') screen('M3');
   } else if (m.type === 'ai.status' && 'status' in m) {
     ai = m.status;
-    if (document.body.dataset.screen === 'M9') screen('M9');
+    const cur = document.body.dataset.screen;
+    if (cur === 'M9' || cur === 'M12') screen(cur);
+  } else if (m.type === 'settings.state' && 'view' in m) {
+    settings = (m as unknown as Extract<ToWebview, { type: 'settings.state' }>).view;
+    if (document.body.dataset.screen === 'M12') screen('M12');
   } else if (m.type === 'projects.list' && 'projects' in m) {
     projects = m.projects;
     if (document.body.dataset.screen === 'M0') screen('M0');
@@ -565,6 +670,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     const keep = k.error && kb?.draft && kb.draft.id === selected;
     kb = { builtIn: k.builtIn, mine: k.mine, selected, draft: keep ? kb!.draft : null, dirty: keep ? kb!.dirty : false, error: k.error };
     if (document.body.dataset.screen === 'M10') screen('M10');
+  } else if (m.type === 'sidebar.state' && 'state' in m) {
+    sideState = m.state as SidebarState;
+    if (document.body.dataset.screen === 'sidebar') sidebar();
   } else if (m.type === 'story.state' && 'view' in m) {
     story = { view: m.view };
     if (document.body.dataset.screen === 'M6') screen('M6');
@@ -594,3 +702,17 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
 if (document.body.dataset.screen === 'sidebar') sidebar();
 else screen(document.body.dataset.screen ?? 'M0');
 vscode.postMessage({ type: 'ready' });
+
+/* Thanh tab dự án (M4, M5, M6): Story → M6, GitHub → M5, còn lại là tab của M4. */
+app.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-ptab]');
+  if (!t) return;
+  const tab = t.dataset.ptab as ProjectTab;
+  if (tab === 'story') go('M6');
+  else if (tab === 'github') go('M5');
+  else {
+    m4Tab = tab;
+    if (document.body.dataset.screen === 'M4') screen('M4');
+    else go('M4');
+  }
+});

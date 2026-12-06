@@ -1,6 +1,7 @@
 // Màn M3 (Đội Agent) vẽ từ TeamSnapshot theo mockup docs/mockups/extension/M3a.png, M3d.png, M3.png.
 // Chỉ import kiểu để webview không phải gộp zod.
 import type { AgentId, GateId, PipelineStep, ProjectView, RecentItem, TaskView, TeamSnapshot } from '@aipco/contracts';
+import { box } from './frame.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
 
@@ -156,13 +157,12 @@ function costPanel(s: TeamSnapshot): string {
   const retries = Object.values(s.tasks).reduce((a, t) => a + Math.max(0, t.attempt - 1), 0);
   const open = s.tickets.filter((t) => t.status === 'open').length;
   const cache = s.calls ? `${s.cacheHits}/${s.calls} lời gọi trúng cache` : 'chưa gọi AI';
-  return `<section class="panel"><h2>Chi phí lần chạy</h2><div class="kpis">
+  return box('Chi phí lần chạy', 'coin', `<div class="kpis">
 <div><div class="small muted">Token</div><div class="kpi">${tokensShort(s.tokensIn + s.tokensOut)}</div></div>
 <div><div class="small muted">Ngân sách còn</div><div class="kpi">${notYet('Chưa có: tính khi đặt ngân sách token ở Dự án mới')}</div></div>
 <div><div class="small muted">Trả về làm lại</div><div class="kpi">${retries}</div></div>
-<div><div class="small muted">Bạn can thiệp</div><div class="kpi">${notYet('Chưa có: đếm ở bước Build đủ chức năng')}</div></div></div>
-<p class="small muted usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · ${cache}${s.calls ? ` (${Math.round((s.cacheHits / s.calls) * 100)}%)` : ''}</p></section>
-<section class="card mini"><div><div class="small muted">Phiếu đang mở</div><b>${open} phiếu</b></div><div><div class="small muted">RAM trống</div><b>${notYet('Chưa có: đo khi build song song')}</b></div></section>`;
+<div><div class="small muted">Phiếu đang mở</div><div class="kpi">${open}</div></div></div>
+<p class="small muted usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · ${cache}${s.calls ? ` (${Math.round((s.cacheHits / s.calls) * 100)}%)` : ''}</p>`);
 }
 
 /** M3d: chờ bạn duyệt kiến trúc (chế độ "Có điểm duyệt"). */
@@ -191,6 +191,41 @@ ${a.roadmap.length ? `<details><summary>Lộ trình giai đoạn sau (chừa ch�
 <section class="card"><h3>Module</h3><table class="compact"><tbody>${modules}</tbody></table></section>
 <section class="card"><h3>Sau khi bạn duyệt</h3><p class="small">Đội Agent dựng khung theo kiến trúc đã chọn. Giao diện Agent UX/UI vẽ sẽ chờ bạn duyệt ở màn Duyệt giao diện.</p></section>
 </div></div>`;
+}
+
+/** Đội Agent mặc định theo bước, hiện khi chưa chạy lần nào (mockup v2): ai làm gì, sẵn sàng. */
+const ROSTER: [PipelineStep, [AgentId, string][]][] = [
+  ['analyze', [['extract', 'Đọc SRS, PRD, user stories'], ['spec', 'Hỏi lại, viết requirements'], ['domain', 'Vai trò, dữ liệu, quy tắc'], ['accept', 'GWT, luồng màn hình'], ['critic', 'Chấm ISO 29148, tìm lỗ hổng']]],
+  ['design', [['arch', 'Chọn mẫu kiến trúc, viết ADR'], ['design', 'Bảng, API, trang của từng module'], ['ux', 'Vẽ mockup, chọn phong cách']]],
+  ['scaffold', [['scaffold', 'Sinh khung tất định, không dùng AI'], ['fix', 'Sửa khung khi G3 chưa đạt']]],
+  ['build', [['orchestrator', 'Điều phối, kiểm diff, ghép nhánh'], ['build', 'Viết code theo từng module']]],
+];
+
+function readyRoster(): string {
+  return ROSTER.map(([st, list], i) => `<details class="grpbox"${i === 0 ? ' open' : ''}><summary>${icon('chev', 'chev')}<b>${esc(STEP_NAMES[st])}</b> <span class="chip">${STEP_GATE[st]} chưa</span><span class="meta">${list.length} Agent · sẵn sàng</span>${i === 0 ? '' : `<span class="stack">${list.map(([a]) => avatar(a, 20)).join('')}</span>`}</summary><ul class="agents">${list
+    .map(([a, does]) => `<li class="agent ready" data-agent="${a}">${avatar(a, 28)}<div class="who"><div><b>${esc(AGENT_NAME[a] ?? a)}</b> <span class="muted">@${esc(HANDLE[a] ?? a)}</span></div><div class="small line">${esc(does)}</div></div><span class="chip pos">Sẵn sàng</span></li>`)
+    .join('')}</ul></details>`).join('');
+}
+
+/** Agent chia nhóm theo bước (mockup v2): bước xong gập lại kèm avatar, bước đang làm mở ra. */
+function agentGroups(s: TeamSnapshot): string {
+  const groups = STEPS.map((st) => {
+    const sub: TeamSnapshot = { ...s, tasks: Object.fromEntries(Object.entries(s.tasks).filter(([, t]) => t.step === st)) };
+    const rows = byAgent(sub);
+    if (!rows.length) return '';
+    const ts = Object.values(sub.tasks);
+    const state = s.steps[st];
+    const g = STEP_GATE[st];
+    const gv = s.gates[g];
+    const chip = gv === true ? `<span class="chip pos">${icon('check')}${g} đạt</span>` : gv === false ? `<span class="chip neg">${g} trượt</span>` : state === 'running' ? `<span class="chip blue">Đang chạy</span>` : `<span class="chip">${esc(STEP_STATE[state] ?? state)}</span>`;
+    const ms = ts.reduce((a, t) => a + t.durationMs, 0);
+    const tok = ts.reduce((a, t) => a + t.tokensIn + t.tokensOut, 0);
+    const meta = [`${rows.length} Agent`, ms ? dur(ms) : null, tok ? `${tokensShort(tok)} token` : null].filter(Boolean).join(' · ');
+    const open = state !== 'done';
+    const avs = rows.map((r) => avatar(r.agent, 20, 'done')).join('');
+    return `<details class="grpbox"${open ? ' open' : ''}><summary>${icon('chev', 'chev')}<b>${esc(STEP_NAMES[st])}</b> ${chip}<span class="meta">${meta}</span>${open ? '' : `<span class="stack">${avs}</span>`}</summary><ul class="agents">${rows.map(agentRow).join('')}</ul></details>`;
+  }).join('');
+  return groups || readyRoster();
 }
 
 /** view: dự án thật đang chạy (điểm duyệt, điểm chất lượng); không có khi chạy thử bằng Agent giả. */
@@ -228,21 +263,22 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null): st
   const usage = s.calls
     ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`
     : '';
-  const table = `<details class="tasks"${tasks.length ? '' : ' open'}><summary>Chi tiết từng việc (${tasks.length})</summary>${usage}
-<div class="scroll"><table><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th><th scope="col">Token vào</th><th scope="col">Token ra</th><th scope="col">Cache</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div></details>`;
-  const agents = byAgent(s);
-  const team = `<div class="team-head"><h2>Đội Agent</h2><span class="workers small">Worker song song <span class="stepper" title="Chưa có: chỉnh số worker khi build song song"><button type="button" class="ic sm" disabled aria-label="Bớt worker: chưa có">–</button><b>${view ? '–' : '–'}</b><button type="button" class="ic sm" disabled aria-label="Thêm worker: chưa có">+</button></span></span></div>
-<ul class="agents">${agents.map(agentRow).join('') || '<li class="muted">Chưa có Agent nào làm việc.</li>'}</ul>`;
-  const side = `${view?.review ? renderQuality(view) : ''}
-<h2>Vừa xong</h2>${recentList(s.recent ?? [])}
-${costPanel(s)}
-<h2>Phiếu</h2>${ticketList(s)}`;
-  const body = waitDesign && view ? `${designWait(view)}${team}${table}` : `<div class="cols"><div>${team}${table}</div><div class="side">${side}</div></div>`;
+  const table = `<details class="tasks box"${tasks.length ? '' : ' open'}><summary class="bh">${icon('list')}<h2>Chi tiết từng việc (${tasks.length})</h2></summary><div class="bb">${usage}
+<div class="scroll"><table class="mt"><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th><th scope="col">Token vào</th><th scope="col">Token ra</th><th scope="col">Cache</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div></div></details>`;
+  const team = box('Đội Agent', 'users', agentGroups(s), {
+    body: 'stack',
+    right: `<span class="small muted">${tasks.length ? `${byAgent(s).length} Agent · ${done} / ${tasks.length} việc` : '12 Agent · sẵn sàng · chưa chạy lần nào'}</span><span class="small" title="Đổi số worker ở tab Cấu hình của dự án">Worker song song <b class="num">${view?.options?.workers ?? view?.build?.workers ?? '–'}</b></span>`,
+  });
+  const side = `<div class="stackv">${costPanel(s)}
+${view?.review ? renderQuality(view) : ''}
+${box('Vừa xong', 'clock', recentList(s.recent ?? []), { body: 'tight', right: view ? '<button type="button" class="link small" data-screen="M6">Story</button>' : '' })}
+${box('Phiếu', 'list', ticketList(s), { body: 'tight', right: s.tickets.length ? `<span class="chip">${s.tickets.length}</span>` : '' })}</div>`;
+  const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}${table}</div>${side}</div>`;
   return `<div class="team">
 <div class="hd"><div><h1>${esc(view?.name ?? 'Chạy thử đội Agent')} <span class="chip soft ${tone}">${esc(stateText)}</span></h1><p class="sub">${esc(sub)}</p></div><div class="acts">${acts}</div></div>
 ${pause}${doneNote}
-${stepBar(s)}
+<section class="box pad mb">${stepBar(s)}</section>
 ${body}
 </div>`;
 }

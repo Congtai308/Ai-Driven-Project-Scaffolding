@@ -1,4 +1,4 @@
-import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type ToExtension, type UsageLimits } from '@aipco/contracts';
+import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type SettingsPatch, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
 
 type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
@@ -35,6 +35,19 @@ export type RouteDeps = {
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M8: xem Dashboard của một dự án (null = tất cả); chỉ đọc, không cần Workspace Trust. */
   dashboard: (id: string | null) => void | Promise<void>;
+  /** M5: bật/tắt công tắc Cấu hình GitHub (ghi .aipso/input/github-options.json, cần Workspace Trust). */
+  ghOption: (key: 'autoPush' | 'pushModuleBranches', value: boolean) => void | Promise<void>;
+  /** Tab File: mở file trong thư mục khung (chỉ đọc, extension kiểm đường dẫn nằm trong khung). */
+  openFile: (path: string) => void | Promise<void>;
+  /** Tab Cấu hình: lưu cách chạy (ghi .aipso/input/run-options.json, cần Workspace Trust). */
+  saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean }) => void | Promise<void>;
+  /** M5 Kho: tên repo, topics, nhánh chính (ghi .aipso/input/github-options.json, cần Workspace Trust). */
+  ghConfig: (c: { repoName: string | null; topics: string[]; branch: string | null }) => void | Promise<void>;
+  /** M12 Cài đặt: ghi Settings aipso.* phạm vi người dùng (không đụng workspace nên không cần Workspace Trust). */
+  settings: (patch: SettingsPatch) => void | Promise<void>;
+  openSettingsJson: () => void | Promise<void>;
+  /** Khung bên: mở Cài đặt hoặc trợ giúp. */
+  sidebarCommand: (cmd: 'settings' | 'help') => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
   kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
   /** M5 GitHub: init và push ghi vào thư mục dự án nên cần Workspace Trust. */
@@ -138,6 +151,30 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'kb.save':
       await d.kb('save', msg.id, msg.system);
+      return;
+    case 'gh.option':
+      if (!trusted(d)) return;
+      await d.ghOption(msg.key, msg.value);
+      return;
+    case 'gh.config':
+      if (!trusted(d)) return;
+      await d.ghConfig({ repoName: msg.repoName, topics: msg.topics, branch: msg.branch });
+      return;
+    case 'settings.set':
+      await d.settings(msg.patch);
+      return;
+    case 'settings.openJson':
+      await d.openSettingsJson();
+      return;
+    case 'project.options':
+      if (!trusted(d)) return;
+      await d.saveOptions({ runMode: msg.runMode, workers: msg.workers, buildAfterScaffold: msg.buildAfterScaffold });
+      return;
+    case 'file.open':
+      await d.openFile(msg.path);
+      return;
+    case 'sidebar.command':
+      await d.sidebarCommand(msg.cmd);
       return;
     case 'dashboard.select':
       await d.dashboard(msg.id);

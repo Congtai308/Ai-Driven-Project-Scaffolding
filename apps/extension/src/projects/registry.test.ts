@@ -62,6 +62,21 @@ describe('ProjectRegistry', () => {
     const [s] = await reg.summaries();
     expect(s).toMatchObject({ status: 'paused', next: 'Chạy tiếp', lastRun: { id: '20261203-000000-bbbb', status: 'paused', tokens: 120 }, updatedAt: '2026-12-03T01:00:00.000Z' });
     expect(s!.steps?.design).toBe('paused');
+    // Số liệu tổng cho thẻ dự án ở M0: cộng mọi lần chạy; chưa có topic, cách chạy, repo thì null.
+    expect(s!.stats).toEqual({ createdAt: '2026-12-01T00:00:00.000Z', runs: 2, tokens: 240, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, source: null, runMode: null, github: null });
+  });
+
+  it('tóm tắt M0: nguồn đầu vào, cách chạy, repo GitHub đã đẩy', async () => {
+    const dir = join(root, 'p2');
+    await project(dir);
+    const st = new AipsoStore(dir);
+    await st.writeJson('input/topic.json', { name: 'Quán', description: 'Website cho quán cà phê', source: { kind: 'knowledge', system: 'Bán hàng đồ uống' }, uiStyle: 'am-cung', autoUi: false });
+    await st.writeJson('input/run-options.json', { runMode: 'review', budgetTokens: null, budgetMinutes: null, workers: 2, buildAfterScaffold: false });
+    await st.writeJson('github.json', { owner: 'nhom4', name: 'quan-aipso', url: 'https://github.com/nhom4/quan-aipso', pushedAt: '2026-12-03T00:00:00.000Z', commit: 'abc1234', branch: 'main' });
+    const reg = new ProjectRegistry(root, now);
+    await reg.upsert({ id: ID, name: 'x', dir });
+    const [s] = await reg.summaries();
+    expect(s!.stats).toMatchObject({ source: { kind: 'knowledge', label: 'Bán hàng đồ uống' }, runMode: 'review', github: 'nhom4/quan-aipso' });
   });
 
   it('tóm tắt M0: chờ ở màn nào (M2/M3/M11) và dòng quy mô từ khung, chức năng đã chốt hoặc đề xuất', async () => {

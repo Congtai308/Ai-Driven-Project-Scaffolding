@@ -108,4 +108,20 @@ describe('thông điệp webview', () => {
     expect(parseToExtension({ type: 'navigate', screen: 'M11' })).toEqual({ type: 'navigate', screen: 'M11' });
     expect(SCREEN_TITLE.M1).toBe('Dự án mới');
   });
+  it('M12 Cài đặt: chỉ nhận thay đổi Settings hợp lệ', () => {
+    expect(SCREEN_TITLE.M12).toBe('Cài đặt');
+    const ok = (patch: unknown) => parseToExtension({ type: 'settings.set', patch }) !== null;
+    expect(ok({ key: 'model', agent: 'critic', value: 'claude-opus-5-5' })).toBe(true);
+    expect(ok({ key: 'model', agent: 'critic', value: null })).toBe(true);
+    expect(ok({ key: 'model', agent: 'critic', value: 'gpt-4o' })).toBe(false);
+    expect(ok({ key: 'model', agent: 'orchestrator', value: 'claude-opus-5-5' })).toBe(false);
+    expect(ok({ key: 'workers', value: 7 })).toBe(false);
+    expect(ok({ key: 'workers', value: 2 })).toBe(true);
+    expect(ok({ key: 'ai.mode', value: 'apiKey' })).toBe(true);
+    expect(ok({ key: 'limit.monthlyTokens', value: 1 })).toBe(false);
+  });
+  it('M5 gh.config giới hạn độ dài', () => {
+    expect(parseToExtension({ type: 'gh.config', repoName: 'quan-ca-phe-aipso', topics: ['react'], branch: 'main' })).not.toBeNull();
+    expect(parseToExtension({ type: 'gh.config', repoName: null, topics: Array(21).fill('a'), branch: null })).toBeNull();
+  });
 });

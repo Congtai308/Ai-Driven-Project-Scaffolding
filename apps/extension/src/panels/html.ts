@@ -1,6 +1,6 @@
 import type { ScreenId } from '@aipco/contracts';
 
-export type HtmlOptions = { cspSource: string; nonce: string; scriptUri: string; styleUri: string; screen: ScreenId | 'sidebar'; markUri?: string };
+export type HtmlOptions = { cspSource: string; nonce: string; scriptUri: string; styleUri: string; screen: ScreenId | 'sidebar'; markUri?: string; mediaUri?: string };
 
 // Giá trị đặt trong thuộc tính dùng ngoặc kép: chỉ cần thoát & < > ".
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -17,7 +17,7 @@ export function renderHtml(o: HtmlOptions): string {
 <link rel="stylesheet" href="${esc(o.styleUri)}">
 <title>AIPSO</title>
 </head>
-<body data-screen="${esc(o.screen)}"${o.markUri ? ` data-mark="${esc(o.markUri)}"` : ''}>
+<body data-screen="${esc(o.screen)}"${o.markUri ? ` data-mark="${esc(o.markUri)}"` : ''}${o.mediaUri ? ` data-media="${esc(o.mediaUri)}"` : ''}>
 <div id="app" role="main"></div>
 <script nonce="${esc(o.nonce)}" src="${esc(o.scriptUri)}"></script>
 </body>

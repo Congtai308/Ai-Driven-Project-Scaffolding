@@ -14,6 +14,8 @@ export function webviewHtml(webview: vscode.Webview, extensionUri: vscode.Uri, s
     scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.js')).toString(),
     styleUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.css')).toString(),
     markUri: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'aipso-mark.png')).toString(),
+    // Thư mục media/ (avatar Agent ở media/agents/<id>.png); webview ghép tên file vào sau.
+    mediaUri: webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media')).toString(),
     screen,
   });
 }

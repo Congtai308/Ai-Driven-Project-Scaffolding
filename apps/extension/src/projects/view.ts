@@ -31,6 +31,7 @@ import {
 } from '@aipco/contracts';
 import { z } from 'zod';
 import { AipsoStore } from '../store/aipso-store.js';
+import { khungFiles } from './files.js';
 
 async function art<T>(store: AipsoStore, rel: string, schema: z.ZodType<T>): Promise<{ hash: string; data: T } | null> {
   const a = await store.readJson(rel, artifactOf(schema)).catch(() => null);
@@ -60,6 +61,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
   const answers = await store.readJson(STORE_PATHS.answers, Answers).catch(() => null);
   const design = await store.readJson(ARTIFACT_PATHS.design, artifactOf(z.unknown())).catch(() => null);
   const approvals = await store.readJson(ARTIFACT_PATHS.approvals, Approvals).catch(() => null);
+  const scaffold = (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null;
   return {
     dir,
     name: project.name,
@@ -74,9 +76,11 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     ...(await uiView(store, approvals)),
     designHash: design?.meta.hash ?? null,
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
-    scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
+    scaffold,
     g3: (await art(store, ARTIFACT_PATHS.g3, G3Report))?.data ?? null,
     build: await buildView(store, run?.workers ?? 3),
+    files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
+    options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
   };

@@ -1,5 +1,7 @@
 // Màn M7 (Usage và hạn mức, UC-11). Chỉ import kiểu để webview không phải gộp zod.
 import type { AiStatus, UsageReport } from '@aipco/contracts';
+import { avatar, icon } from './art.js';
+import { box, kband } from './frame.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
 export type UsageRange = 7 | 14 | 31;
@@ -29,7 +31,7 @@ function dayChart(r: UsageReport, range: UsageRange): string {
 function agentBars(r: UsageReport): string {
   const max = Math.max(1, ...r.byAgent.map((a) => a.tokens));
   return r.byAgent
-    .map((a) => `<li><span>${esc(AGENT_NAME[a.agent] ?? a.agent)}</span><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((a.tokens / max) * 100))}"></span></span><span class="num">${num(a.tokens)}</span></li>`)
+    .map((a) => `<li><span class="who2">${avatar(a.agent, 20)}<span class="ell">${esc(AGENT_NAME[a.agent] ?? a.agent)}</span></span><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((a.tokens / max) * 100))}"></span></span><span class="num">${num(a.tokens)}</span></li>`)
     .join('');
 }
 
@@ -50,37 +52,53 @@ function limitNote(r: UsageReport): string {
   return '';
 }
 
+/** Form hạn mức (UC-11), dùng ở M7 và tab Hạn mức của M12; main.ts đọc form[data-form="limits"] khi bấm Lưu. */
+export function limitsForm(l: Pick<UsageReport['limit'], 'monthlyTokens' | 'monthlyUsd' | 'warnPercent' | 'onLimit' | 'perRunTokens'>): string {
+  const field = (name: string, label: string, hint: string, value: number, attrs: string) =>
+    `<label class="field2"><span>${label}</span><input type="number" ${attrs} name="${name}" value="${value}"><span class="small muted">${hint}</span></label>`;
+  return box('Hạn mức của bạn', 'gauge', `<form class="limits" data-form="limits">
+${field('monthlyTokens', 'Token mỗi tháng', '0 = không đặt', l.monthlyTokens, 'min="0" step="1000"')}
+${field('monthlyUsd', 'USD mỗi tháng', '0 = không đặt; chỉ tính lời gọi qua API key', l.monthlyUsd, 'min="0" step="1"')}
+${field('perRunTokens', 'Tối đa mỗi lần chạy', 'token; 0 = không giới hạn', l.perRunTokens, 'min="0" step="1000"')}
+${field('warnPercent', 'Báo khi dùng tới (%)', '0 = không báo', l.warnPercent, 'min="0" max="100"')}
+<fieldset><legend class="small">Khi chạm hạn mức</legend>
+<label class="rc"><input type="radio" name="onLimit" value="pause"${l.onLimit === 'pause' ? ' checked' : ''}><span><b>Tạm dừng</b><span class="small muted">không chạy lần mới</span></span></label>
+<label class="rc"><input type="radio" name="onLimit" value="warn"${l.onLimit === 'warn' ? ' checked' : ''}><span><b>Chỉ cảnh báo</b><span class="small muted">vẫn chạy</span></span></label></fieldset>
+<button type="button" class="cta big" data-action="limits.save">${icon('check')}Lưu hạn mức</button></form>`);
+}
+
 export function renderUsage(r: UsageReport, range: UsageRange, ai: Pick<AiStatus, 'mode' | 'apiKeySet'>): string {
   const l = r.limit;
-  const tabs = RANGES.map(([d, t]) => `<button type="button" class="filter" data-range="${d}" aria-pressed="${d === range}">${t}</button>`).join('');
-  const source = r.sources.subscription || ai.mode === 'subscription'
-    ? '<p class="muted">Gói Claude không cho đọc hạn mức của gói: số liệu ở đây do AIPSO tự đo từ từng lời gọi, chi phí hiện "—" vì gói không tính tiền theo token.</p>'
-    : '';
-  const hasData = r.month.calls > 0 || r.days.some((d) => d.tokens > 0);
-  const body = hasData
-    ? `<section><div class="actions"><h2>Token theo ngày</h2><div class="filters" role="group" aria-label="Khoảng thời gian">${tabs}</div></div>${dayChart(r, range)}
-<p class="muted">${num(r.month.tokensIn)} token vào · ${num(r.month.tokensOut)} token ra · cache ${r.month.cacheHits}/${r.month.calls} lời gọi${r.month.calls ? ` (${Math.round((r.month.cacheHits / r.month.calls) * 100)}%)` : ''} · chi phí ước tính ${usd(r.month.usd)}</p></section>
-<div class="grid2"><section><h2>Theo model</h2><div class="scroll"><table><thead><tr><th scope="col">Model</th><th scope="col">Token</th><th scope="col">Chi phí</th></tr></thead><tbody>${r.byModel.map((m) => `<tr><td>${esc(m.model)}</td><td>${num(m.tokens)}</td><td>${usd(m.usd)}</td></tr>`).join('')}</tbody></table></div></section>
-<section><h2>Theo Agent</h2><ul class="hbars">${agentBars(r)}</ul></section></div>
-<section><h2>Theo dự án</h2><div class="scroll"><table><thead><tr><th scope="col">Dự án</th><th scope="col">Token</th></tr></thead><tbody>${r.byProject.map((p) => `<tr><td>${esc(p.project)}</td><td>${num(p.tokens)}</td></tr>`).join('')}</tbody></table></div></section>`
-    : '<p class="muted">Chưa có lời gọi AI nào trong tháng. Số liệu sẽ hiện sau lần chạy đầu tiên hoặc sau khi bấm "Thử kết nối AI" ở M9.</p>';
+  const tabs = RANGES.map(([d, t]) => `<button type="button" data-range="${d}" aria-pressed="${d === range}"${d === range ? ' class="on"' : ''}>${t}</button>`).join('');
+  const subscription = r.sources.subscription || ai.mode === 'subscription';
+  const m = r.month;
+  const pct = (a: number) => (m.tokens ? `${Math.round((a / m.tokens) * 100)}%` : '');
+  const band = kband([
+    ['Tháng này', num(m.tokens), l.percent === null ? 'token · chưa đặt hạn mức' : `token · ${Math.round(l.percent)}% hạn mức`],
+    ['Token vào', num(m.tokensIn), pct(m.tokensIn)],
+    ['Token ra', num(m.tokensOut), pct(m.tokensOut)],
+    ['Cache trúng', m.calls ? `${Math.round((m.cacheHits / m.calls) * 100)}%` : '–', `${m.cacheHits} / ${m.calls} lời gọi`],
+    ['Chi phí ước tính', usd(m.usd), subscription ? 'gói Claude' : 'API key'],
+  ]);
+  const hasData = m.calls > 0 || r.days.some((d) => d.tokens > 0);
+  const total = r.byModel.reduce((a, x) => a + x.tokens, 0);
+  const maxP = Math.max(1, ...r.byProject.map((x) => x.tokens));
+  const main = hasData
+    ? `${box('Token theo ngày', 'chart', dayChart(r, range), { right: '<span class="small muted">token · hôm nay tô đậm</span>', cls: 'chart-box' })}
+<div class="grid-2">${box('Theo model', 'cpu', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Token</th><th scope="col" class="num">Chi phí</th></tr></thead><tbody>${r.byModel.map((x) => `<tr><td>${esc(x.model)}</td><td>${num(x.tokens)}</td><td>${usd(x.usd)}</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num">${num(total)}</td><td class="num">${usd(m.usd)}</td></tr></tbody></table></div>`, { body: 'flush' })}
+${box('Theo Agent', 'users', `<ul class="hbars">${agentBars(r)}</ul>`, { body: 'tight' })}</div>
+${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Token</th><th scope="col">Tỉ lệ</th></tr></thead><tbody>${r.byProject.map((x) => `<tr><td><b>${esc(x.project)}</b></td><td class="num">${num(x.tokens)}</td><td class="w34"><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((x.tokens / maxP) * 100))}"></span></span></td></tr>`).join('')}</tbody></table></div>`, { body: 'flush' })}`
+    : box('Token theo ngày', 'chart', '<p class="muted">Chưa có lời gọi AI nào trong tháng. Số liệu sẽ hiện sau lần chạy đầu tiên hoặc sau khi bấm "Thử kết nối" ở Cài đặt.</p>');
   const aiCard = ai.mode === 'apiKey'
-    ? `<p><b>Anthropic API key</b> · ${ai.apiKeySet ? 'đã lưu trong SecretStorage của editor' : 'chưa có key'}</p><button type="button" data-action="ai.setKey">Đặt key</button>`
-    : '<p><b>Gói Claude qua Claude Code</b> · không cần API key. Hạn mức gói do Anthropic quản lý.</p>';
+    ? `<div class="rc on-static"><i class="dot ${ai.apiKeySet ? 'pos' : 'warn'}"></i><span><b>API key Anthropic</b><span class="small muted">${ai.apiKeySet ? 'Đã lưu trong SecretStorage của editor' : 'Chưa có key'}</span></span><button type="button" class="sm" data-action="ai.setKey">${icon('key')}Đặt key</button></div>`
+    : '<div class="rc on-static"><i class="dot pos"></i><span><b>Gói Claude qua Claude Code</b><span class="small muted">Không cần API key · hạn mức gói do Anthropic quản lý</span></span></div>';
   return `<div class="usage">
-<p class="lead">${headline(r)}</p>
+<div class="hd"><div><h1>Usage &amp; hạn mức AI</h1><p class="sub">${headline(r)}${subscription ? ' Gói Claude không cho đọc hạn mức của gói nên AIPSO tự đo từng lời gọi, chi phí hiện "—".' : ''}</p></div>
+<div class="acts"><span class="seg2" role="group" aria-label="Khoảng thời gian">${tabs}</span></div></div>
 ${limitNote(r)}
-${source}
-<div class="usage-grid"><div class="usage-main">${body}</div>
-<aside><section class="card"><h2>Nguồn AI</h2>${aiCard}</section>
-<form class="card limits" data-form="limits"><h2>Hạn mức của bạn</h2>
-<label>Token mỗi tháng (0 = không đặt)<input type="number" min="0" step="1000" name="monthlyTokens" value="${l.monthlyTokens}"></label>
-<label>USD mỗi tháng (0 = không đặt)<input type="number" min="0" step="1" name="monthlyUsd" value="${l.monthlyUsd}"></label>
-<label>Tối đa mỗi lần chạy (token, 0 = không giới hạn)<input type="number" min="0" step="1000" name="perRunTokens" value="${l.perRunTokens}"></label>
-<label>Báo khi dùng tới (%; 0 = không báo)<input type="number" min="0" max="100" name="warnPercent" value="${l.warnPercent}"></label>
-<fieldset><legend>Khi chạm hạn mức</legend>
-<label><input type="radio" name="onLimit" value="pause"${l.onLimit === 'pause' ? ' checked' : ''}> Tạm dừng, không chạy mới</label>
-<label><input type="radio" name="onLimit" value="warn"${l.onLimit === 'warn' ? ' checked' : ''}> Chỉ cảnh báo</label></fieldset>
-<button type="button" class="primary" data-action="limits.save">Lưu hạn mức</button></form></aside></div>
+<section class="box mb">${band}</section>
+<div class="grid-side"><div class="stackv">${main}</div>
+<div class="stackv">${box('Nguồn AI', 'zap', aiCard, { right: '<button type="button" class="link small" data-screen="M12">Cài đặt</button>' })}
+${limitsForm(l)}</div></div>
 </div>`;
 }

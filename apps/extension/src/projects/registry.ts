@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, ProjectFile, ProjectIndex, RunFile, STORE_PATHS, type ProjectIndexEntry, type AipsoProjectStatus, type ProjectSummary } from '@aipco/contracts';
+import { ARTIFACT_PATHS, GithubRecord, ProjectFile, ProjectIndex, RunFile, RunOptions, STORE_PATHS, TopicFile, type ProjectIndexEntry, type AipsoProjectStatus, type ProjectSummary } from '@aipco/contracts';
+import { readDashboard } from './dashboard.js';
 import { AipsoStore } from '../store/aipso-store.js';
 import { latestBackup } from './backup.js';
 
@@ -31,6 +32,26 @@ async function peek<T>(store: AipsoStore, rel: string, pick: (data: Record<strin
 const len = (x: unknown) => (Array.isArray(x) ? x.length : undefined);
 
 /** Dòng quy mô dưới tên dự án ở M0: khung (module, requirement) → chức năng đã chốt → chức năng đề xuất. */
+/** Số liệu tổng cho thẻ dự án ở M0: lần chạy, token, task, G4 (giống Dashboard), nguồn, cách chạy, repo đã đẩy. */
+async function statsOf(e: ProjectIndexEntry, store: AipsoStore, createdAt: string): Promise<NonNullable<ProjectSummary['stats']>> {
+  const row = (await readDashboard([{ id: e.id, name: e.name, dir: e.dir }], null)).perProject[0];
+  const topic = await store.readJson(STORE_PATHS.topic, TopicFile).catch(() => null);
+  const opts = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
+  const gh = await store.readJson(STORE_PATHS.github, GithubRecord).catch(() => null);
+  return {
+    createdAt,
+    runs: row?.runs ?? 0,
+    tokens: row?.tokens ?? 0,
+    tasksDone: row?.tasksDone ?? 0,
+    tasksTotal: row?.tasksTotal ?? 0,
+    g4Passed: row?.g4Passed ?? 0,
+    g4Total: row?.g4Total ?? 0,
+    source: !topic ? null : topic.source.kind === 'docs' ? { kind: 'docs', label: `${topic.source.files.length} tài liệu yêu cầu` } : { kind: 'knowledge', label: topic.source.system },
+    runMode: opts?.runMode ?? null,
+    github: gh ? `${gh.owner}/${gh.name}` : null,
+  };
+}
+
 async function detailOf(store: AipsoStore): Promise<string | null> {
   const counts = await peek(store, ARTIFACT_PATHS.scaffold, (d) => d.counts as { modules?: number; requirements?: number } | undefined);
   if (counts?.modules) return `${counts.modules} module · ${counts.requirements ?? 0} requirement`;
@@ -116,6 +137,7 @@ export class ProjectRegistry {
       detail: await detailOf(store),
       pauseReason: last?.status === 'paused' ? (last.pauseReason ?? null) : null,
       pauseScreen: last?.status === 'paused' ? (last.pauseScreen ?? null) : null,
+      stats: await statsOf(e, store, project.createdAt),
     };
   }
 }

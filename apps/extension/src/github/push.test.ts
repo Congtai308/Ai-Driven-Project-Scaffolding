@@ -52,7 +52,10 @@ const deps = (over: Partial<PushDeps> = {}): PushDeps => ({
   ...over,
 });
 
-describe('pushToGithub (M5)', () => {
+// Test gọi git thật trên đĩa: chạy riêng ~1,5 giây, nhưng khi cả bộ test chạy song song (có đo độ phủ) trên Windows có thể quá 5 giây.
+const GIT_TIMEOUT = { timeout: 20_000 };
+
+describe('pushToGithub (M5)', GIT_TIMEOUT, () => {
   it('lần đầu: khởi tạo git, quét sạch, hỏi xác nhận, tạo repo private <slug>-aipso kèm description/topics, đẩy main, ghi .aipso/github.json', async () => {
     const { api, calls } = fakeApi();
     const asked: string[] = [];
@@ -103,3 +106,35 @@ describe('pushToGithub (M5)', () => {
     await expect(pushToGithub(deps({ api: wrap }))).rejects.toThrow(/không phải riêng tư/);
   });
 });
+
+describe('pushToGithub: đẩy cả nhánh module (công tắc ở M5)', GIT_TIMEOUT, () => {
+  it('pushModuleBranches: đẩy thêm mọi nhánh mod/* còn trên máy; tắt thì chỉ nhánh chính', async () => {
+    await pushToGithub(deps());
+    execFileSync('git', ['branch', 'mod/orders'], { cwd: khung });
+    await pushToGithub(deps({ api: fakeApi({ 'quan-ca-phe-aipso': { private: true } }).api }));
+    expect(execFileSync('git', ['--git-dir', bare, 'branch', '--list'], { encoding: 'utf8' })).not.toContain('mod/orders');
+    await pushToGithub(deps({ api: fakeApi({ 'quan-ca-phe-aipso': { private: true } }).api, pushModuleBranches: true }));
+    expect(execFileSync('git', ['--git-dir', bare, 'branch', '--list'], { encoding: 'utf8' })).toContain('mod/orders');
+  });
+  it('tên repo tự đặt, topics, nhánh chính: dùng đúng như người dùng chọn ở khối Kho', async () => {
+    const { api, calls } = fakeApi();
+    const rec = await pushToGithub(deps({ api, repoName: 'cafe-moc-aipso', topics: ['react', 'cafe'] }));
+    expect(rec.name).toBe('cafe-moc-aipso');
+    expect(calls).toContain('PUT /repos/nhom4/cafe-moc-aipso/topics {"names":["react","cafe"]}');
+    // Lần sau đổi topics: cập nhật topics trên repo đã có.
+    const again = fakeApi({ 'cafe-moc-aipso': { private: true } });
+    await pushToGithub(deps({ api: again.api, topics: ['nestjs'] }));
+    expect(again.calls).toContain('PUT /repos/nhom4/cafe-moc-aipso/topics {"names":["nestjs"]}');
+  });
+  it('tên tự đặt đã có trên tài khoản: báo lỗi, không tạo repo', async () => {
+    const { api, calls } = fakeApi({ 'cafe-moc-aipso': { private: true } });
+    await expect(pushToGithub(deps({ api, repoName: 'cafe-moc-aipso' }))).rejects.toThrow(/đã có/);
+    expect(calls.some((c) => c.startsWith('POST'))).toBe(false);
+  });
+  it('nhánh chính không có trên máy: báo lỗi trước khi gọi GitHub', async () => {
+    const { api, calls } = fakeApi();
+    await expect(pushToGithub(deps({ api, branch: 'release' }))).rejects.toBeInstanceOf(PushError);
+    expect(calls).toEqual([]);
+  });
+});
+

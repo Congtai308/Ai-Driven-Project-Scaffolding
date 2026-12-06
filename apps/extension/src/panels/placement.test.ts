@@ -30,6 +30,11 @@ describe('renderHtml', () => {
     expect(withMark).toContain('data-mark="vscode-webview://abc/media/aipso-mark.png"');
     expect(html).not.toContain('data-mark');
   });
+  it('thư mục media cho avatar Agent (data-media), không có thì không ghi', () => {
+    const withMedia = renderHtml({ cspSource: 'vscode-webview://abc', nonce: 'N', scriptUri: 's', styleUri: 'c', screen: 'M3', mediaUri: 'vscode-webview://abc/media' });
+    expect(withMedia).toContain('data-media="vscode-webview://abc/media"');
+    expect(html).not.toContain('data-media');
+  });
   it('không tải gì từ mạng', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
@@ -65,6 +70,13 @@ function deps(trusted = true) {
     approveDesign: () => { calls.push('approve'); },
     openResult: (t) => { calls.push(`result:${t}`); },
     dashboard: (id) => { calls.push(`dash:${id ?? 'all'}`); },
+    ghOption: (k, v) => { calls.push(`ghopt:${k}:${v}`); },
+    openFile: (f) => { calls.push(`file:${f}`); },
+    saveOptions: (o) => { calls.push(`opts:${o.runMode}:${o.workers}:${o.buildAfterScaffold}`); },
+    sidebarCommand: (c) => { calls.push(`side:${c}`); },
+    ghConfig: (c) => { calls.push(`ghcfg:${c.repoName ?? '-'}:${c.topics.join(',')}:${c.branch ?? '-'}`); },
+    settings: (p) => { calls.push(`set:${p.key}:${'value' in p ? String(p.value) : ''}`); },
+    openSettingsJson: () => { calls.push('settingsJson'); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
@@ -210,5 +222,35 @@ describe('M8: Dashboard', () => {
     await routeMessage({ type: 'dashboard.select', id: 'abc' }, d);
     await routeMessage({ type: 'dashboard.select', id: null }, d);
     expect(calls).toEqual(['dash:abc', 'dash:all']);
+  });
+});
+
+describe('tab dự án, công tắc GitHub, khung bên', () => {
+  it('công tắc GitHub và lưu cấu hình ghi vào dự án: cần Workspace Trust; mở file, lệnh khung bên thì không', async () => {
+    const ok = deps(true);
+    await routeMessage({ type: 'gh.option', key: 'autoPush', value: true }, ok.d);
+    await routeMessage({ type: 'project.options', runMode: 'review', workers: 4, buildAfterScaffold: true }, ok.d);
+    await routeMessage({ type: 'file.open', path: 'docs/TASKS.md' }, ok.d);
+    await routeMessage({ type: 'sidebar.command', cmd: 'settings' }, ok.d);
+    expect(ok.calls).toEqual(['ghopt:autoPush:true', 'opts:review:4:true', 'file:docs/TASKS.md', 'side:settings']);
+    const no = deps(false);
+    await routeMessage({ type: 'gh.option', key: 'autoPush', value: true }, no.d);
+    await routeMessage({ type: 'project.options', runMode: 'auto', workers: 2, buildAfterScaffold: false }, no.d);
+    await routeMessage({ type: 'file.open', path: 'PROMPT.md' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:/);
+    expect(no.calls[1]).toMatch(/^error:/);
+    expect(no.calls[2]).toBe('file:PROMPT.md');
+  });
+  it('M12 Cài đặt ghi Settings không cần Workspace Trust; M5 Kho ghi vào dự án nên cần', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'settings.set', patch: { key: 'model', agent: 'build', value: 'claude-opus-5-5' } }, d);
+    await routeMessage({ type: 'settings.set', patch: { key: 'workers', value: 2 } }, d);
+    await routeMessage({ type: 'settings.openJson' }, d);
+    await routeMessage({ type: 'gh.config', repoName: 'a-aipso', topics: ['react'], branch: 'main' }, d);
+    expect(calls.slice(0, 3)).toEqual(['set:model:claude-opus-5-5', 'set:workers:2', 'settingsJson']);
+    expect(calls[3]).toMatch(/^error:.*Workspace Trust/);
+    const t = deps(true);
+    await routeMessage({ type: 'gh.config', repoName: 'a-aipso', topics: ['react'], branch: 'main' }, t.d);
+    expect(t.calls).toEqual(['ghcfg:a-aipso:react:main']);
   });
 });
