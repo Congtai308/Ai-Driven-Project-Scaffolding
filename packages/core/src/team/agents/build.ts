@@ -184,7 +184,13 @@ export function khungDir(input: TeamInput, slug: string): string {
 }
 
 /** Dựng khung (Scaffold, không dùng AI) và Validator (cổng G3 phần tĩnh). Chỉ ghi vào dự án khi Validator 0 lỗi (FR-12). */
-export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?: string): TeamTask<ScaffoldReport> {
+/** Đã bắt đầu build (có phần build đã xong hoặc đang dở) và người dùng đã xác nhận dựng lại khung chưa (spec mục 7.2). */
+export interface RescaffoldGuard {
+  buildStarted: boolean;
+  rescaffoldOk: boolean;
+}
+
+export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?: string, guard?: RescaffoldGuard): TeamTask<ScaffoldReport> {
   return {
     id: 'scaffold',
     agent: 'scaffold',
@@ -198,6 +204,10 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
     gateId: 'G3',
     gate: (d) => (d.validator.errors ? d.validator.issues : []),
     run: async (ctx) => {
+      // Dựng lại khung ghi đè code Build Agent đã viết: chỉ làm khi người dùng xác nhận ở M4.
+      if (guard?.buildStarted && !guard.rescaffoldOk) {
+        throw new AwaitUserError('M4', 'Đề tài hoặc thiết kế đã đổi nên cần dựng lại khung, nhưng khung đã được build: dựng lại sẽ ghi đè code đã build. Bấm "Dựng lại khung" ở M4 để xác nhận, hoặc giữ nguyên đề như cũ.');
+      }
       const raw = ctx.inputs as { design: DesignBundle; review: QualityReview; archReview?: ArchReview; criticReview?: CriticReview; acceptance?: Acceptance };
       const i = { ...designInputs(ctx.inputs), design: raw.design, review: raw.review, archReview: raw.archReview, criticReview: raw.criticReview, hasAcceptance: !!raw.acceptance };
       const pack = loadComposedPack(PACK_ID, packsDir);
