@@ -59,14 +59,13 @@ async function health(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3S
   const backend = shell.start('node', ['backend/dist/main.js'], { cwd: dir, logFile: log('backend') });
   let exitCode: number | null = null;
   void backend.exited.then((c) => (exitCode = c));
-  let last: { status: number; body: string } | null = null;
   try {
     const deadline = Date.now() + (o.healthTimeoutMs ?? MIN);
     const pollMs = o.pollMs ?? 1000;
     for (;;) {
       checkAborted(o.signal);
-      last = await shell.httpGet(HEALTH_URL, 3000);
-      if (healthy(last)) return { id: 'health', ok: true, ms: Date.now() - t0, tail: last!.body };
+      const last = await shell.httpGet(HEALTH_URL, 3000);
+      if (last && healthy(last)) return { id: 'health', ok: true, ms: Date.now() - t0, tail: last.body };
       // Đợi một nhịp để tiến trình kịp báo thoát (backend lỗi khi khởi động thì trượt ngay, không chờ hết giờ).
       await new Promise((r) => setTimeout(r, pollMs));
       if (exitCode !== null) {

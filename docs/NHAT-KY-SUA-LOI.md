@@ -193,3 +193,24 @@ buộc…", `ux-brief.test.ts` "giữ chữ Đ", `change-request.test.ts`, `view
 **Cùng kiểu, cần để ý.** Rule của Mô hình nghiệp vụ là văn tự do của AI: đọc thêm mẫu câu thì thêm test bằng rule thật.
 Mọi chỗ bỏ dấu tiếng Việt phải thay `đ` bằng cờ `i` (`/đ/gi`). Yêu cầu người dùng gõ ở màn sau (M11, M4) có thể chạm
 nghiệp vụ: phải có đường về chủ dữ liệu bằng phiếu, không để Agent phía sau tự sửa phần của mình.
+
+---
+
+## L-10 · Unit test backend của khung không import được PrismaService (06/12/2026)
+
+**Triệu chứng.** Thêm test cho health check (dùng `PrismaService`) thì Jest báo
+`Cannot find module './internal/class.js' from 'src/generated/prisma/client.ts'`. Mọi unit test service có dùng Prisma
+(Build Agent sẽ viết) đều hỏng như vậy; test cũ chỉ đạt vì không import Prisma.
+
+**Nguyên nhân gốc.** Prisma 7 (generator `prisma-client`) sinh client import bằng đuôi `.js`; cấu hình Jest do
+`renderScaffoldS1` (`packages/core/src/scaffold/s1.ts`) sinh không có `moduleNameMapper`, nên ts-jest tìm file `.js`
+không tồn tại.
+
+**Cách sửa.** `jest.moduleNameMapper: { '^(\.{1,2}/.*)\.js$': '$1' }` trong `backend/package.json` của khung. Cùng đợt:
+health check tách `HealthService.dbOk()` (`SELECT 1`), controller trả 503 khi DB lỗi (quy tắc cấm Prisma trong controller).
+
+**Test.** `generate.test.ts` "Jest của backend hiểu import đuôi .js…", "health kiểm PostgreSQL…". Chạy thật trên khung Cà Phê
+Mộc: jest health 2/2; `/api/health` 200 `{"status":"ok","db":"ok"}`, tắt DB thì 503; G3 chạy thật 6/6 bước đạt.
+
+**Cùng kiểu, cần để ý.** Nâng phiên bản thư viện có đổi kiểu module (ESM, đuôi `.js`) thì chạy thử `npm test` của khung
+với một test import mã sinh ra, không chỉ test có sẵn.
