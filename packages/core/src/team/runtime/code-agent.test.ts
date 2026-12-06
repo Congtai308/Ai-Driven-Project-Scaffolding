@@ -72,7 +72,7 @@ describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục k
     expect(a[a.indexOf('--setting-sources') + 1]).toBe('local');
     expect(c.seen[0]!.stdin).toBe('Sửa lỗi lint');
     expect(c.seen[0]!.cwd).toBe('D:/du an/khung');
-    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false, unavailable: null });
+    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false, limitKind: null, resumeAt: null, unavailable: null });
   });
 
   it('resume phiên cũ; subscription xóa ANTHROPIC_API_KEY, apiKey thì đặt', async () => {

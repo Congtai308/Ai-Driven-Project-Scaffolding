@@ -74,8 +74,7 @@ function spawnProcess(bin: string): AgentProcess {
       child.stdout.setEncoding('utf8').on('data', (s: string) => {
         stdout += s;
         if (!o.onStdoutLine) return;
-        const parts = (partial + s).split('
-');
+        const parts = (partial + s).split('\n');
         partial = parts.pop() ?? '';
         for (const l of parts) o.onStdoutLine(l);
       });
