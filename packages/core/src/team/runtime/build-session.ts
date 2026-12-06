@@ -66,8 +66,15 @@ export interface BuildSessionInput {
   g4(dir: string): Promise<G4Report>;
   /** Phản hồi cho lượt đầu (hàng ghép gửi log G4 sau ghép, danh sách file xung đột). */
   feedback?: string;
-  /** Song song: Agent tổng áp file chung trên nhánh chính rồi đưa vào worktree; trả false nếu không áp được. */
-  onShared?(reqs: { path: string; why: string }[]): Promise<boolean>;
+  /**
+   * Song song: Agent tổng áp file chung trên nhánh chính rồi ghép nhánh chính vào worktree. Trả base mới (HEAD nhánh
+   * chính sau khi sửa) để kiểm diff không tính phần vừa ghép vào; null nếu không áp được.
+   */
+  onShared?(reqs: { path: string; why: string }[]): Promise<string | null>;
+  /** Prompt lượt đầu thay cho prompt task (phiên ngắn sửa file chung). */
+  prompt?: string;
+  /** File được sửa thêm ngoài vùng ở lần này (file xung đột khi ghép). */
+  extraZone?: string[];
   timeoutMs?: number;
 }
 
@@ -121,7 +128,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
   const maxRounds = i.runMode === 'auto' ? BUILD_FIX_ROUNDS + 1 : BUILD_FIX_ROUNDS;
   const saved = await i.progress.load();
   const resumed = !!saved?.base && (await git.isAncestor(saved.base));
-  const base = resumed ? saved!.base : await git.head();
+  let base = resumed ? saved!.base : await git.head();
   let session = resumed ? saved!.sessionId : null;
   // Bấm Chạy tiếp sau khi hết vòng: thử lại từ đầu số vòng, vẫn tiếp đúng phiên.
   let round = resumed && saved!.round < maxRounds ? saved!.round : 0;
@@ -133,9 +140,13 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
   const assumptions: string[] = [];
   let tokensIn = 0;
   let tokensOut = 0;
-  let prompt = session
-    ? [`Tiếp tục ${part.taskIds.join(', ')} đang dở (phiên trước bị dừng giữa chừng). Kiểm lại phần đã làm rồi làm nốt.`, ...(i.feedback ? [i.feedback] : []), VERDICT].join('\n')
-    : [buildPrompt(part, i.mode), ...(i.feedback ? ['', 'Phản hồi từ AIPSO:', i.feedback] : [])].join('\n');
+  let prompt = i.prompt
+    ? i.prompt
+    : session && i.feedback
+      ? ['Phản hồi từ AIPSO về phần bạn đã làm:', i.feedback, VERDICT].join('\n')
+      : session
+        ? [`Tiếp tục ${part.taskIds.join(', ')} đang dở (phiên trước bị dừng giữa chừng). Kiểm lại phần đã làm rồi làm nốt.`, VERDICT].join('\n')
+        : [buildPrompt(part, i.mode), ...(i.feedback ? ['', 'Phản hồi từ AIPSO:', i.feedback] : [])].join('\n');
   let lastTool = 0;
 
   for (;;) {
@@ -172,7 +183,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
 
     // Kiểm diff bằng code: ngoài vùng sở hữu, file cấm, đổi thư viện/scripts → hoàn tác.
     const changed = (await git.changed(base)).filter((p) => !SKIP_CHANGED.test(p));
-    const zone = part.restricted ? [...part.zone, ...sharedOk] : [];
+    const zone = part.restricted ? [...part.zone, ...sharedOk, ...(i.extraZone ?? [])] : [];
     const bad = new Set(zoneViolations(changed, zone, { allowHdsd: integ, allowNotes: integ }));
     for (const p of changed.filter((x) => /(^|\/)package\.json$/.test(x) && !bad.has(x))) {
       const before = await git.raw(['show', `${base}:${p}`]).catch(() => null);
@@ -192,7 +203,12 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       const allowed = verdict.needShared.filter((r) => !BUILD_FORBIDDEN.some((re) => re.test(r.path)));
       const refused = verdict.needShared.filter((r) => !allowed.includes(r));
       if (allowed.length && i.onShared) {
-        const ok = await i.onShared(allowed);
+        const next = await i.onShared(allowed);
+        if (next) {
+          base = next;
+          await i.progress.update({ base });
+        }
+        const ok = next !== null;
         extra.push(ok ? `AIPSO đã sửa file chung trên nhánh chính và đưa vào thư mục của bạn: ${allowed.map((r) => r.path).join(', ')}. Dùng lại, không sửa.` : `Không sửa được file chung ${allowed.map((r) => r.path).join(', ')}: làm cách khác trong vùng sở hữu.`);
       } else if (allowed.length) {
         for (const r of allowed) sharedOk.add(r.path);

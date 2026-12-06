@@ -31,6 +31,10 @@ export interface Git {
   abortMerge(): Promise<void>;
   /** --no-ff; xung đột thì tự abort, trả danh sách file xung đột. */
   merge(branch: string, msg: string): Promise<{ ok: boolean; conflicts: string[] }>;
+  /** Như merge nhưng xung đột thì GIỮ trạng thái ghép dở (dấu <<<<<<<) để Agent giải; trả file xung đột. */
+  mergeKeep(branch: string, msg: string): Promise<{ ok: boolean; conflicts: string[] }>;
+  /** Tên nhánh hiện tại. */
+  branchName(): Promise<string>;
   resetHard(sha: string): Promise<void>;
   /** Tạo worktree ở path cho nhánh (chưa có thì tạo từ base); đã có worktree ở path thì giữ. */
   worktreeAdd(path: string, branch: string, base: string): Promise<void>;
@@ -117,7 +121,8 @@ export function gitAt(cwd: string): Git {
     },
     async commitAll(msg) {
       await must(['add', '-A']);
-      if ((await run(['diff', '--cached', '--quiet'])).code === 0) return null;
+      // Đang ghép (đã giải xung đột): vẫn phải commit để kết thúc lần ghép, kể cả khi nội dung trùng HEAD.
+      if ((await run(['diff', '--cached', '--quiet'])).code === 0 && !(await g.mergeInProgress())) return null;
       await must([...(await who()), 'commit', '-q', '-m', msg]);
       return g.head();
     },
@@ -139,6 +144,14 @@ export function gitAt(cwd: string): Git {
       if (!conflicts.length) throw new GitError(`git merge ${branch} lỗi: ${r.stderr.trim()}`, r.stderr);
       return { ok: false, conflicts };
     },
+    async mergeKeep(branch, msg) {
+      const r = await run([...(await who()), 'merge', '--no-ff', '-m', msg, branch]);
+      if (r.code === 0) return { ok: true, conflicts: [] };
+      const conflicts = zsplit((await run(['diff', '--name-only', '--diff-filter=U', '-z'])).stdout).sort();
+      if (!conflicts.length) throw new GitError(`git merge ${branch} lỗi: ${r.stderr.trim()}`, r.stderr);
+      return { ok: false, conflicts };
+    },
+    branchName: async () => (await must(['rev-parse', '--abbrev-ref', 'HEAD'])).trim(),
     async resetHard(sha) {
       await must(['reset', '-q', '--hard', sha]);
     },

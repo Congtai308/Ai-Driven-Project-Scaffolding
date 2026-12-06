@@ -5,7 +5,7 @@ import type { CodeAgent, CodeAgentResult, CodeAgentRun } from './code-agent';
 
 /** Bản giả cho test Build Agent (Claude Code, kho tiến độ, khung mẫu). Không dùng trong mã chạy thật. */
 export const DONE = '{"done":true,"assumptions":[],"needShared":[]}';
-export type Act = (cwd: string, o: CodeAgentRun) => Partial<CodeAgentResult> | void;
+export type Act = (cwd: string, o: CodeAgentRun) => Partial<CodeAgentResult> | void | Promise<Partial<CodeAgentResult> | void>;
 
 /** Claude Code giả: mỗi lần chạy làm một bước (ghi file vào cwd), báo mã phiên trước khi làm như CLI thật. */
 export function fakeAgent(acts: Act[], session = 's1') {
@@ -15,7 +15,7 @@ export function fakeAgent(acts: Act[], session = 's1') {
       calls.push(o);
       o.onSession?.(session);
       const act = acts[Math.min(calls.length - 1, acts.length - 1)];
-      const over = act?.(o.cwd, o) ?? {};
+      const over = (await act?.(o.cwd, o)) ?? {};
       return { code: 0, text: DONE, sessionId: session, tokensIn: 10, tokensOut: 5, limited: false, limitKind: null, resumeAt: null, unavailable: null, ...over };
     },
   };
