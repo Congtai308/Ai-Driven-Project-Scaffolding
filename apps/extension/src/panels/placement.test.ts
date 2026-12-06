@@ -59,6 +59,7 @@ function deps(trusted = true) {
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },
     openResult: (t) => { calls.push(`result:${t}`); },
+    dashboard: (id) => { calls.push(`dash:${id ?? 'all'}`); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
@@ -195,5 +196,14 @@ describe('M4: Build đủ chức năng', () => {
     expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
     await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
     expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(4);
+  });
+});
+
+describe('M8: Dashboard', () => {
+  it('chọn dự án (hoặc tất cả) không cần Workspace Trust', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'dashboard.select', id: 'abc' }, d);
+    await routeMessage({ type: 'dashboard.select', id: null }, d);
+    expect(calls).toEqual(['dash:abc', 'dash:all']);
   });
 });

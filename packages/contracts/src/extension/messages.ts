@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DashboardView } from './dashboard.js';
 import { KnowledgeSystem } from './knowledge.js';
 import { GithubView } from './github.js';
 import { EnvReport } from './env.js';
@@ -58,6 +59,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m2.confirm'), features: z.array(Feature).min(1), answers: z.record(z.string(), z.string()), stackLocked: z.literal(true) }),
   /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
   z.object({ type: z.literal('design.approve') }),
+  /** M8: chọn dự án xem trên Dashboard (null = tất cả). */
+  z.object({ type: z.literal('dashboard.select'), id: z.string().nullable() }),
   /** M4: Build đủ chức năng (UC-19), lần lượt (mặc định) hoặc song song bằng git worktree. */
   z.object({ type: z.literal('build.start'), mode: z.enum(['sequential', 'parallel']) }),
   /** M4: xác nhận dựng lại khung dù đã build (ghi đè code đã build, spec mục 7.2). */
@@ -99,6 +102,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ai.status'), status: AiStatus }),
   z.object({ type: z.literal('projects.list'), projects: z.array(ProjectSummary) }),
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
+  /** M8 Dashboard: chỉ số thật của các dự án trên máy. */
+  z.object({ type: z.literal('dashboard.state'), view: DashboardView }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
   /** M10: loại có sẵn, loại của tôi, loại vừa thêm/lưu để chọn, lỗi kiểm cấu trúc. */

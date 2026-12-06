@@ -33,6 +33,8 @@ export type RouteDeps = {
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
+  /** M8: xem Dashboard của một dự án (null = tất cả); chỉ đọc, không cần Workspace Trust. */
+  dashboard: (id: string | null) => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
   kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
   /** M5 GitHub: init và push ghi vào thư mục dự án nên cần Workspace Trust. */
@@ -136,6 +138,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'kb.save':
       await d.kb('save', msg.id, msg.system);
+      return;
+    case 'dashboard.select':
+      await d.dashboard(msg.id);
       return;
     case 'build.start':
     case 'build.rescaffold':

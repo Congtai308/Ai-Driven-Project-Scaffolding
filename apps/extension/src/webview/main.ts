@@ -1,10 +1,11 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
 import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
+import { renderDashboard } from './dashboard-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
@@ -24,6 +25,7 @@ type Incoming =
   | { type: 'projects.list'; projects: ProjectSummary[] }
   | { type: 'm1.state'; state: NewProjectState }
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
+  | { type: 'dashboard.state'; view: DashboardView }
   | { type: 'project.view'; view: ProjectView | null }
   | { type: 'ui.confirmBusiness'; text: string; term: string }
   | { type: string };
@@ -85,6 +87,7 @@ const projView: ProjectsViewState = { filter: 'all', query: '' };
 let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
+let dash: DashboardView | null = null;
 /** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
 let kb: KbViewState | null = null;
 /** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
@@ -171,6 +174,23 @@ function newProjectView(): HTMLElement {
       screen('M1');
     } else if (a === 'm1.create') post({ type: 'm1.create', draft });
     else post({ type: a });
+  });
+  return box;
+}
+
+/* M8 Dashboard */
+function dashView(): HTMLElement {
+  if (!dash) return loading('Đang tổng hợp số liệu…');
+  const box = el('section', { class: 'm8-box' });
+  box.innerHTML = renderDashboard(dash);
+  applySizes(box);
+  box.querySelector<HTMLSelectElement>('select[data-dash="project"]')?.addEventListener('change', (e) => {
+    const v = (e.target as HTMLSelectElement).value;
+    post({ type: 'dashboard.select', id: v || null });
+  });
+  box.addEventListener('click', (e) => {
+    const s = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-screen]');
+    if (s) go(s.dataset.screen!);
   });
   return box;
 }
@@ -455,7 +475,7 @@ function screen(id: string): void {
     return;
   }
   if (id === 'M4') {
-    app.replaceChildren(head, resultView());
+    app.replaceChildren(resultView());
     return;
   }
   if (id === 'M11') {
@@ -468,6 +488,10 @@ function screen(id: string): void {
   }
   if (id === 'M10') {
     app.replaceChildren(kbView());
+    return;
+  }
+  if (id === 'M8') {
+    app.replaceChildren(dashView());
     return;
   }
   if (id === 'M7') {
@@ -508,6 +532,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     const keep = k.error && kb?.draft && kb.draft.id === selected;
     kb = { builtIn: k.builtIn, mine: k.mine, selected, draft: keep ? kb!.draft : null, dirty: keep ? kb!.dirty : false, error: k.error };
     if (document.body.dataset.screen === 'M10') screen('M10');
+  } else if (m.type === 'dashboard.state' && 'view' in m) {
+    dash = m.view;
+    if (document.body.dataset.screen === 'M8') screen('M8');
   } else if (m.type === 'usage.report' && 'report' in m) {
     usage = { report: m.report, ai: m.ai };
     if (document.body.dataset.screen === 'M7') screen('M7');

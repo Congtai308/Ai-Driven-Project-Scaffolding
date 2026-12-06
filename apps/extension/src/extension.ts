@@ -2,6 +2,7 @@ import { fork } from 'node:child_process';
 import { readdir, readFile, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
+import { readDashboard } from './projects/dashboard.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
@@ -125,6 +126,10 @@ export function activate(context: vscode.ExtensionContext): void {
         // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
         else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
       }),
+      dashboard: async (id) => {
+        dashSelected = id;
+        await screenData('M8');
+      },
       build: (action, mode) => withActive(async (dir) => {
         if (action === 'start') {
           await requestBuild(dir, mode ?? 'sequential', new Date());
@@ -316,6 +321,8 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;
+  /** Dự án đang xem trên Dashboard (M8); null = tất cả. */
+  let dashSelected: string | null = null;
   /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (đổi hướng / yêu cầu sửa ở M11 trong lúc đang chạy). */
   let restartAfter: string | null = null;
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
@@ -526,7 +533,8 @@ export function activate(context: vscode.ExtensionContext): void {
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
-    } else if (screen === 'M9') await postAi(send);
+    } else if (screen === 'M8') send({ type: 'dashboard.state', view: await readDashboard(await registry.list(), dashSelected) });
+    else if (screen === 'M9') await postAi(send);
     else if (screen === 'M2' || screen === 'M3' || screen === 'M4' || screen === 'M11') await postView(send);
   };
 
