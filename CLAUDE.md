@@ -39,7 +39,8 @@
 ④ Thiết kế   Data Agent → API Agent → UI Agent → Test Agent (song song theo lô 4 yêu cầu + lô SEC)
              → Blueprint trung lập (zod) → tự sửa test tối đa 2 vòng
 ⑤ Sinh gói   (không LLM, tất định) Stack Pack + Renderer + Scaffold + Test Compiler + Prompt Assembler + Validator → ZIP
-⑥ Build Agent (tự động) chép gói ra BUILDS_DIR → doctor → claude -p "Đọc PROMPT.md và thực hiện" (2 làn subagent song song)
+⑥ Build Agent (extension, bấm M4) nền tảng T01–T03 → từng module (BE + FE trong vùng sở hữu, G4 + commit) → tích hợp + HDSD;
+             lần lượt (mặc định) hoặc song song bằng git worktree (một hàng ghép, G4 sau mỗi lần ghép)
              → AIPSO tự chạy nghiệm thu + metrics:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
              (vẫn dùng tay được: setup.ps1 / setup.sh → claude → "Đọc PROMPT.md và thực hiện")
 ⑦ Đo         npm run metrics:report -- --checks → .metrics/build-report.json
@@ -80,7 +81,7 @@ aipco-app/
 │   ├── llm/        Provider Anthropic (streaming) / OpenAI / Mock, structured() (zod + retry + dừng khi bị cắt), cache, TokenMeter
 │   └── core/       agents.ts (prompt có phiên bản *.v2), pipeline.ts (analyze/design/build), generate.ts (sinh gói tất định),
 │                   render/ (docs, design, project files), scaffold/s1.ts (code khung), tests/ (Test Compiler + runtime),
-│                   assemble/ (tasks theo làn, PROMPT.md), validate.ts, package.ts (zip), cli.ts
+│                   assemble/ (modules.ts chia nền tảng/module/tích hợp + vùng sở hữu, tasks, PROMPT.md), validate.ts, package.ts (zip), cli.ts
 ├── stack-packs/    core · fe-react · be-nestjs · db-postgres-prisma · combos/react-nestjs-postgres (S1)
 │                   pack.json = phiên bản chốt, quyền Claude Code, forbidden-patterns, lưu ý phiên bản, lệnh chuẩn
 │                   files/ = file copy/eta template vào gói (scripts/, .claude/agents|skills, rules/, frontend/, backend/, .devcontainer/)
@@ -100,7 +101,7 @@ aipco-app/
 ├── PROMPT.md  CLAUDE.md  PROCESS.md  DECISIONS.md  README.md  blueprint.json
 ├── docs/  REQUIREMENTS · ARCHITECTURE · STRUCTURE · STACK · DATABASE · API · FRONTEND · DESIGN · TESTING · TASKS
 ├── rules/  general · security · testing · frontend · backend · database
-├── .claude/  settings.json (quyền + hook đo chỉ số) · agents/{backend-dev,frontend-dev}.md · skills/*
+├── .claude/  settings.json (quyền + hook đo chỉ số) · agents/module-dev.md · skills/*
 ├── scripts/  setup.ps1 · setup.sh · doctor.mjs (--fix) · db-up.mjs · forbidden.mjs · aipco-hook.mjs · aipco-report.mjs
 ├── .devcontainer/   mở bằng VS Code "Reopen in Container"
 ├── frontend/  CODE KHUNG có sẵn: package.json, vite/eslint/tsconfig, main.tsx, router.tsx (đủ route, lazy), trang rỗng, lib/{api,format,query,env}, auth/Guard
@@ -109,7 +110,7 @@ aipco-app/
 └── acceptance/  test nghiệm thu Playwright + .lock (KHÔNG SỬA)
 ```
 
-**Chạy song song:** T01–T03 làn main → subagent `backend-dev` (làn backend) và `frontend-dev` (làn frontend) chạy cùng lúc, mỗi bên chỉ sửa thư mục của mình, không commit/không npm install → task Tích hợp chạy e2e theo nhóm trang → nghiệm thu cuối.
+**Theo module:** T01–T03 nền tảng (cài, dữ liệu + seed, đăng nhập + khung frontend) → mỗi module một task làm cả BE và FE, chỉ sửa vùng sở hữu (`backend/src/modules/<m>/`, file trang của module, `frontend/src/features/_<m>/`) → task Tích hợp (chạy web, e2e, `docs/HDSD.md`, nghiệm thu cuối). Chạy song song: subagent `module-dev` cho các module đã đủ phụ thuộc, agent chính commit.
 
 **Mẫu ShopVN hiện tại (fixture):** 41 chức năng · 23 bảng · 87 endpoint · 36 trang (16 trang admin) · 208 test · 39 task · vai trò GUEST/CUSTOMER/STAFF/ADMIN.
 R01–R09 đăng ký, đăng nhập, xem/tìm/lọc, quản lý sản phẩm, giỏ, đặt hàng + thanh toán mock, đơn của tôi, quản lý đơn, hủy đơn ·
@@ -128,7 +129,7 @@ R21–R41 quên mật khẩu, hộp thư email mô phỏng, banner, nổi bật,
 - **R-ENV-1…9** `.nvmrc` + engines, 1 package manager, image tag cố định, lệnh đa nền tảng, LF; **cài 1 lệnh** (setup.ps1/sh), doctor `--fix`, Dev Container, đường dẫn không dấu (junction `C:\tools\*-bin`), `.ps1` có UTF-8 BOM.
 - **R-CFG** port cố định (FE 3000, BE 4000, DB 5432), tên biến env thống nhất, `npm run doctor -- --fix` trước khi làm, `db:up` chờ DB sẵn sàng, quyền Claude Code chỉ dùng `Edit(...)` (không `Write(...)`).
 - **R-NOTE / forbidden-patterns** mỗi skill có "Lưu ý phiên bản" đúng/sai; lint quét cú pháp cũ.
-- **R-SPEED** code khung tất định; 2 làn subagent; FE code theo docs/API.md, e2e ở task Tích hợp; nhóm trang > 4 tách task ≤ 3 trang.
+- **R-SPEED** code khung tất định; build theo module (nền tảng → từng module BE + FE → tích hợp), mỗi trang thuộc đúng một module (module có nhiều endpoint nhất của trang); song song chỉ giữa các module đã đủ phụ thuộc, vùng sở hữu không chồng nhau; e2e ở task Tích hợp.
 - Agent **không chạy `db:reset`** (Prisma chặn AI agent) – dùng `db:migrate` + `db:reseed`; được tick `docs/TASKS.md`, không sửa docs khác / acceptance / rules.
 
 **Khi sửa mã nguồn AIPCO**
@@ -157,7 +158,7 @@ Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, S
 
 ## 8. Trạng thái & việc còn mở
 
-**Đã có (giai đoạn 1, chạy được):** form → phân tích → khóa stack → sinh gói (mock + Anthropic/OpenAI) · Stack S1 đầy đủ + code khung đã kiểm (install/lint/typecheck/build/test/health) · 208 test biên dịch + list được · cài 1 lệnh + doctor + Dev Container · 2 làn subagent · Dashboard 2 chặng · 22 unit test AIPCO pass · audit AIPCO chỉ còn 4 moderate (drizzle-kit, chỉ dev).
+**Đã có (giai đoạn 1, chạy được):** form → phân tích → khóa stack → sinh gói (mock + Anthropic/OpenAI) · Stack S1 đầy đủ + code khung đã kiểm (install/lint/typecheck/build/test/health) · 208 test biên dịch + list được · cài 1 lệnh + doctor + Dev Container · build theo module · Dashboard 2 chặng · 22 unit test AIPCO pass · audit AIPCO chỉ còn 4 moderate (drizzle-kit, chỉ dev).
 
 **G3 chạy thật (06/12/2026, S2-16):** sau dựng khung, việc `g3` (`packages/core/src/team/agents/g3.ts`) tự chạy install, lint, typecheck, build, test, health (bật DB, `/api/health` báo `db: ok`); Docker tắt hoặc cổng 4000 bận thì dừng báo người dùng. Lỗi thì Agent sửa khung (Claude Code có công cụ, `runtime/code-agent.ts`) sửa tối đa 2 vòng, Agent tổng kiểm diff bằng code (`runtime/fix-guard.ts`), lưu bản vá `.aipso/design/g3-fixes/`. Kết quả ở M4 và `BAO-CAO-KHUNG.md`. Đề Cà Phê Mộc: 6/6 bước đạt, 117 giây.
 
@@ -167,7 +168,7 @@ Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, S
 1. 151 test mới (R10–R41) **chưa chạy với reference app** → pack `verified: false`; khi build thật, test fail cần phân loại "code sai" hay "test sai" (số kỳ vọng tính tay từ seed).
 2. Luồng AI thật (Anthropic/OpenAI) chưa chạy với API key thật trên đề lớn.
 3. Đọc token từ transcript Claude Code mới thử bằng dữ liệu giả; cần 1 lần chạy thật để xác nhận.
-4. Làn backend 24 task là nút cổ chai → cân nhắc tách 2 làn backend (cần đăng ký module tách file thay vì sửa chung `app.module.ts`).
+4. Build song song theo module (worktree) mới thử giả lập; cần số liệu chạy thật so với lần lượt.
 5. Giai đoạn 2–3: pack S2 (Spring + MySQL), S4/S5 (Vue), S3/S6 (ASP.NET); "tạo dự án mới từ yêu cầu này"; benchmark tự động bằng runner Docker.
 
 ---

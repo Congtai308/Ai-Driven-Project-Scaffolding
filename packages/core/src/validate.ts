@@ -139,6 +139,9 @@ function headingsOf(md: string): Set<string> {
   return new Set(md.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => anchor(l.replace(/^#+ /, ''))));
 }
 
+/** File Coding Agent tạo trong lúc build (task tích hợp): tài liệu được nhắc tới trước khi có. */
+const AGENT_CREATED = new Set(['docs/HDSD.md']);
+
 export function validatePackage(files: Map<string, string>, tasks: Task[], bp: Blueprint, pack: ComposedPack): Issue[] {
   const issues: Issue[] = [];
   const err = (check: string, message: string) => issues.push({ severity: 'error', check, message });
@@ -151,7 +154,7 @@ export function validatePackage(files: Map<string, string>, tasks: Task[], bp: B
     if (!text) { err('prompt', `Thiếu ${doc}`); continue; }
     for (const m of text.matchAll(/`((?:docs|rules|acceptance|scripts|\.claude)\/[^`\s#]*|[A-Z]+\.md|blueprint\.json|\.env\.example|playwright\.config\.ts)(?:#([^`\s]+))?`/g)) {
       const path = m[1]!.replace(/\/$/, '');
-      const exists = files.has(path) || [...files.keys()].some((k) => k.startsWith(`${path}/`));
+      const exists = files.has(path) || AGENT_CREATED.has(path) || [...files.keys()].some((k) => k.startsWith(`${path}/`));
       if (!exists) { err('prompt-tham-chiếu', `${doc} tham chiếu ${path} không tồn tại`); continue; }
       if (m[2] && path.endsWith('.md')) {
         if (!headingsOf(files.get(path)!).has(m[2])) err('prompt-anchor', `${doc} tham chiếu ${path}#${m[2]} – không có tiêu đề tương ứng`);
@@ -162,7 +165,7 @@ export function validatePackage(files: Map<string, string>, tasks: Task[], bp: B
   for (const t of tasks) {
     t.deps.forEach((d) => { if (!ids.has(d)) err('task-phụ-thuộc', `${t.id} phụ thuộc ${d} chưa đứng trước`); });
     ids.add(t.id);
-    if (t.skill && !files.has(`.claude/skills/${t.skill}/SKILL.md`)) err('task-skill', `${t.id} dùng skill ${t.skill} không có trong gói`);
+    for (const sk of t.skills) if (!files.has(`.claude/skills/${sk}/SKILL.md`)) err('task-skill', `${t.id} dùng skill ${sk} không có trong gói`);
     if (!t.verify) err('task', `${t.id} thiếu lệnh kiểm tra`);
     if (!t.done.length) err('task', `${t.id} thiếu điều kiện đạt`);
   }

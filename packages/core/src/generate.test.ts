@@ -31,7 +31,18 @@ describe('golden: web bán hàng (S1)', () => {
     const ids = result.tasks.map((t) => t.id);
     expect(ids[0]).toBe('T01');
     for (const r of bp.requirements) expect(result.tasks.some((t) => t.scopes.includes(r.id))).toBe(true);
-    expect(result.tasks.filter((t) => t.milestone)).toHaveLength(2);
+  });
+
+  it('TASKS.md, PROMPT.md theo module: có vùng sở hữu, không còn làn và subagent backend/frontend', () => {
+    const tasksMd = result.files.get('docs/TASKS.md')!;
+    expect(tasksMd).toContain('Vùng sở hữu');
+    expect(tasksMd).not.toMatch(/Làn/);
+    const prompt = result.files.get('PROMPT.md')!;
+    expect(prompt).not.toMatch(/backend-dev|frontend-dev|làn/i);
+    expect(prompt).toContain('module-dev');
+    expect(result.files.has('.claude/agents/module-dev.md')).toBe(true);
+    expect(result.files.has('.claude/agents/backend-dev.md')).toBe(false);
+    expect(result.files.get('PROCESS.md')).not.toMatch(/Hoàn thành backend|Hoàn thành frontend/);
   });
 
   it('PROMPT.md ngắn và trỏ tới TASKS', () => {

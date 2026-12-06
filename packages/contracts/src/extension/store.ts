@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GateId, PipelineStep, StepState, StepStates } from './steps.js';
+import { GateId, PipelineStep, StepStates } from './steps.js';
 
 /** Đổi cấu trúc file trong .aipso/ thì tăng số này và viết hàm chuyển dữ liệu. */
 export const STORE_SCHEMA_VERSION = 1;

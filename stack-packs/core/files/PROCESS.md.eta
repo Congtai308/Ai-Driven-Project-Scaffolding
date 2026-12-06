@@ -32,8 +32,7 @@
 ## Mốc kiểm tra lớn
 | Sau task | Chạy |
 |---|---|
-| Hoàn thành backend (<%= it.milestones.backend %>) | `npx playwright test acceptance/api acceptance/security` |
-| Hoàn thành frontend (<%= it.milestones.frontend %>) | `npx playwright test acceptance/e2e` |
+| Mỗi task module | Lệnh "Kiểm tra" của task (unit test + typecheck + build, test API của module nếu có) |
 | Cuối cùng | Toàn bộ Definition of Done trong `PROMPT.md` |
 
 ## Quay lại task BLOCKED

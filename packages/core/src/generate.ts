@@ -35,11 +35,7 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string } = {})
   if (!bp.stack.locked) throw new Error('Stack chưa khóa (R-LOCK-2)');
   const pack = loadComposedPack(bp.stack.packId, opts.packsDir);
   const tasks = buildTasks(bp, pack);
-  const milestones = {
-    backend: tasks.find((t) => t.milestone === 'backend')?.id ?? '—',
-    frontend: tasks.find((t) => t.milestone === 'frontend')?.id ?? '—',
-  };
-  const it = { bp, pack, milestones, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
+  const it = { bp, pack, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
 
   const files = new Map<string, string>();
 
