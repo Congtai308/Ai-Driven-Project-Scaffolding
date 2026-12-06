@@ -84,6 +84,8 @@ export interface AgentContext {
   feedback: string[];
   /** Báo tiến độ trong việc dài (M3 hiện ở dòng việc): nhánh, vòng sửa, đang ghép. */
   progress(note: string): void;
+  /** Token của phiên Claude Code có công cụ (Agent sửa khung, Build Agent) không đi qua call(): cộng vào tổng và ngân sách. */
+  usage(tokensIn: number, tokensOut: number): void;
   openTicket(t: TicketDraft): void;
   call(req: CallRequest): Promise<CallResult>;
 }

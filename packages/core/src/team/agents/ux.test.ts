@@ -21,7 +21,7 @@ function setup(failFirst: boolean) {
   const uiDir = mkdtempSync(join(tmpdir(), 'ux-dir-'));
   const calls: CallRequest[] = [];
   const ctx: AgentContext = {
-    runId: 'r', taskId: 'ux-direction', attempt: 1, pass: 0, level: 'normal', inputs: { uiBrief: brief }, feedback: [], progress: () => {}, openTicket: () => {},
+    runId: 'r', taskId: 'ux-direction', attempt: 1, pass: 0, level: 'normal', inputs: { uiBrief: brief }, feedback: [], progress: () => {}, usage: () => {}, openTicket: () => {},
     call: async (r) => {
       calls.push(r);
       if (r.promptVersion === UX_PROMPTS.direction) {

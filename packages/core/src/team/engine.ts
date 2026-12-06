@@ -281,6 +281,11 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       ...(o.control?.signal ? { signal: o.control.signal } : {}),
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
       progress: (note: string) => emit({ kind: 'task.progress', taskId: t.id, note }),
+      usage: (tin: number, tout: number) => {
+        tokensIn += tin;
+        tokensOut += tout;
+        emit({ kind: 'call', taskId: t.id, tokensIn: tin, tokensOut: tout, cacheHit: false });
+      },
       openTicket: (d: TicketDraft) => {
         const owner = prod.get(d.artifact);
         if (!owner) throw new Error(`Phiếu gửi artifact ${d.artifact} không có trong kế hoạch`);

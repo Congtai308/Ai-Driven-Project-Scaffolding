@@ -88,6 +88,13 @@ describe('runTeam', () => {
     expect(of(again.events, 'task.skip')).toHaveLength(0);
   });
 
+  it('ctx.usage (token của Claude Code có công cụ) cộng vào tổng và tính ngân sách', async () => {
+    const { res, events } = await go([task('a', [], { run: async (ctx) => { ctx.usage(700, 400); return { v: 1 }; } }), task('b', ['a'])], { budget: { maxTokens: 1000 } });
+    expect(of(events, 'call')).toEqual([expect.objectContaining({ taskId: 'a', tokensIn: 700, tokensOut: 400 })]);
+    expect(res.tokensIn + res.tokensOut).toBe(1100);
+    expect(res.pauseReason).toBe('budget');
+  });
+
   it('ctx.progress phát task.progress cho M3', async () => {
     const { events } = await go([task('a', [], { run: async (ctx) => { ctx.progress('mod/a · vòng 1'); return { v: 1 }; } })]);
     expect(of(events, 'task.progress')).toEqual([expect.objectContaining({ taskId: 'a', note: 'mod/a · vòng 1' })]);

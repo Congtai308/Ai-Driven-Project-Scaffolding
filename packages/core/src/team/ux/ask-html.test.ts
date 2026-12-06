@@ -7,7 +7,7 @@ const PAGE = '<!doctype html><html lang="vi"><head><title>Quán</title></head><b
 function ctx(replies: string[]) {
   const calls: CallRequest[] = [];
   const c: AgentContext = {
-    runId: 'r', taskId: 'ux', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => {},
+    runId: 'r', taskId: 'ux', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => {}, usage: () => {},
     openTicket: () => {},
     call: async (r) => { calls.push(r); return { text: replies.shift() ?? '', tokensIn: 1, tokensOut: 1, cacheHit: false }; },
   };

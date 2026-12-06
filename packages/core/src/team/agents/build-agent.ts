@@ -167,6 +167,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
         logDir: logDir(ctx, p),
         signal: ctx.signal,
         commitMessage: `feat(${scopeOf(p)}): ${ids} ${title}`.trim(),
+        onTokens: (tin: number, tout: number) => ctx.usage(tin, tout),
       };
       if (parallel && p.key.startsWith('mod:')) {
         return runModuleParallel(

@@ -76,6 +76,8 @@ export interface BuildSessionInput {
   /** File được sửa thêm ngoài vùng ở lần này (file xung đột khi ghép). */
   extraZone?: string[];
   timeoutMs?: number;
+  /** Token của từng lượt Claude Code (Agent tổng cộng vào tổng và ngân sách). */
+  onTokens?(tokensIn: number, tokensOut: number): void;
 }
 
 const integrationOf = (p: BuildPart) => p.key === 'integration';
@@ -174,6 +176,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     });
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
+    i.onTokens?.(res.tokensIn, res.tokensOut);
     if (res.sessionId) session = res.sessionId;
     await i.progress.update({ sessionId: session, base, round });
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');

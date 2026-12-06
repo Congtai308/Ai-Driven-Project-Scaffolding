@@ -31,7 +31,7 @@ const scaffold: ScaffoldReport = { slug: 'quancafe', files: 100, counts: { requi
 function ctxOf(level: AgentContext['level'] = 'normal', signal?: AbortSignal) {
   const tickets: TicketDraft[] = [];
   const ctx: AgentContext = {
-    runId: 'r1', taskId: 'g3', attempt: 1, pass: 0, level, inputs: { scaffold }, feedback: [], progress: () => {}, signal,
+    runId: 'r1', taskId: 'g3', attempt: 1, pass: 0, level, inputs: { scaffold }, feedback: [], progress: () => {}, usage: () => {}, signal,
     openTicket: (d) => tickets.push(d),
     call: async () => { throw new Error('không gọi AI một lượt'); },
   } as AgentContext;
