@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, GithubRecord, ProjectFile, STORE_PATHS, type GithubView } from '@aipco/contracts';
+import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, ProjectFile, STORE_PATHS, type BranchCheck, type GithubView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { readRepo } from './git.js';
 import { repoName } from './push.js';
@@ -30,7 +30,7 @@ export interface GithubMemo {
 
 /** Dữ liệu M5 cho dự án đang làm. */
 export async function buildGithubView(dir: string | null, memo: GithubMemo): Promise<GithubView> {
-  const base = { git: null, record: null, repoName: null, ...memo };
+  const base = { git: null, record: null, repoName: null, options: { autoPush: false, pushModuleBranches: false }, checks: [] as BranchCheck[], ...memo };
   if (!dir) return { project: null, ...base };
   const k = await khungOf(dir);
   const project = { name: k.name, slug: k.slug, khungDir: k.khungDir };
@@ -40,6 +40,25 @@ export async function buildGithubView(dir: string | null, memo: GithubMemo): Pro
     ...base,
     git: await readRepo(k.khungDir).catch(() => null),
     record: await new AipsoStore(dir).readJson(STORE_PATHS.github, GithubRecord).catch(() => null),
+    options: await readGithubOptions(dir),
+    checks: await branchChecks(dir),
     repoName: k.slug ? repoName(k.slug) : null,
   };
+}
+
+/** Công tắc Cấu hình GitHub của dự án (mặc định tắt). */
+export async function readGithubOptions(dir: string): Promise<GithubOptions> {
+  return (await new AipsoStore(dir).readJson(GITHUB_OPTIONS_PATH, GithubOptions).catch(() => null)) ?? { autoPush: false, pushModuleBranches: false };
+}
+
+/** Kết quả kiểm các phần build có nhánh riêng (chế độ song song): cột Worker, Kiểm tra của bảng Nhánh. */
+async function branchChecks(dir: string): Promise<BranchCheck[]> {
+  const store = new AipsoStore(dir);
+  const parts = await readdir(join(store.root, 'modules'), { withFileTypes: true }).then((es) => es.filter((e) => e.isDirectory()).map((e) => e.name).sort(), () => [] as string[]);
+  const out: BranchCheck[] = [];
+  for (const p of parts) {
+    const a = await store.readJson(buildPartPath(p), artifactOf(BuildPartResult)).catch(() => null);
+    if (a?.data.branch) out.push({ branch: a.data.branch, part: a.data.part, tasks: a.data.tasks, g4: a.data.g4.passed, rounds: a.data.rounds, commit: a.data.commit.slice(0, 7) });
+  }
+  return out;
 }

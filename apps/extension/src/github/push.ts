@@ -24,6 +24,8 @@ export interface PushDeps {
   pushUrl?: (owner: string, name: string) => string;
   /** Báo tiến độ lên M5. */
   progress?: (text: string) => void;
+  /** Công tắc "Đẩy cả nhánh module": đẩy thêm các nhánh mod/* còn trên máy. */
+  pushModuleBranches?: boolean;
 }
 
 /** Lỗi người dùng cần biết (bí mật, hủy, GitHub từ chối): hiện nguyên văn ở M5. */
@@ -111,6 +113,13 @@ export async function pushToGithub(d: PushDeps): Promise<GithubRecord> {
   const target = d.pushUrl ? d.pushUrl(owner, name) : 'origin';
   try {
     await git(d.khungDir, ['push', '-q', ...(d.pushUrl ? [] : ['-u']), target, `${repo.branch}:${repo.branch}`], authEnv(token), 180_000);
+    if (d.pushModuleBranches) {
+      const mods = repo.branches.map((b) => b.name).filter((n) => n.startsWith('mod/'));
+      if (mods.length) {
+        say(`Đẩy ${mods.length} nhánh module`);
+        await git(d.khungDir, ['push', '-q', target, ...mods.map((m) => `${m}:${m}`)], authEnv(token), 180_000);
+      }
+    }
   } catch (e) {
     // Không đưa nguyên văn lỗi git (có thể chứa header) ra ngoài; chỉ dòng cuối không có token.
     const msg = String((e as { stderr?: string }).stderr ?? (e as Error).message).split('\n').filter((l) => l && !l.includes(token)).slice(-2).join(' ');

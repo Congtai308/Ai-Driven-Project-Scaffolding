@@ -663,3 +663,81 @@ button.nav { display: flex; align-items: center; gap: 10px; min-height: 34px; bo
 button.nav svg.i { color: var(--vscode-descriptionForeground); }
 button.nav:hover svg.i { color: var(--vscode-foreground); }
 nav button.nav, nav button.nav:has(> svg.i) { display: flex; justify-content: flex-start; text-align: left; }
+
+/* ---------------- Khung rõ cho các thành phần (viền đủ tương phản ở theme tối) ---------------- */
+:root { --border: color-mix(in srgb, var(--vscode-foreground) 20%, var(--vscode-editor-background)); --card: color-mix(in srgb, var(--vscode-foreground) 3%, var(--vscode-editor-background)); }
+.card, .kpi-tile, .panel.framed { border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.card { padding: 16px 18px; margin-bottom: 16px; }
+.card > h2:first-child, .card-head { margin: -2px 0 12px; }
+.card-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.card-head h2, .card > h2:first-child { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; }
+.card-head h2 svg.i, .card > h2 svg.i { color: var(--orange); }
+.card table { margin: 0; }
+.card thead th { background: var(--raised); border-bottom: 1px solid var(--border); }
+.card td, .card th { border-bottom-color: var(--rule); }
+.card tbody tr:last-child td, .card tbody tr:last-child th { border-bottom: 0; }
+.card .table-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.hero { box-shadow: 0 0 0 1px color-mix(in srgb, #fff 8%, transparent) inset; }
+.ptabs { border-bottom: 1px solid var(--border); }
+.ptabs button.on { border-bottom-color: var(--orange); }
+.ptabs button:hover { color: var(--vscode-foreground); }
+.block { display: block; }
+/* Công tắc bấm được */
+button.switch { border: 0; padding: 0; min-height: 0; cursor: pointer; opacity: 1; }
+button.switch.on, .switch.on { background: var(--orange); }
+button.switch:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.switch[aria-disabled='true'] { opacity: .55; }
+.gh .kv { padding: 10px 0; }
+.gh .who { display: inline-flex; align-items: center; gap: 6px; }
+.gh tr.gone td { color: var(--vscode-descriptionForeground); }
+.gh .side .card { margin-bottom: 16px; }
+.gh .clone { display: flex; gap: 8px; align-items: center; }
+.gh .clone code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+/* Tab File, Cấu hình của M4 */
+ul.file-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+button.file { width: 100%; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--sheet); color: var(--vscode-foreground); justify-content: flex-start; }
+button.file:hover { border-color: var(--orange); }
+button.file svg.i { margin-top: 2px; color: var(--vscode-descriptionForeground); }
+.config form { display: grid; gap: 14px; max-width: 560px; }
+.config .runmode { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.config .runmode legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.config .opt { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.config .opt:has(input:checked) { border-color: var(--orange); }
+.config .field { display: grid; grid-template-columns: 1fr 90px; gap: 12px; align-items: center; }
+.config .field.check { grid-template-columns: auto 1fr; }
+.config button.primary { justify-self: start; display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---------------- Khung bên theo mockup ---------------- */
+body[data-screen='sidebar'] { padding: 0 12px 12px; }
+.side-wrap { display: flex; flex-direction: column; min-height: calc(100vh - 12px); padding-top: 10px; }
+.side-wrap .grow { flex: 1; min-height: 12px; }
+.newrow { display: flex; gap: 8px; margin-bottom: 14px; }
+.newrow button.primary { flex: 1; width: auto; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; }
+.newrow button.ic { width: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: transparent; color: var(--vscode-foreground); }
+.side-wrap nav button.nav { height: 34px; padding: 0 10px; }
+.side-wrap nav button.nav .t { flex: 1; text-align: left; }
+.side-wrap nav button.nav .r { font-size: 12px; color: var(--vscode-descriptionForeground); }
+.side-wrap nav button.nav .r.g { color: var(--pos); }
+.side-wrap nav button.nav .r.neg { color: var(--neg); }
+.side-wrap .sl { font-size: 12px; color: var(--vscode-descriptionForeground); margin: 14px 0 6px; padding-left: 2px; }
+ul.side-recent { list-style: none; margin: 0; padding: 0; }
+button.rp { width: 100%; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 4px; border: 0; background: transparent; color: var(--vscode-foreground); min-height: 0; }
+button.rp:hover { background: var(--vscode-list-hoverBackground); }
+button.rp .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+button.rp .s { font-size: 12px; white-space: nowrap; }
+.side-wrap .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--vscode-descriptionForeground); }
+.dot.pos { background: var(--pos); } .dot.warn { background: var(--warn); } .dot.blue { background: var(--blue); } .dot.neg { background: var(--neg); }
+.s.pos { color: var(--pos); } .s.warn { color: var(--warn); } .s.blue { color: var(--blue); } .s.neg { color: var(--neg); }
+.team-row { display: flex; align-items: center; gap: 12px; }
+.team-row .stack { display: flex; }
+.team-row .stack > * { margin-right: -7px; }
+.side-wrap nav.bottom { margin-top: 10px; }
+.quota { font-size: 12px; color: var(--vscode-descriptionForeground); margin-top: 12px; }
+.quota b { color: var(--vscode-foreground); }
+.qbar { height: 4px; border-radius: 2px; background: var(--rule); margin: 6px 0 12px; overflow: hidden; }
+.qbar b { display: block; height: 100%; background: var(--blue); border-radius: 2px; }
+.me { display: flex; align-items: center; gap: 10px; font-size: 13px; padding-top: 10px; border-top: 1px solid var(--border); }
+.me .av { width: 30px; height: 30px; border-radius: 50%; background: var(--raised); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--vscode-descriptionForeground); flex: none; }
+.me .dot { margin-right: 5px; vertical-align: middle; }
+ul.file-list button.file, ul.file-list button.file:has(> svg.i) { justify-content: flex-start; align-items: flex-start; text-align: left; }
+.result .card:has(ul.file-list) { max-width: none; }

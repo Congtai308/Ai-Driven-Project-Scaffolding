@@ -103,3 +103,14 @@ describe('pushToGithub (M5)', () => {
     await expect(pushToGithub(deps({ api: wrap }))).rejects.toThrow(/không phải riêng tư/);
   });
 });
+
+describe('pushToGithub: đẩy cả nhánh module (công tắc ở M5)', () => {
+  it('pushModuleBranches: đẩy thêm mọi nhánh mod/* còn trên máy; tắt thì chỉ nhánh chính', async () => {
+    await pushToGithub(deps());
+    execFileSync('git', ['branch', 'mod/orders'], { cwd: khung });
+    await pushToGithub(deps({ api: fakeApi({ 'quan-ca-phe-aipso': { private: true } }).api }));
+    expect(execFileSync('git', ['--git-dir', bare, 'branch', '--list'], { encoding: 'utf8' })).not.toContain('mod/orders');
+    await pushToGithub(deps({ api: fakeApi({ 'quan-ca-phe-aipso': { private: true } }).api, pushModuleBranches: true }));
+    expect(execFileSync('git', ['--git-dir', bare, 'branch', '--list'], { encoding: 'utf8' })).toContain('mod/orders');
+  });
+});

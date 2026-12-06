@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DashboardView, StoryView } from './dashboard.js';
+import { SidebarState } from './sidebar.js';
 import { KnowledgeSystem } from './knowledge.js';
 import { GithubView } from './github.js';
 import { EnvReport } from './env.js';
@@ -61,6 +62,14 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('design.approve') }),
   /** M8: chọn dự án xem trên Dashboard (null = tất cả). */
   z.object({ type: z.literal('dashboard.select'), id: z.string().nullable() }),
+  /** M5: bật/tắt công tắc Cấu hình GitHub. */
+  z.object({ type: z.literal('gh.option'), key: z.enum(['autoPush', 'pushModuleBranches']), value: z.boolean() }),
+  /** Tab File: mở một file trong thư mục khung (đường dẫn tương đối, extension kiểm nằm trong khung). */
+  z.object({ type: z.literal('file.open'), path: z.string().min(1).max(260) }),
+  /** Tab Cấu hình: đổi cách chạy của dự án đang mở. */
+  z.object({ type: z.literal('project.options'), runMode: z.enum(['auto', 'review']), workers: z.number().int().min(1).max(6), buildAfterScaffold: z.boolean() }),
+  /** Khung bên: mở Cài đặt AIPSO hoặc trợ giúp. */
+  z.object({ type: z.literal('sidebar.command'), cmd: z.enum(['settings', 'help']) }),
   /** M4: Build đủ chức năng (UC-19), lần lượt (mặc định) hoặc song song bằng git worktree. */
   z.object({ type: z.literal('build.start'), mode: z.enum(['sequential', 'parallel']) }),
   /** M4: xác nhận dựng lại khung dù đã build (ghi đè code đã build, spec mục 7.2). */
@@ -104,6 +113,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
   /** M8 Dashboard: chỉ số thật của các dự án trên máy. */
   z.object({ type: z.literal('dashboard.state'), view: DashboardView }),
+  /** Khung bên: số đếm, dự án gần đây, đội Agent, môi trường, hạn mức, kết nối AI. */
+  z.object({ type: z.literal('sidebar.state'), state: SidebarState }),
   /** M6 Story: dòng thời gian của dự án đang mở (null = chưa chọn dự án). */
   z.object({ type: z.literal('story.state'), view: StoryView.nullable() }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
@@ -177,6 +188,10 @@ export const ProjectView = z.object({
   g3: G3Report.nullable().optional(),
   /** Build Agent: yêu cầu build (input/build.json), kết quả từng phần (modules/<phần>/module.json), số worker của M1. */
   build: z.object({ request: BuildRequest.nullable(), parts: z.array(BuildPartResult), workers: z.number().int().min(1) }).optional(),
+  /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
+  files: z.array(z.string()).optional(),
+  /** Tab Cấu hình: cách chạy hiện tại của dự án (input/run-options.json). */
+  options: z.object({ runMode: z.enum(['auto', 'review']), workers: z.number().int(), buildAfterScaffold: z.boolean() }).nullable().optional(),
   /** Yêu cầu Agent Trích xuất đọc từ tài liệu (đầu vào "Từ tài liệu yêu cầu"). */
   extracted: Extracted.nullable().optional(),
   /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */
