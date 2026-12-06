@@ -29,7 +29,7 @@ export type RouteDeps = {
   confirmM2: (features: Feature[], answers: Record<string, string>) => void | Promise<void>;
   approveDesign: () => void | Promise<void>;
   /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
-  ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string) => void | Promise<void>;
+  ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
   kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
@@ -107,7 +107,8 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'ui.request':
     case 'ui.approve':
       if (!trusted(d)) return;
-      await d.ui(msg.type === 'ui.choose' ? 'choose' : msg.type === 'ui.request' ? 'request' : 'approve', msg.type === 'ui.choose' ? msg.direction : msg.type === 'ui.request' ? msg.text : undefined);
+      if (msg.type === 'ui.request') await d.ui('request', msg.text, msg.scope);
+      else await d.ui(msg.type === 'ui.choose' ? 'choose' : 'approve', msg.type === 'ui.choose' ? msg.direction : undefined);
       return;
     case 'ui.openBrowser':
       await d.ui('openBrowser');

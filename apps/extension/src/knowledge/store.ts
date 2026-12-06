@@ -73,7 +73,7 @@ export class KnowledgeStore {
     const i = mine.findIndex((k) => k.id === id);
     if (i < 0) throw new KnowledgeError('Không tìm thấy loại hệ thống cần lưu.');
     const t = this.#taken(mine, id);
-    const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase().trim();
+    const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
     if (t.names.some((n) => fold(n) === fold(next.name))) throw new KnowledgeError(`Đã có loại hệ thống trùng tên "${next.name.trim()}".`);
     const parsed = KnowledgeSystem.safeParse({ ...next, id: freeId(knowledgeId(next.name), t.ids) });
     if (!parsed.success) throw new KnowledgeError(zodMessage(parsed.error));

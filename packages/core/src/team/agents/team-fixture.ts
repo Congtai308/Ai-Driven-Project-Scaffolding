@@ -78,8 +78,8 @@ export function shopvn() {
     [ANALYSIS_PROMPTS.accept]: acceptance,
     [CRITIC_PROMPTS.review]: { issues: [] },
     [CRITIC_PROMPTS.stress]: { items: [{ name: 'Tích điểm thành viên', verdict: 'extend', modules: ['loyalty'], coreChanges: [], note: 'Thêm bảng điểm, đọc đơn hàng' }] },
-    'team-interface-api.v3': { defaults, api, endpoints },
-    'team-interface-ui.v3': { ui, pages, auth },
+    'team-interface-api.v4': { defaults, api, endpoints },
+    'team-interface-ui.v4': { ui, pages, auth },
   };
   return { proposal, replies };
 }

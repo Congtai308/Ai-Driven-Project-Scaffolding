@@ -78,7 +78,10 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
   const accounts = new Set(bp.seed.accounts.map((a) => a.email));
   for (const a of Object.values(bp.auth.actors)) if (!accounts.has(a.email)) err('tham-chiếu', `Tài khoản test ${a.email} không có trong seed`);
   if (!bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.loginEndpoint)) err('tham-chiếu', `Không có endpoint đăng nhập ${bp.auth.loginEndpoint}`);
-  if (!bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.registerEndpoint)) err('tham-chiếu', `Không có endpoint đăng ký ${bp.auth.registerEndpoint}`);
+  // Đăng ký chỉ bắt buộc khi đề có khách tự tạo tài khoản (vai trò customer) hoặc test cần tài khoản mới. Đề mà tài khoản
+  // do quán cấp sẵn (seed) thì không có đăng ký; trước đây bắt buộc nên AI bịa trang "Tạo tài khoản nhân viên".
+  const selfSignup = bp.roles.some((r) => r.kind === undefined || r.kind === 'customer') || bp.tests.some((t) => t.steps.some((s) => 'as' in s && s.as === 'new'));
+  if (selfSignup && !bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.registerEndpoint)) err('tham-chiếu', `Không có endpoint đăng ký ${bp.auth.registerEndpoint}`);
   for (const id of Object.values(bp.auth.loginTestids)) if (!allTestids.has(id)) err('tham-chiếu', `testid đăng nhập ${id} không có trong FRONTEND`);
 
   /* test ↔ tài liệu */

@@ -8,7 +8,7 @@ const pageId = (path: string) =>
   path
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
+    .replace(/đ/gi, 'd')
     .toLowerCase()
     .replace(/[^a-z]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'trang';

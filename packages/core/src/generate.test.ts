@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { generatePackage } from './generate';
 import { analyzeProject, buildPackage, designProject, mockResponses } from './pipeline';
 import { sha256 } from './util';
-import { validatePackage } from './validate';
+import { validateBlueprint, validatePackage } from './validate';
 
 const bp = assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' });
 
@@ -100,5 +100,23 @@ describe('pipeline mock end-to-end', () => {
     expect(prompt).not.toMatch(/npm run acceptance/);
     expect(tasks).not.toMatch(/playwright test|npm run acceptance/);
     expect(out.files.get('docs/TESTING.md')).toMatch(/Test Agent đang tắt/);
+  });
+});
+
+describe('đăng ký tài khoản chỉ bắt buộc khi đề có khách tự tạo tài khoản', () => {
+  const noRegister = (b: typeof bp) => ({
+    ...b,
+    endpoints: b.endpoints.filter((e) => e.path !== b.auth.registerEndpoint),
+    tests: b.tests.filter((t) => !t.steps.some((s) => 'as' in s && s.as === 'new')),
+  });
+  const registerIssue = (b: typeof bp) => validateBlueprint(b).filter((i) => i.message.includes('endpoint đăng ký'));
+
+  it('đề chỉ có nhân viên được quán cấp tài khoản (Cà Phê Mộc): không đòi POST /auth/register', () => {
+    const staffOnly = noRegister({ ...bp, roles: [{ id: 'STAFF', name: 'Nhân viên quầy', description: '', kind: 'staff' as const }] });
+    expect(registerIssue(staffOnly)).toEqual([]);
+  });
+
+  it('đề có vai trò khách hàng có tài khoản: vẫn đòi', () => {
+    expect(registerIssue(noRegister(bp))).toHaveLength(1);
   });
 });

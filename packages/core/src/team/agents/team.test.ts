@@ -132,10 +132,10 @@ describe('đội Agent POC theo SRS', () => {
 
   it('Thiết kế viết chữ bị cấm thì trượt G2 và viết lại ngay, không để lọt tới G3', async () => {
     const s = setup('auto');
-    const ui = s.replies['team-interface-ui.v3'] as { pages: { description: string }[] };
+    const ui = s.replies['team-interface-ui.v4'] as { pages: { description: string }[] };
     const bad = { ...ui, pages: ui.pages.map((p, k) => (k === 0 ? { ...p, description: `${p.description}, v.v.` } : p)) };
     let n = 0;
-    s.replies['team-interface-ui.v3'] = () => (n++ === 0 ? bad : ui);
+    s.replies['team-interface-ui.v4'] = () => (n++ === 0 ? bad : ui);
     const { res, events } = await go(s, new MemoryStore());
     expect(res.status).toBe('done');
     const retries = events.filter((e) => e.kind === 'retry') as Extract<TeamEvent, { kind: 'retry' }>[];

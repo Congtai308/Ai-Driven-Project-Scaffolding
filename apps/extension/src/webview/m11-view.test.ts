@@ -41,6 +41,19 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(bad).toContain('edge-text');
   });
 
+  it('yêu cầu giống đổi nghiệp vụ: hỏi mở phiếu cho Spec hay chỉ sửa giao diện, nói rõ khác tài liệu gốc', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a' } };
+    const h = renderM11(v, 'menu', null, { text: 'thêm size <XL>', term: 'Size' });
+    expect(h).toContain('role="alertdialog"');
+    expect(h).toContain('thêm size &lt;XL&gt;');
+    expect(h).toContain('Size');
+    expect(h).toContain('data-action="ui.request.business"');
+    expect(h).toContain('data-action="ui.request.ui"');
+    expect(h).toContain('data-action="ui.request.cancel"');
+    expect(h).not.toContain('name="ui-request"');
+    expect(h).not.toContain('style=');
+  });
+
   it('đã duyệt: chip "Đã duyệt", không còn nút Duyệt; không dùng style= (CSP)', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a' }, uiApproved: true };
     const h = renderM11(v, 'menu');
