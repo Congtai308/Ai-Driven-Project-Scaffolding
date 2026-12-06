@@ -15,6 +15,7 @@ import {
   UiDoc,
   Confirmed,
   Extracted,
+  G3Report,
   ProjectFile,
   Proposal,
   QualityReview,
@@ -58,6 +59,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     designHash: design?.meta.hash ?? null,
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
     scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
+    g3: (await art(store, ARTIFACT_PATHS.g3, G3Report))?.data ?? null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
   };

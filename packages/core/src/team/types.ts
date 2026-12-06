@@ -74,6 +74,8 @@ export interface AgentContext {
   level: EscalationLevel;
   inputs: Record<string, unknown>;
   /** Lỗi cổng lần trước và phiếu mở gửi việc này. */
+  /** Hủy khi người dùng bấm Tạm dừng (việc chạy lệnh dài truyền xuống tiến trình con). */
+  signal?: AbortSignal;
   feedback: string[];
   openTicket(t: TicketDraft): void;
   call(req: CallRequest): Promise<CallResult>;

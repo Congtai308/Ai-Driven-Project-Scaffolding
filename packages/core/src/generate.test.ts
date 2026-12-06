@@ -120,3 +120,21 @@ describe('đăng ký tài khoản chỉ bắt buộc khi đề có khách tự t
     expect(registerIssue(noRegister(bp))).toHaveLength(1);
   });
 });
+
+describe('health check kiểm PostgreSQL (G3 chạy thật)', () => {
+  const files = generatePackage(bp).files;
+  it('health kiểm PostgreSQL bằng SELECT 1, DB lỗi thì 503', () => {
+    const ctrl = files.get('backend/src/health/health.controller.ts')!;
+    expect(files.get('backend/src/health/health.service.ts')).toContain('SELECT 1');
+    expect(files.get('backend/src/app.module.ts')).toContain('providers: [HealthService]');
+    expect(ctrl).toContain('ServiceUnavailableException');
+    const spec = files.get('backend/src/health/health.controller.spec.ts')!;
+    expect(spec).toContain("db: 'ok'");
+    expect(spec).toContain("db: 'down'");
+  });
+
+  it('Jest của backend hiểu import đuôi .js của Prisma Client 7 (test service dùng PrismaService)', () => {
+    const jest = JSON.parse(files.get('backend/package.json')!).jest;
+    expect(jest.moduleNameMapper).toEqual({ '^(\\.{1,2}/.*)\\.js$': '$1' });
+  });
+});

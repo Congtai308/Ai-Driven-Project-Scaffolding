@@ -22,6 +22,8 @@ export interface TeamBudget {
 
 export interface TeamControl {
   paused: boolean;
+  /** Hủy khi người dùng bấm Tạm dừng: việc chạy lệnh dài (G3, Build) dừng ngay thay vì chạy hết. */
+  signal?: AbortSignal;
 }
 
 export interface TeamOptions {
@@ -275,6 +277,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       pass: r.passes,
       level,
       inputs,
+      ...(o.control?.signal ? { signal: o.control.signal } : {}),
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
       openTicket: (d: TicketDraft) => {
         const owner = prod.get(d.artifact);

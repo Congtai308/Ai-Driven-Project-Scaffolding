@@ -213,6 +213,7 @@ function renderAppModule(bp: Blueprint): string {
   return [
     "import { Module } from '@nestjs/common';",
     "import { HealthController } from './health/health.controller';",
+    "import { HealthService } from './health/health.service';",
     "import { PrismaModule } from './prisma/prisma.module';",
     ...bp.modules.map((m) => `import { ${moduleClass(m.id)} } from './modules/${m.id}/${m.id}.module';`),
     '',
@@ -220,6 +221,7 @@ function renderAppModule(bp: Blueprint): string {
     '@Module({',
     `  imports: [PrismaModule, ${bp.modules.map((m) => moduleClass(m.id)).join(', ')}],`,
     '  controllers: [HealthController],',
+    '  providers: [HealthService],',
     '})',
     'export class AppModule {}',
   ].join('\n');
@@ -325,6 +327,8 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
       testRegex: '(src|test)/.*\\.spec\\.ts$',
       transform: { '^.+\\.ts$': 'ts-jest' },
       moduleFileExtensions: ['ts', 'js', 'json'],
+      // Prisma Client 7 (generator prisma-client) import bằng đuôi .js; ts-jest cần bỏ đuôi để tìm file .ts.
+      moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
     },
   }));
 

@@ -84,13 +84,39 @@ export function khungDir(dir: string, outDir: string): string {
   return `${dir.replace(/[\\/]+$/, '')}${sep}${outDir}`;
 }
 
+/** Giống G3_STEP_LABEL trong @aipco/contracts (test kiểm); webview không nạp mã chạy của contracts. */
+export const G3_STEP_NAMES: Record<string, string> = { install: 'Cài thư viện', lint: 'Lint', typecheck: 'Kiểm kiểu', build: 'Build', test: 'Unit test', health: 'Health (backend + PostgreSQL)' };
+
+/** Khối "Chạy thử khung (G3)" trên M4: 6 bước, bước lỗi kèm log cuối, các lần Agent sửa khung sửa kèm nguồn file. */
+export function renderG3(v: ProjectView): string {
+  const g = v.g3;
+  if (!g) return '';
+  const ok = g.status === 'passed';
+  const steps = g.steps
+    .map((st) => `<li class="g3-step ${st.ok ? 'ok' : 'bad'}"><span class="chip ${st.ok ? 'ok' : 'missing'}">${st.ok ? 'Đạt' : 'Lỗi'}</span> ${esc(G3_STEP_NAMES[st.id] ?? st.id)} <span class="muted">${(st.ms / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} giây</span>${st.ok ? '' : `<pre class="log">${esc(st.tail.split('\n').slice(-15).join('\n'))}</pre>`}</li>`)
+    .join('');
+  const fixes = g.fixes.length
+    ? `<details><summary>${g.fixes.length} vòng sửa của Agent sửa khung</summary><ul>${g.fixes
+        .map((f) => `<li>Vòng ${f.round}: ${esc(f.summary || 'không có mô tả')}${f.reverted ? ` <span class="chip missing">Đã hoàn tác: ${esc(f.reverted)}</span>` : ''}<ul>${f.files
+          .map((x) => `<li><code>${esc(x.path)}</code> · ${x.origin === 'template' ? '[lỗi mẫu AIPSO] mẫu stack pack' : 'sinh từ thiết kế, đã mở phiếu cho Thiết kế module'}</li>`)
+          .join('')}</ul></li>`)
+        .join('')}</ul></details>`
+    : '';
+  const design = g.designIssue ? `<p class="note">Lỗi do thiết kế, đã gửi phiếu cho Thiết kế module: ${esc(g.designIssue)}</p>` : '';
+  const patches = g.patchesApplied.length ? `<p class="muted">Đã áp lại ${g.patchesApplied.length} bản vá lưu từ lần trước.</p>` : '';
+  return `<section class="card g3"><h3>Chạy thử khung (G3)</h3>
+<p><span class="chip ${ok ? 'ok' : 'missing'}">G3 chạy thật ${ok ? 'đạt' : 'chưa đạt'}</span> <span class="muted">${g.rounds} vòng sửa</span></p>
+<ul class="g3-steps">${steps}</ul>${patches}${design}${fixes}</section>`;
+}
+
 export function renderResult(v: ProjectView | null): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
   if (!s) {
     return `<p class="muted">"${esc(v.name)}" chưa có khung project. Đội Agent dựng khung sau khi phân tích và thiết kế xong.</p><button type="button" data-screen="M3">Xem Đội Agent</button>`;
   }
-  const ok = s.validator.errors === 0;
+  // G3 gồm kiểm tĩnh (Validator) và chạy thật (g3); chưa chạy thật thì chỉ tính kiểm tĩnh.
+  const ok = s.validator.errors === 0 && (!v.g3 || v.g3.status === 'passed');
   const tiles = [
     ['Requirement', s.counts.requirements],
     ['Module', s.counts.modules],
@@ -104,9 +130,10 @@ export function renderResult(v: ProjectView | null): string {
   const issues = s.validator.issues.length ? `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú của Validator</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '';
   return `<div class="result">
 <p class="lead"><b>${esc(v.name)}</b> · khung project đã ghi vào <code>${esc(khungDir(v.dir, s.outDir))}</code></p>
-<p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo</span></p>
+<p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}</span> <span class="muted">Kiểm tĩnh: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo${v.g3 ? ` · chạy thật: ${v.g3.status === 'passed' ? 'đạt' : 'chưa đạt'}` : ''}</span></p>
 <div class="tiles">${tiles}</div>
 ${issues}
+${renderG3(v)}
 <div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
 <p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
 ${renderUi(v)}

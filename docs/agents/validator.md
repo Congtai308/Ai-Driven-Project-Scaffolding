@@ -20,11 +20,13 @@ Code (không dùng LLM)
 
 ## Luồng xử lý
 
-1. Chạy install, lint, typecheck, build, test, health trên khung.
-2. Chấm checklist 10 nhóm thành phần web app.
-3. Kiểm ma trận truy vết: không requirement nào bị bỏ sót; kiểm file được bảo vệ không bị sửa.
-4. Kiểm bằng code quy tắc phụ thuộc của mẫu kiến trúc đã chọn.
-5. Ghi báo cáo G3.
+1. Kiểm tĩnh khi dựng khung (tham chiếu, từ mơ hồ, cú pháp cấm, truy vết).
+2. Việc g3 chạy thật trên khung: kiểm Docker và cổng 4000 (chưa sẵn sàng thì dừng, báo người dùng), rồi npm ci/install, lint, typecheck, build, test, bật DB, chạy backend, chờ /api/health báo db ok (tối đa 60 giây), tắt cả cây tiến trình.
+3. Áp lại bản vá đã lưu của đúng bản khung trước khi gọi Agent sửa khung.
+4. Chấm checklist 10 nhóm thành phần web app.
+5. Kiểm ma trận truy vết: không requirement nào bị bỏ sót; kiểm file được bảo vệ không bị sửa.
+6. Kiểm bằng code quy tắc phụ thuộc của mẫu kiến trúc đã chọn.
+7. Ghi báo cáo G3.
 
 ## Cổng kiểm
 
@@ -32,7 +34,7 @@ Code (không dùng LLM)
 
 ## Khi trượt
 
-- Chưa đạt thì gửi log lỗi cho Agent sửa khung.
+- Chưa đạt thì gửi log lỗi cho Agent sửa khung (tối đa 2 vòng, chạy lại từ lint); vẫn lỗi: "Có điểm duyệt" dừng hỏi, "Agent tự quyết" leo thang theo FR-43.
 
 ## Phiếu
 
@@ -40,7 +42,7 @@ Code (không dùng LLM)
 
 ## Song song
 
-Chạy bằng code.
+Chạy bằng code; G3 chạy thật là một việc tự chứa vòng kiểm → sửa → kiểm lại (đồ thị không vòng).
 
 ## Mục SRS
 

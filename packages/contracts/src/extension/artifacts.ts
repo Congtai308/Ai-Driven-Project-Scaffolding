@@ -300,8 +300,37 @@ export const ScaffoldReport = z.object({
   validator: z.object({ errors: z.number().int().nonnegative(), warnings: z.number().int().nonnegative(), issues: z.array(z.string()) }),
   /** Thư mục con của dự án chứa khung (tương đối). */
   outDir: z.string(),
+  /** sha256 nội dung mọi file khung sinh ra (tất định): khung đổi thì G3 chạy lại, bản vá G3 khóa theo nó. Dự án cũ không có. */
+  contentHash: z.string().optional(),
 });
 export type ScaffoldReport = z.infer<typeof ScaffoldReport>;
+
+/* ------------------------------------------------------------ G3 chạy thật (UC-18) và Agent sửa khung (UC-24, FR-57) */
+
+/** Sáu bước G3 chạy trên khung, theo thứ tự. */
+export const G3_STEPS = ['install', 'lint', 'typecheck', 'build', 'test', 'health'] as const;
+export type G3StepId = (typeof G3_STEPS)[number];
+export const G3_STEP_LABEL: Record<G3StepId, string> = { install: 'Cài thư viện', lint: 'Lint', typecheck: 'Kiểm kiểu', build: 'Build', test: 'Unit test', health: 'Health (backend + PostgreSQL)' };
+export const G3Step = z.object({ id: z.enum(G3_STEPS), ok: z.boolean(), ms: z.number().int().nonnegative(), tail: z.string() });
+export type G3Step = z.infer<typeof G3Step>;
+/** Một vòng sửa của Agent sửa khung: file đã sửa kèm nguồn (mẫu stack pack hay sinh từ thiết kế); bị hoàn tác thì có lý do. */
+export const G3Fix = z.object({
+  round: z.number().int().positive(),
+  files: z.array(z.object({ path: z.string(), origin: z.enum(['template', 'design']) })),
+  summary: z.string(),
+  reverted: z.string().nullable(),
+});
+export type G3Fix = z.infer<typeof G3Fix>;
+export const G3Report = z.object({
+  status: z.enum(['passed', 'failed']),
+  rounds: z.number().int().nonnegative(),
+  steps: z.array(G3Step),
+  fixes: z.array(G3Fix),
+  /** Bản vá đã lưu từ lần trước được áp lại trước khi gọi AI. */
+  patchesApplied: z.array(z.string()),
+  designIssue: z.string().nullable(),
+});
+export type G3Report = z.infer<typeof G3Report>;
 
 /** input/approvals.json: điểm duyệt ở chế độ "Có điểm duyệt" (FR-42). */
 export const Approvals = z.object({
@@ -331,6 +360,7 @@ export const ARTIFACT_PATHS = {
   design: 'design/modules.json',
   designApproval: 'design/approval.json',
   scaffold: 'design/scaffold.json',
+  g3: 'design/g3.json',
   approvals: 'input/approvals.json',
 } as const;
 

@@ -48,6 +48,8 @@ const LIMIT = /usage limit|rate.?limit|\b429\b/i;
 const PLAN_LIMIT = /hit your [\w -]{0,20}limit/i;
 /** Mất mạng: "Can't reach the API server … (ENOTFOUND)", ECONNRESET, ETIMEDOUT, EAI_AGAIN. */
 const NETWORK = /can'?t reach the api server|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network error|getaddrinfo/i;
+/** Mẫu nhận diện lỗi trong đầu ra của Claude Code CLI; Agent chạy Claude Code có công cụ (sửa khung, build) dùng lại. */
+export const CLAUDE_CLI_PATTERNS = { LOGIN, LIMIT, PLAN_LIMIT, NETWORK } as const;
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /**
