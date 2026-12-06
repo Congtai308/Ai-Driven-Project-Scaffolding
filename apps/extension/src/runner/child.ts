@@ -2,7 +2,9 @@ import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import {
+  MODEL_PRESETS,
   nextStep,
+  type AiRunConfig,
   ProjectFile,
   RunFile as RunFileSchema,
   STORE_PATHS,
@@ -14,7 +16,7 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { aipsoTasks, demoTasks, runTeam, type TeamBudget, type TeamControl, type TeamTask } from '@aipco/core/team';
+import { aipsoTasks, claudeCodeAgent, demoTasks, nodeShell, runTeam, type G3Runtime, type TeamBudget, type TeamControl, type TeamTask } from '@aipco/core/team';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
 import { createRunStore } from './run-store.js';
@@ -57,6 +59,18 @@ async function acceptLeftoverTickets(store: AipsoStore, now: () => Date): Promis
 }
 
 /** Chạy đội Agent trong tiến trình con: giữ run.lock, ghi run.json, steps.jsonl, project.json; gửi sự kiện lên extension. */
+/** Phần chạy thật của G3 (UC-18, UC-24): lệnh hệ thống và Claude Code có công cụ, model theo cài đặt Agent sửa khung. */
+export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConfig): G3Runtime {
+  return {
+    shell: nodeShell(),
+    codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
+    projectDir,
+    aipsoDir,
+    fixModel: ai.models.fix,
+    strongerModel: MODEL_PRESETS.strongest.fix,
+  };
+}
+
 export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const store = new AipsoStore(cmd.projectDir);
@@ -100,6 +114,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       if (loaded.input.runMode === 'auto') leftoverTickets = 'accept';
       ticketsSince = loaded.input.answers?.confirmedAt ?? null;
       tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
+        // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
+        runtime: g3RuntimeFor(cmd.projectDir, store.root, cmd.ai),
         // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
         ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
     }

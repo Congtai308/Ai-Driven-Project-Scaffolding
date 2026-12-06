@@ -490,3 +490,9 @@ button:has(> svg.i) { display: inline-flex; align-items: center; justify-content
 .switch.on::after { left: auto; right: 3px; }
 .gh .team-head { margin: 4px 0 6px; }
 .gh .side h2 { margin: 16px 0 6px; }
+
+/* M4: Chạy thử khung (G3) – 6 bước, bước lỗi có log cuối */
+.g3-steps { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.g3-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.g3-step .log { flex-basis: 100%; margin: 4px 0 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.12)); border-radius: 4px; }

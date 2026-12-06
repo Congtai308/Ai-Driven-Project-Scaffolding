@@ -106,6 +106,13 @@ describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa,
     expect(lines).toEqual(['thêm size XL']);
   });
 
+  it('ProjectView có kết quả G3 chạy thật (design/g3.json) cho M4', async () => {
+    expect((await readProjectView(dir))?.g3).toBeNull();
+    const g3 = { status: 'passed', rounds: 0, steps: [{ id: 'install', ok: true, ms: 1, tail: '' }], fixes: [], patchesApplied: [], designIssue: null };
+    await store.writeJson(ARTIFACT_PATHS.g3, { meta: meta('g3', H('f')), data: g3 });
+    expect((await readProjectView(dir))?.g3).toEqual(g3);
+  });
+
   it('ProjectView có từ khóa nghiệp vụ của đề để M11 nhận ra yêu cầu đổi nghiệp vụ', async () => {
     const domain = { roles: [{ code: 'ROLE-STAFF', name: 'Nhân viên quầy', kind: 'staff', description: '' }], entities: [{ code: 'ENT-ORDER_ITEM', name: 'Dòng đơn', module: 'ordering', description: '', fields: [{ name: 'size', label: 'Size', type: 'enum', required: true, unique: false, rule: 'S, M, L' }] }], permissions: [], rules: [], states: [] };
     await store.writeJson(ARTIFACT_PATHS.domain, { meta: meta('domain', H('e')), data: domain });

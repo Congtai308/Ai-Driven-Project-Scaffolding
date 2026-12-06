@@ -152,3 +152,17 @@ describe('startRun đội Agent thật (POC)', () => {
     expect(saved.data.features[0].name).toBe('Đặt món');
   });
 });
+
+describe('G3 chạy thật trong runner (UC-18, UC-24)', () => {
+  it('runtime của G3: thư mục dự án, .aipso, model Agent sửa khung, model mạnh nhất khi leo thang', async () => {
+    const { g3RuntimeFor } = await import('./child.js');
+    const models = { ...MODEL_PRESETS.balanced, fix: 'claude-sonnet-5-5' };
+    const rt = g3RuntimeFor('D:/du an/quancafe', 'D:/du an/quancafe/.aipso', { mode: 'subscription', models, cacheDir: 'D:/cache' });
+    expect(rt.projectDir).toBe('D:/du an/quancafe');
+    expect(rt.aipsoDir).toBe('D:/du an/quancafe/.aipso');
+    expect(rt.fixModel).toBe('claude-sonnet-5-5');
+    expect(rt.strongerModel).toBe(MODEL_PRESETS.strongest.fix);
+    expect(rt.codeAgent).toBeDefined();
+    expect(typeof rt.shell.run).toBe('function');
+  });
+});

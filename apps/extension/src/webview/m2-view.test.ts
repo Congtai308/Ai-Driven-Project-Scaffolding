@@ -1,7 +1,7 @@
-import { ARCH_LABEL, CRITIC_KIND_LABEL, QUALITY_LABEL, STRESS_LABEL, type ProjectView } from '@aipco/contracts';
+import { ARCH_LABEL, CRITIC_KIND_LABEL, G3_STEP_LABEL, QUALITY_LABEL, STRESS_LABEL, type G3StepId, type ProjectView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { m2Draft, m2Features, renderM2 } from './m2-view.js';
-import { ARCH_NAMES, CRITERIA_NAMES, ISSUE_KIND_NAMES, STRESS_NAMES, renderResult } from './result-view.js';
+import { ARCH_NAMES, CRITERIA_NAMES, G3_STEP_NAMES, ISSUE_KIND_NAMES, STRESS_NAMES, renderResult } from './result-view.js';
 import { renderTeam } from './team-view.js';
 import { emptySnapshot } from '@aipco/contracts';
 
@@ -151,6 +151,31 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     expect(html).not.toContain('style=');
     // Khung nằm trong thư mục con mang tên dự án.
     expect(html).toContain('D:\\du-an\\quan-ca-phe\\quan-ca-phe</code>');
+  });
+
+  it('M4: G3 chạy thật: 6 bước, các lần sửa kèm nguồn, chưa đạt thì nói bước lỗi; tên bước giống contracts', () => {
+    expect(G3_STEP_NAMES).toEqual(G3_STEP_LABEL);
+    const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
+    const ok = (id: G3StepId) => ({ id, ok: true, ms: 1500, tail: '' });
+    const passed = renderResult(view({ scaffold, g3: {
+      status: 'passed', rounds: 1, patchesApplied: [], designIssue: null,
+      steps: (['install', 'lint', 'typecheck', 'build', 'test', 'health'] as const).map(ok),
+      fixes: [{ round: 1, files: [{ path: 'backend/src/<main>.ts', origin: 'template' }, { path: 'frontend/src/router.tsx', origin: 'design' }], summary: 'Sửa import', reverted: null }],
+    } }));
+    expect(passed).toContain('Chạy thử khung (G3)');
+    expect(passed).toContain('Health (backend + PostgreSQL)');
+    expect(passed.match(/class="g3-step (ok|bad)"/g)).toHaveLength(6);
+    expect(passed).toContain('[lỗi mẫu AIPSO]');
+    expect(passed).toContain('backend/src/&lt;main&gt;.ts');
+    expect(passed).toContain('đã mở phiếu cho Thiết kế module');
+    expect(passed).not.toContain('style=');
+    const failed = renderResult(view({ scaffold, g3: { status: 'failed', rounds: 2, patchesApplied: [], designIssue: null, fixes: [], steps: [ok('install'), { id: 'lint', ok: false, ms: 900, tail: 'src/x.ts: lỗi <a>' }] } }));
+    expect(failed).toContain('G3 chạy thật chưa đạt');
+    // Chip tổng không được báo "G3 đạt" khi kiểm tĩnh đạt mà chạy thật chưa đạt.
+    expect(failed).toContain('G3 chưa đạt');
+    expect(failed).not.toContain('G3 đạt:');
+    expect(passed).toContain('G3 đạt');
+    expect(failed).toContain('src/x.ts: lỗi &lt;a&gt;');
   });
 
   it('M4: lỗ hổng Phản biện tìm bằng AI (FR-52) và kết luận sức chịu kiến trúc (FR-55), có thoát HTML', () => {
