@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
-import { BUILTIN_KNOWLEDGE, findKnowledge, LLM_MODELS, MODEL_PRESETS, ProjectFile, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, LLM_MODELS, MODEL_PRESETS, ProjectFile, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -87,14 +87,22 @@ export function activate(context: vscode.ExtensionContext): void {
         await approveDesign(dir, new Date());
         await runProject(dir);
       }),
-      ui: (action, value) => withActive(async (dir) => {
+      ui: (action, value, scope) => withActive(async (dir) => {
         if (action === 'openBrowser') {
           const index = join(dir, '.aipso', 'design', 'ui', 'index.html');
           await vscode.env.openExternal(vscode.Uri.file(index));
           return;
         }
+        // Yêu cầu giống đổi nghiệp vụ (vd. "thêm size XL"): hỏi lại trước, xác nhận thì mở phiếu cho Spec (SRS mục 2.2).
+        if (action === 'request' && !scope) {
+          const term = businessChangeHint(value!, (await readProjectView(dir))?.businessTerms ?? []);
+          if (term) {
+            reply({ type: 'ui.confirmBusiness', text: value!, term });
+            return;
+          }
+        }
         if (action === 'choose') await chooseUi(dir, value!);
-        else if (action === 'request') await requestUi(dir, value!, new Date());
+        else if (action === 'request') await requestUi(dir, value!, new Date(), scope);
         else await approveUi(dir, new Date());
         // Ở lại M11 (không nhảy sang Đội Agent). Đội Agent đang chạy (vd. đang vẽ theo hướng cũ): tạm dừng rồi tự chạy lại
         // với lựa chọn mới, thay vì báo "đang chạy" và bỏ mất lựa chọn (L-02).

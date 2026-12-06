@@ -56,7 +56,7 @@ function fieldType(f: EntityField): string {
     case 'bool': return 'Boolean';
     case 'datetime': return 'DateTime';
     case 'enum': return f.enum ?? 'enum';
-    case 'ref': return 'Int';
+    case 'ref': return f.ref?.key ? 'String' : 'Int';
     default: return f.type;
   }
 }
@@ -68,7 +68,7 @@ function fieldConstraints(f: EntityField, e: Entity): string {
   if (f.index) c.push('INDEX');
   if (f.ref) {
     const target = f.ref.entity;
-    c.push(`FK → ${target}.id, onDelete ${f.ref.onDelete[0]!.toUpperCase()}${f.ref.onDelete.slice(1)}`);
+    c.push(`FK → ${target}.${f.ref.key ?? 'id'}, onDelete ${f.ref.onDelete[0]!.toUpperCase()}${f.ref.onDelete.slice(1)}`);
   }
   if (f.min !== undefined) c.push(`≥ ${f.min}`);
   if (f.pattern) c.push(`\`${f.pattern}\``);
@@ -81,7 +81,11 @@ export function renderDatabase({ bp, pack }: DocCtx): string {
   const out: string[] = [
     '# DATABASE.md – Thiết kế cơ sở dữ liệu',
     '',
-    `> ${pack.stackDescription.find((s) => s.startsWith('Database')) ?? 'Database'}. Tên bảng snake_case số nhiều; tên model PascalCase số ít.`,
+    `> ${pack.stackDescription.find((s) => s.startsWith('Database')) ?? 'Database'}. ${
+      bp.entities.some((e) => e.fields.some((f) => f.column))
+        ? 'Tên bảng và tên cột theo từ điển dữ liệu của đề (cột ghi trong ngoặc, Prisma `@map`); code dùng tên trường camelCase, model PascalCase.'
+        : 'Tên bảng snake_case số nhiều; tên model PascalCase số ít.'
+    }`,
     '> Bảng có `timestamps` = có `createdAt`, `updatedAt` (DateTime, mặc định now).',
     '',
   ];
@@ -92,7 +96,7 @@ export function renderDatabase({ bp, pack }: DocCtx): string {
   for (const e of bp.entities) {
     out.push('', `### ${e.table}`, `Model \`${e.name}\`${e.description ? ` – ${e.description}` : ''} · timestamps: ${e.timestamps ? 'có' : 'không'}`, '');
     out.push(table(['Cột', 'Kiểu', 'Null', 'Mặc định', 'Ràng buộc'], e.fields.map((f) => [
-      f.name, fieldType(f), f.nullable ? 'Có' : 'Không', f.type === 'id' ? 'autoincrement' : f.default ?? (f.nullable ? 'null' : '—'), fieldConstraints(f, e),
+      f.column ? `${f.name} (cột \`${f.column}\`)` : f.name, fieldType(f), f.nullable ? 'Có' : 'Không', f.type === 'id' ? 'autoincrement' : f.default ?? (f.nullable ? 'null' : '—'), fieldConstraints(f, e),
     ])));
     for (const u of e.uniques) out.push('', `- UNIQUE(${u.join(', ')})`);
   }

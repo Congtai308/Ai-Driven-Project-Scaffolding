@@ -96,25 +96,32 @@ export function renderPrismaSchema(bp: Blueprint): string {
     }
   }
 
+  const byName = new Map(bp.entities.map((e) => [e.name, e]));
   for (const e of bp.entities) {
     out.push('', `model ${e.name} {`);
     for (const f of e.fields) {
       if (f.type === 'id') { out.push(`  ${f.name} Int @id @default(autoincrement())`); continue; }
       const opt = f.nullable ? '?' : '';
+      // Khóa ngoại theo mã (ref.key): cùng kiểu, cùng độ dài với trường mã của entity đích.
+      const key = f.type === 'ref' && f.ref!.key ? byName.get(f.ref!.entity)?.fields.find((x) => x.name === f.ref!.key) : undefined;
       let attrs = '';
       if (f.unique) attrs += ' @unique';
       attrs += defaultAttr(f);
-      if (f.type === 'string' && f.max) attrs += ` @db.VarChar(${f.max})`;
+      const max = key ? key.max : f.type === 'string' ? f.max : undefined;
+      if (max) attrs += ` @db.VarChar(${max})`;
       if (f.type === 'text') attrs += ' @db.Text';
+      if (f.column) attrs += ` @map("${f.column}")`;
       const notes = [f.pattern ? `dạng ${f.pattern}` : '', f.min !== undefined ? `≥ ${f.min}` : '', f.note ?? ''].filter(Boolean).join('; ');
-      out.push(`  ${f.name} ${scalar(f)}${opt}${attrs}${notes ? ` // ${notes}` : ''}`);
+      out.push(`  ${f.name} ${key ? 'String' : scalar(f)}${opt}${attrs}${notes ? ` // ${notes}` : ''}`);
       if (f.type === 'ref') {
         const name = relName(e, f);
-        const rel = f.name.replace(/Id$/, '');
-        out.push(`  ${rel} ${f.ref!.entity}${opt} @relation(${name ? `"${name}", ` : ''}fields: [${f.name}], references: [id], onDelete: ${ON_DELETE[f.ref!.onDelete]})`);
+        const rel = key ? lowerFirst(f.ref!.entity) : f.name.replace(/Id$/, '');
+        out.push(`  ${rel} ${f.ref!.entity}${opt} @relation(${name ? `"${name}", ` : ''}fields: [${f.name}], references: [${key ? key.name : 'id'}], onDelete: ${ON_DELETE[f.ref!.onDelete]})`);
       }
     }
-    if (e.timestamps) out.push('  createdAt DateTime @default(now())', '  updatedAt DateTime @updatedAt');
+    // Bảng đặt cột theo kiểu của đề (snake_case) thì cột thời gian cũng vậy.
+    const snake = e.fields.some((f) => f.column);
+    if (e.timestamps) out.push(`  createdAt DateTime @default(now())${snake ? ' @map("created_at")' : ''}`, `  updatedAt DateTime @updatedAt${snake ? ' @map("updated_at")' : ''}`);
     out.push(...(back.get(e.name) ?? []));
     for (const u of e.uniques) out.push(`  @@unique([${u.join(', ')}])`);
     for (const f of e.fields.filter((x) => x.index && !x.unique)) out.push(`  @@index([${f.name}])`);

@@ -41,7 +41,20 @@ ${row('Số liệu khớp, không lỗi console', !c.consoleErrors.length, list(
 }
 
 /** M11: ảnh trang đang chọn (1440 + 390), tab các trang, 3 hướng phong cách, tự kiểm, ô yêu cầu sửa, Duyệt giao diện. */
-export function renderM11(v: ProjectView | null, tab: string | null, preview: string | null = null): string {
+/** Yêu cầu vừa gửi giống đổi nghiệp vụ, chờ người dùng chọn mở phiếu hay chỉ sửa giao diện. */
+export type M11Confirm = { text: string; term: string };
+
+/** Hộp hỏi lại thay cho ô yêu cầu sửa (không dùng hộp thoại của trình duyệt, CSP). */
+function confirmBox(c: M11Confirm): string {
+  return `<div class="m11-confirm card" role="alertdialog" aria-labelledby="m11-confirm-h">
+<h3 id="m11-confirm-h">Yêu cầu này đổi nghiệp vụ?</h3>
+<p>"${esc(c.text)}" nhắc tới <b>${esc(c.term)}</b> của đề. Agent UX/UI chỉ sửa được mockup; muốn khung project (CSDL, API, trang) đổi theo thì phải sửa tại nguồn.</p>
+<p class="muted">Mở phiếu: Spec và Mô hình nghiệp vụ cập nhật requirement, dữ liệu theo yêu cầu (khác tài liệu yêu cầu gốc), rồi Thiết kế, UX/UI, Dựng khung làm lại theo. Bạn duyệt lại ở M3 và M11.</p>
+<div class="actions"><button type="button" class="primary" data-action="ui.request.business">Mở phiếu đổi nghiệp vụ</button><button type="button" data-action="ui.request.ui">Chỉ sửa giao diện</button><button type="button" data-action="ui.request.cancel">Hủy</button></div>
+</div>`;
+}
+
+export function renderM11(v: ProjectView | null, tab: string | null, preview: string | null = null, confirm: M11Confirm | null = null): string {
   const ui = v?.ui;
   if (!v || !ui) return '<p class="card muted">Agent UX/UI chưa vẽ giao diện. Bấm Chạy tiếp ở màn Đội Agent; giao diện được vẽ sau khi phân tích yêu cầu qua cổng G1.</p>';
   const known = (id: string | null | undefined) => (id && ui.directions.some((d) => d.id === id) ? id : null);
@@ -71,7 +84,7 @@ ${redrawNote}
 <div class="m11-shots"><div class="desk">${shot(1440)}</div><div class="phone">${shot(390)}</div></div>
 <p class="muted">Máy tính 1440 px và điện thoại 390 px. Dữ liệu mẫu theo mô hình nghiệp vụ của đề.</p>
 <div class="note">${esc(ui.reason)}</div>
-<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="2" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>
+${confirm ? confirmBox(confirm) : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="2" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
 <aside class="m11-side"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul>${selfCheck(cur?.check)}</aside></div></div>`;
 }

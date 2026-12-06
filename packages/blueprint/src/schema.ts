@@ -72,9 +72,12 @@ export const EntityField = z.object({
   index: z.boolean().default(false),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   enum: z.string().optional(),
-  ref: z.object({ entity: z.string(), onDelete: z.enum(['cascade', 'restrict', 'setNull']) }).optional(),
+  /** key: trường duy nhất của entity đích làm khóa ngoại (mã như SRS: ma_don); không có thì theo id. */
+  ref: z.object({ entity: z.string(), onDelete: z.enum(['cascade', 'restrict', 'setNull']), key: z.string().regex(/^[a-z][a-zA-Z0-9]*$/).optional() }).optional(),
   pattern: z.string().optional(),
   note: z.string().optional(),
+  /** Tên cột trong CSDL khi khác tên trường (từ điển dữ liệu của đề: ma_mon, gia_S). */
+  column: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/).optional(),
 });
 
 export const Entity = z.object({

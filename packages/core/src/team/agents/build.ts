@@ -129,9 +129,11 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const pack = loadComposedPack(PACK_ID, packsDir);
       const analysis = toAnalysis(i.proposal, i.confirmed, i.spec, i.domain, i.acceptance, i.architecture);
       const { data } = domainToData(i.domain);
-      // Entity User thêm cho đăng nhập (Mô hình nghiệp vụ chưa có) thuộc module auth.
+      // Entity User thêm cho đăng nhập (Mô hình nghiệp vụ chưa có) thuộc module auth. Đề đã có entity tài khoản
+      // (vd. "Tài khoản quản trị") thì dùng entity đó, không có bảng User.
       const owner = analysis.modules.find((m) => m.id === 'auth') ?? analysis.modules[0]!;
-      if (!analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
+      const userAdded = data.entities.some((e) => e.name === 'User');
+      if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
       const pi = projectInput(input.topic, i.confirmed);
       const answers = { ...answerMap(i.confirmed), ...(ctx.feedback.length ? { _loi_lan_truoc: ctx.feedback.join('\n') } : {}) };
       const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows };

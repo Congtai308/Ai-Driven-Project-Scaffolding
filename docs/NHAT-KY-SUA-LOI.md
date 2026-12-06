@@ -157,3 +157,39 @@ PROCESS.md.eta; kiểm không có phiếu từ Dựng khung, G3 đạt, cảnh b
 
 **Cùng kiểu, cần để ý.** Thêm loại kiểm mới trong `validate.ts` thì quyết định ngay: Agent nào sửa được (gửi phiếu
 đúng Agent sở hữu) hay lỗi của AIPSO (thêm vào `isAipsoTemplateError`). Đừng để rơi vào nhánh mặc định "gửi Thiết kế module".
+
+---
+
+## L-08 · Khung lệch từ điển dữ liệu của SRS; yêu cầu đổi nghiệp vụ ở M11 không tới khung (06/12/2026)
+
+**Triệu chứng.** Đề Cà Phê Mộc (`D:\caphe\quancafe`): Spec và Mô hình nghiệp vụ đúng SRS nhưng `schema.prisma` sai:
+enum size `CHAR, CHI_NHAN_S, M, L` (mặc định `CHAR`), enum `CHI_NHAN_ROLE_STAFF`, `ma_mon`/`ma_don` VARCHAR(255) thay vì
+VARCHAR(20), có cả bảng `User` lẫn `AdminAccount`, bảng/cột tên tiếng Anh (`menu_items`) khác SRS (`ma_mon`, `gia_S`).
+Có thêm trang `/quan-tri/nhan-vien/moi` dù đã chốt "tài khoản tạo sẵn bằng seed". Mockup có id `ang-nhap-…` (mất "Đ").
+Gõ "thêm size XL" ở M11 thì mockup có XL nhưng CSDL, API vẫn S/M/L.
+
+**Nguyên nhân gốc.**
+- `domainToData` (`packages/core/src/team/agents/data.ts`) đọc giá trị enum bằng cách cắt chữ trước dấu `;` của rule, không
+  hiểu "CHAR(1), chỉ nhận S, M, L"; chỉ đọc độ dài dạng "tối đa n ký tự", bỏ qua `VARCHAR(n)`; chỉ nhận entity tài khoản
+  khi mã là ENT-USER/ACCOUNT nên thêm User thứ hai; bảng đặt theo tên tiếng Anh, không có tên cột.
+- Prompt `interface-api.v3` bắt buộc `POST /auth/register` và Validator cũng bắt buộc, nên AI bịa trang tạo tài khoản.
+- `pageId` (`ux-brief.ts`) chỉ thay `đ` thường; `Đ` không tách được bằng NFD nên bị xóa.
+- Yêu cầu M11 chỉ là dữ liệu của Agent UX/UI; không có đường về chủ dữ liệu (Spec, Mô hình nghiệp vụ).
+
+**Cách sửa.**
+- `data.ts`: enum hiểu "chỉ nhận/chỉ gồm", bỏ kiểu SQL; không tự đặt mặc định khi đề không nêu; độ dài từ `VARCHAR(n)`,
+  giờ `HH:mm` dài 5; entity có trường mật khẩu là entity đăng nhập (tenDangNhap → email, matKhauHash → passwordHash,
+  vaiTro → role, cột giữ tên của đề); bảng theo tên thực thể của đề (`don_hang`), cột snake_case (`EntityField.column`,
+  Prisma `@map`); khóa ngoại theo mã khi trường ref trùng tên trường duy nhất của entity đích (`ref.key`, `ma_don`).
+- `validate.ts`: chỉ đòi endpoint đăng ký khi có vai trò `customer` (hoặc test cần tài khoản mới). Prompt lên
+  `interface-api.v4`/`interface-ui.v4`: không thêm endpoint, trang cho chức năng đề không nêu.
+- `pageId`, `knowledge/store.ts`: thay `đ` cả hoa lẫn thường.
+- M11: extension nhận ra yêu cầu đổi nghiệp vụ (`businessChangeHint`, `@aipco/contracts`), hỏi lại; người dùng xác nhận thì
+  mở 2 phiếu (Spec, Mô hình nghiệp vụ) trong `.aipso/issues/`, Chạy tiếp thì hai Agent làm lại theo phiếu và phần sau làm lại.
+
+**Test.** `data.test.ts` "đúng từ điển dữ liệu SRS…", `scaffold/s1.test.ts`, `generate.test.ts` "đăng ký tài khoản chỉ bắt
+buộc…", `ux-brief.test.ts` "giữ chữ Đ", `change-request.test.ts`, `view.test.ts` "yêu cầu đổi nghiệp vụ…", `m11-view.test.ts`.
+
+**Cùng kiểu, cần để ý.** Rule của Mô hình nghiệp vụ là văn tự do của AI: đọc thêm mẫu câu thì thêm test bằng rule thật.
+Mọi chỗ bỏ dấu tiếng Việt phải thay `đ` bằng cờ `i` (`/đ/gi`). Yêu cầu người dùng gõ ở màn sau (M11, M4) có thể chạm
+nghiệp vụ: phải có đường về chủ dữ liệu bằng phiếu, không để Agent phía sau tự sửa phần của mình.

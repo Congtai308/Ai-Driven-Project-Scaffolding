@@ -9,7 +9,7 @@ import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
-import { renderM11 } from './m11-view.js';
+import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
 import { renderGithub } from './github-view.js';
 
@@ -25,6 +25,7 @@ type Incoming =
   | { type: 'm1.state'; state: NewProjectState }
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: 'project.view'; view: ProjectView | null }
+  | { type: 'ui.confirmBusiness'; text: string; term: string }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -261,9 +262,11 @@ function m2View(): HTMLElement {
 let m11Tab: string | null = null;
 /** Hướng đang xem thử (chỉ trong webview, không chạy Agent). */
 let m11Preview: string | null = null;
+/** Yêu cầu vừa gửi giống đổi nghiệp vụ: chờ người dùng chọn mở phiếu hay chỉ sửa giao diện. */
+let m11Confirm: M11Confirm | null = null;
 function m11View(): HTMLElement {
   const box = el('section', { class: 'm11-box' });
-  box.innerHTML = renderM11(view, m11Tab, m11Preview);
+  box.innerHTML = renderM11(view, m11Tab, m11Preview, m11Confirm);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tab = t.closest<HTMLButtonElement>('button[data-tab]');
@@ -286,6 +289,22 @@ function m11View(): HTMLElement {
       m11Tab = null;
       screen('M11');
       post({ type: 'ui.choose', direction });
+    }
+    else if (b?.dataset.action === 'ui.request.business' || b?.dataset.action === 'ui.request.ui') {
+      const scope = b.dataset.action === 'ui.request.business' ? ('business' as const) : ('ui' as const);
+      const text = m11Confirm?.text ?? '';
+      m11Confirm = null;
+      screen('M11');
+      if (text) {
+        post({ type: 'ui.request', text, scope });
+        const msg = scope === 'business'
+          ? `Đã mở phiếu cho Spec và Mô hình nghiệp vụ: "${text.slice(0, 80)}". Đội Agent làm lại từ phân tích; xong thì duyệt lại thiết kế và giao diện.`
+          : `Đã gửi "${text.slice(0, 80)}". Agent UX/UI đang sửa giao diện, xong màn này tự cập nhật.`;
+        app.querySelector('.m11-request')?.after(el('p', { class: 'note', role: 'status' }, msg));
+      }
+    } else if (b?.dataset.action === 'ui.request.cancel') {
+      m11Confirm = null;
+      screen('M11');
     }
     else if (b?.dataset.action === 'ui.approve') post({ type: 'ui.approve' });
     else if (b?.dataset.action === 'ui.openBrowser') post({ type: 'ui.openBrowser' });
@@ -493,6 +512,10 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     else if (!view?.proposal) m2d = null;
     const cur = document.body.dataset.screen;
     if (cur === 'M2' || cur === 'M3' || cur === 'M4' || cur === 'M11') screen(cur);
+  } else if (m.type === 'ui.confirmBusiness' && 'term' in m) {
+    // Extension thấy yêu cầu ở M11 giống đổi nghiệp vụ: chưa ghi gì, hỏi lại người dùng.
+    m11Confirm = { text: m.text, term: m.term };
+    if (document.body.dataset.screen === 'M11') screen('M11');
   } else if (m.type === 'error' && 'message' in m) {
     const note = el('div', { class: 'error', role: 'alert' }, m.message);
     app.prepend(note);

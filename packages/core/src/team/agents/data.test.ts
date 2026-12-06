@@ -18,7 +18,8 @@ describe('thiết kế dữ liệu lấy spec/domain.json làm nguồn, không t
     expect(data.entities.map((e) => e.name)).toEqual(['User', 'Order']);
 
     const order = data.entities.find((e) => e.name === 'Order')!;
-    expect(order.table).toBe('orders');
+    // Bảng đặt theo tên thực thể của đề ("Đơn" → don), không theo tên tiếng Anh.
+    expect(order.table).toBe('don');
     expect(order.fields.map((f) => f.name)).toEqual(['id', 'customerId', 'status']);
     expect(order.fields[1]).toMatchObject({ type: 'ref', ref: { entity: 'User', onDelete: 'restrict' }, index: true, nullable: false });
     // Trạng thái lấy từ vòng đời ST-ORDER, nhãn tiếng Việt giữ nguyên.
@@ -55,6 +56,76 @@ describe('thiết kế dữ liệu lấy spec/domain.json làm nguồn, không t
       'ENT-ORDER (Order) có trong Mô hình nghiệp vụ nhưng thiếu trong thiết kế dữ liệu',
       'Coupon không có trong Mô hình nghiệp vụ',
     ]);
+  });
+
+  it('đúng từ điển dữ liệu SRS: enum "chỉ nhận", VARCHAR(n), giờ HH:mm, tên bảng/cột theo SRS (đề Cà Phê Mộc)', () => {
+    const s = sample();
+    s.domain.roles = [
+      { code: 'ROLE-GUEST', name: 'Khách hàng', kind: 'guest', description: '' },
+      { code: 'ROLE-STAFF', name: 'Nhân viên quầy', kind: 'staff', description: '' },
+    ];
+    s.domain.states = [];
+    s.domain.entities = [
+      {
+        code: 'ENT-MENU_ITEM', name: 'Món', module: 'ordering', description: '',
+        fields: [
+          { name: 'maMon', label: 'Mã món', type: 'text', required: true, unique: true, rule: 'VARCHAR(20), khóa chính, không rỗng' },
+          { name: 'giaS', label: 'Giá size S', type: 'money', required: true, unique: false, rule: 'DECIMAL(10,0), không âm' },
+        ],
+      },
+      {
+        code: 'ENT-ORDER', name: 'Đơn hàng', module: 'ordering', description: '',
+        fields: [
+          { name: 'maDon', label: 'Mã đơn', type: 'text', required: true, unique: true, rule: 'VARCHAR(20), khóa chính, hệ thống tự sinh' },
+          { name: 'soDienThoai', label: 'Số điện thoại', type: 'text', required: true, unique: false, rule: 'VARCHAR(15), chỉ chữ số và dấu +' },
+          { name: 'gioLay', label: 'Giờ lấy', type: 'text', required: true, unique: false, rule: 'Kiểu TIME, định dạng HH:mm' },
+        ],
+      },
+      {
+        code: 'ENT-ORDER_ITEM', name: 'Dòng đơn', module: 'ordering', description: '',
+        fields: [
+          { name: 'maDon', label: 'Mã đơn', type: 'ref', required: true, unique: false, rule: 'VARCHAR(20), khóa ngoại tham chiếu ENT-ORDER' },
+          { name: 'maMon', label: 'Mã món', type: 'ref', required: true, unique: false, rule: 'VARCHAR(20), khóa ngoại tham chiếu ENT-MENU_ITEM' },
+          { name: 'size', label: 'Size', type: 'enum', required: true, unique: false, rule: 'CHAR(1), chỉ nhận S, M, L' },
+        ],
+      },
+      {
+        code: 'ENT-ADMIN_ACCOUNT', name: 'Tài khoản quản trị', module: 'order-management', description: '',
+        fields: [
+          { name: 'tenDangNhap', label: 'Tên đăng nhập', type: 'text', required: true, unique: true, rule: 'Duy nhất, không rỗng' },
+          { name: 'matKhauHash', label: 'Mật khẩu băm', type: 'text', required: true, unique: false, rule: 'Băm bcrypt' },
+          { name: 'vaiTro', label: 'Vai trò', type: 'enum', required: true, unique: false, rule: 'Chỉ nhận ROLE-STAFF' },
+        ],
+      },
+    ];
+    const { data } = domainToData(s.domain);
+    expect(DataDesign.safeParse(data).success).toBe(true);
+    const ent = (n: string) => data.entities.find((e) => e.name === n)!;
+    const field = (e: string, f: string) => ent(e).fields.find((x) => x.name === f)!;
+
+    // Enum đúng S, M, L (trước đây CHAR, CHI_NHAN_S, M, L), không tự đặt mặc định khi SRS không nêu.
+    expect(data.enums.find((e) => e.name === 'OrderItemSize')!.values).toEqual(['S', 'M', 'L']);
+    expect(field('OrderItem', 'size').default).toBeUndefined();
+    // Độ dài lấy từ VARCHAR(n); giờ HH:mm dài 5.
+    expect(field('MenuItem', 'maMon').max).toBe(20);
+    expect(field('Order', 'soDienThoai').max).toBe(15);
+    expect(field('Order', 'gioLay').max).toBe(5);
+    // Khóa ngoại theo mã như SRS (ma_don VARCHAR(20) tham chiếu Đơn hàng), không thêm cột maDonId.
+    expect(field('OrderItem', 'maDon')).toMatchObject({ type: 'ref', ref: { entity: 'Order', key: 'maDon' }, column: 'ma_don' });
+    // Tên bảng, tên cột đúng SRS.
+    expect(data.entities.map((e) => e.table)).toEqual(['mon', 'don_hang', 'dong_don', 'tai_khoan_quan_tri']);
+    expect(field('MenuItem', 'giaS').column).toBe('gia_S');
+    expect(field('Order', 'soDienThoai').column).toBe('so_dien_thoai');
+
+    // Tài khoản quản trị là entity đăng nhập: không thêm bảng User thứ hai, trường đăng nhập ánh xạ đúng cột của đề.
+    expect(data.entities.map((e) => e.name)).not.toContain('User');
+    const acc = ent('AdminAccount');
+    expect(acc.fields.map((f) => [f.name, f.column])).toEqual([
+      ['id', undefined], ['email', 'ten_dang_nhap'], ['passwordHash', 'mat_khau_hash'], ['role', 'vai_tro'], ['fullName', 'full_name'],
+    ]);
+    expect(field('AdminAccount', 'role')).toMatchObject({ type: 'enum', enum: 'Role' });
+    expect(data.enums.map((e) => e.name)).not.toContain('AdminAccountVaiTro');
+    expect(dataMatchesDomain(s.domain, data)).toEqual([]);
   });
 
   it('tài khoản thử nghiệm của bộ test lấy đúng từ seed theo loại vai trò', () => {

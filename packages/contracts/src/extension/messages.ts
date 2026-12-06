@@ -62,7 +62,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
   /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
   z.object({ type: z.literal('ui.choose'), direction: z.string().regex(/^[a-z][a-z-]*$/) }),
-  z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000) }),
+  /**
+   * Không có scope: extension kiểm, giống đổi nghiệp vụ thì hỏi lại (ui.confirmBusiness) thay vì ghi.
+   * 'business': người dùng xác nhận đổi nghiệp vụ → mở phiếu cho Spec và Mô hình nghiệp vụ; 'ui': chỉ sửa giao diện.
+   */
+  z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000), scope: z.enum(['ui', 'business']).optional() }),
   z.object({ type: z.literal('ui.approve') }),
   z.object({ type: z.literal('ui.openBrowser') }),
   /** M10 Bộ tri thức: thêm, sao chép, lưu, xóa loại của tôi; nhập, xuất file JSON. */
@@ -93,6 +97,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('error'), message: z.string() }),
   /** M10: loại có sẵn, loại của tôi, loại vừa thêm/lưu để chọn, lỗi kiểm cấu trúc. */
   z.object({ type: z.literal('gh.state'), view: GithubView }),
+  /** M11: yêu cầu vừa gửi giống đổi nghiệp vụ (term: từ khóa của đề khớp được), hỏi người dùng có mở phiếu không. */
+  z.object({ type: z.literal('ui.confirmBusiness'), text: z.string(), term: z.string() }),
   z.object({ type: z.literal('kb.state'), builtIn: z.array(KnowledgeSystem), mine: z.array(KnowledgeSystem), select: z.string().nullable(), error: z.string().nullable() }),
   /** Dự án đang làm việc (M2, M3, M4); null khi chưa chọn dự án. */
   z.object({ type: z.literal('project.view'), view: z.lazy(() => ProjectView).nullable() }),
@@ -156,5 +162,7 @@ export const ProjectView = z.object({
   scaffold: ScaffoldReport.nullable(),
   /** Yêu cầu Agent Trích xuất đọc từ tài liệu (đầu vào "Từ tài liệu yêu cầu"). */
   extracted: Extracted.nullable().optional(),
+  /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */
+  businessTerms: z.array(z.string()).optional(),
 });
 export type ProjectView = z.infer<typeof ProjectView>;

@@ -7,6 +7,10 @@ import {
   ArchReview,
   ArchitectureDoc,
   artifactOf,
+  businessTermsOf,
+  changeTicketDetail,
+  DomainModel,
+  Ticket,
   UiDirections,
   UiDoc,
   Confirmed,
@@ -55,6 +59,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
     scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
+    businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
   };
 }
 
@@ -98,9 +103,37 @@ export async function chooseUi(dir: string, direction: string): Promise<void> {
   await new AipsoStore(dir).writeJson(STORE_PATHS.uiChoice, { direction });
 }
 
-/** M11: yêu cầu sửa giao diện bằng lời (là dữ liệu cho Agent UX/UI). */
-export async function requestUi(dir: string, text: string, now: Date): Promise<void> {
-  await new AipsoStore(dir).appendJsonl(STORE_PATHS.uiRequests, { text, at: now.toISOString() });
+/**
+ * M11: yêu cầu sửa bằng lời (là dữ liệu cho Agent UX/UI). scope 'business': người dùng xác nhận yêu cầu đổi nghiệp vụ
+ * (vd. "thêm size XL") → mở phiếu cho Spec và Mô hình nghiệp vụ sửa tại nguồn (SRS mục 2.2); Chạy tiếp thì hai Agent đó
+ * làm lại theo phiếu, rồi Thiết kế, UX/UI, Dựng khung làm lại theo. Trước đây chỉ Agent UX/UI nhận nên khung không đổi.
+ */
+export async function requestUi(dir: string, text: string, now: Date, scope: 'ui' | 'business' = 'ui'): Promise<void> {
+  const store = new AipsoStore(dir);
+  await store.appendJsonl(STORE_PATHS.uiRequests, { text, at: now.toISOString() });
+  if (scope !== 'business') return;
+  const ids = (await store.list('issues')).map((f) => /^T-(\d+)\.json$/.exec(f)?.[1]).filter((x): x is string => !!x).map(Number);
+  let no = Math.max(0, ...ids);
+  for (const owner of ['spec', 'domain'] as const) {
+    const id = `T-${String(++no).padStart(3, '0')}`;
+    const tk: Ticket = {
+      id,
+      scope: 'agent',
+      fromAgent: 'orchestrator',
+      toAgent: owner,
+      fromModule: null,
+      toModule: null,
+      artifact: owner,
+      severity: 'major',
+      title: 'Người dùng yêu cầu đổi nghiệp vụ ở M11',
+      detail: changeTicketDetail(text),
+      status: 'open',
+      round: 0,
+      createdAt: now.toISOString(),
+      closedAt: null,
+    };
+    await store.writeJson(STORE_PATHS.issue(id), Ticket.parse(tk));
+  }
 }
 
 /** Giao diện cho M11/M4: ui.json (hoặc 3 hướng khi chưa chọn), ảnh chụp dạng data URI (CSP cho phép img-src data:). */

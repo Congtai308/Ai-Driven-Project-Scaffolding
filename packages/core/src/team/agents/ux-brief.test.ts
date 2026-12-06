@@ -23,6 +23,13 @@ describe('pickPages (trang chính từ luồng màn hình, không AI)', () => {
     s.acceptance.flows = [];
     expect(pickPages(s.acceptance, s.spec, s.domain).map((p) => p.role)).toEqual(['ROLE-GUEST', 'ROLE-CUSTOMER']);
   });
+
+  it('mã trang giữ chữ Đ viết hoa (trước đây "Đăng nhập…" thành "ang-nhap…")', () => {
+    const s = sample();
+    s.acceptance.flows = [];
+    s.spec.requirements[0]!.title = 'Đăng nhập trang quản trị đơn hàng';
+    expect(pickPages(s.acceptance, s.spec, s.domain)[0]!.id).toBe('dang-nhap-trang-quan-tri-don-hang');
+  });
 });
 
 describe('buildUiBrief', () => {

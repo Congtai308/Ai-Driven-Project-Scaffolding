@@ -89,6 +89,29 @@ describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa,
     expect(lines).toEqual(['Nút đặt to hơn', 'Thêm ảnh món']);
   });
 
+  it('yêu cầu đổi nghiệp vụ (đã xác nhận): mở phiếu cho Spec và Mô hình nghiệp vụ, vẫn gửi Agent UX/UI', async () => {
+    const { readFile, readdir, mkdir, writeFile } = await import('node:fs/promises');
+    // Đã có phiếu T-021 từ lần chạy trước: phiếu mới nối số tiếp.
+    await mkdir(join(store.root, 'issues'), { recursive: true });
+    await writeFile(join(store.root, 'issues', 'T-021.json'), '{}');
+    await requestUi(dir, 'thêm size XL', now, 'business');
+    const files = (await readdir(join(store.root, 'issues'))).sort();
+    expect(files).toEqual(['T-021.json', 'T-022.json', 'T-023.json']);
+    const t22 = JSON.parse(await readFile(join(store.root, 'issues', 'T-022.json'), 'utf8'));
+    const t23 = JSON.parse(await readFile(join(store.root, 'issues', 'T-023.json'), 'utf8'));
+    expect([t22.artifact, t22.toAgent, t22.status, t22.round]).toEqual(['spec', 'spec', 'open', 0]);
+    expect([t23.artifact, t23.toAgent]).toEqual(['domain', 'domain']);
+    expect(t22.detail).toContain('"thêm size XL"');
+    const lines = (await readFile(join(store.root, STORE_PATHS.uiRequests), 'utf8')).trim().split('\n').map((l) => JSON.parse(l).text);
+    expect(lines).toEqual(['thêm size XL']);
+  });
+
+  it('ProjectView có từ khóa nghiệp vụ của đề để M11 nhận ra yêu cầu đổi nghiệp vụ', async () => {
+    const domain = { roles: [{ code: 'ROLE-STAFF', name: 'Nhân viên quầy', kind: 'staff', description: '' }], entities: [{ code: 'ENT-ORDER_ITEM', name: 'Dòng đơn', module: 'ordering', description: '', fields: [{ name: 'size', label: 'Size', type: 'enum', required: true, unique: false, rule: 'S, M, L' }] }], permissions: [], rules: [], states: [] };
+    await store.writeJson(ARTIFACT_PATHS.domain, { meta: meta('domain', H('e')), data: domain });
+    expect((await readProjectView(dir))?.businessTerms).toEqual(['Dòng đơn', 'Size', 'Nhân viên quầy']);
+  });
+
   it('duyệt giao diện ghi mã băm ui.json và giữ nguyên phần duyệt thiết kế (không ghi đè)', async () => {
     await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('c')), data: ui });
     await store.writeJson(ARTIFACT_PATHS.design, { meta: meta('design', H('d')), data: {} });
