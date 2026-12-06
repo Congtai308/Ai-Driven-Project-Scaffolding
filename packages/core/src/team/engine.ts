@@ -248,7 +248,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       // gọi AI lại cả đội khi cập nhật AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) rẻ nên vẫn kiểm lại (L-01).
       const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
       const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
-      if (prev && stableJson(prev.meta.inputs) === stableJson(want) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length) {
+      const fresh = !!prev && stableJson(prev.meta.inputs) === stableJson(want) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
+      if (prev && fresh && (!t.stillValid || (await t.stillValid(prev.data)))) {
         data.set(kind, prev.data);
         hashes.set(kind, prev.meta.hash);
         r.status = 'done';
@@ -279,6 +280,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       inputs,
       ...(o.control?.signal ? { signal: o.control.signal } : {}),
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
+      progress: (note: string) => emit({ kind: 'task.progress', taskId: t.id, note }),
       openTicket: (d: TicketDraft) => {
         const owner = prod.get(d.artifact);
         if (!owner) throw new Error(`Phiếu gửi artifact ${d.artifact} không có trong kế hoạch`);

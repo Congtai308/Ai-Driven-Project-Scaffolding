@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gitAt } from './git';
 import { cleanupTemp, tempRepo } from './temp-repo';
 
+// Git thật trên Windows chậm khi cả bộ test chạy song song.
+vi.setConfig({ testTimeout: 60_000 });
 afterEach(cleanupTemp);
 
 describe('gitAt: thao tác git cho Build Agent (git thật)', () => {

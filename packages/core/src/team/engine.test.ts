@@ -73,6 +73,26 @@ describe('runTeam', () => {
     expect(second.res.status).toBe('done');
   });
 
+  it('stillValid trả false (vd. commit của module bị reset mất): việc chạy lại dù checkpoint khớp', async () => {
+    let calls = 0;
+    let valid = true;
+    const tasks = () => [task('a', [], { run: async () => { calls++; return { v: 1 }; }, stillValid: async () => valid })];
+    const first = await go(tasks());
+    calls = 0;
+    const kept = await go(tasks(), {}, first.store);
+    expect(calls).toBe(0);
+    expect(of(kept.events, 'task.skip')).toHaveLength(1);
+    valid = false;
+    const again = await go(tasks(), {}, first.store);
+    expect(calls).toBe(1);
+    expect(of(again.events, 'task.skip')).toHaveLength(0);
+  });
+
+  it('ctx.progress phát task.progress cho M3', async () => {
+    const { events } = await go([task('a', [], { run: async (ctx) => { ctx.progress('mod/a · vòng 1'); return { v: 1 }; } })]);
+    expect(of(events, 'task.progress')).toEqual([expect.objectContaining({ taskId: 'a', note: 'mod/a · vòng 1' })]);
+  });
+
   it('đầu vào đổi thì việc phía sau chạy lại', async () => {
     let v = 1;
     let bRuns = 0;

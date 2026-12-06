@@ -83,7 +83,7 @@ function fakeCtx(inputs: Record<string, unknown>, reply: (promptVersion: string,
     pass: 0,
     level: 'normal',
     inputs,
-    feedback: [],
+    feedback: [], progress: () => {},
     openTicket: (t) => tickets.push(t),
     call: async (req) => {
       const data = JSON.parse(req.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as Record<string, unknown>;
