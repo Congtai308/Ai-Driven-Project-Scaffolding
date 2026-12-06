@@ -7,6 +7,7 @@ import { archStressTask, criticTask, qualityTask } from './critic';
 import { extractTasks } from './extract';
 import { approveUiFinalTask, approveUiTask, uxDirectionTask, uxPagesTask, type UxOptions } from './ux';
 import { uiBriefTask } from './ux-brief';
+import { g3Task, type G3Runtime } from './g3';
 
 export * from './analysis';
 export * from './arch';
@@ -15,6 +16,7 @@ export * from './convert';
 export * from './critic';
 export * from './data';
 export * from './extract';
+export * from './g3';
 export * from './nfr';
 export * from './report';
 export * from './ux-brief';
@@ -29,6 +31,8 @@ export interface AipsoTeamOptions {
   packsDir?: string;
   /** Agent UX/UI (E1): bật khi runner truyền thư mục skill và thư mục design/ui của dự án. */
   ux?: Omit<UxOptions, 'topic'>;
+  /** G3 chạy thật + Agent sửa khung (UC-18, UC-24): có thì thêm việc g3 sau dựng khung. */
+  runtime?: G3Runtime;
 }
 
 /**
@@ -59,5 +63,6 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     // Agent UX/UI song song nhánh Kiến trúc; dựng khung chờ giao diện được duyệt (uiFinal là đầu vào không bắt buộc của dựng khung).
     ...(ux ? [uiBriefTask(o.input.topic), uxDirectionTask(ux), approveUiTask(o.input), uxPagesTask(ux, o.input), approveUiFinalTask(o.input, o.approvals)] : []),
     scaffoldTask(o.input, o.writer, o.packsDir),
+    ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
   ] as TeamTask[];
 }

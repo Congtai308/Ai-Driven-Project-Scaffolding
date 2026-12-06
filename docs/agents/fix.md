@@ -22,7 +22,11 @@ Claude Code
 
 1. Đọc log lỗi của install, lint, typecheck, build, test, health.
 2. Claude Code sửa file khung và file cấu hình trong phạm vi quyền; không sửa hợp đồng chung, CONSTITUTION.md, tài liệu đặc tả.
-3. Validator chạy lại toàn bộ kiểm tra.
+3. Không cài thêm gói, không đổi phiên bản thư viện, không sửa schema.prisma, docs/, acceptance/, PROMPT.md.
+4. Agent tổng kiểm diff bằng code: chạm file cấm hoặc đổi phiên bản thư viện thì hoàn tác cả vòng.
+5. File sửa phân loại theo nguồn: mẫu stack pack gắn nhãn [lỗi mẫu AIPSO]; file sinh từ thiết kế thì mở phiếu cho Design.
+6. Lưu bản vá theo bản khung (.aipso/design/g3-fixes/), lần sau áp lại trước khi gọi AI.
+7. Validator chạy lại từ lint.
 
 ## Cổng kiểm
 
