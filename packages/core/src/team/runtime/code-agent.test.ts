@@ -54,6 +54,29 @@ describe('claudeCodeAgent cho Build Agent: settings khung, tiến độ, hạn m
   });
 });
 
+describe('claudeCodeAgent: lỗi nhỏ sau review', () => {
+  it('Agent đã làm việc rồi nhắc ECONNREFUSED của DB trong câu trả lời: không báo nhầm "mất mạng tới Claude"', async () => {
+    const out = [
+      JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash' }] } }),
+      JSON.stringify({ type: 'result', is_error: true, session_id: 's1', result: 'Test lỗi: connect ECONNREFUSED 127.0.0.1:5432' }),
+    ].join('\n');
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(out, 1).run }).run(base);
+    expect(r.unavailable).toBeNull();
+  });
+
+  it('529 Overloaded là quá tải tạm thời (rate), không tốn vòng sửa', async () => {
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(result({ is_error: true, result: 'API Error: 529 {"type":"overloaded_error"}' }), 1).run }).run(base);
+    expect(r.limitKind).toBe('rate');
+  });
+
+  it('token đọc từ cache tách riêng (ngân sách chỉ tính token thật)', async () => {
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(result({})).run }).run(base);
+    expect(r.cacheReadTokens).toBe(100);
+    expect(r.tokensIn).toBe(115);
+  });
+});
+
 describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục khung', () => {
   it('đối số: stream-json, acceptEdits, quyền tường minh, không MCP; prompt qua stdin', async () => {
     const c = capture(result({}));
@@ -72,7 +95,7 @@ describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục k
     expect(a[a.indexOf('--setting-sources') + 1]).toBe('local');
     expect(c.seen[0]!.stdin).toBe('Sửa lỗi lint');
     expect(c.seen[0]!.cwd).toBe('D:/du an/khung');
-    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false, limitKind: null, resumeAt: null, unavailable: null });
+    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, cacheReadTokens: 100, limited: false, limitKind: null, resumeAt: null, unavailable: null });
   });
 
   it('resume phiên cũ; subscription xóa ANTHROPIC_API_KEY, apiKey thì đặt', async () => {

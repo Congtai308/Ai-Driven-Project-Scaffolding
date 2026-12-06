@@ -144,3 +144,41 @@ describe('sửa theo review cuối', () => {
     expect((await gitAt(dir).raw(['show', '--name-only', '--format=', 'HEAD'])).split('\n').some((p) => p.startsWith('.aipso/'))).toBe(false);
   });
 });
+
+describe('lỗi nhỏ sau review', () => {
+  it('dừng giữa lúc ghi tick và commit: lần sau không hoàn tác tick/giả định của Agent tổng', async () => {
+    const dir = await tempRepo(KHUNG);
+    write(dir, 'docs/TASKS.md', readFileSync(join(dir, 'docs/TASKS.md'), 'utf8').replace('- [ ] **T05', '- [x] **T05'));
+    const s = sInput(dir, [(cwd) => write(cwd, 'backend/src/modules/orders/o.ts', 'o\n')]);
+    const r = await runBuildSession(s.i);
+    expect(r.reverted).toEqual([]);
+    expect(s.calls).toHaveLength(1);
+    expect(readFileSync(join(dir, 'docs/TASKS.md'), 'utf8').match(/- \[x\] \*\*T05/g)).toHaveLength(1);
+  });
+
+  it('.env bị Agent sửa (gitignore nên git không thấy): khôi phục và báo vi phạm', async () => {
+    const dir = await tempRepo({ ...KHUNG, '.gitignore': 'node_modules/\n.env\n' });
+    write(dir, '.env', 'DATABASE_URL=postgres://dung\n');
+    const s = sInput(dir, [(cwd) => {
+      write(cwd, 'backend/src/modules/orders/o.ts', 'o\n');
+      write(cwd, '.env', 'DATABASE_URL=postgres://sai\n');
+    }, () => undefined]);
+    const r = await runBuildSession(s.i);
+    expect(readFileSync(join(dir, '.env'), 'utf8')).toBe('DATABASE_URL=postgres://dung\n');
+    expect(r.reverted).toContain('.env');
+  });
+
+  it('chạy tiếp thẳng vào bước ghép: giả định của worker vẫn vào DECISIONS.md', async () => {
+    const s = await parallelSetup();
+    const base = await s.git.head();
+    const a = pInput(ORDERS, [() => undefined]);
+    const wt = join(s.deps.wtRoot, 'orders');
+    await s.git.worktreeAdd(wt, 'mod/orders', base);
+    write(wt, 'backend/src/modules/orders/o.ts', 'o\n');
+    await gitAt(wt).commitAll('feat(orders): T05');
+    await s.git.merge('mod/orders', 'merge: module orders (T05)');
+    await a.progress.update({ base, sessionId: 's-orders', worktree: wt, branch: 'mod/orders', assumptions: ['Giờ mở cửa | 7h | đề không nói'] });
+    await runModuleParallel(a.i, s.deps);
+    expect(readFileSync(join(s.dir, 'DECISIONS.md'), 'utf8')).toContain('Giờ mở cửa | 7h | đề không nói');
+  });
+});

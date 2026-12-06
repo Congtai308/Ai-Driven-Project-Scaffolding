@@ -41,7 +41,7 @@ export const MIN_RAM_GB = 1;
 /** Cấm riêng của Build (thêm vào deny của khung): Agent tổng commit, không cài gói mới, không reset DB. */
 const BUILD_DENY = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)', 'Bash(git checkout:*)', 'Bash(git merge:*)', 'Bash(git stash:*)', 'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npm ci:*)', 'Bash(npm add:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)', 'Bash(npx prisma migrate reset:*)', 'Edit(acceptance/**)', 'Edit(PROMPT.md)', 'Edit(CONSTITUTION.md)', 'Edit(backend/prisma/schema.prisma)', 'Edit(.aipso/**)'];
 /** Song song: module khác chạy cùng lúc trên cùng máy (cổng, DB dùng chung). */
-const PARALLEL_DENY = ['Bash(npm run dev:*)', 'Bash(npm run db:*)', 'Bash(npx playwright:*)', 'Bash(npm run acceptance:*)'];
+const PARALLEL_DENY = ['Bash(npm run dev:*)', 'Bash(npm run db:*)', 'Bash(npx playwright:*)', 'Bash(npm run acceptance:*)', 'Bash(docker:*)', 'Bash(docker compose:*)'];
 const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
 
 function nodeSys() {
@@ -109,7 +109,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     wtRoot: join(rt.aipsoDir, 'tmp', 'wt'),
     mainGit: git,
     queue,
-    mainG4: () => runG4(khung, rt.shell, { integration: false, logDir: join(rt.aipsoDir, 'tmp', 'g4-main') }),
+    mainG4: (signal) => runG4(khung, rt.shell, { integration: false, logDir: join(rt.aipsoDir, 'tmp', 'g4-main'), signal }),
     prepare:
       rt.prepare ??
       (async (wt) => {
@@ -132,6 +132,8 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
       const docker = await rt.shell.run('docker', ['info'], { cwd: khung, timeoutMs: 60_000, signal: ctx.signal });
       if (docker.code !== 0) throw new AwaitUserError('M4', 'Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
       let gitInitialized = false;
+      // Lần ghép dở từ lần chạy song song trước: hủy trước khi commit, không kết thúc nhầm nó.
+      if ((await git.isRepo()) && (await git.mergeInProgress())) await git.abortMerge();
       if (!(await git.isRepo())) {
         await git.init();
         gitInitialized = true;
@@ -190,16 +192,22 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
         );
       }
       // Phần chạy trên nhánh chính (lần lượt, hoặc nền tảng/tích hợp của chế độ song song): chờ hàng ghép rảnh.
-      return queue.run(() =>
-        runBuildSession({
+      return queue.run(async () => {
+        // Lần ghép dở từ lần chạy song song trước (dừng giữa lúc ghép): hủy, không để commit của phần này kết thúc nhầm nó.
+        // Không stash: cây bẩn ở đây là phần đang dở của chính chế độ lần lượt.
+        if (await git.mergeInProgress()) {
+          await git.abortMerge();
+          ctx.progress('đã hủy lần ghép dở trên nhánh chính');
+        }
+        return runBuildSession({
           ...common,
           dir: khung,
           git,
           finalize: 'main',
           note: (s) => ctx.progress(s),
           g4: (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal }),
-        }),
-      );
+        });
+      });
     },
   });
 

@@ -87,6 +87,16 @@ export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: 
   };
 }
 
+/** Ngân sách còn lại sau khi đã dùng `used` token và `elapsedMs` (không đặt thì không giới hạn). */
+export function remainingBudget(b: TeamBudget | undefined, used: number, elapsedMs: number): TeamBudget | undefined {
+  if (!b) return b;
+  return {
+    ...b,
+    ...(b.maxTokens !== undefined ? { maxTokens: Math.max(0, b.maxTokens - used) } : {}),
+    ...(b.maxMs !== undefined ? { maxMs: Math.max(0, b.maxMs - elapsedMs) } : {}),
+  };
+}
+
 export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const store = new AipsoStore(cmd.projectDir);
@@ -165,7 +175,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     let pauseScreen: string | null = null;
     let scaffoldRan = false;
     const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
-    const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number) => runTeam({
+    const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number, phaseBudget = budget) => runTeam({
       llm,
       runId,
       tasks: ts,
@@ -173,7 +183,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       clock: { now: () => now().getTime(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
       untilStep,
       ...(concurrency ? { concurrency } : {}),
-      budget,
+      budget: phaseBudget,
       leftoverTickets,
       ticketsSince,
       control: deps.control,
@@ -192,6 +202,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
         }
       },
     });
+    const startedAt = now().getTime();
     let res: TeamResult = await phase(tasks, cmd.untilStep);
     const totals = { tokensIn: res.tokensIn, tokensOut: res.tokensOut };
     // Pha 2 (UC-19): khung xong và người dùng yêu cầu build → thêm bước build; việc đã xong được bỏ qua theo checkpoint.
@@ -199,7 +210,9 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       const withBuild = await planTasks(true);
       for (const t of withBuild) stepOf.set(t.id, t.step);
       if (withBuild.some((t) => t.step === 'build')) {
-        res = await phase(withBuild, 'build', request.mode === 'parallel' ? request.workers : DEFAULT_CONCURRENCY);
+        // Ngân sách của người dùng tính cho cả lần chạy: pha 2 chỉ còn phần chưa dùng ở pha 1.
+        const left = remainingBudget(budget, totals.tokensIn + totals.tokensOut, now().getTime() - startedAt);
+        res = await phase(withBuild, 'build', request.mode === 'parallel' ? request.workers : DEFAULT_CONCURRENCY, left);
         totals.tokensIn += res.tokensIn;
         totals.tokensOut += res.tokensOut;
       }

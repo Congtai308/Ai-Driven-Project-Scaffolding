@@ -16,7 +16,7 @@ export function fakeAgent(acts: Act[], session = 's1') {
       o.onSession?.(session);
       const act = acts[Math.min(calls.length - 1, acts.length - 1)];
       const over = (await act?.(o.cwd, o)) ?? {};
-      return { code: 0, text: DONE, sessionId: session, tokensIn: 10, tokensOut: 5, limited: false, limitKind: null, resumeAt: null, unavailable: null, ...over };
+      return { code: 0, text: DONE, sessionId: session, tokensIn: 10, tokensOut: 5, limited: false, limitKind: null, resumeAt: null, cacheReadTokens: 0, unavailable: null, ...over };
     },
   };
   return { agent, calls };
@@ -27,7 +27,7 @@ export function memoryProgress(): ProgressStore & { value: BuildProgress | null 
     value: null as BuildProgress | null,
     load: async () => s.value,
     update: async (p: Partial<BuildProgress>) => {
-      s.value = { sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, ...s.value, ...p };
+      s.value = { sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, assumptions: [], ...s.value, ...p };
     },
     clear: async () => {
       s.value = null;

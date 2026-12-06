@@ -140,7 +140,9 @@ export function activate(context: vscode.ExtensionContext): void {
           const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
           const term = vscode.window.createTerminal({ name: 'AIPSO: website', cwd: khung });
           term.show();
-          term.sendText('npm run db:up; npm run dev:all');
+          // Hai dòng riêng (không nối bằng ;): chạy được ở PowerShell lẫn cmd.exe; dòng sau chờ dòng trước xong.
+          term.sendText('npm run db:up');
+          term.sendText('npm run dev:all');
           const ok = await waitHealthy(async () => (await fetch('http://localhost:4000/api/health', { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null, 180_000);
           const pages = await readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { pages?: { route: string; auth: string }[] }).pages ?? []).catch(() => []);
           if (ok) await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:3000${homeRoute(pages)}`));

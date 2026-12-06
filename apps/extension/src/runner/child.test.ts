@@ -205,3 +205,13 @@ describe('startRun: bước build (pha 2)', () => {
     expect(rt.strongerModel).toBe(MODEL_PRESETS.strongest.build);
   });
 });
+
+describe('ngân sách pha 2 (build) là phần còn lại sau pha 1', () => {
+  it('trừ token đã dùng và thời gian đã chạy; không đặt thì vẫn không giới hạn', async () => {
+    const { remainingBudget } = await import('./child.js');
+    expect(remainingBudget({ maxTokens: 1000, maxMs: 60_000, maxAttemptsPerTask: 4 }, 300, 20_000)).toEqual({ maxTokens: 700, maxMs: 40_000, maxAttemptsPerTask: 4 });
+    expect(remainingBudget({ maxTokens: 100 }, 300, 0)).toEqual({ maxTokens: 0 });
+    expect(remainingBudget(undefined, 300, 10)).toBeUndefined();
+    expect(remainingBudget({ maxAttemptsPerTask: 4 }, 300, 10)).toEqual({ maxAttemptsPerTask: 4 });
+  });
+});

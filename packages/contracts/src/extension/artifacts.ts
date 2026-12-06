@@ -377,6 +377,8 @@ export const BuildProgress = z.object({
   worktree: z.string().nullable(),
   branch: z.string().nullable(),
   stash: z.string().nullable(),
+  /** Giả định worker báo (song song: ghi vào DECISIONS.md sau khi ghép, kể cả khi chạy tiếp thẳng vào bước ghép). */
+  assumptions: z.array(z.string()).default([]),
 });
 export type BuildProgress = z.infer<typeof BuildProgress>;
 

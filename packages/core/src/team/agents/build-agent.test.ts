@@ -188,3 +188,26 @@ describe('sửa theo review: quyền và .aipso trong khung', () => {
     expect((await s.git.raw(['ls-files', '.aipso'])).trim()).toBe('');
   });
 });
+
+describe('lỗi nhỏ sau review', () => {
+  it('song song cấm docker (DB dùng chung giữa các worker)', async () => {
+    const { buildPermissions } = await import('./build-agent');
+    const s = await setup('parallel');
+    const p = buildPermissions(s.khung, 'parallel', PLAN.modules[0]!);
+    expect(p.deny).toEqual(expect.arrayContaining(['Bash(docker:*)', 'Bash(docker compose:*)']));
+  });
+
+  it('lần lượt: lần ghép dở trên nhánh chính (từ lần chạy song song trước) được hủy trước khi build, không bị commit lẫn', async () => {
+    const s = await setup('sequential');
+    const base = await s.git.head();
+    const wt = join(tempDir(), 'tam');
+    await s.git.worktreeAdd(wt, 'tam', base);
+    writeFileSync(join(wt, 'la.txt'), 'lạ\n');
+    await gitAt(wt).commitAll('feat: lạ');
+    await s.git.raw(['merge', '--no-ff', '--no-commit', 'tam']);
+    const r = await go(s.tasks(), new MemoryStore());
+    expect(r.res.status).toBe('done');
+    expect(await s.git.mergeInProgress()).toBe(false);
+    expect((await s.git.raw(['log', '--merges', '--format=%s'])).trim()).toBe('');
+  });
+});

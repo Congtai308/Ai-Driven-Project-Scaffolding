@@ -5,7 +5,7 @@ import type { BuildPart } from '../../assemble/modules';
 import { AiUnavailableError, AwaitUserError, RateLimitError } from '../types';
 import { BUILD_FIX_ROUNDS, runBuildSession, type BuildSessionInput, type ProgressStore } from './build-session';
 import { gitAt, type Git } from './git';
-import { appendDecisions, tickTasks } from './zones';
+import { appendDecisions, orchestratorOnly, tickTasks } from './zones';
 
 /**
  * Một luồng ghép duy nhất (spec mục 7.4): mọi thao tác trên nhánh chính (tạo worktree, ghép, G4 sau ghép, tick, sửa file
@@ -31,7 +31,7 @@ export interface ParallelDeps {
   mainGit: Git;
   queue: MergeQueue;
   /** G4 trên nhánh chính sau mỗi lần ghép. */
-  mainG4(): Promise<G4Report>;
+  mainG4(signal?: AbortSignal): Promise<G4Report>;
   /** Thư mục nối junction từ nhánh chính sang worktree (có thì nối). */
   linkDirs?: string[];
   /** Chuẩn bị worktree sau khi tạo (vd. prisma generate). */
@@ -54,7 +54,17 @@ export async function recoverMain(d: Pick<ParallelDeps, 'mainGit'>): Promise<str
     await d.mainGit.abortMerge();
     notes.push('Đã hủy lần ghép dở trên nhánh chính (dừng giữa lúc ghép).');
   }
-  const real = (await d.mainGit.changed('HEAD')).filter((p) => !NOISE.test(p));
+  const changed = (await d.mainGit.changed('HEAD')).filter((p) => !NOISE.test(p));
+  const real: string[] = [];
+  for (const p of changed) {
+    // Tick/giả định Agent tổng ghi trước lúc dừng: không cất, lần ghi sau commit lại.
+    if (p === 'docs/TASKS.md' || p === 'DECISIONS.md') {
+      const before = await d.mainGit.raw(['show', `HEAD:${p}`]).catch(() => null);
+      const abs = join(d.mainGit.cwd, p);
+      if (orchestratorOnly(p, before, existsSync(abs) ? readFileSync(abs, 'utf8') : null)) continue;
+    }
+    real.push(p);
+  }
   if (real.length) {
     const name = `aipso: thay đổi dở trước khi ghép song song (${new Date().toISOString()})`;
     if (await d.mainGit.stash(name)) notes.push(`Đã cất ${real.length} file đang dở trên nhánh chính vào stash "${name}" (git stash list).`);
@@ -67,7 +77,7 @@ function memProgress(): ProgressStore {
   return {
     load: async () => v,
     update: async (p) => {
-      v = { sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, ...v, ...p };
+      v = { sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, assumptions: [], ...v, ...p };
     },
     clear: async () => {
       v = null;
@@ -145,7 +155,7 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
           git: d.mainGit,
           progress: memProgress(),
           finalize: 'branch',
-          g4: () => d.mainG4(),
+          g4: () => d.mainG4(i.signal),
           commitMessage: `chore(shared): ${paths.join(', ')} cho module ${id}`,
           prompt: [
             `Bạn là Build Agent của AIPSO. Module ${id} (${ids}) đang làm song song cần sửa file dùng chung trên nhánh chính.`,
@@ -198,7 +208,7 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
         }
       }
       i.note('G4 sau ghép');
-      const g4 = await d.mainG4();
+      const g4 = await d.mainG4(i.signal);
       if (!g4.passed) {
         if (!pre) throw new AwaitUserError('M3', `Module ${id} đã ghép nhưng G4 trên nhánh chính trượt và không hoàn tác tự động được (đã có commit sau lần ghép). Xem log rồi bấm Chạy tiếp.`);
         await d.mainGit.resetHard(pre);
@@ -208,7 +218,8 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
       const tasksMd = join(d.mainDir, 'docs', 'TASKS.md');
       if (existsSync(tasksMd)) writeFileSync(tasksMd, tickTasks(readFileSync(tasksMd, 'utf8'), i.part.taskIds), 'utf8');
       const dec = join(d.mainDir, 'DECISIONS.md');
-      if (existsSync(dec) && result?.assumptions.length) writeFileSync(dec, appendDecisions(readFileSync(dec, 'utf8'), i.part.taskIds[0]!, result.assumptions), 'utf8');
+      const notes = result?.assumptions ?? (await i.progress.load())?.assumptions ?? [];
+      if (existsSync(dec) && notes.length) writeFileSync(dec, appendDecisions(readFileSync(dec, 'utf8'), i.part.taskIds[0]!, notes), 'utf8');
       await d.mainGit.commitAll(`chore(build): ${ids} đạt G4 sau ghép module ${id}`);
       // Xóa tiến độ trước khi gỡ worktree: dừng giữa chừng không để lại tiến độ trỏ vào worktree đã mất (I5).
       await i.progress.clear();

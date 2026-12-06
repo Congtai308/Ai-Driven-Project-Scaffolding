@@ -31,6 +31,8 @@ export interface CodeAgentResult {
   sessionId: string | null;
   tokensIn: number;
   tokensOut: number;
+  /** Phần token vào đọc từ cache (đã gồm trong tokensIn): ngân sách không tính phần này. */
+  cacheReadTokens: number;
   /** Hết hạn mức gói Claude hoặc bị giới hạn tần suất: Agent tổng tạm dừng rồi chạy tiếp. */
   limited: boolean;
   /** 'plan' = hết hạn mức gói (chờ tới giờ mở lại); 'rate' = 429 tạm thời (giảm song song, chờ rồi làm lại). */
@@ -158,15 +160,20 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
       const all = `${text}
 ${out.stderr}`;
       const failedRun = out.code !== 0 || !!res?.is_error;
+      // Agent đã làm việc (có lượt trả lời): chữ lỗi mạng trong câu trả lời là của chương trình đang build (DB, cổng),
+      // không phải mất mạng tới Claude; chỉ tin stderr của CLI.
+      const worked = out.stdout.split('\n').some((l) => l.includes('"type":"assistant"'));
+      const netText = worked ? out.stderr : all;
       const unavailable =
         out.code === 127 || /ENOENT/.test(out.stderr)
           ? 'Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.'
           : failedRun && LOGIN.test(all)
             ? 'Claude Code chưa đăng nhập hoặc API key không hợp lệ. Chạy "claude" trong terminal để đăng nhập (hoặc đặt lại API key), rồi bấm Chạy tiếp.'
-            : failedRun && NETWORK.test(all)
+            : failedRun && NETWORK.test(netText)
               ? 'Không kết nối được máy chủ Claude (mạng). Kiểm tra mạng rồi bấm Chạy tiếp.'
               : null;
-      const limitKind = !failedRun ? null : PLAN_LIMIT.test(text) || /usage limit/i.test(text) ? ('plan' as const) : LIMIT.test(text) ? ('rate' as const) : null;
+      // 529 Overloaded: máy chủ quá tải tạm thời, xử lý như 429 (chờ, giảm song song).
+      const limitKind = !failedRun ? null : PLAN_LIMIT.test(text) || /usage limit/i.test(text) ? ('plan' as const) : LIMIT.test(text) || /\b529\b|overloaded/i.test(text) ? ('rate' as const) : null;
       const reset = limitKind === 'plan' ? parseResetAt(text, new Date()) : undefined;
       return {
         code: out.code,
@@ -174,6 +181,7 @@ ${out.stderr}`;
         sessionId: res?.session_id ?? session,
         tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
         tokensOut: u.output_tokens ?? 0,
+        cacheReadTokens: u.cache_read_input_tokens ?? 0,
         limited: limitKind !== null,
         limitKind,
         resumeAt: reset ? reset.toISOString() : null,

@@ -42,6 +42,20 @@ export function zoneViolations(changed: string[], zone: string[], o: ZoneOptions
   return changed.filter((p) => !allowed(p) && (BUILD_FORBIDDEN.some((re) => re.test(p)) || (zone.length > 0 && !inZone(p, zone))));
 }
 
+/**
+ * Thay đổi chỉ do Agent tổng ghi (dừng giữa lúc ghi tick/giả định và commit): docs/TASKS.md chỉ khác dấu tick,
+ * DECISIONS.md chỉ thêm dòng giả định Dxxx. Không tính là vi phạm, không cất stash.
+ */
+export function orchestratorOnly(path: string, before: string | null, after: string | null): boolean {
+  if (before === null || after === null) return false;
+  if (path === 'docs/TASKS.md') return before.replace(/^- \[[xX]\]/gm, '- [ ]') === after.replace(/^- \[[xX]\]/gm, '- [ ]');
+  if (path === 'DECISIONS.md') {
+    const strip = (t: string) => t.split('\n').filter((l) => !/^\| D\d+ \|/.test(l)).join('\n');
+    return strip(before) === strip(after);
+  }
+  return false;
+}
+
 /** Tick task trong docs/TASKS.md ("- [ ] **T05 –" → "- [x] **T05 –"); chạy lại không đổi gì thêm. */
 export function tickTasks(md: string, ids: string[]): string {
   let out = md;

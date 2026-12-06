@@ -8,7 +8,10 @@ import { fixViolations } from './fix-guard';
 import { G3Blocked } from './g3-checks';
 import type { Git } from './git';
 import type { Shell } from './shell';
-import { appendDecisions, BUILD_FORBIDDEN, parseBuildVerdict, tickTasks, zoneViolations } from './zones';
+import { appendDecisions, BUILD_FORBIDDEN, orchestratorOnly, parseBuildVerdict, tickTasks, zoneViolations } from './zones';
+
+/** File môi trường bị gitignore mà G4 dùng: Agent không được đổi (vd. trỏ DATABASE_URL sang chỗ khác). */
+const ENV_FILES = ['.env', 'backend/.env', 'frontend/.env'];
 
 /** Vòng sửa của một phần build; "Agent tự quyết" thêm 1 vòng model mạnh hơn (FR-43), như G3. */
 export const BUILD_FIX_ROUNDS = 2;
@@ -35,7 +38,7 @@ export function fileProgress(path: string): ProgressStore {
     async update(p) {
       const cur = await load();
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, JSON.stringify({ sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, ...cur, ...p }, null, 2), 'utf8');
+      writeFileSync(path, JSON.stringify({ sessionId: null, base: '', round: 0, worktree: null, branch: null, stash: null, assumptions: [], ...cur, ...p }, null, 2), 'utf8');
     },
     async clear() {
       rmSync(path, { force: true });
@@ -145,6 +148,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
   await i.progress.update({ base, sessionId: session, round });
   // File (ngoài file cấm) đã đổi trước khi phiên chạy: người dùng sửa khi tạm dừng, giữ nguyên, không tính vi phạm (I9).
   const keep = new Set((await git.changed(base)).filter((p) => !BUILD_FORBIDDEN.some((re) => re.test(p))));
+  const envAtStart = new Map(ENV_FILES.map((p) => [p, existsSync(join(i.dir, p)) ? readFileSync(join(i.dir, p), 'utf8') : null] as const));
   let freshRetry = false;
 
   const integ = integrationOf(part);
@@ -187,7 +191,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     });
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
-    i.onTokens?.(res.tokensIn, res.tokensOut);
+    i.onTokens?.(res.tokensIn - res.cacheReadTokens, res.tokensOut);
     if (res.sessionId) session = res.sessionId;
     await i.progress.update({ sessionId: session, base, round });
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');
@@ -207,15 +211,33 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     const changed = (await git.changed(base)).filter((p) => !SKIP_CHANGED.test(p));
     const zone = part.restricted ? [...part.zone, ...sharedOk, ...(i.extraZone ?? [])] : [];
     const bad = new Set(zoneViolations(changed.filter((p) => !keep.has(p)), zone, { allowHdsd: integ, allowNotes: integ }));
+    const textAt = async (p: string) => ({
+      before: await git.raw(['show', `${base}:${p}`]).catch(() => null),
+      after: existsSync(join(i.dir, p)) ? readFileSync(join(i.dir, p), 'utf8') : null,
+    });
+    for (const p of [...bad].filter((x) => x === 'docs/TASKS.md' || x === 'DECISIONS.md')) {
+      const t = await textAt(p);
+      // Tick/giả định do Agent tổng ghi trước lúc dừng: không phải vi phạm của Agent.
+      if (orchestratorOnly(p, t.before, t.after)) bad.delete(p);
+    }
     for (const p of changed.filter((x) => /(^|\/)package\.json$/.test(x) && !bad.has(x))) {
-      const before = await git.raw(['show', `${base}:${p}`]).catch(() => null);
-      const after = existsSync(join(i.dir, p)) ? readFileSync(join(i.dir, p), 'utf8') : null;
-      if (fixViolations([{ path: p, before, after }]).length) bad.add(p);
+      const t = await textAt(p);
+      if (fixViolations([{ path: p, before: t.before, after: t.after }]).length) bad.add(p);
     }
     const now = [...bad].sort();
     if (now.length) {
       await git.revertPaths(base, now);
       for (const p of now) if (!reverted.includes(p)) reverted.push(p);
+    }
+    // .env bị gitignore nên git không thấy: so nội dung với lúc bắt đầu phiên, khác thì khôi phục.
+    for (const [p, text] of envAtStart) {
+      const abs = join(i.dir, p);
+      const cur = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+      if (cur === text) continue;
+      if (text === null) rmSync(abs, { force: true });
+      else writeFileSync(abs, text, 'utf8');
+      now.push(p);
+      if (!reverted.includes(p)) reverted.push(p);
     }
 
     const verdict = parseBuildVerdict(res.text);
@@ -258,6 +280,8 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       }
       const commit = (await git.commitAll(i.commitMessage)) ?? (await git.head());
       if (i.finalize === 'main') await i.progress.clear();
+      // Song song: hàng ghép ghi giả định sau khi ghép; lưu lại để chạy tiếp thẳng vào bước ghép vẫn có.
+      else await i.progress.update({ assumptions });
       i.note('đã commit');
       return { part: part.moduleId && part.key.startsWith('mod:') ? part.moduleId : `_${part.key}`, tasks: part.taskIds, commit, rounds: round, g4, mode: i.mode, branch: null, reverted, assumptions, tokensIn, tokensOut };
     }
