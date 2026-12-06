@@ -18,4 +18,4 @@
 | [Scaffold](scaffold.md) | Code (không dùng LLM) | `module:*`, `architecture`, `ui`, `domain`, `spec`, `acceptance` | `scaffold` | Tất định từng byte; mọi file qua Validator. |
 | [Validator](validator.md) | Code (không dùng LLM) | `scaffold`, `spec` | `g3` | G3: checklist không còn mục bắt buộc trượt, truy vết đủ. |
 | [Agent sửa khung](fix.md) | Claude Code | `g3`, `scaffold` | `scaffold-fix` | G3 đạt sau khi sửa. |
-| [Build Agent](build.md) | Claude Code | `g3`, `scaffold`, `module:*` | `build` | G4 sau mỗi lần ghép: lint, typecheck, build, test, HDSD; không còn phiếu lỗi mở. |
+| [Build Agent](build.md) | Claude Code | `g3`, `scaffold`, `buildPreflight`, `build:*`, `module:*` | `buildPreflight`, `build:*`, `build` | G4 sau mỗi phần: lint, typecheck, build, test; tích hợp thêm health có PostgreSQL và HDSD đủ 4 mục; Agent báo done=true. |

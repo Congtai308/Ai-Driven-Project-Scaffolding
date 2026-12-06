@@ -155,3 +155,11 @@ describe('chặn dựng lại khung khi đã build (spec mục 7.2)', () => {
     await expect(ok.run({ inputs: {} } as never)).rejects.not.toBeInstanceOf(AwaitUserError);
   });
 });
+
+describe('hồ sơ Build Agent', () => {
+  it('việc build thật khớp hồ sơ (đọc, ghi)', async () => {
+    const { checkProfiles } = await import('../describe');
+    const s = await setup('parallel');
+    expect(checkProfiles(s.tasks().filter((t) => t.agent === 'build'))).toEqual([]);
+  });
+});

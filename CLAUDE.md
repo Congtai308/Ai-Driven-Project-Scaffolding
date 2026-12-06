@@ -162,6 +162,8 @@ Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, S
 
 **G3 chạy thật (06/12/2026, S2-16):** sau dựng khung, việc `g3` (`packages/core/src/team/agents/g3.ts`) tự chạy install, lint, typecheck, build, test, health (bật DB, `/api/health` báo `db: ok`); Docker tắt hoặc cổng 4000 bận thì dừng báo người dùng. Lỗi thì Agent sửa khung (Claude Code có công cụ, `runtime/code-agent.ts`) sửa tối đa 2 vòng, Agent tổng kiểm diff bằng code (`runtime/fix-guard.ts`), lưu bản vá `.aipso/design/g3-fixes/`. Kết quả ở M4 và `BAO-CAO-KHUNG.md`. Đề Cà Phê Mộc: 6/6 bước đạt, 117 giây.
 
+**Build Agent (S2-17, 06/12/2026):** bấm "Build đủ chức năng" ở M4 (hoặc "Xong khung thì build luôn" ở M1) thì runner chạy pha 2 tới bước build: `build-preflight` → `build-foundation` (T01–T03) → `build-module:<m>` → `build-integration` (`packages/core/src/team/agents/build-agent.ts`). Mỗi phần: Claude Code có công cụ nạp settings khung, Agent tổng kiểm diff theo vùng sở hữu (`runtime/zones.ts`), G4 (`runtime/g4.ts`), sửa tiếp đúng phiên tối đa 2 vòng, tự tick TASKS.md + ghi DECISIONS.md + commit (`runtime/build-session.ts`). Song song: worktree `.aipso/tmp/wt/<m>`, một hàng ghép, G4 sau mỗi lần ghép, trượt thì reset (`runtime/worktree.ts`). Chạy tiếp từ phần đang dở (`modules/<phần>/progress.json`); phần đã có commit trong lịch sử được bỏ qua. Dựng lại khung khi đã build phải xác nhận ở M4.
+
 **Kết quả thật đã ghi nhận:** bản 9 chức năng → Claude Code làm xong 15/15 task, 57/57 test pass, ~30 phút, 1 agent tuần tự.
 
 **Còn mở:**
