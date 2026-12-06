@@ -193,3 +193,24 @@ buộc…", `ux-brief.test.ts` "giữ chữ Đ", `change-request.test.ts`, `view
 **Cùng kiểu, cần để ý.** Rule của Mô hình nghiệp vụ là văn tự do của AI: đọc thêm mẫu câu thì thêm test bằng rule thật.
 Mọi chỗ bỏ dấu tiếng Việt phải thay `đ` bằng cờ `i` (`/đ/gi`). Yêu cầu người dùng gõ ở màn sau (M11, M4) có thể chạm
 nghiệp vụ: phải có đường về chủ dữ liệu bằng phiếu, không để Agent phía sau tự sửa phần của mình.
+
+---
+
+## L-09 · Khung mới sinh không build được vì chưa có .env (06/12/2026)
+
+**Triệu chứng.** Trong khung vừa sinh (`D:\caphe\quancafe`), `npm install` đạt nhưng `npm run typecheck` / `npm run build`
+của backend lỗi `PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL`. Frontend vẫn build được.
+
+**Nguyên nhân gốc.** Khung không kèm `.env` (đúng: file này giữ bí mật); chỉ `npm run doctor -- --fix` (bước 0 của
+PROMPT.md) mới chép `.env.example` thành `.env`. Chạy lệnh trực tiếp, hoặc G3 chạy thật trên máy mới, đều bị chặn ở
+`prisma generate` vì `prisma.config.ts` và `main.ts` chỉ nạp `../.env`.
+
+**Cách sửa.** `stack-packs/combos/react-nestjs-postgres/files/backend/prisma.config.ts` và `src/main.ts.eta`: nạp `.env`,
+sau đó (khi `NODE_ENV !== 'production'`) nạp `.env.example`. dotenv không ghi đè biến đã có nên `.env` luôn thắng.
+Production không dùng giá trị dev: thiếu biến thì vẫn báo lỗi.
+
+**Test.** `generate.test.ts` "khung chạy được khi chưa có .env". Chạy thật trên `D:\caphe\quancafe` khi đã tạm bỏ `.env`:
+typecheck, build, test đều exit 0.
+
+**Cùng kiểu, cần để ý.** Mọi lệnh G3 chạy thật phải đạt trên khung vừa sinh, không dựa vào bước tay của người dùng.
+File cấu hình mới đọc biến môi trường cũng phải có đường dự phòng dev giống vậy, và không dự phòng ở production.
