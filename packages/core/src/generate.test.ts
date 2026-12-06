@@ -120,3 +120,15 @@ describe('đăng ký tài khoản chỉ bắt buộc khi đề có khách tự t
     expect(registerIssue(noRegister(bp))).toHaveLength(1);
   });
 });
+
+describe('khung chạy được khi chưa có .env (máy mới, G3 chạy thật)', () => {
+  const files = generatePackage(bp).files;
+  it('prisma.config.ts và main.ts nạp .env, thiếu thì lấy giá trị dev của .env.example; production thì không', () => {
+    for (const p of ['backend/prisma.config.ts', 'backend/src/main.ts']) {
+      const src = files.get(p)!;
+      expect(src).toMatch(/\.env['"]/);
+      expect(src).toContain(".env.example");
+      expect(src).toContain("process.env.NODE_ENV !== 'production'");
+    }
+  });
+});

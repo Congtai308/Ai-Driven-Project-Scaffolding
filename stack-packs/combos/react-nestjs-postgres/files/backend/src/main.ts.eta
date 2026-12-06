@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
 
+// .env ở gốc monorepo; chưa có thì dùng giá trị dev của .env.example (không ghi đè biến đã có). Production thì không.
 config({ path: resolve(__dirname, '../../.env'), quiet: true });
+if (process.env.NODE_ENV !== 'production') config({ path: resolve(__dirname, '../../.env.example'), quiet: true });
 
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
