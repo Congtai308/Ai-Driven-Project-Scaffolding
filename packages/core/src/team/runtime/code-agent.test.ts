@@ -33,9 +33,11 @@ describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục k
     expect(a[a.indexOf('--disallowedTools') + 1]).toBe('Edit(docs/**)');
     expect(a[a.indexOf('--model') + 1]).toBe('claude-sonnet-5-5');
     expect(a).not.toContain('--resume');
+    // Không nạp settings của khung: hook metrics của khung không chạy trong phiên sửa, quyền chỉ là allow/deny truyền vào.
+    expect(a[a.indexOf('--setting-sources') + 1]).toBe('local');
     expect(c.seen[0]!.stdin).toBe('Sửa lỗi lint');
     expect(c.seen[0]!.cwd).toBe('D:/du an/khung');
-    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false });
+    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false, unavailable: null });
   });
 
   it('resume phiên cũ; subscription xóa ANTHROPIC_API_KEY, apiKey thì đặt', async () => {
@@ -51,6 +53,16 @@ describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục k
   it('hết hạn mức gói: limited true', async () => {
     const c = capture(result({ is_error: true, result: "You've hit your 5-hour limit · resets 1:40pm" }), 1);
     expect((await claudeCodeAgent({ mode: 'subscription', run: c.run }).run(base)).limited).toBe(true);
+  });
+
+  it('chưa cài CLI, chưa đăng nhập, mất mạng: unavailable có câu hướng dẫn', async () => {
+    const missing = await claudeCodeAgent({ mode: 'subscription', run: capture('', 127, 'spawn claude ENOENT').run }).run(base);
+    expect(missing.unavailable).toContain('Chưa cài Claude Code CLI');
+    const login = await claudeCodeAgent({ mode: 'subscription', run: capture(result({ is_error: true, result: 'Invalid API key · Please run /login' }), 1).run }).run(base);
+    expect(login.unavailable).toContain('đăng nhập');
+    const net = await claudeCodeAgent({ mode: 'subscription', run: capture('', 1, "API Error: Can't reach the API server (ENOTFOUND)").run }).run(base);
+    expect(net.unavailable).toContain('mạng');
+    expect((await claudeCodeAgent({ mode: 'subscription', run: capture(result({})).run }).run(base)).unavailable).toBeNull();
   });
 
   it('không có dòng result (CLI lỗi): text là stderr, sessionId null', async () => {

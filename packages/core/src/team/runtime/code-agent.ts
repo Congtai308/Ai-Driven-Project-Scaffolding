@@ -5,7 +5,7 @@ import { CLAUDE_CLI_PATTERNS } from '@aipco/llm';
 export interface CodeAgentRun {
   cwd: string;
   prompt: string;
-  /** Công cụ cho phép / cấm, truyền tường minh (thư mục mới chưa "tin cậy" nên Claude Code bỏ qua settings.json). */
+  /** Công cụ cho phép / cấm, truyền tường minh; không nạp .claude/settings.json của khung (quyền và hook của khung không áp vào phiên). */
   allow: string[];
   deny: string[];
   model?: string;
@@ -24,6 +24,8 @@ export interface CodeAgentResult {
   tokensOut: number;
   /** Hết hạn mức gói Claude hoặc bị giới hạn tần suất: Agent tổng tạm dừng rồi chạy tiếp. */
   limited: boolean;
+  /** CLI chưa cài, chưa đăng nhập, mất mạng: câu hướng dẫn người dùng (làm lại không khỏi); null = không gặp. */
+  unavailable: string | null;
 }
 
 export interface CodeAgent {
@@ -83,7 +85,8 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
   const run = o.run ?? spawnProcess(o.bin ?? 'claude');
   return {
     async run(r) {
-      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--strict-mcp-config', '--setting-sources', 'project,local'];
+      // Chỉ nạp settings "local" (khung không có): hook đo chỉ số và danh sách quyền của khung dành cho Build, không áp vào đây.
+      const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--strict-mcp-config', '--setting-sources', 'local'];
       if (r.allow.length) args.push('--allowedTools', r.allow.join(','));
       if (r.deny.length) args.push('--disallowedTools', r.deny.join(','));
       if (r.model) args.push('--model', r.model);
@@ -105,14 +108,26 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
         .pop();
       const text = res?.result ?? out.stderr.trim();
       const u = res?.usage ?? {};
-      const { LIMIT, PLAN_LIMIT } = CLAUDE_CLI_PATTERNS;
+      const { LIMIT, PLAN_LIMIT, LOGIN, NETWORK } = CLAUDE_CLI_PATTERNS;
+      const all = `${text}
+${out.stderr}`;
+      const failedRun = out.code !== 0 || !!res?.is_error;
+      const unavailable =
+        out.code === 127 || /ENOENT/.test(out.stderr)
+          ? 'Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.'
+          : failedRun && LOGIN.test(all)
+            ? 'Claude Code chưa đăng nhập hoặc API key không hợp lệ. Chạy "claude" trong terminal để đăng nhập (hoặc đặt lại API key), rồi bấm Chạy tiếp.'
+            : failedRun && NETWORK.test(all)
+              ? 'Không kết nối được máy chủ Claude (mạng). Kiểm tra mạng rồi bấm Chạy tiếp.'
+              : null;
       return {
         code: out.code,
         text,
         sessionId: res?.session_id ?? null,
         tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
         tokensOut: u.output_tokens ?? 0,
-        limited: (out.code !== 0 || !!res?.is_error) && (PLAN_LIMIT.test(text) || LIMIT.test(text)),
+        limited: failedRun && (PLAN_LIMIT.test(text) || LIMIT.test(text)),
+        unavailable,
       };
     },
   };

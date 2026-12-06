@@ -219,6 +219,8 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
           issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...fromAipso.slice(0, 10).map((x) => `${AIPSO_TEMPLATE_TAG} [${x.check}] ${x.message}`)],
         },
         outDir,
+        // Theo nội dung file khung (không gồm BAO-CAO-KHUNG.md có mã lần chạy): G3 chạy lại khi khung đổi, bản vá khóa theo nó.
+        contentHash: sha256(stableJson(Object.fromEntries([...gen.files].sort(([x], [y]) => (x < y ? -1 : 1))))),
       };
       // Luôn ghi khung (kể cả khi G3 còn lỗi): người dùng chấp nhận phiếu còn lại thì vẫn có khung để mở, BAO-CAO-KHUNG.md ghi số lỗi.
       // Lần sửa sau ghi đè các file AIPSO đã ghi (fsScaffoldWriter giữ danh sách).

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCombo } from '@aipco/blueprint';
 import { ARTIFACT_PATHS, G3_STEP_LABEL, G3Report, type G3Fix, type G3Step, type ScaffoldReport } from '@aipco/contracts';
@@ -26,19 +26,29 @@ export interface G3Runtime {
   strongerModel?: string;
 }
 
+/** Vòng sửa bằng model của Agent sửa khung; "Agent tự quyết" thêm 1 vòng bằng model mạnh hơn (FR-43) rồi mới dừng. */
 export const MAX_FIX_ROUNDS = 2;
 const FIX_TIMEOUT_MS = 20 * 60_000;
 const FIX_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Bash(npm run lint:*)', 'Bash(npm run typecheck:*)', 'Bash(npm run build:*)', 'Bash(npm test:*)'];
 const FIX_DENY = [
   'Edit(docs/**)', 'Edit(acceptance/**)', 'Edit(CONSTITUTION.md)', 'Edit(PROMPT.md)', 'Edit(backend/prisma/schema.prisma)',
+  'Edit(.aipso/**)', 'Edit(node_modules/**)', 'Edit(**/dist/**)', 'Edit(**/generated/**)',
   'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npx prisma migrate reset:*)',
 ];
+/**
+ * File stack do bộ sinh của AIPSO viết (không phụ thuộc nghiệp vụ): lỗi ở đây là lỗi mẫu của AIPSO như file stack pack,
+ * không mở phiếu cho Thiết kế module (Agent đó không sửa được).
+ */
+const STACK_RENDERED = new Set([
+  'package.json', 'frontend/package.json', 'backend/package.json', '.claude/settings.json',
+  'backend/src/app.module.ts', 'backend/src/config/app-config.ts', 'frontend/src/styles/index.css',
+]);
 const BEGIN = '<!-- G3:BEGIN -->';
 const END = '<!-- G3:END -->';
 
-/** Khóa của một bản khung: bản vá lưu theo khóa này, khung dựng lại y hệt thì áp lại được. */
+/** Khóa của một bản khung theo nội dung file (contentHash): bản vá lưu theo khóa này, khung dựng lại y hệt thì áp lại được. */
 export function scaffoldKey(s: ScaffoldReport): string {
-  return sha256(stableJson(s)).slice(0, 8);
+  return (s.contentHash ?? sha256(stableJson(s))).slice(0, 8);
 }
 
 /** Đường dẫn trong khung lấy từ stack pack (file tĩnh và mẫu .eta): lỗi ở đây là lỗi mẫu của AIPSO. */
@@ -121,26 +131,34 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
       const templates = o.templatePaths ?? templatePaths(o.packsDir);
       const check = async (from?: 'lint') => {
         try {
-          return await runG3Checks(khung, rt.shell, { from, logDir });
+          return await runG3Checks(khung, rt.shell, { from, logDir, signal: ctx.signal });
         } catch (e) {
           if (e instanceof G3Blocked) throw new AwaitUserError('M3', e.message);
           throw e;
         }
       };
 
+      // Khung mới chưa có .env (doctor --fix chưa chạy): chép giá trị dev từ .env.example, giữ .env người dùng đã có.
+      if (!existsSync(join(khung, '.env')) && existsSync(join(khung, '.env.example'))) copyFileSync(join(khung, '.env.example'), join(khung, '.env'));
+
       // Bản vá lưu từ lần trước cho đúng bản khung này: áp trước, chỉ gọi AI khi vẫn lỗi.
       const patchesApplied: string[] = [];
-      if (existsSync(fixDir)) {
-        for (const f of readdirSync(fixDir).filter((n) => n.startsWith(`${key}-`) && n.endsWith('.json')).sort()) {
+      const saved = existsSync(fixDir) ? readdirSync(fixDir).filter((n) => n.startsWith(`${key}-`) && n.endsWith('.json')) : [];
+      const order = (n: string) => Number(/-(\d+)\.json$/.exec(n)?.[1] ?? 0);
+      if (saved.length) {
+        for (const f of saved.sort((a, b) => order(a) - order(b))) {
           if (applyPatch(khung, JSON.parse(readFileSync(join(fixDir, f), 'utf8')) as FileChange[])) patchesApplied.push(f);
         }
       }
 
       let steps = await check();
       const fixes: G3Fix[] = [];
+      /** Bản vá của các vòng hợp lệ: chỉ lưu khi G3 đạt (không giữ bản vá dẫn tới khung vẫn lỗi). */
+      const pending: FileChange[][] = [];
       let designIssue: string | null = null;
       let rounds = 0;
-      while (failed(steps) && rt.codeAgent && rounds < MAX_FIX_ROUNDS && !designIssue) {
+      const maxRounds = input.runMode === 'auto' ? MAX_FIX_ROUNDS + 1 : MAX_FIX_ROUNDS;
+      while (failed(steps) && rt.codeAgent && rounds < maxRounds && !designIssue) {
         rounds++;
         const bad = steps.at(-1)!;
         const before = snapshot(khung);
@@ -149,12 +167,15 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
           prompt: fixPrompt(bad, lastLines(join(logDir, `${bad.id}.log`), bad.tail)),
           allow: FIX_ALLOW,
           deny: FIX_DENY,
-          model: ctx.level === 'stronger-model' ? (rt.strongerModel ?? rt.fixModel) : rt.fixModel,
+          model: rounds > MAX_FIX_ROUNDS || ctx.level === 'stronger-model' ? (rt.strongerModel ?? rt.fixModel) : rt.fixModel,
           timeoutMs: FIX_TIMEOUT_MS,
+          signal: ctx.signal,
         });
+        if (ctx.signal?.aborted) throw new Error('Đã hủy G3 theo yêu cầu.');
+        if (res.unavailable) throw new AiUnavailableError(res.unavailable);
         if (res.limited) throw new AiUnavailableError('Hết hạn mức gói Claude khi Agent sửa khung đang chạy. Chờ mở lại rồi bấm Chạy tiếp.');
         const changes = diffSnapshots(before, snapshot(khung));
-        const files = changes.map((c) => ({ path: c.path, origin: templates.has(c.path) ? ('template' as const) : ('design' as const) }));
+        const files = changes.map((c) => ({ path: c.path, origin: templates.has(c.path) || STACK_RENDERED.has(c.path) ? ('template' as const) : ('design' as const) }));
         const summary = res.text.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('{'))?.slice(0, 200) ?? '';
         const violations = fixViolations(changes);
         if (violations.length) {
@@ -164,10 +185,7 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
           continue;
         }
         fixes.push({ round: rounds, files, summary, reverted: null });
-        if (changes.length) {
-          mkdirSync(fixDir, { recursive: true });
-          writeFileSync(join(fixDir, `${key}-${rounds}.json`), JSON.stringify(changes), 'utf8');
-        }
+        if (changes.length) pending.push(changes);
         const verdict = parseFixVerdict(res.text);
         if (verdict.designIssue) {
           designIssue = verdict.designIssue;
@@ -187,14 +205,21 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
       }
 
       const report: G3Report = { status: failed(steps) ? 'failed' : 'passed', rounds, steps, fixes, patchesApplied, designIssue };
+      if (report.status === 'passed' && pending.length) {
+        // Đánh số tiếp theo bản đã có của cùng khóa: không ghi đè bản vá cũ.
+        mkdirSync(fixDir, { recursive: true });
+        let next = Math.max(0, ...saved.map(order));
+        for (const p of pending) writeFileSync(join(fixDir, `${key}-${++next}.json`), JSON.stringify(p), 'utf8');
+      }
       const bao = join(khung, 'BAO-CAO-KHUNG.md');
       if (existsSync(bao)) writeFileSync(bao, upsertG3Section(readFileSync(bao, 'utf8'), report), 'utf8');
       if (report.status === 'passed' && existsSync(join(khung, '.git'))) {
         await rt.shell.run('git', ['add', '-A'], { cwd: khung, timeoutMs: 60_000 });
         await rt.shell.run('git', ['commit', '-q', '-m', 'chore: khung qua G3'], { cwd: khung, timeoutMs: 60_000 });
       }
-      if (report.status === 'failed' && !designIssue && input.runMode === 'review' && rounds >= MAX_FIX_ROUNDS) {
-        throw new AwaitUserError('M3', 'Khung chưa qua G3 sau 2 vòng sửa. Xem log ở M4, sửa hoặc bấm Chạy tiếp để thử lại.');
+      // Hết vòng sửa: dừng kèm log thay vì để Agent tổng chạy lại cả G3 (cài lại thư viện) nhiều lần.
+      if (report.status === 'failed' && !designIssue && rt.codeAgent && rounds >= maxRounds) {
+        throw new AwaitUserError('M3', `Khung chưa qua G3 sau ${rounds} vòng sửa. Xem mục "Chạy thử khung (G3)" trong BAO-CAO-KHUNG.md và log, sửa rồi bấm Chạy tiếp để thử lại.`);
       }
       return report;
     },

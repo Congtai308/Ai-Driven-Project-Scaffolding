@@ -90,6 +90,9 @@ describe('đội Agent POC theo SRS', () => {
     expect(report.counts.requirements).toBe(41);
     // Khung nằm trong thư mục con mang tên dự án, không lẫn với .aipso/ ở gốc thư mục dự án.
     expect(report.outDir).toBe('shopvn');
+    // contentHash theo nội dung file khung (trừ báo cáo có mã lần chạy): khung đổi (kể cả số lượng giữ nguyên) thì G3 chạy lại.
+    const files = [...s.written.entries()].filter(([k]) => k.startsWith('shopvn/') && k !== 'shopvn/BAO-CAO-KHUNG.md').map(([k, v]) => [k.slice('shopvn/'.length), v] as const);
+    expect(report.contentHash).toBe(sha256(stableJson(Object.fromEntries(files.sort(([x], [y]) => (x < y ? -1 : 1))))));
     expect(s.written.has('shopvn/PROMPT.md')).toBe(true);
     expect(s.written.has('shopvn/backend/prisma/schema.prisma')).toBe(true);
     expect([...s.written.keys()].every((k) => k.startsWith('shopvn/'))).toBe(true);

@@ -26,12 +26,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 
-const scaffold: ScaffoldReport = { slug: 'quancafe', files: 100, counts: { requirements: 19, entities: 4, endpoints: 10, pages: 9, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quancafe' };
+const scaffold: ScaffoldReport = { slug: 'quancafe', files: 100, counts: { requirements: 19, entities: 4, endpoints: 10, pages: 9, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quancafe', contentHash: 'c'.repeat(64) };
 
-function ctxOf(level: AgentContext['level'] = 'normal') {
+function ctxOf(level: AgentContext['level'] = 'normal', signal?: AbortSignal) {
   const tickets: TicketDraft[] = [];
   const ctx: AgentContext = {
-    runId: 'r1', taskId: 'g3', attempt: 1, pass: 0, level, inputs: { scaffold }, feedback: [],
+    runId: 'r1', taskId: 'g3', attempt: 1, pass: 0, level, inputs: { scaffold }, feedback: [], signal,
     openTicket: (d) => tickets.push(d),
     call: async () => { throw new Error('không gọi AI một lượt'); },
   } as AgentContext;
@@ -46,7 +46,7 @@ function agentOf(...rounds: ((o: CodeAgentRun) => string)[]): CodeAgent & { runs
     async run(o) {
       runs.push(o);
       const text = rounds[Math.min(runs.length - 1, rounds.length - 1)]!(o);
-      return { code: 0, text, sessionId: `s${runs.length}`, tokensIn: 10, tokensOut: 5, limited: false };
+      return { code: 0, text, sessionId: `s${runs.length}`, tokensIn: 10, tokensOut: 5, limited: false, unavailable: null };
     },
   };
 }
@@ -119,20 +119,25 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
       return '{"fixed":[],"designIssue":null}';
     });
     const rt = runtime({ results: { 'npm run build': { code: 1 } } }, agent);
-    const r = await task(rt).run(ctxOf().ctx);
+    await expect(task(rt).run(ctxOf().ctx)).rejects.toBeInstanceOf(AwaitUserError);
     expect(read('docs/API.md')).toBe('# API');
     expect(read('backend/src/main.ts')).toBe('main lỗi');
-    expect(r.fixes[0]!.reverted).toBe('Không được sửa docs/API.md');
-    expect(r.status).toBe('failed');
+    expect(read('BAO-CAO-KHUNG.md')).toContain('Hoàn tác: Không được sửa docs/API.md');
   });
 
-  it('2 vòng vẫn lỗi: failed (Agent tự quyết); level stronger-model dùng model mạnh hơn', async () => {
+  it('Agent tự quyết: 2 vòng vẫn lỗi thì vòng 3 dùng model mạnh hơn (FR-43); vẫn lỗi thì dừng kèm log, không để engine chạy lại cả G3', async () => {
     const agent = agentOf(() => '{"fixed":[],"designIssue":null}');
-    const rt = runtime({ results: { 'npm test': { code: 1 } } }, agent);
-    const r = await task(rt).run(ctxOf('stronger-model').ctx);
-    expect(r).toMatchObject({ status: 'failed', rounds: 2 });
-    expect(agent.runs.map((x) => x.model)).toEqual(['claude-opus-5-5', 'claude-opus-5-5']);
-    expect(task(rt).gate!(r, {})).toEqual([expect.stringContaining('[G3] Unit test lỗi')]);
+    const rt = runtime({ results: { 'npm test': { code: 1, tail: 'FAIL src/health' } } }, agent);
+    const err = await task(rt).run(ctxOf().ctx).catch((e: unknown) => e);
+    expect(agent.runs.map((x) => x.model)).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+    expect(err).toBeInstanceOf(AwaitUserError);
+    expect((err as AwaitUserError).message).toContain('3 vòng sửa');
+    expect(read('BAO-CAO-KHUNG.md')).toContain('Chưa đạt');
+  });
+
+  it('gate: báo bước lỗi', () => {
+    const r = { status: 'failed' as const, rounds: 0, fixes: [], patchesApplied: [], designIssue: null, steps: [{ id: 'test' as const, ok: false, ms: 1, tail: 'a\nFAIL x' }] };
+    expect(task(runtime({})).gate!(r, {})).toEqual(['[G3] Unit test lỗi: FAIL x']);
   });
 
   it('2 vòng vẫn lỗi ở cách chạy Có điểm duyệt: dừng hỏi ở M3', async () => {
@@ -160,6 +165,76 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect(read('backend/src/main.ts')).toBe('main đã sửa');
     expect(r.patchesApplied).toEqual([`${hash8}-1.json`]);
     expect(r.rounds).toBe(0);
+  });
+
+  it('khung mới chưa có .env: chép từ .env.example trước khi chạy (như doctor --fix)', async () => {
+    put('.env.example', 'DATABASE_URL=postgresql://app:app@localhost:5432/app');
+    await task(runtime({})).run(ctxOf().ctx);
+    expect(read('.env')).toBe('DATABASE_URL=postgresql://app:app@localhost:5432/app');
+    put('.env', 'DATABASE_URL=khac');
+    await task(runtime({})).run(ctxOf().ctx);
+    expect(read('.env')).toBe('DATABASE_URL=khac');
+  });
+
+  it('khóa bản vá theo nội dung khung: cùng số lượng mà nội dung khác thì khác khóa', async () => {
+    const { scaffoldKey } = await import('./g3');
+    expect(scaffoldKey(scaffold)).not.toBe(scaffoldKey({ ...scaffold, contentHash: 'd'.repeat(64) }));
+    expect(scaffoldKey(scaffold)).toBe('cccccccc');
+  });
+
+  it('bấm Tạm dừng: tín hiệu hủy đi tới lệnh và Agent, việc dừng', async () => {
+    const ac = new AbortController();
+    ac.abort();
+    const rt = runtime({});
+    await expect(task(rt).run(ctxOf('normal', ac.signal).ctx)).rejects.toThrow('Đã hủy');
+  });
+
+  it('quyền Agent sửa khung cấm .aipso, node_modules, dist, mã sinh; tín hiệu hủy truyền vào phiên', async () => {
+    const agent = agentOf(() => '{"fixed":[],"designIssue":null}');
+    const ac = new AbortController();
+    const rt = runtime({ results: { 'npm run lint': [{ code: 1 }, { code: 0 }] } }, agent);
+    await task(rt).run(ctxOf('normal', ac.signal).ctx);
+    expect(agent.runs[0]!.deny).toEqual(expect.arrayContaining(['Edit(.aipso/**)', 'Edit(node_modules/**)', 'Edit(**/dist/**)', 'Edit(**/generated/**)']));
+    expect(agent.runs[0]!.signal).toBe(ac.signal);
+  });
+
+  it('file stack do AIPSO sinh (package.json, app.module.ts…) là lỗi mẫu, không mở phiếu Design', async () => {
+    put('backend/package.json', '{"name":"backend"}');
+    const agent = agentOf(() => {
+      put('backend/package.json', '{"name":"backend","description":"sửa"}');
+      return '{"fixed":["backend/package.json"],"designIssue":null}';
+    });
+    const rt = runtime({ results: { 'npm test': [{ code: 1 }, { code: 0 }] } }, agent);
+    const { ctx, tickets } = ctxOf();
+    const r = await task(rt).run(ctx);
+    expect(r.fixes[0]!.files).toEqual([{ path: 'backend/package.json', origin: 'template' }]);
+    expect(tickets).toEqual([]);
+  });
+
+  it('bản vá: đánh số tiếp, không ghi đè bản cũ; G3 không đạt thì không lưu', async () => {
+    const dir = join(project, '.aipso/design/g3-fixes');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'cccccccc-1.json'), JSON.stringify([{ path: 'khong-co.ts', before: 'x', after: 'y' }]));
+    const ok = agentOf(() => {
+      put('backend/src/main.ts', 'main đã sửa');
+      return '{"fixed":["backend/src/main.ts"],"designIssue":null}';
+    });
+    await task(runtime({ results: { 'npm run lint': [{ code: 1 }, { code: 0 }] } }, ok)).run(ctxOf().ctx);
+    expect(readdirSync(dir).sort()).toEqual(['cccccccc-1.json', 'cccccccc-2.json']);
+    put('backend/src/main.ts', 'main lỗi khác');
+    const never = agentOf(() => {
+      put('backend/src/main.ts', 'vẫn lỗi');
+      return '{"fixed":[],"designIssue":null}';
+    });
+    await task(runtime({ results: { 'npm test': { code: 1 } } }, never)).run(ctxOf().ctx).catch(() => null);
+    expect(readdirSync(dir).sort()).toEqual(['cccccccc-1.json', 'cccccccc-2.json']);
+  });
+
+  it('Claude Code chưa cài / chưa đăng nhập: dừng với câu hướng dẫn, không đốt vòng sửa', async () => {
+    const agent: CodeAgent = { run: async () => ({ code: 127, text: '', sessionId: null, tokensIn: 0, tokensOut: 0, limited: false, unavailable: 'Chưa cài Claude Code CLI.' }) };
+    const err = await task(runtime({ results: { 'npm run lint': { code: 1 } } }, agent)).run(ctxOf().ctx).catch((e: unknown) => e);
+    expect((err as Error).name).toBe('AiUnavailableError');
+    expect((err as Error).message).toBe('Chưa cài Claude Code CLI.');
   });
 
   it('Docker tắt: dừng chờ người dùng ở M3 với câu hướng dẫn', async () => {

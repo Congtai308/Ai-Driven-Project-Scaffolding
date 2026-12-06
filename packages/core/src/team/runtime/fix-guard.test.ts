@@ -44,9 +44,20 @@ describe('fix-guard: kiểm diff của Agent sửa khung bằng code', () => {
       'Không được đổi phiên bản thư viện trong backend/package.json',
       'Không được sửa docs/API.md',
     ]);
+    // Đổi lệnh kiểm (scripts) hay cấu hình jest là vô hiệu cổng G3 ("lint": "echo ok"): vi phạm.
     const before2 = snapshot(dir);
-    put('backend/package.json', JSON.stringify({ name: 'backend', scripts: { build: 'nest build -p tsconfig.build.json' }, dependencies: { '@nestjs/core': '11.3.0' } }, null, 2));
-    expect(fixViolations(diffSnapshots(before2, snapshot(dir)))).toEqual([]);
+    put('backend/package.json', JSON.stringify({ name: 'backend', scripts: { build: 'echo ok' }, dependencies: { '@nestjs/core': '11.3.0' } }, null, 2));
+    expect(fixViolations(diffSnapshots(before2, snapshot(dir)))).toEqual(['Không được đổi scripts hoặc cấu hình jest trong backend/package.json']);
+    const before3 = snapshot(dir);
+    put('backend/package.json', JSON.stringify({ name: 'backend', scripts: { build: 'echo ok' }, dependencies: { '@nestjs/core': '11.3.0' }, jest: { testPathIgnorePatterns: ['src'] } }, null, 2));
+    expect(fixViolations(diffSnapshots(before3, snapshot(dir)))).toEqual(['Không được đổi scripts hoặc cấu hình jest trong backend/package.json']);
+  });
+
+  it('bỏ qua file do hook metrics và trình biên dịch ghi (.metrics/, *.tsbuildinfo)', () => {
+    const before = snapshot(dir);
+    put('.metrics/events.jsonl', '{"e":"SessionStart"}');
+    put('backend/tsconfig.tsbuildinfo', '{}');
+    expect(diffSnapshots(before, snapshot(dir))).toEqual([]);
   });
 
   it('các file cấm khác: schema.prisma, acceptance, PROMPT.md, CONSTITUTION.md, package-lock.json', () => {

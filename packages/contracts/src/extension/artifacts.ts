@@ -300,6 +300,8 @@ export const ScaffoldReport = z.object({
   validator: z.object({ errors: z.number().int().nonnegative(), warnings: z.number().int().nonnegative(), issues: z.array(z.string()) }),
   /** Thư mục con của dự án chứa khung (tương đối). */
   outDir: z.string(),
+  /** sha256 nội dung mọi file khung sinh ra (tất định): khung đổi thì G3 chạy lại, bản vá G3 khóa theo nó. Dự án cũ không có. */
+  contentHash: z.string().optional(),
 });
 export type ScaffoldReport = z.infer<typeof ScaffoldReport>;
 

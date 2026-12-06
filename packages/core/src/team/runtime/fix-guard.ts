@@ -12,7 +12,9 @@ export interface FileChange {
 }
 
 /** Thư mục không chụp: thư viện, bản build, mã sinh, git. */
-const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'generated', 'coverage', 'playwright-report', 'test-results', '.aipso']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'generated', 'coverage', 'playwright-report', 'test-results', '.aipso', '.metrics']);
+/** File trình biên dịch tự ghi, không phải Agent sửa. */
+const SKIP_FILE = /\.tsbuildinfo$/;
 const MAX_BYTES = 1_000_000;
 
 export function snapshot(dir: string): Snapshot {
@@ -22,7 +24,7 @@ export function snapshot(dir: string): Snapshot {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
         if (!SKIP_DIRS.has(e.name)) walk(p);
-      } else if (e.isFile() && statSync(join(dir, p)).size <= MAX_BYTES) out.set(p, readFileSync(join(dir, p), 'utf8'));
+      } else if (e.isFile() && !SKIP_FILE.test(e.name) && statSync(join(dir, p)).size <= MAX_BYTES) out.set(p, readFileSync(join(dir, p), 'utf8'));
     }
   };
   walk('');
@@ -40,6 +42,17 @@ export function diffSnapshots(before: Snapshot, after: Snapshot): FileChange[] {
 const FORBIDDEN = [/^docs\//, /^acceptance\//, /^CONSTITUTION\.md$/, /^PROMPT\.md$/, /^backend\/prisma\/schema\.prisma$/, /^\.aipso\//, /(^|\/)package-lock\.json$/];
 const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies', 'overrides'] as const;
 
+/** Lệnh kiểm (scripts) và cấu hình jest: Agent đổi được là vô hiệu được cổng G3 ("lint": "echo ok"). */
+function gatesOf(text: string | null): string {
+  if (text === null) return '';
+  try {
+    const j = JSON.parse(text) as Record<string, unknown>;
+    return JSON.stringify([j.scripts ?? null, j.jest ?? null]);
+  } catch {
+    return text;
+  }
+}
+
 function depsOf(text: string | null): string {
   if (text === null) return '';
   try {
@@ -55,7 +68,10 @@ export function fixViolations(changes: FileChange[]): string[] {
   const out: string[] = [];
   for (const c of changes) {
     if (FORBIDDEN.some((re) => re.test(c.path))) out.push(`Không được sửa ${c.path}`);
-    else if (/(^|\/)package\.json$/.test(c.path) && depsOf(c.before) !== depsOf(c.after)) out.push(`Không được đổi phiên bản thư viện trong ${c.path}`);
+    else if (/(^|\/)package\.json$/.test(c.path)) {
+      if (depsOf(c.before) !== depsOf(c.after)) out.push(`Không được đổi phiên bản thư viện trong ${c.path}`);
+      if (gatesOf(c.before) !== gatesOf(c.after)) out.push(`Không được đổi scripts hoặc cấu hình jest trong ${c.path}`);
+    }
   }
   return out;
 }

@@ -506,3 +506,12 @@ describe('runTeam', () => {
     expect(left.some((t) => t.resolution === 'fixed')).toBe(false);
   });
 });
+
+describe('tạm dừng hủy việc đang chạy lệnh dài (G3, Build)', () => {
+  it('tín hiệu hủy của control đi tới ctx.signal', async () => {
+    const ac = new AbortController();
+    let seen: AbortSignal | undefined;
+    await go([task('a', [], { run: async (ctx: AgentContext) => ((seen = ctx.signal), { v: 1 }) })], { control: { paused: false, signal: ac.signal } });
+    expect(seen).toBe(ac.signal);
+  });
+});
