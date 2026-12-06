@@ -10,6 +10,13 @@
 |---|---|---|---|---|
 | *(chưa có – Build Agent đang làm)* | | | | |
 
+## 07/12/2026
+- **Giao diện theo mockup v2 (S2-18, PR #42):** Cài đặt M12 (model từng Agent, nguồn AI, gói nhanh), GitHub M5 (đổi tên repo trước lần đẩy đầu, topics, nhánh chính, lần đẩy gần nhất), M3/M4/M6/M7 theo khung `.box`, Story theo từng lần chạy, Dashboard có "Cần xử lý", Bộ tri thức và Kiểm tra môi trường thiết kế lại, Tất cả dự án dạng thẻ có số liệu tổng.
+  - Avatar 13 Agent dạng ảnh: 9 ảnh bộ `agent-avatars-9` người dùng gửi, 4 ảnh (Agent tổng, Trích xuất, Sửa khung, Build) vẽ thêm cùng phong cách.
+  - Kiểm tra: 762/762 test, golden 0 lỗi 0 cảnh báo, secret-scan sạch, 98 ảnh chụp không tràn ngang. Commit `859c6c7`.
+  - Quyết định: giữ các quy tắc giao diện cho khung hẹp (thanh bên, chia đôi editor), chỉ khoảng 4 KB CSS; chụp kiểm theo độ rộng trong IDE thay vì điện thoại.
+  - Phát hiện khi đẩy: repo `ai-driven-project-scaffolding` đang PUBLIC, trái quy tắc private; chờ người dùng quyết.
+
 ## 06/12/2026
 - **Build Agent (S2-17, PR #41):** bước 4 "Build đủ chức năng": nền tảng → từng module (vùng sở hữu, G4, commit) → tích hợp + HDSD; tùy chọn song song bằng git worktree (một hàng ghép, G4 sau mỗi lần ghép, trượt thì hoàn tác); chạy tiếp từ phần đang dở. TASKS.md/PROMPT.md của khung theo module.
   - Chạy thật đề Cà Phê Mộc (bản chép, 2 module): lần lượt 14 phút, song song 2 worker 14 phút, ~4,1 triệu token vào; web chạy. Lộ lỗi mẫu L-11 (Vite thiếu `envDir`), đã sửa.
