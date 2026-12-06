@@ -205,14 +205,13 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     const g4 = await i.g4(i.dir);
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');
     if (g4.passed && verdict.done && !now.length) {
-      let commit: string;
       if (i.finalize === 'main') {
         const tasksMd = join(i.dir, 'docs', 'TASKS.md');
         if (existsSync(tasksMd)) writeFileSync(tasksMd, tickTasks(readFileSync(tasksMd, 'utf8'), part.taskIds), 'utf8');
         const dec = join(i.dir, 'DECISIONS.md');
         if (existsSync(dec)) writeFileSync(dec, appendDecisions(readFileSync(dec, 'utf8'), part.taskIds[0]!, assumptions), 'utf8');
       }
-      commit = (await git.commitAll(i.commitMessage)) ?? (await git.head());
+      const commit = (await git.commitAll(i.commitMessage)) ?? (await git.head());
       if (i.finalize === 'main') await i.progress.clear();
       i.note('đã commit');
       return { part: part.moduleId && part.key.startsWith('mod:') ? part.moduleId : `_${part.key}`, tasks: part.taskIds, commit, rounds: round, g4, mode: i.mode, branch: null, reverted, assumptions, tokensIn, tokensOut };
