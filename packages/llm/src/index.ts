@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { ClaudeCodeProvider } from './claude-code';
 import { LlmRateLimitError, LlmUnavailableError } from './errors';
 
-export { ClaudeCodeProvider, type ClaudeCodeOptions, type ClaudeCodeRun } from './claude-code';
+export { CLAUDE_CLI_PATTERNS, ClaudeCodeProvider, type ClaudeCodeOptions, type ClaudeCodeRun } from './claude-code';
 export { LlmRateLimitError, LlmUnavailableError } from './errors';
 
 /* ------------------------------------------------------------ provider */
