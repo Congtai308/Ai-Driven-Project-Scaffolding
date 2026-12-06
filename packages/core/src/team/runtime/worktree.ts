@@ -86,6 +86,17 @@ function memProgress(): ProgressStore {
 }
 
 function linkWorktree(d: ParallelDeps, wt: string): void {
+  // Mẫu "node_modules/" của .gitignore chỉ khớp thư mục, không khớp symlink (Linux, macOS): không chặn thì "git add -A"
+  // của worker đưa liên kết vào commit, ghép vào nhánh chính sẽ đè node_modules thật thành vòng liên kết.
+  // .git/info/exclude của repo chính dùng chung cho mọi worktree.
+  const exclude = join(d.mainDir, '.git', 'info', 'exclude');
+  const cur = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+  const lines = new Set(cur.split(/\r?\n/));
+  const add = (d.linkDirs ?? LINK_DIRS).map((rel) => `/${rel}`).filter((l) => !lines.has(l));
+  if (add.length) {
+    mkdirSync(dirname(exclude), { recursive: true });
+    writeFileSync(exclude, `${cur.trimEnd()}${cur.trim() ? '\n' : ''}${add.join('\n')}\n`, 'utf8');
+  }
   for (const rel of d.linkDirs ?? LINK_DIRS) {
     const from = join(d.mainDir, rel);
     const to = join(wt, rel);

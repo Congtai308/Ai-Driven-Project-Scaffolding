@@ -22,6 +22,9 @@ export async function tempRepo(files: Record<string, string> = { 'a.txt': 'một
   mkdirSync(dir, { recursive: true });
   const g = gitAt(dir);
   await g.init();
+  // Máy CI không có danh tính git toàn cục: lệnh git thô trong test (merge --no-commit…) cần danh tính cục bộ.
+  await g.raw(['config', 'user.name', 'AIPSO test']);
+  await g.raw(['config', 'user.email', 'test@aipso.local']);
   await g.commitAll('chore: khung');
   return dir;
 }

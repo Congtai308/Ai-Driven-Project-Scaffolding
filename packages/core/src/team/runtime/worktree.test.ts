@@ -223,3 +223,15 @@ describe('build song song bằng worktree (B2)', () => {
     expect(existsSync(join(s.dir, 'backend/src/modules/orders/o.ts'))).toBe(true);
   });
 });
+
+describe('liên kết node_modules của worktree không bao giờ vào git', () => {
+  it('đường dẫn nối liên kết được ghi vào .git/info/exclude (mẫu "node_modules/" của .gitignore không khớp symlink trên Linux)', async () => {
+    const s = await setup();
+    const a = input(ORDERS, [(cwd) => write(cwd, 'backend/src/modules/orders/o.ts', 'o\n')]);
+    await runModuleParallel(a.i, s.deps);
+    const exclude = readFileSync(join(s.dir, '.git', 'info', 'exclude'), 'utf8');
+    expect(exclude).toMatch(/^\/node_modules$/m);
+    expect((await s.git.raw(['ls-files', 'node_modules'])).trim()).toBe('');
+    expect(readFileSync(join(s.dir, 'node_modules', 'keep.txt'), 'utf8')).toBe('giữ');
+  });
+});
