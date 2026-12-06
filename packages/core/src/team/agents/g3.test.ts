@@ -46,7 +46,7 @@ function agentOf(...rounds: ((o: CodeAgentRun) => string)[]): CodeAgent & { runs
     async run(o) {
       runs.push(o);
       const text = rounds[Math.min(runs.length - 1, rounds.length - 1)]!(o);
-      return { code: 0, text, sessionId: `s${runs.length}`, tokensIn: 10, tokensOut: 5, limited: false, unavailable: null };
+      return { code: 0, text, sessionId: `s${runs.length}`, tokensIn: 10, tokensOut: 5, limited: false, limitKind: null, resumeAt: null, unavailable: null };
     },
   };
 }
@@ -231,7 +231,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
   });
 
   it('Claude Code chưa cài / chưa đăng nhập: dừng với câu hướng dẫn, không đốt vòng sửa', async () => {
-    const agent: CodeAgent = { run: async () => ({ code: 127, text: '', sessionId: null, tokensIn: 0, tokensOut: 0, limited: false, unavailable: 'Chưa cài Claude Code CLI.' }) };
+    const agent: CodeAgent = { run: async () => ({ code: 127, text: '', sessionId: null, tokensIn: 0, tokensOut: 0, limited: false, limitKind: null, resumeAt: null, unavailable: 'Chưa cài Claude Code CLI.' }) };
     const err = await task(runtime({ results: { 'npm run lint': { code: 1 } } }, agent)).run(ctxOf().ctx).catch((e: unknown) => e);
     expect((err as Error).name).toBe('AiUnavailableError');
     expect((err as Error).message).toBe('Chưa cài Claude Code CLI.');

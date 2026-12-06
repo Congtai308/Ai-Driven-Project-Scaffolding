@@ -20,6 +20,8 @@ const HEALTH_URL = `http://localhost:${BACKEND_PORT}/api/health`;
 export interface G3CheckOptions {
   /** Chạy từ bước này (sau một vòng sửa: từ lint, không cài lại). */
   from?: G3StepId;
+  /** Chỉ chạy các bước này (theo thứ tự G3). Không có health thì không kiểm Docker và cổng (G4 của module). */
+  only?: G3StepId[];
   /** Thư mục ghi log đầy đủ của từng bước (<bước>.log). */
   logDir?: string;
   signal?: AbortSignal;
@@ -86,15 +88,11 @@ async function health(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3S
  * /api/health báo db ok). Dừng ở bước lỗi đầu tiên. Docker tắt, cổng backend bận: ném G3Blocked.
  */
 export async function runG3Checks(dir: string, shell: Shell, o: G3CheckOptions = {}): Promise<G3Step[]> {
-  const docker = await shell.run('docker', ['info'], { cwd: dir, timeoutMs: MIN, signal: o.signal });
-  checkAborted(o.signal);
-  if (docker.code !== 0) throw new G3Blocked('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
-  // Chỉ kiểm cổng backend: cổng 5432 có thể đang là chính DB của khung (lần chạy trước), db:up tự xử lý.
-  if (!(await shell.portFree(BACKEND_PORT))) throw new G3Blocked(`Cổng ${BACKEND_PORT} đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.`);
-
-  const steps: G3Step[] = [];
   const from = G3_STEPS.indexOf(o.from ?? 'install');
-  for (const id of G3_STEPS.slice(from)) {
+  const ids = G3_STEPS.slice(from).filter((id) => !o.only || o.only.includes(id));
+  if (ids.includes('health')) await checkEnv(dir, shell, o);
+  const steps: G3Step[] = [];
+  for (const id of ids) {
     checkAborted(o.signal);
     let step: G3Step;
     if (id === 'health') step = await health(dir, shell, o);
@@ -108,4 +106,12 @@ export async function runG3Checks(dir: string, shell: Shell, o: G3CheckOptions =
     if (!step.ok) break;
   }
   return steps;
+}
+
+async function checkEnv(dir: string, shell: Shell, o: G3CheckOptions): Promise<void> {
+  const docker = await shell.run('docker', ['info'], { cwd: dir, timeoutMs: MIN, signal: o.signal });
+  checkAborted(o.signal);
+  if (docker.code !== 0) throw new G3Blocked('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
+  // Chỉ kiểm cổng backend: cổng 5432 có thể đang là chính DB của khung (lần chạy trước), db:up tự xử lý.
+  if (!(await shell.portFree(BACKEND_PORT))) throw new G3Blocked(`Cổng ${BACKEND_PORT} đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.`);
 }
