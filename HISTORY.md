@@ -10,6 +10,12 @@
 |---|---|---|---|---|
 | *(chưa có – Build Agent đang làm)* | | | | |
 
+## 06/12/2026
+- **Build Agent (S2-17, PR #41):** bước 4 "Build đủ chức năng": nền tảng → từng module (vùng sở hữu, G4, commit) → tích hợp + HDSD; tùy chọn song song bằng git worktree (một hàng ghép, G4 sau mỗi lần ghép, trượt thì hoàn tác); chạy tiếp từ phần đang dở. TASKS.md/PROMPT.md của khung theo module.
+  - Chạy thật đề Cà Phê Mộc (bản chép, 2 module): lần lượt 14 phút, song song 2 worker 14 phút, ~4,1 triệu token vào; web chạy. Lộ lỗi mẫu L-11 (Vite thiếu `envDir`), đã sửa.
+  - Review cuối: 3 lỗi nghiêm trọng, 6 quan trọng, 9 nhỏ, đã sửa hết bằng test tái hiện.
+  - Giao diện theo mockup: Dashboard (M8) và Story (M6) bằng số liệu thật, M4 làm lại, màu và icon theo `mockup.html`, logo ở thanh bên.
+
 ## 04/12/2026
 - **POC đội Agent thật theo SRS (S2-05, mentor cần POC trong tuần):** M1/M0 "Đề xuất chức năng" chạy đội Agent thật trên thư mục dự án: Spec đề xuất chức năng và câu hỏi → M2 xác nhận (hoặc dùng đề xuất khi "Agent tự quyết") → Spec viết requirements → Mô hình nghiệp vụ → Tiêu chí chấp nhận → Phản biện chấm 29148 bằng code (G1 ≥ 85) → Kiến trúc chọn mẫu, chia module, ADR (G2a) → Thiết kế module (G2) → điểm duyệt → Dựng khung bằng bộ sinh khung tất định (G3 Validator). M4 Kết quả. Chạy thật đề "Quán cà phê Mộc": 26 requirement, G1 96,9, khung 103 file, Validator 0 lỗi. Quyết định: thiết kế module và dựng khung dùng lại Agent dữ liệu, giao diện và bộ sinh khung của bản web; khung chưa may đo theo mẫu kiến trúc. Chưa có: Trích xuất (Word, PDF), UX/UI, phần AI của Phản biện, Agent sửa khung, G3 chạy install/build, Build. 395/395 test.
 - **Khung Agent dùng AI, M0, M1, M7, sao lưu (S2-04, phần chung):** `llmTask()` cho mọi Agent thật (prompt có phiên bản, đầu vào bọc làm dữ liệu, kiểm zod, sai định dạng gọi lại tối đa 3 lần); M0 chỉ mục dự án trên máy, lọc, tìm, việc cần làm tiếp, tìm lại hoặc khôi phục thư mục mất; M1 tạo dự án theo mockup (ngân sách để trống = không giới hạn); M7 usage theo ngày, model, Agent, dự án, hạn mức tháng, chặn chạy mới khi hết; sao lưu `.aipso/` sau mỗi lần chạy, hỏi khôi phục khi mất (UC-13). Chưa làm: ước tính thời gian và token ở M1, nút Web/GitHub/ZIP/HDSD ở M0, Xuất/Nhập lịch sử. 350/350 test.

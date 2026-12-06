@@ -4,7 +4,7 @@
 
 ## Vai trò
 
-Nền tảng, các worker module song song trên worktree, tích hợp; viết HDSD.
+Build khung thành web đủ chức năng: nền tảng → từng module (lần lượt, hoặc song song trên git worktree) → tích hợp; viết HDSD.
 
 ## Chạy bằng
 
@@ -12,34 +12,39 @@ Claude Code
 
 ## Đọc
 
-`g3`, `scaffold`, `module:*`
+`g3`, `scaffold`, `buildPreflight`, `build:*`, `module:*`
 
 ## Ghi (chỉ Agent này được ghi)
 
-`build`
+`buildPreflight`, `build:*`, `build`
 
 ## Luồng xử lý
 
-1. Nền tảng: cấu hình, migrate, seed, đăng nhập, khung frontend.
-2. Mỗi module một worker trên git worktree riêng, chỉ sửa vùng sở hữu.
-3. Agent tổng kiểm diff nằm trong vùng sở hữu, ghép theo thứ tự phụ thuộc, chạy G4 sau mỗi lần ghép.
-4. Tích hợp: chạy web, kiểm luồng chính, viết docs/HDSD.md.
+1. Đọc docs/TASKS.md và blueprint.json của khung (cùng cách chia module, vùng sở hữu); ghi design/build-preflight.json, modules/<phần>/module.json, modules/<phần>/progress.json khi đang dở.
+2. Chuẩn bị: ổ đĩa ≥ 3 GB, RAM trống, Docker chạy, khung là repo git (chưa thì git init + commit).
+3. Nền tảng T01–T03 trên nhánh chính: cài, migration + seed, đăng nhập + khung frontend.
+4. Từng module theo thứ tự phụ thuộc, mỗi module một task làm cả BE và FE trong vùng sở hữu; Lần lượt: trên nhánh chính. Song song: worktree mod/<module>, node_modules nối junction.
+5. Mỗi phần: phiên Claude Code có công cụ (nạp settings khung) → Agent tổng kiểm diff theo vùng sở hữu bằng code, hoàn tác file vi phạm → G4 → đạt thì Agent tổng tick TASKS.md, ghi DECISIONS.md, commit.
+6. Song song: một hàng ghép duy nhất ghép --no-ff vào nhánh chính theo thứ tự xong, G4 sau mỗi lần ghép, trượt thì reset về trước lần ghép.
+7. Tích hợp: chạy web, e2e nếu có, viết docs/HDSD.md (Cài đặt, Tài khoản dùng thử, Chức năng, Câu hỏi thường gặp).
 
 ## Cổng kiểm
 
-- G4 sau mỗi lần ghép: lint, typecheck, build, test, HDSD; không còn phiếu lỗi mở.
+- G4 sau mỗi phần: lint, typecheck, build, test; tích hợp thêm health có PostgreSQL và HDSD đủ 4 mục; Agent báo done=true.
 
 ## Khi trượt
 
-- G4 trượt thì hoàn tác lần ghép, gửi log cho worker tự sửa tối đa 2 vòng, rồi làm lại theo FR-43.
+- G4 trượt hoặc file ngoài vùng: tiếp đúng phiên (--resume) kèm log, tối đa 2 vòng; Agent tự quyết thêm 1 vòng model mạnh hơn (FR-43), rồi dừng hỏi người dùng.
+- Ghép trượt G4: hoàn tác lần ghép, gửi log cho worker; xung đột git: ghép nhánh chính vào worktree để worker giải.
+- Tạm dừng, tắt VS Code: chạy tiếp từ phần đang dở đúng phiên; lần ghép dở bị hủy; phần đã có commit trong lịch sử được bỏ qua.
 
 ## Phiếu
 
-- Thấy module khác sai hợp đồng thì ghi phiếu vào .aipso/issues/, không tự vá; cần đổi file chung thì ghi yêu cầu vào .aipso/requests/.
+- Cần sửa file chung ngoài vùng: ghi needShared ở dòng kết luận; Lần lượt thì được mở đúng file đó, Song song thì Agent tổng sửa trên nhánh chính rồi ghép vào worktree.
 
 ## Song song
 
-Mặc định 3 worker, tự giảm khi thiếu RAM hoặc gặp 429.
+Lần lượt (mặc định) hoặc Song song với số worker của M1; gặp 429 thì Agent tổng giảm số việc cùng lúc.
 
 ## Mục SRS
 

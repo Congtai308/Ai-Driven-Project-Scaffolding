@@ -19,6 +19,64 @@ function capture(stdout: string, code = 0, stderr = '') {
 
 const base = { cwd: 'D:/du an/khung', prompt: 'Sửa lỗi lint', allow: ['Read', 'Edit', 'Bash(npm run lint:*)'], deny: ['Edit(docs/**)'], timeoutMs: 60_000 };
 
+describe('claudeCodeAgent cho Build Agent: settings khung, tiến độ, hạn mức', () => {
+  it('settingSources project,local nạp settings của khung', async () => {
+    const c = capture(result({}));
+    await claudeCodeAgent({ mode: 'subscription', run: c.run }).run({ ...base, settingSources: 'project,local' });
+    const a = c.seen[0]!.args;
+    expect(a[a.indexOf('--setting-sources') + 1]).toBe('project,local');
+  });
+
+  it('onSession gọi ngay khi có session_id; onProgress nhận token và công cụ từ từng dòng', async () => {
+    const lines = [
+      JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }),
+      JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 5, output_tokens: 2 }, content: [{ type: 'tool_use', name: 'Edit' }] } }),
+      JSON.stringify({ type: 'result', is_error: false, session_id: 's1', result: 'ok', usage: { input_tokens: 5, output_tokens: 2 } }),
+    ];
+    const run: AgentProcess = async (_a, _s, _e, _c, o) => {
+      for (const l of lines) o.onStdoutLine?.(l);
+      return { code: 0, stdout: lines.join('\n'), stderr: '' };
+    };
+    const sessions: string[] = [];
+    const progress: unknown[] = [];
+    await claudeCodeAgent({ mode: 'subscription', run }).run({ ...base, onSession: (id) => sessions.push(id), onProgress: (p) => progress.push(p) });
+    expect(sessions).toEqual(['s1']);
+    expect(progress).toEqual([{ tokensIn: 5, tokensOut: 2, tool: 'Edit' }]);
+  });
+
+  it('hết hạn mức gói → limitKind plan kèm giờ mở lại; 429 → limitKind rate', async () => {
+    const plan = await claudeCodeAgent({ mode: 'subscription', run: capture(result({ is_error: true, result: "You've hit your 5-hour limit · resets 1:40pm" }), 1).run }).run(base);
+    expect(plan.limitKind).toBe('plan');
+    expect(plan.resumeAt).not.toBeNull();
+    const rate = await claudeCodeAgent({ mode: 'subscription', run: capture(result({ is_error: true, result: 'API Error: 429 rate_limit_error' }), 1).run }).run(base);
+    expect(rate.limitKind).toBe('rate');
+    expect(rate.resumeAt).toBeNull();
+  });
+});
+
+describe('claudeCodeAgent: lỗi nhỏ sau review', () => {
+  it('Agent đã làm việc rồi nhắc ECONNREFUSED của DB trong câu trả lời: không báo nhầm "mất mạng tới Claude"', async () => {
+    const out = [
+      JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1' }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash' }] } }),
+      JSON.stringify({ type: 'result', is_error: true, session_id: 's1', result: 'Test lỗi: connect ECONNREFUSED 127.0.0.1:5432' }),
+    ].join('\n');
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(out, 1).run }).run(base);
+    expect(r.unavailable).toBeNull();
+  });
+
+  it('529 Overloaded là quá tải tạm thời (rate), không tốn vòng sửa', async () => {
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(result({ is_error: true, result: 'API Error: 529 {"type":"overloaded_error"}' }), 1).run }).run(base);
+    expect(r.limitKind).toBe('rate');
+  });
+
+  it('token đọc từ cache tách riêng (ngân sách chỉ tính token thật)', async () => {
+    const r = await claudeCodeAgent({ mode: 'subscription', run: capture(result({})).run }).run(base);
+    expect(r.cacheReadTokens).toBe(100);
+    expect(r.tokensIn).toBe(115);
+  });
+});
+
 describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục khung', () => {
   it('đối số: stream-json, acceptEdits, quyền tường minh, không MCP; prompt qua stdin', async () => {
     const c = capture(result({}));
@@ -37,7 +95,7 @@ describe('claudeCodeAgent: Claude Code có công cụ, chạy trong thư mục k
     expect(a[a.indexOf('--setting-sources') + 1]).toBe('local');
     expect(c.seen[0]!.stdin).toBe('Sửa lỗi lint');
     expect(c.seen[0]!.cwd).toBe('D:/du an/khung');
-    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, limited: false, unavailable: null });
+    expect(r).toEqual({ code: 0, text: 'xong\n{"fixed":[],"designIssue":null}', sessionId: 's-1', tokensIn: 115, tokensOut: 7, cacheReadTokens: 100, limited: false, limitKind: null, resumeAt: null, unavailable: null });
   });
 
   it('resume phiên cũ; subscription xóa ANTHROPIC_API_KEY, apiKey thì đặt', async () => {

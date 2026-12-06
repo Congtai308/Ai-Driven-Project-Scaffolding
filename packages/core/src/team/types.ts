@@ -26,6 +26,11 @@ export interface TeamTask<T = unknown> {
   gateId?: GateId;
   /** Kiểm thêm sau schema; trả danh sách lỗi (rỗng = đạt). */
   gate?: (data: T, inputs: Record<string, unknown>) => string[];
+  /**
+   * Kiểm lại kết quả cũ ngoài mã băm (Build Agent: commit của module còn trong lịch sử git). Checkpoint khớp mà trả false
+   * thì việc chạy lại như chưa làm.
+   */
+  stillValid?: (data: T) => Promise<boolean>;
   run: (ctx: AgentContext) => Promise<T>;
 }
 
@@ -77,6 +82,10 @@ export interface AgentContext {
   /** Hủy khi người dùng bấm Tạm dừng (việc chạy lệnh dài truyền xuống tiến trình con). */
   signal?: AbortSignal;
   feedback: string[];
+  /** Báo tiến độ trong việc dài (M3 hiện ở dòng việc): nhánh, vòng sửa, đang ghép. */
+  progress(note: string): void;
+  /** Token của phiên Claude Code có công cụ (Agent sửa khung, Build Agent) không đi qua call(): cộng vào tổng và ngân sách. */
+  usage(tokensIn: number, tokensOut: number): void;
   openTicket(t: TicketDraft): void;
   call(req: CallRequest): Promise<CallResult>;
 }

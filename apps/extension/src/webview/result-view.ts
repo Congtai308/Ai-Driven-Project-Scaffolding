@@ -1,5 +1,6 @@
 // Màn M4 (Kết quả, UC-08) và khối duyệt thiết kế trên M3. Chỉ import kiểu để webview không phải gộp zod.
 import type { ProjectView } from '@aipco/contracts';
+import { avatar, icon } from './art.js';
 import { esc } from './team-view.js';
 
 /** Giống ARCH_LABEL và QUALITY_LABEL trong @aipco/contracts (test kiểm). */
@@ -113,10 +114,45 @@ export function renderResult(v: ProjectView | null): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
   if (!s) {
-    return `<p class="muted">"${esc(v.name)}" chưa có khung project. Đội Agent dựng khung sau khi phân tích và thiết kế xong.</p><button type="button" data-screen="M3">Xem Đội Agent</button>`;
+    return `<div class="hd"><div><h1>${esc(v.name)}</h1><p class="sub">"${esc(v.name)}" chưa có khung project. Đội Agent dựng khung sau khi phân tích và thiết kế xong.</p></div></div><button type="button" data-screen="M3">${icon('users')}Xem Đội Agent</button>`;
   }
   // G3 gồm kiểm tĩnh (Validator) và chạy thật (g3); chưa chạy thật thì chỉ tính kiểm tĩnh.
   const ok = s.validator.errors === 0 && (!v.g3 || v.g3.status === 'passed');
+  const parts = v.build?.parts ?? [];
+  const built = parts.some((p) => p.part === '_integration');
+  const status = built
+    ? `<span class="chip ok">${icon('check')}Web đã build xong</span>`
+    : `<span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}</span>`;
+  const sub = `Khung project đã ghi vào <code>${esc(khungDir(v.dir, s.outDir))}</code> · ${num(s.counts.requirements)} requirement · ${num(s.counts.modules)} module · Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo${v.g3 ? ` · chạy thật: ${v.g3.status === 'passed' ? 'đạt' : 'chưa đạt'}` : ''}`;
+  const toolbar = `<div class="toolbar">
+<button type="button" data-action="result.folder">${icon('folder')}Mở thư mục khung</button>
+<button type="button" data-action="result.prompt">${icon('file')}Mở PROMPT.md</button>
+<button type="button" data-action="result.report">${icon('files')}Mở báo cáo khung</button>
+<button type="button" data-screen="M5">${icon('branch')}GitHub</button></div>`;
+  const issues = s.validator.issues.length ? `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú của Validator</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '';
+  return `<div class="result">
+<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div></div>
+${toolbar}
+<div class="m4-top">${renderHero(v, built)}${renderBuild(v)}</div>
+<div class="m4-cards">${renderSteps(v, ok)}${renderParts(v)}</div>
+${issues}
+${renderG3(v)}
+${renderUi(v)}
+${renderQuality(v)}
+${renderArchitecture(v)}
+</div>`;
+}
+
+/** Khối nền tối trên M4: web đã build thì địa chỉ + Mở website; chưa build thì số liệu khung. */
+function renderHero(v: ProjectView, built: boolean): string {
+  const s = v.scaffold!;
+  if (built) {
+    return `<section class="hero"><p class="eyebrow">Web đã build xong · mọi phần đạt G4</p>
+<p class="url mono">http://localhost:3000</p>
+<p class="hero-sub">"Mở website" bật database, chạy backend và frontend trong terminal của editor, chờ health check rồi mở trình duyệt.</p>
+<div class="hero-acts"><button type="button" class="on-dark" data-action="build.openWebsite">${icon('rocket')}Mở website</button></div>
+<dl class="hero-meta"><div><dt>Hướng dẫn sử dụng</dt><dd>docs/HDSD.md</dd></div><div><dt>Database</dt><dd>PostgreSQL 16 · npm run db:up</dd></div><div><dt>Cổng</dt><dd>web 3000 · API 4000</dd></div></dl></section>`;
+  }
   const tiles = [
     ['Requirement', s.counts.requirements],
     ['Module', s.counts.modules],
@@ -125,21 +161,58 @@ export function renderResult(v: ProjectView | null): string {
     ['Trang', s.counts.pages],
     ['File khung', s.files],
   ]
-    .map(([k, n]) => `<div class="tile"><b>${num(n as number)}</b><span class="muted">${k}</span></div>`)
+    .map(([k, n]) => `<div class="tile"><b>${num(n as number)}</b><span>${k}</span></div>`)
     .join('');
-  const issues = s.validator.issues.length ? `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú của Validator</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '';
-  return `<div class="result">
-<p class="lead"><b>${esc(v.name)}</b> · khung project đã ghi vào <code>${esc(khungDir(v.dir, s.outDir))}</code></p>
-<p><span class="chip ${ok ? 'ok' : 'missing'}">G3 ${ok ? 'đạt' : 'chưa đạt'}</span> <span class="muted">Kiểm tĩnh: Validator ${s.validator.errors} lỗi, ${s.validator.warnings} cảnh báo${v.g3 ? ` · chạy thật: ${v.g3.status === 'passed' ? 'đạt' : 'chưa đạt'}` : ''}</span></p>
+  return `<section class="hero"><p class="eyebrow">Khung project · ${v.g3?.status === 'passed' ? 'đã chạy thử đạt G3' : 'chưa chạy thử G3'}</p>
 <div class="tiles">${tiles}</div>
-${issues}
-${renderG3(v)}
-<div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
-<p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
-${renderUi(v)}
-${renderQuality(v)}
-${renderArchitecture(v)}
-</div>`;
+<p class="hero-sub">Bước tiếp theo: build đủ chức năng (khối bên cạnh), hoặc mở PROMPT.md để build bằng Claude Code.</p></section>`;
+}
+
+/** Thẻ "Kết quả các bước": phân tích, kiến trúc, dựng khung, build. */
+function renderSteps(v: ProjectView, ok: boolean): string {
+  const s = v.scaffold!;
+  const parts = v.build?.parts ?? [];
+  const passed = parts.filter((p) => p.g4.passed).length;
+  const row = (k: string, val: string, tone = '') => `<div class="kv"><span>${k}</span><b class="${tone}">${val}</b></div>`;
+  return `<section class="card"><h2>Kết quả các bước</h2>
+${row('Phân tích · requirements', `${num(s.counts.requirements)} yêu cầu`)}
+${row('Kiến trúc · module', `${num(s.counts.modules)} module`)}
+${row('Dựng khung · G3', ok ? 'Đạt' : 'Chưa đạt', ok ? 'ok' : 'neg')}
+${row('Build · G4', parts.length ? `${passed} / ${parts.length} phần đạt` : 'Chưa build', parts.length && passed === parts.length ? 'ok' : '')}
+</section>`;
+}
+
+const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
+const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
+
+/** Bảng kết quả build từng phần (G4, vòng sửa, commit, token) và dựng lại khung. */
+function renderParts(v: ProjectView): string {
+  const parts = v.build?.parts ?? [];
+  if (!parts.length) return '';
+  const rows = parts
+    .map(
+      (p) =>
+        `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span></td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num">${num(p.tokensIn + p.tokensOut)}</td></tr>`,
+    )
+    .join('');
+  return `<section class="card parts"><h2>Build từng phần</h2><div class="table-wrap"><table class="build-parts"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token</th></tr></thead><tbody>${rows}</tbody></table></div>
+<details><summary>Dựng lại khung</summary><p class="muted">Đề hoặc thiết kế đổi thì khung phải dựng lại; việc này ghi đè code đã build (vẫn còn trong lịch sử git).</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details></section>`;
+}
+
+/** Khối "Build đủ chức năng" trên M4 (UC-19): chọn Lần lượt/Song song rồi bấm build; viền cam như mockup. */
+export function renderBuild(v: ProjectView): string {
+  if (v.g3?.status !== 'passed') {
+    return `<section class="build-card off"><h2>Build đủ chức năng</h2><p class="muted">Khung cần qua G3 chạy thật trước khi build đủ chức năng.</p></section>`;
+  }
+  const b = v.build ?? { request: null, parts: [], workers: 3 };
+  const mode = b.request?.mode ?? 'sequential';
+  const radio = (value: string, label: string, hint: string) =>
+    `<label class="opt"><input type="radio" name="buildMode" value="${value}"${mode === value ? ' checked' : ''}><span><b>${label}</b><span class="muted small">${hint}</span></span></label>`;
+  return `<section class="build-card"><div class="bc-head">${avatar('build', 28)}<h2>Build đủ chức năng</h2></div>
+<p>Nền tảng → từng module (BE + FE trong vùng sở hữu, G4 + commit) → tích hợp và viết hướng dẫn sử dụng.</p>
+<fieldset class="build-mode"><legend>Cách chạy</legend>${radio('sequential', 'Lần lượt', 'Một module mỗi lúc trên nhánh chính')}${radio('parallel', `Song song (${b.workers} worker)`, 'Mỗi module một git worktree, ghép lần lượt')}</fieldset>
+<button type="button" class="primary big" data-action="build.start">${icon('play')}${b.parts.length ? 'Build tiếp' : 'Build đủ chức năng'}</button>
+</section>`;
 }
 
 /** Khối giao diện trên M4: ảnh trang đầu của hướng đã chọn, trạng thái duyệt, mở M11. */

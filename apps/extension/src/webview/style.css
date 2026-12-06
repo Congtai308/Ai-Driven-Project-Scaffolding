@@ -10,6 +10,35 @@
 body.vscode-dark { --pos: #5fd39a; --warn: #f2b45a; --neg: #ff8a80; }
 body.vscode-high-contrast { --pos: #7fff9f; --warn: #ffd166; --neg: #ff9e9e; }
 
+/* Bộ màu của mockup đã duyệt (docs/mockups/extension/mockup.html): nền, chữ, viền vẫn theo theme editor;
+   màu nhấn (cam cho việc chính, xanh cho liên kết/biểu đồ) và nền nhạt của chip lấy đúng mã trong mockup. */
+:root {
+  --orange: #c4560c;
+  --orange-strong: #a84708;
+  --blue: #0a5cab;
+  --blue-soft: #eaf1f9;
+  --pos-soft: #e3f3ea;
+  --neg-soft: #fbe7e8;
+  --warn-soft: #fdf1dc;
+  --hero: #26282b;
+  --bar: #0a5cab;
+  --sheet: var(--vscode-editor-background);
+  --raised: color-mix(in srgb, var(--vscode-foreground) 6%, var(--vscode-editor-background));
+  --rule: color-mix(in srgb, var(--vscode-foreground) 10%, var(--vscode-editor-background));
+  --border: var(--vscode-panel-border, color-mix(in srgb, var(--vscode-foreground) 18%, var(--vscode-editor-background)));
+}
+body.vscode-dark {
+  --orange: #e07a32;
+  --orange-strong: #f08f4a;
+  --blue: #5aa5ec;
+  --blue-soft: #1c2b3b;
+  --pos-soft: #1d3327;
+  --neg-soft: #3a2224;
+  --warn-soft: #3a2f1c;
+  --hero: #111214;
+  --bar: #3b8fde;
+}
+
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -496,3 +525,141 @@ button:has(> svg.i) { display: inline-flex; align-items: center; justify-content
 .g3-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .g3-step .log { flex-basis: 100%; margin: 4px 0 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.12)); border-radius: 4px; }
+
+/* M4: Build đủ chức năng */
+.build .build-mode { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.build-parts { width: 100%; border-collapse: collapse; margin: 12px 0 8px; display: block; overflow-x: auto; }
+.build-parts th, .build-parts td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); white-space: nowrap; vertical-align: baseline; }
+.build-parts thead th { font-weight: 600; }
+
+/* ---------------- Theo mockup đã duyệt: nút chính, chip, thẻ ---------------- */
+button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+button.primary:hover { background: var(--orange-strong); border-color: var(--orange-strong); }
+input[type='radio'], input[type='checkbox'] { accent-color: var(--orange); }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 2px 9px; font-size: 12.5px; font-weight: 500; background: var(--raised); color: var(--vscode-foreground); }
+.chip svg.i { width: 13px; height: 13px; }
+.chip.ok, .chip.pos { background: var(--pos-soft); color: var(--pos); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.missing, .chip.neg { background: var(--neg-soft); color: var(--neg); }
+.chip.info, .chip.blue { background: var(--blue-soft); color: var(--blue); }
+.team .chip.task-running, .team .chip.task-retrying { background: var(--warn-soft); }
+.team .chip.task-done, .team .chip.task-skipped { background: var(--pos-soft); }
+.team .chip.task-failed { background: var(--neg-soft); }
+/* Tương phản cao: không dựa vào nền nhạt, giữ viền rõ. */
+body.vscode-high-contrast .chip { border: 1px solid currentColor; background: transparent; }
+.card { background: var(--sheet); border-color: var(--border); }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--vscode-editor-font-family); }
+.ok { color: var(--pos); }
+.neg { color: var(--neg); }
+.kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; }
+.kv + .kv { border-top: 1px solid var(--rule); }
+.table-wrap { overflow-x: auto; }
+
+/* ---------------- M4 Kết quả ---------------- */
+.result .hd { margin-bottom: 12px; }
+.result .hd .sub code { word-break: break-all; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.toolbar button { display: inline-flex; align-items: center; gap: 7px; }
+.m4-top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+.hero { background: var(--hero); color: #f1f2f3; border-radius: 10px; padding: 20px 22px; min-width: 0; }
+.hero .eyebrow { margin: 0 0 8px; color: #f0a46a; font-weight: 600; font-size: 13px; }
+.hero .url { margin: 0 0 6px; font-size: 26px; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; overflow-wrap: anywhere; }
+.hero .hero-sub { margin: 10px 0 0; color: #c9ccd0; font-size: 13px; }
+.hero .hero-acts { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+.hero button.on-dark { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #fff; border: 1px solid #6b6f75; font-weight: 600; padding: 0 14px; }
+.hero button.on-dark:hover { background: rgba(255, 255, 255, .08); }
+.hero .hero-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid #3a3d41; }
+.hero .hero-meta dt { color: #a7abb0; font-size: 12px; }
+.hero .hero-meta dd { margin: 2px 0 0; font-weight: 600; font-size: 13px; }
+.hero .tiles { margin: 8px 0 0; }
+.hero .tile { background: rgba(255, 255, 255, .06); border-color: #3a3d41; color: #f1f2f3; }
+.hero .tile span { color: #c9ccd0; }
+.build-card { border: 2px solid var(--orange); border-radius: 10px; padding: 18px 20px; background: color-mix(in srgb, var(--orange) 5%, var(--sheet)); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.build-card.off { border-color: var(--border); background: var(--sheet); }
+.build-card h2 { margin: 0; font-size: 16px; }
+.build-card p { margin: 0; }
+.build-card .bc-head { display: flex; align-items: center; gap: 10px; }
+.build-card .build-mode { display: grid; gap: 6px; border: 0; padding: 0; margin: 0; }
+.build-card .build-mode legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.build-card .opt { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: var(--sheet); }
+.build-card .opt:has(input:checked) { border-color: var(--orange); }
+.build-card .opt input { margin-top: 3px; }
+.build-card .opt > span { display: flex; flex-direction: column; }
+.build-card button.primary.big { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: auto; }
+.m4-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.m4-cards .card { max-width: none; }
+.m4-cards .parts { grid-column: span 2; }
+.build-parts td, .build-parts th { white-space: nowrap; }
+.build-parts td.num { text-align: right; }
+button.danger { color: var(--neg); border-color: color-mix(in srgb, var(--neg) 55%, transparent); }
+@media (max-width: 760px) {
+  .m4-top { grid-template-columns: 1fr; }
+  .m4-cards .parts { grid-column: auto; }
+}
+
+/* ---------------- M8 Dashboard ---------------- */
+.dash .hd .acts { align-items: center; }
+.dash .picker { display: flex; align-items: center; gap: 10px; }
+.dash .picker select { min-width: 200px; height: 34px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi-tile { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; background: var(--sheet); min-width: 0; }
+.kpi-label { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
+.kpi-label svg.i { color: var(--vscode-descriptionForeground); }
+.kpi-value { font-size: 28px; font-weight: 700; margin: 8px 0 4px; line-height: 1.1; }
+.kpi-sub { color: var(--vscode-descriptionForeground); font-size: 12.5px; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.dash-grid .card { max-width: none; }
+.dash .empty { max-width: 560px; display: grid; gap: 12px; justify-items: start; }
+ul.hbars { list-style: none; padding: 0; margin: 4px 0 12px; display: grid; gap: 10px; }
+ul.hbars li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; align-items: center; gap: 12px; }
+ul.hbars .track { height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+ul.hbars .fill { display: block; height: 100%; border-radius: 4px; background: var(--bar); }
+ul.hbars li:hover .fill { background: var(--blue); }
+ul.hbars .num { min-width: 80px; text-align: right; font-family: var(--vscode-editor-font-family); }
+table.runs td.num { white-space: nowrap; }
+.kpi-value { text-align: left; }
+.dash .picker > span { white-space: nowrap; }
+.dash .picker select { width: auto; }
+.table-wrap .build-parts { display: table; margin: 4px 0 8px; }
+.m4-cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* ---------------- M6 Story ---------------- */
+.story-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 28px; align-items: start; }
+.story .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.story .pill { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--sheet); color: var(--vscode-foreground); }
+.story .pill[aria-pressed='true'] { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 600; outline: 0; }
+ol.timeline { list-style: none; margin: 0; padding: 0; position: relative; }
+ol.timeline li.tl-day { margin: 4px 0 8px 68px; font-weight: 600; font-size: 13px; }
+ol.timeline li.ev { display: grid; grid-template-columns: 48px 32px 1fr; gap: 12px; align-items: start; padding-bottom: 16px; position: relative; }
+ol.timeline li.ev::before { content: ''; position: absolute; left: 75px; top: 34px; bottom: 2px; width: 1px; background: var(--rule); }
+ol.timeline li.ev:last-child::before { display: none; }
+ol.timeline .t { color: var(--vscode-descriptionForeground); padding-top: 6px; font-size: 13px; }
+ol.timeline .dot-ic { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; background: var(--sheet); position: relative; z-index: 1; }
+ol.timeline .ev.pos .dot-ic { border-color: var(--pos); color: var(--pos); }
+ol.timeline .ev.neg .dot-ic { border-color: var(--neg); color: var(--neg); }
+ol.timeline .ev.warn .dot-ic { border-color: var(--warn); color: var(--warn); }
+ol.timeline .ev.blue .dot-ic { border-color: var(--blue); color: var(--blue); }
+ol.timeline .ev b { display: block; padding-top: 5px; }
+ol.timeline .ev p { margin: 2px 0 0; font-size: 13px; }
+.panel { background: var(--raised); border-radius: 8px; padding: 16px 18px; margin-bottom: 18px; }
+dl.sum { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 0; }
+dl.sum dt { color: var(--vscode-descriptionForeground); font-size: 12.5px; }
+dl.sum dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; }
+ol.assume { padding-left: 20px; margin: 0 0 6px; display: grid; gap: 6px; }
+@media (max-width: 760px) { .story-grid { grid-template-columns: 1fr; } }
+dl.sum dd { text-align: left; }
+
+/* ---------------- Thanh bên theo mockup: logo, icon từng mục ---------------- */
+.brand { align-items: center; gap: 8px; margin: 2px 0 14px; }
+.brand img { width: 34px; height: 34px; flex: none; }
+.brand .wm { display: flex; align-items: center; gap: 3px; font-weight: 700; font-size: 15px; letter-spacing: .03em; }
+.brand .wm b { color: #fff; padding: 5px 6px; border-radius: 5px; transform: skew(-8deg); }
+.brand .wm .a { background: var(--brand-blue); }
+.brand .wm .p { background: #e8661a; margin-top: -8px; }
+.brand .wm .s { background: var(--brand-green); }
+body[data-screen='sidebar'] button.primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; }
+button.nav { display: flex; align-items: center; gap: 10px; min-height: 34px; border-radius: 6px; width: 100%; }
+button.nav svg.i { color: var(--vscode-descriptionForeground); }
+button.nav:hover svg.i { color: var(--vscode-foreground); }
+nav button.nav, nav button.nav:has(> svg.i) { display: flex; justify-content: flex-start; text-align: left; }

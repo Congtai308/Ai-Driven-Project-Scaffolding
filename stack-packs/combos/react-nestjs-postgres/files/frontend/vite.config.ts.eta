@@ -6,5 +6,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { dedupe: ['react', 'react-dom'] },
+  // .env nằm ở gốc khung (dùng chung với backend): không có dòng này thì VITE_API_URL rỗng, frontend gọi nhầm vào Vite (L-11).
+  envDir: '..',
   server: { port: <%= it.pack.ports.frontend %>, strictPort: true },
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DashboardView, StoryView } from './dashboard.js';
 import { KnowledgeSystem } from './knowledge.js';
 import { GithubView } from './github.js';
 import { EnvReport } from './env.js';
@@ -6,7 +7,7 @@ import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
-import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, Proposal, QualityReview, ScaffoldReport, G3Report } from './artifacts.js';
+import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, Proposal, QualityReview, ScaffoldReport, G3Report, BuildPartResult, BuildRequest } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11']);
@@ -58,6 +59,14 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m2.confirm'), features: z.array(Feature).min(1), answers: z.record(z.string(), z.string()), stackLocked: z.literal(true) }),
   /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
   z.object({ type: z.literal('design.approve') }),
+  /** M8: chọn dự án xem trên Dashboard (null = tất cả). */
+  z.object({ type: z.literal('dashboard.select'), id: z.string().nullable() }),
+  /** M4: Build đủ chức năng (UC-19), lần lượt (mặc định) hoặc song song bằng git worktree. */
+  z.object({ type: z.literal('build.start'), mode: z.enum(['sequential', 'parallel']) }),
+  /** M4: xác nhận dựng lại khung dù đã build (ghi đè code đã build, spec mục 7.2). */
+  z.object({ type: z.literal('build.rescaffold') }),
+  /** M4: bật DB, chạy web, chờ health rồi mở trình duyệt. */
+  z.object({ type: z.literal('build.openWebsite') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
   /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
@@ -93,6 +102,10 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ai.status'), status: AiStatus }),
   z.object({ type: z.literal('projects.list'), projects: z.array(ProjectSummary) }),
   z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
+  /** M8 Dashboard: chỉ số thật của các dự án trên máy. */
+  z.object({ type: z.literal('dashboard.state'), view: DashboardView }),
+  /** M6 Story: dòng thời gian của dự án đang mở (null = chưa chọn dự án). */
+  z.object({ type: z.literal('story.state'), view: StoryView.nullable() }),
   z.object({ type: z.literal('m1.state'), state: z.lazy(() => NewProjectState) }),
   z.object({ type: z.literal('error'), message: z.string() }),
   /** M10: loại có sẵn, loại của tôi, loại vừa thêm/lưu để chọn, lỗi kiểm cấu trúc. */
@@ -162,6 +175,8 @@ export const ProjectView = z.object({
   scaffold: ScaffoldReport.nullable(),
   /** G3 chạy thật trên khung (design/g3.json); chưa chạy thì không có. */
   g3: G3Report.nullable().optional(),
+  /** Build Agent: yêu cầu build (input/build.json), kết quả từng phần (modules/<phần>/module.json), số worker của M1. */
+  build: z.object({ request: BuildRequest.nullable(), parts: z.array(BuildPartResult), workers: z.number().int().min(1) }).optional(),
   /** Yêu cầu Agent Trích xuất đọc từ tài liệu (đầu vào "Từ tài liệu yêu cầu"). */
   extracted: Extracted.nullable().optional(),
   /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */

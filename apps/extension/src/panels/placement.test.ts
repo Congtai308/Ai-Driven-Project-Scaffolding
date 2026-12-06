@@ -25,6 +25,11 @@ describe('renderHtml', () => {
     expect(html).toContain("script-src 'nonce-N0nce'");
     expect(html).toContain('<script nonce="N0nce" src="vscode-webview://abc/webview.js">');
   });
+  it('logo AIPSO từ thư mục media của extension (thanh bên, đầu trang)', () => {
+    const withMark = renderHtml({ cspSource: 'vscode-webview://abc', nonce: 'N', scriptUri: 's', styleUri: 'c', screen: 'sidebar', markUri: 'vscode-webview://abc/media/aipso-mark.png' });
+    expect(withMark).toContain('data-mark="vscode-webview://abc/media/aipso-mark.png"');
+    expect(html).not.toContain('data-mark');
+  });
   it('không tải gì từ mạng', () => {
     expect(html).not.toMatch(/https?:\/\//);
   });
@@ -59,6 +64,8 @@ function deps(trusted = true) {
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },
     openResult: (t) => { calls.push(`result:${t}`); },
+    dashboard: (id) => { calls.push(`dash:${id ?? 'all'}`); },
+    build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
   return { d, calls };
@@ -178,5 +185,30 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'ui.choose', direction: '../../etc' }, d);
     await routeMessage({ type: 'ui.request', text: '  ' }, d);
     expect(calls.every((c) => c.startsWith('log:'))).toBe(true);
+  });
+});
+
+describe('M4: Build đủ chức năng', () => {
+  it('bắt đầu build (lần lượt/song song) và dựng lại khung cần Workspace Trust; Mở website cũng vậy', async () => {
+    const ok = deps(true);
+    await routeMessage({ type: 'build.start', mode: 'parallel' }, ok.d);
+    await routeMessage({ type: 'build.start', mode: 'sequential' }, ok.d);
+    await routeMessage({ type: 'build.rescaffold' }, ok.d);
+    await routeMessage({ type: 'build.openWebsite' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite']);
+    const no = deps(false);
+    await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
+    await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(4);
+  });
+});
+
+describe('M8: Dashboard', () => {
+  it('chọn dự án (hoặc tất cả) không cần Workspace Trust', async () => {
+    const { d, calls } = deps(false);
+    await routeMessage({ type: 'dashboard.select', id: 'abc' }, d);
+    await routeMessage({ type: 'dashboard.select', id: null }, d);
+    expect(calls).toEqual(['dash:abc', 'dash:all']);
   });
 });

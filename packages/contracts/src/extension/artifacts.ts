@@ -332,6 +332,59 @@ export const G3Report = z.object({
 });
 export type G3Report = z.infer<typeof G3Report>;
 
+/* ------------------------------------------------------------ Build Agent (UC-19, FR-13, FR-20) */
+
+/** input/build.json: người dùng bấm "Build đủ chức năng" (M4) hoặc bật "Xong khung thì build luôn" (M1). */
+export const BuildRequest = z.object({
+  mode: z.enum(['sequential', 'parallel']),
+  workers: z.number().int().min(1).max(6),
+  requestedAt: z.iso.datetime(),
+  /** Người dùng xác nhận dựng lại khung khi đã build (ghi đè code đã build). */
+  rescaffoldOk: z.boolean().default(false),
+});
+export type BuildRequest = z.infer<typeof BuildRequest>;
+
+/** Cổng G4 sau mỗi phần build: lint, typecheck, build, test; tích hợp thêm health + docs/HDSD.md đủ mục. */
+export const G4Report = z.object({ passed: z.boolean(), steps: z.array(G3Step), hdsdMissing: z.array(z.string()) });
+export type G4Report = z.infer<typeof G4Report>;
+
+/** Kết quả một phần build (nền tảng, một module, tích hợp): modules/<phần>/module.json. */
+export const BuildPartResult = z.object({
+  part: z.string().min(1),
+  tasks: z.array(z.string()),
+  commit: z.string().min(1),
+  rounds: z.number().int().nonnegative(),
+  g4: G4Report,
+  mode: z.enum(['sequential', 'parallel']),
+  branch: z.string().nullable(),
+  /** File Agent sửa ngoài vùng sở hữu hoặc bị cấm, đã hoàn tác. */
+  reverted: z.array(z.string()),
+  assumptions: z.array(z.string()),
+  tokensIn: z.number().int().nonnegative(),
+  tokensOut: z.number().int().nonnegative(),
+});
+export type BuildPartResult = z.infer<typeof BuildPartResult>;
+
+/** design/build-preflight.json: điều kiện trước khi build (FR-41). */
+export const BuildPreflight = z.object({ ok: z.literal(true), gitInitialized: z.boolean(), freeDiskGb: z.number(), freeRamGb: z.number() });
+export type BuildPreflight = z.infer<typeof BuildPreflight>;
+
+/** modules/<phần>/progress.json: phần đang dở để chạy tiếp đúng phiên Claude Code. */
+export const BuildProgress = z.object({
+  sessionId: z.string().nullable(),
+  base: z.string().min(1),
+  round: z.number().int().nonnegative(),
+  worktree: z.string().nullable(),
+  branch: z.string().nullable(),
+  stash: z.string().nullable(),
+  /** Giả định worker báo (song song: ghi vào DECISIONS.md sau khi ghép, kể cả khi chạy tiếp thẳng vào bước ghép). */
+  assumptions: z.array(z.string()).default([]),
+});
+export type BuildProgress = z.infer<typeof BuildProgress>;
+
+/** Kết quả phần build trong .aipso/: '_foundation', '_integration' hoặc mã module. */
+export const buildPartPath = (part: string) => `modules/${part}/module.json`;
+
 /** input/approvals.json: điểm duyệt ở chế độ "Có điểm duyệt" (FR-42). */
 export const Approvals = z.object({
   design: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional(),
@@ -361,6 +414,7 @@ export const ARTIFACT_PATHS = {
   designApproval: 'design/approval.json',
   scaffold: 'design/scaffold.json',
   g3: 'design/g3.json',
+  buildPreflight: 'design/build-preflight.json',
   approvals: 'input/approvals.json',
 } as const;
 

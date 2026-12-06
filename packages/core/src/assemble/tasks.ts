@@ -1,25 +1,31 @@
-import type { Blueprint, Module } from '@aipco/blueprint';
+import type { Blueprint, Module, Page } from '@aipco/blueprint';
 import type { ComposedPack } from '../packs';
 import { pageAnchor } from '../render/docs';
 import { anchor, grepTag, uniq } from '../util';
+import { feZone, moduleLayout, pagesOf } from './modules';
 
 export interface Task {
   id: string;
   key: string;
-  phase: 'Nền tảng' | 'Backend' | 'Frontend' | 'Tích hợp' | 'Hoàn thiện';
-  /** Làn chạy song song: main = agent chính; backend/frontend = subagent (.claude/agents) */
-  lane: 'main' | 'backend' | 'frontend';
+  phase: 'Nền tảng' | 'Module' | 'Tích hợp';
   title: string;
   deps: string[];
   scopes: string[];
   read: string[];
-  skill?: string;
+  skills: string[];
   done: string[];
   verify: string;
-  milestone?: 'backend' | 'frontend';
+  /** Thư mục sở hữu của task module (glob); rỗng = không giới hạn ngoài danh sách cấm chung. */
+  zone: string[];
 }
 
-/** Prompt Fragment: mỗi phần của blueprint đóng góp task; Assembler sắp theo phụ thuộc (PROMPT-ASSEMBLY.md). */
+/** Mục bắt buộc của docs/HDSD.md (task tích hợp viết, G4 kiểm). */
+export const HDSD_SECTIONS = ['Cài đặt', 'Tài khoản dùng thử', 'Chức năng', 'Câu hỏi thường gặp'] as const;
+
+/**
+ * Prompt Fragment theo module (PROMPT-ASSEMBLY.md, R-SPEED): nền tảng T01–T03 → mỗi module một task làm cả BE và FE
+ * trong vùng sở hữu, theo thứ tự phụ thuộc → tích hợp + HDSD. Cách chia lấy từ moduleLayout (dùng chung với Build Agent).
+ */
 export function buildTasks(bp: Blueprint, pack: ComposedPack): Task[] {
   const tasks: Omit<Task, 'id'>[] = [];
   const allScopes = bp.requirements.map((r) => r.id);
@@ -27,12 +33,43 @@ export function buildTasks(bp: Blueprint, pack: ComposedPack): Task[] {
     const r = bp.requirements.find((x) => x.id === id);
     return r ? `docs/REQUIREMENTS.md#${anchor(`${r.id} – ${r.title}`)}` : 'docs/REQUIREMENTS.md';
   };
+  const layout = moduleLayout(bp);
+  const hasTests = bp.tests.length > 0;
+  const scaffolded = Boolean(pack.scaffold);
+  const withAttached = (m: Module) => [m, ...(layout.attach.get(m.id) ?? [])];
+  // Mỗi scope gán test API cho phần CUỐI (theo thứ tự) có scope đó; SEC chạm mọi module → chạy ở tích hợp.
+  const apiScopes = new Set(bp.tests.filter((t) => t.level !== 'e2e' && t.scope !== 'SEC').map((t) => t.scope));
+  const pagesFor = (id: string | null) => [...(id === null ? bp.pages.filter((p) => p.group === 'core') : []), ...pagesOf(bp, layout, id)];
+  const scopesOf = (mods: Module[], pages: Page[]) => uniq([...mods.flatMap((m) => m.requirements), ...pages.flatMap((p) => p.requirements)]);
+  const lastOf = new Map<string, string>();
+  const auth = layout.auth;
+  for (const s of scopesOf(auth ? withAttached(auth) : [], pagesFor(null))) lastOf.set(s, 'auth');
+  for (const m of layout.ordered) for (const s of scopesOf(withAttached(m), pagesFor(m.id))) lastOf.set(s, `mod:${m.id}`);
+  const apiGrep = (key: string, scopes: string[]) => scopes.filter((s) => lastOf.get(s) === key && apiScopes.has(s));
+
+  const beDone = (mods: Module[]) => {
+    const eps = bp.endpoints.filter((e) => mods.some((m) => m.id === e.module));
+    return [
+      ...(eps.length ? [`Endpoint: ${eps.map((e) => `\`${e.method} ${e.path}\``).join(', ')}`] : []),
+      ...mods.filter((m) => m.internal).map((x) => `Module nội bộ \`${x.id}\`: ${x.responsibility}`),
+      ...mods.flatMap((m) => m.transactions).map((t) => `Transaction: ${t}`),
+      'Mọi lỗi trong API.md đúng mã + nguyên văn; unit test service cho mỗi edge case',
+    ];
+  };
+  const feDone = (pages: Page[]) => {
+    const apis = uniq(pages.flatMap((p) => p.apis));
+    return [
+      ...pages.map((p) => `\`${p.route}\` – ${p.name}: đủ testid, thông báo nguyên văn, 4 trạng thái`),
+      ...(apis.length ? [`Gọi API đúng hợp đồng: ${apis.map((a) => `\`${a}\``).join(', ')}`] : []),
+    ];
+  };
+  const zoneOf = (mods: Module[], id: string | null) => [...mods.map((m) => `backend/src/modules/${m.id}/**`), ...feZone(bp, layout, id, mods[0]?.id ?? null)];
+  const moduleVerify = (grep: string[]) => `${pack.taskCommands.beModule} && ${pack.taskCommands.feShell}${grep.length ? ` && npx playwright test acceptance/api --grep "${grepTag(grep)}"` : ''}`;
 
   /* ---------------- Nền tảng */
-  const scaffolded = Boolean(pack.scaffold);
   tasks.push({
-    key: 'init', phase: 'Nền tảng', lane: 'main', title: scaffolded ? 'Cài và kiểm khung có sẵn' : 'Khởi tạo monorepo', deps: [], scopes: [],
-    read: ['docs/STRUCTURE.md', 'docs/STACK.md', 'rules/general.md'],
+    key: 'init', phase: 'Nền tảng', title: scaffolded ? 'Cài và kiểm khung có sẵn' : 'Khởi tạo monorepo', deps: [], scopes: [],
+    read: ['docs/STRUCTURE.md', 'docs/STACK.md', 'rules/general.md'], skills: [],
     done: scaffolded
       ? [
         '`npm install` thành công (không `--force` / `--legacy-peer-deps`); không đổi phiên bản trong các `package.json`',
@@ -50,83 +87,42 @@ export function buildTasks(bp: Blueprint, pack: ComposedPack): Task[] {
         'Commit lockfile ngay sau task này',
       ],
     verify: pack.taskCommands.init,
+    zone: [],
   });
   tasks.push({
-    key: 'schema', phase: 'Nền tảng', lane: 'main', title: scaffolded ? 'Migration đầu tiên' : 'Schema + migration', deps: ['init'], scopes: allScopes,
-    read: [`docs/DATABASE.md#${anchor('2. Bảng')}`, 'rules/database.md', `docs/STACK.md#${anchor('Lưu ý phiên bản (đúng / sai)')}`],
+    key: 'data', phase: 'Nền tảng', title: scaffolded ? 'Migration đầu tiên + seed' : 'Schema + migration + seed', deps: ['init'], scopes: allScopes,
+    read: [
+      `docs/DATABASE.md#${anchor('2. Bảng')}`,
+      `docs/DATABASE.md#${anchor('4. Seed (BẮT BUỘC đúng – test nghiệm thu phụ thuộc)')}`,
+      'rules/database.md',
+      `docs/STACK.md#${anchor('Lưu ý phiên bản (đúng / sai)')}`,
+    ],
+    skills: [],
     done: [
       `Đủ ${bp.entities.length} model (${bp.entities.map((e) => e.name).join(', ')}) và ${bp.enums.length} enum đúng tuyệt đối DATABASE.md`,
       ...(pack.taskHints.schema ? [pack.taskHints.schema] : []),
       'Migration đầu tiên tạo được',
-    ],
-    verify: pack.taskCommands.schema,
-  });
-  tasks.push({
-    key: 'seed', phase: 'Nền tảng', lane: 'main', title: 'Seed + db:reset + db:reseed', deps: ['schema'], scopes: [],
-    read: [`docs/DATABASE.md#${anchor('4. Seed (BẮT BUỘC đúng – test nghiệm thu phụ thuộc)')}`],
-    done: [
-      'Seed đúng tuyệt đối mục Seed (cả id)',
+      'Seed đúng tuyệt đối mục Seed (cả id), có dữ liệu mẫu để dùng thử',
       ...(pack.taskHints.seed ? [pack.taskHints.seed] : []),
       'Có cả `db:reset` và `db:reseed`; chạy lại nhiều lần ra cùng dữ liệu, cùng id. **Không tự chạy `db:reset`** (Prisma chặn AI agent; không điền hộ sự đồng ý) – kiểm bằng `db:migrate` + `db:reseed`',
     ],
-    verify: pack.taskCommands.seed,
+    verify: `${pack.taskCommands.schema} && ${pack.taskCommands.seed}`,
+    zone: [],
   });
-
-  /* ---------------- Backend: sắp module theo dependsOn */
-  const publicModules = bp.modules.filter((m) => !m.internal && bp.endpoints.some((e) => e.module === m.id));
-  const internal = bp.modules.filter((m) => m.internal);
-  const ordered = topoModules(publicModules, bp.modules);
-  const attach = new Map<string, Module[]>();
-  for (const im of internal) {
-    const host = ordered.find((m) => m.dependsOn.includes(im.id)) ?? ordered.find((m) => m.entities.some((e) => im.entities.includes(e))) ?? ordered[0]!;
-    attach.set(host.id, [...(attach.get(host.id) ?? []), im]);
-  }
-  // mỗi scope gán test API cho module CUỐI (theo thứ tự) có scope đó
-  const lastModuleOf = new Map<string, string>();
-  for (const m of ordered) for (const s of m.requirements) lastModuleOf.set(s, m.id);
-  // SEC chạm mọi module → chỉ chạy ở mốc backend
-  const apiScopes = new Set(bp.tests.filter((t) => t.level !== 'e2e' && t.scope !== 'SEC').map((t) => t.scope));
-
-  for (const m of ordered) {
-    const eps = bp.endpoints.filter((e) => e.module === m.id);
-    const extra = attach.get(m.id) ?? [];
-    const myScopes = uniq([...m.requirements, ...extra.flatMap((x) => x.requirements)]).filter((s) => lastModuleOf.get(s) === m.id && apiScopes.has(s));
-    const deps = uniq(['seed', ...m.dependsOn.filter((d) => publicModules.some((p) => p.id === d)).map((d) => `be:${d}`)]);
-    const isAuth = m.id === bp.auth.loginEndpoint.split('/')[1];
-    tasks.push({
-      key: `be:${m.id}`, phase: 'Backend', lane: 'backend',
-      title: `Module ${m.id}${extra.length ? ` (+ ${extra.map((x) => x.id).join(', ')})` : ''}`,
-      deps, scopes: uniq([...m.requirements, ...extra.flatMap((x) => x.requirements)]),
-      read: uniq([
-        `docs/API.md#${anchor(m.id)}`,
-        ...m.requirements.filter((r) => r !== 'SEC').map(reqAnchor),
-        'rules/backend.md',
-        ...(isAuth || m.requirements.includes('SEC') ? ['rules/security.md'] : []),
-      ]),
-      skill: isAuth ? 'auth-jwt' : 'crud-module',
-      done: [
-        `Endpoint: ${eps.map((e) => `\`${e.method} ${e.path}\``).join(', ')}`,
-        ...extra.map((x) => `Module nội bộ \`${x.id}\`: ${x.responsibility}`),
-        ...[...m.transactions, ...extra.flatMap((x) => x.transactions)].map((t) => `Transaction: ${t}`),
-        'Mọi lỗi trong API.md đúng mã + nguyên văn; unit test service cho mỗi edge case',
-      ],
-      verify: myScopes.length
-        ? `${pack.taskCommands.beModule} && npx playwright test acceptance/api acceptance/security --grep "${grepTag(myScopes)}"`
-        : pack.taskCommands.beModule,
-    });
-  }
-  const lastBe = tasks[tasks.length - 1]!;
-  lastBe.milestone = 'backend';
-  const hasTests = bp.tests.length > 0;
-  if (hasTests) lastBe.verify = `${pack.taskCommands.beModule} && npx playwright test acceptance/api acceptance/security`;
-
-  /* ---------------- Frontend */
-    const core = bp.pages.filter((p) => p.group === 'core');
+  const core = bp.pages.filter((p) => p.group === 'core');
+  const authMods = auth ? withAttached(auth) : [];
+  const authScopes = scopesOf(authMods, pagesFor(null));
   tasks.push({
-    key: 'fe:shell', phase: 'Frontend', lane: 'frontend', title: 'Khung frontend', deps: ['seed'], scopes: [],
-    read: ['docs/DESIGN.md', `docs/FRONTEND.md#${anchor('1. Thành phần chung')}`, `docs/FRONTEND.md#${anchor('2. Route')}`, 'rules/frontend.md'],
-    skill: 'frontend-page',
+    key: 'auth', phase: 'Nền tảng', title: auth ? `Đăng nhập (module ${auth.id}) + khung frontend` : 'Khung frontend', deps: ['data'],
+    scopes: authScopes,
+    read: uniq([
+      ...(auth ? [`docs/API.md#${anchor(auth.id)}`, ...auth.requirements.filter((r) => r !== 'SEC').map(reqAnchor), 'rules/backend.md', 'rules/security.md'] : []),
+      'docs/DESIGN.md', `docs/FRONTEND.md#${anchor('1. Thành phần chung')}`, `docs/FRONTEND.md#${anchor('2. Route')}`, 'rules/frontend.md',
+      ...pagesOf(bp, layout, null).map((p) => `docs/FRONTEND.md#${pageAnchor(p)}`),
+    ]),
+    skills: [...(auth ? ['auth-jwt'] : []), 'frontend-page'],
     done: [
+      ...(auth ? beDone(authMods) : []),
       'Token `@theme` theo DESIGN.md; đủ component `ui/` trong DESIGN.md mục 3; layout shop/admin/auth',
       'Header + toast + hộp xác nhận + EmptyState đúng testid ở FRONTEND.md mục 1',
       ...(scaffolded
@@ -139,89 +135,59 @@ export function buildTasks(bp: Blueprint, pack: ComposedPack): Task[] {
           'Client API + interceptor refresh; `formatVND`, `formatDate`',
         ]),
       ...core.map((p) => `Trang \`${p.route}\`: ${p.name}`),
+      ...feDone(pagesOf(bp, layout, null)),
+      'Thành phần dùng chung (`components/`, `lib/`, `auth/`) làm xong ở task này: task module sau chỉ dùng lại, không sửa',
     ],
-    verify: pack.taskCommands.feShell,
+    verify: moduleVerify(apiGrep('auth', authScopes)),
+    zone: zoneOf(authMods, null),
   });
-  const groups = uniq(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group));
-  const e2eScopes = new Set(bp.tests.filter((t) => t.level === 'e2e').map((t) => t.scope));
-  const feKeys: string[] = [];
-  const integration: Array<{ g: string; scopes: string[]; beDeps: string[] }> = [];
-  // Nhóm trang lớn tách thành phần ≤ 3 trang để mỗi task vừa một lượt làm việc
-  const chunks: Array<{ g: string; key: string; pages: typeof bp.pages }> = [];
-  for (const g of groups) {
-    const all = bp.pages.filter((p) => p.group === g);
-    const n = Math.ceil(all.length / 3);
-    if (all.length <= 4) chunks.push({ g, key: g, pages: all });
-    else for (let i = 0; i < n; i++) chunks.push({ g: `${g} (${i + 1}/${n})`, key: `${g}-${i + 1}`, pages: all.slice(i * 3, i * 3 + 3) });
-  }
-  const lastChunkOf = new Map<string, string>();
-  for (const c of chunks) for (const p of c.pages) for (const s of p.requirements) lastChunkOf.set(s, c.key);
-  for (const { g, key, pages } of chunks) {
-    const beDeps = uniq(pages.flatMap((p) => p.apis).map((a) => bp.endpoints.find((e) => e.id === a)?.module).filter((x): x is string => !!x)).filter((mod) => publicModules.some((m) => m.id === mod)).map((mod) => `be:${mod}`);
-    const scopes = uniq(pages.flatMap((p) => p.requirements));
-    const mine = scopes.filter((s) => lastChunkOf.get(s) === key && e2eScopes.has(s));
-    integration.push({ g, scopes: mine, beDeps });
-    // Làn frontend chỉ code theo hợp đồng docs/API.md – không cần backend chạy; e2e chạy ở task Tích hợp
+
+  /* ---------------- Module: mỗi module một task, BE + FE trong vùng sở hữu */
+  const ids = new Set(layout.ordered.map((m) => m.id));
+  for (const m of layout.ordered) {
+    const mods = withAttached(m);
+    const pages = pagesOf(bp, layout, m.id);
+    const scopes = scopesOf(mods, pages);
+    const extra = mods.slice(1);
     tasks.push({
-      key: `fe:${key}`, phase: 'Frontend', lane: 'frontend', title: `Nhóm trang ${g}: ${pages.map((p) => p.route).join(', ')}`,
-      deps: ['fe:shell'], scopes,
-      read: pages.map((p) => `docs/FRONTEND.md#${pageAnchor(p)}`),
-      skill: 'frontend-page',
-      done: [
-        ...pages.map((p) => `\`${p.route}\` – ${p.name}: đủ testid, thông báo nguyên văn, 4 trạng thái`),
-        `Gọi API đúng hợp đồng: ${uniq(pages.flatMap((p) => p.apis)).map((a) => `\`${a}\``).join(', ')}`,
-      ],
-      verify: pack.taskCommands.feShell,
+      key: `mod:${m.id}`, phase: 'Module',
+      title: `Module ${m.id}${extra.length ? ` (+ ${extra.map((x) => x.id).join(', ')})` : ''}${pages.length ? ` · ${pages.length} trang` : ''}`,
+      deps: uniq(['auth', ...m.dependsOn.filter((d) => ids.has(d)).map((d) => `mod:${d}`)]),
+      scopes,
+      read: uniq([
+        `docs/API.md#${anchor(m.id)}`,
+        ...m.requirements.filter((r) => r !== 'SEC').map(reqAnchor),
+        'rules/backend.md',
+        ...(m.requirements.includes('SEC') ? ['rules/security.md'] : []),
+        ...(pages.length ? ['rules/frontend.md', ...pages.map((p) => `docs/FRONTEND.md#${pageAnchor(p)}`)] : []),
+      ]),
+      skills: ['crud-module', ...(pages.length ? ['frontend-page'] : [])],
+      done: [...beDone(mods), ...feDone(pages)],
+      verify: moduleVerify(apiGrep(`mod:${m.id}`, scopes)),
+      zone: zoneOf(mods, m.id),
     });
-    feKeys.push(`fe:${key}`);
   }
-  const lastFe = tasks[tasks.length - 1]!;
-  lastFe.milestone = 'frontend';
 
-  /* ---------------- Tích hợp: ghép FE + BE, chạy e2e theo nhóm trang */
+  /* ---------------- Tích hợp: chạy web, e2e, HDSD, nghiệm thu cuối */
   tasks.push({
-    key: 'integrate', phase: 'Tích hợp', lane: 'main', title: 'Ghép frontend + backend, chạy e2e', deps: uniq([...ordered.map((m) => `be:${m.id}`), ...feKeys]),
-    scopes: uniq(integration.flatMap((x) => x.scopes)),
-    read: ['docs/TESTING.md', 'rules/testing.md'], skill: 'run-acceptance',
-    done: hasTests
-      ? [
-        ...integration.filter((x) => x.scopes.length).map((x) => `Nhóm \`${x.g}\`: \`npx playwright test acceptance/e2e --grep "${grepTag(x.scopes)}"\` pass`),
-        'Test fail → sửa code FE/BE (không sửa test); lỗi do lệch hợp đồng → sửa phía sai so với docs/API.md',
-      ]
-      : [
-        '`npm run dev:all` chạy được; mọi trang trong FRONTEND.md mở được và gọi đúng API (không lỗi console, không 404/500)',
-        'Lỗi do lệch hợp đồng → sửa phía sai so với docs/API.md',
-      ],
-    verify: hasTests ? `${pack.taskCommands.feShell} && npx playwright test acceptance/e2e` : `${pack.taskCommands.feShell} && npm run build`,
-  });
-
-  /* ---------------- Hoàn thiện */
-  tasks.push({
-    key: 'final', phase: 'Hoàn thiện', lane: 'main', title: 'Nghiệm thu cuối', deps: tasks.map((t) => t.key), scopes: [...allScopes, 'SEC'],
-    read: ['PROMPT.md', 'DECISIONS.md'], skill: 'run-acceptance',
-    done: ['Definition of Done trong `PROMPT.md` đạt hết', 'Xử lý xong mọi `BLOCKED`', 'README chạy đúng từ đầu trên DB trống'],
+    key: 'final', phase: 'Tích hợp', title: 'Tích hợp, hướng dẫn sử dụng, nghiệm thu cuối', deps: [], scopes: [...allScopes, 'SEC'],
+    read: ['docs/TESTING.md', 'rules/testing.md', 'PROMPT.md', 'DECISIONS.md'], skills: ['run-acceptance'],
+    done: [
+      `\`npm run dev:all\` chạy được; luồng chính theo FRONTEND.md đi được từ trang chủ (không lỗi console, không 404/500)`,
+      ...(hasTests
+        ? [
+          '`npx playwright test acceptance/e2e` và `npx playwright test acceptance/security` pass; test fail → sửa code FE/BE (không sửa test)',
+        ]
+        : ['Lỗi do lệch hợp đồng → sửa phía sai so với docs/API.md']),
+      `\`docs/HDSD.md\` (file duy nhất trong docs/ được tạo): mục ${HDSD_SECTIONS.map((s) => `"${s}"`).join(', ')} (tài khoản lấy từ seed, mỗi chức năng một mục)`,
+      'Cập nhật `PROCESS.md` (nếu đổi cách làm), `HISTORY.md`, `DECISIONS.md`; xử lý xong mọi `BLOCKED`',
+      'Definition of Done trong `PROMPT.md` đạt hết; README chạy đúng từ đầu trên DB trống',
+    ],
     verify: `npm run lint && npm run typecheck && npm run build && npm run test${hasTests ? ' && npm run acceptance' : ''}`,
+    zone: [],
   });
 
-  // đánh số theo thứ tự (đã là thứ tự topo)
+  // Đánh số theo thứ tự (đã là thứ tự phụ thuộc). Task cuối phụ thuộc tất cả task trước (ghi "tất cả task trước").
   const idOf = new Map(tasks.map((t, i) => [t.key, `T${String(i + 1).padStart(2, '0')}`]));
-  return tasks.map((t) => ({ ...t, id: idOf.get(t.key)!, deps: t.key === 'final' ? [] : t.deps.map((d) => idOf.get(d)!).filter(Boolean) }));
-}
-
-function topoModules(mods: Module[], all: Module[]): Module[] {
-  const ids = new Set(mods.map((m) => m.id));
-  const out: Module[] = [];
-  const seen = new Set<string>();
-  const visit = (m: Module, stack: string[]) => {
-    if (seen.has(m.id)) return;
-    if (stack.includes(m.id)) throw new Error(`Phụ thuộc vòng giữa module: ${[...stack, m.id].join(' → ')}`);
-    for (const d of m.dependsOn) {
-      const dep = all.find((x) => x.id === d);
-      if (dep && ids.has(dep.id)) visit(dep, [...stack, m.id]);
-    }
-    seen.add(m.id);
-    out.push(m);
-  };
-  for (const m of mods) visit(m, []);
-  return out;
+  return tasks.map((t) => ({ ...t, id: idOf.get(t.key)!, deps: t.deps.map((d) => idOf.get(d)!).filter(Boolean) }));
 }

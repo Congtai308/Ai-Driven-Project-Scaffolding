@@ -166,3 +166,52 @@ describe('G3 chạy thật trong runner (UC-18, UC-24)', () => {
     expect(typeof rt.shell.run).toBe('function');
   });
 });
+
+describe('startRun: bước build (pha 2)', () => {
+  const Data = z.object({ v: z.number() });
+  const scaffoldStub = (): TeamTask => ({ id: 'scaffold', agent: 'scaffold', step: 'scaffold', inputs: [], output: { kind: 'scaffold', path: 'design/scaffold.json', schema: Data }, run: async () => ({ v: 1 }) }) as TeamTask;
+  const buildStub = (ran: string[]): TeamTask => ({ id: 'build-foundation', agent: 'build', step: 'build', inputs: ['scaffold'], output: { kind: 'build:foundation', path: 'modules/_foundation/module.json', schema: Data }, run: async () => { ran.push('build'); return { v: 2 }; } }) as TeamTask;
+  const events = (sent: RunnerMessage[]) => sent.filter((m): m is Extract<RunnerMessage, { type: 'event' }> => m.type === 'event').map((m) => m.event);
+
+  it('có input/build.json song song: sau khung chạy pha 2 tới build, số việc cùng lúc = số worker', async () => {
+    await mkdir(join(dir, '.aipso', 'input'), { recursive: true });
+    await writeFile(join(dir, '.aipso', 'input', 'build.json'), JSON.stringify({ mode: 'parallel', workers: 3, requestedAt: '2026-12-06T00:00:00.000Z' }));
+    const ran: string[] = [];
+    const sent: RunnerMessage[] = [];
+    await startRun(cmd(), { send: (m) => sent.push(m), control: { paused: false }, tasks: [scaffoldStub()], buildTasks: () => [buildStub(ran)] });
+    expect(ran).toEqual(['build']);
+    const ev = events(sent);
+    expect(ev.filter((e) => e.kind === 'run.start').map((e) => (e as { untilStep: string }).untilStep)).toEqual(['scaffold', 'build']);
+    expect(ev.filter((e) => e.kind === 'plan').map((e) => (e as { concurrency: number }).concurrency).at(-1)).toBe(3);
+    const project = JSON.parse(await readFile(join(dir, '.aipso', 'project.json'), 'utf8'));
+    expect(project.steps.build).toBe('done');
+    expect(sent.at(-1)).toEqual({ type: 'done', status: 'done' });
+  });
+
+  it('không yêu cầu build: chỉ một pha, dừng ở khung', async () => {
+    const ran: string[] = [];
+    const sent: RunnerMessage[] = [];
+    await startRun(cmd(), { send: (m) => sent.push(m), control: { paused: false }, tasks: [scaffoldStub()], buildTasks: () => [buildStub(ran)] });
+    expect(ran).toEqual([]);
+    expect(events(sent).filter((e) => e.kind === 'run.start')).toHaveLength(1);
+  });
+
+  it('runtime của Build Agent: khung, model build, model mạnh nhất khi leo thang', async () => {
+    const { buildRuntimeFor } = await import('./child.js');
+    const models = { ...MODEL_PRESETS.balanced, build: 'claude-sonnet-5-5' };
+    const rt = buildRuntimeFor('D:/du an/quancafe', 'D:/du an/quancafe/.aipso', 'D:/du an/quancafe/quan-ca-phe', { mode: 'subscription', models, cacheDir: 'D:/cache' });
+    expect(rt.khungDir).toBe('D:/du an/quancafe/quan-ca-phe');
+    expect(rt.model).toBe('claude-sonnet-5-5');
+    expect(rt.strongerModel).toBe(MODEL_PRESETS.strongest.build);
+  });
+});
+
+describe('ngân sách pha 2 (build) là phần còn lại sau pha 1', () => {
+  it('trừ token đã dùng và thời gian đã chạy; không đặt thì vẫn không giới hạn', async () => {
+    const { remainingBudget } = await import('./child.js');
+    expect(remainingBudget({ maxTokens: 1000, maxMs: 60_000, maxAttemptsPerTask: 4 }, 300, 20_000)).toEqual({ maxTokens: 700, maxMs: 40_000, maxAttemptsPerTask: 4 });
+    expect(remainingBudget({ maxTokens: 100 }, 300, 0)).toEqual({ maxTokens: 0 });
+    expect(remainingBudget(undefined, 300, 10)).toBeUndefined();
+    expect(remainingBudget({ maxAttemptsPerTask: 4 }, 300, 10)).toEqual({ maxAttemptsPerTask: 4 });
+  });
+});

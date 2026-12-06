@@ -114,7 +114,7 @@ function agentRow(r: AgentRow): string {
   let line: string;
   if (running) {
     const [id, t] = running;
-    line = `${t.state === 'retrying' ? 'Làm lại' : 'Đang làm'} <code>${esc(id)}</code>${t.attempt > 1 ? ` · lần ${t.attempt}` : ''}${all > 1 ? ` · ${done}/${all} việc xong` : ''}`;
+    line = `${t.state === 'retrying' ? 'Làm lại' : 'Đang làm'} <code>${esc(id)}</code>${t.attempt > 1 ? ` · lần ${t.attempt}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}${all > 1 ? ` · ${done}/${all} việc xong` : ''}`;
   } else if (failed) line = `<span class="neg">Lỗi ở <code>${esc(failed[0])}</code></span>`;
   else if (done === all) line = `Xong · ${all} việc${skipped ? ` · ${skipped} đã có, bỏ qua` : ''}`;
   else line = `Chờ · ${done}/${all} việc xong`;
@@ -223,7 +223,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null): st
     : '';
   const doneNote = s.status === 'done' && view?.scaffold ? '<p class="note ok" role="status">Đã dựng xong khung project. <button type="button" class="cta sm" data-screen="M4">Xem kết quả</button></p>' : '';
   const rows = Object.entries(s.tasks)
-    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td><td>${dash(t.tokensIn)}</td><td>${dash(t.tokensOut)}</td><td>${t.calls ? `${t.cacheHits}/${t.calls}` : '–'}</td></tr>`)
+    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}${t.note ? `<div class="small muted">${esc(t.note)}</div>` : ''}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td><td>${dash(t.tokensIn)}</td><td>${dash(t.tokensOut)}</td><td>${t.calls ? `${t.cacheHits}/${t.calls}` : '–'}</td></tr>`)
     .join('');
   const usage = s.calls
     ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`

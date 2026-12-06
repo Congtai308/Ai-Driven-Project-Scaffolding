@@ -33,7 +33,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Chi phí theo giá LLM_MODELS; chỉ lời gọi qua API key mới tính tiền theo token. null = không tính tiền theo token. */
-function costOf(r: LlmCallRecord): number | null {
+export function costOf(r: LlmCallRecord): number | null {
   if (r.provider !== 'anthropic') return null;
   const m = modelInfo(r.model);
   if (!m) return null;

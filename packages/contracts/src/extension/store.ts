@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GateId, PipelineStep, StepState, StepStates } from './steps.js';
+import { GateId, PipelineStep, StepStates } from './steps.js';
 
 /** Đổi cấu trúc file trong .aipso/ thì tăng số này và viết hàm chuyển dữ liệu. */
 export const STORE_SCHEMA_VERSION = 1;
@@ -80,17 +80,6 @@ export const RunEvent = z.object({
 });
 export type RunEvent = z.infer<typeof RunEvent>;
 
-/** .aipso/modules/<tên>/module.json */
-export const ModuleFile = z.object({
-  name: z.string().min(1),
-  owns: z.array(z.string()),
-  dependsOn: z.array(z.string()),
-  design: StepState,
-  build: StepState,
-  attempts: Int,
-});
-export type ModuleFile = z.infer<typeof ModuleFile>;
-
 /** .aipso/metrics/summary.json */
 export const MetricsSummary = z.object({
   runs: Int,
@@ -109,6 +98,8 @@ export const STORE_PATHS = {
   features: 'input/features.json',
   answers: 'input/answers.json',
   runOptions: 'input/run-options.json',
+  /** Yêu cầu build (BuildRequest). */
+  buildRequest: 'input/build.json',
   /** Hướng giao diện chọn ở M11. */
   uiChoice: 'input/ui-choice.json',
   /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */
@@ -129,6 +120,8 @@ export const STORE_PATHS = {
   calls: (id: string) => `runs/${id}/calls.jsonl`,
   report: (id: string) => `runs/${id}/report.json`,
   module: (name: string) => `modules/${name}/module.json`,
+  /** Phần build đang dở (BuildProgress). */
+  buildProgress: (part: string) => `modules/${part}/progress.json`,
   /** Phiếu (kiểu Ticket trong team.ts). */
   issue: (id: string) => `issues/${id}.json`,
 } as const;

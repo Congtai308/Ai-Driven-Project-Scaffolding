@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   Answers,
@@ -8,6 +8,9 @@ import {
   ArchitectureDoc,
   artifactOf,
   businessTermsOf,
+  BuildPartResult,
+  buildPartPath,
+  BuildRequest,
   changeTicketDetail,
   DomainModel,
   Ticket,
@@ -32,6 +35,19 @@ import { AipsoStore } from '../store/aipso-store.js';
 async function art<T>(store: AipsoStore, rel: string, schema: z.ZodType<T>): Promise<{ hash: string; data: T } | null> {
   const a = await store.readJson(rel, artifactOf(schema)).catch(() => null);
   return a ? { hash: a.meta.hash, data: a.data } : null;
+}
+
+/** Build Agent trên M4: yêu cầu build, kết quả từng phần (nền tảng trước, tích hợp sau cùng), số worker của M1. */
+async function buildView(store: AipsoStore, workers: number): Promise<NonNullable<ProjectView['build']>> {
+  const names = await readdir(join(store.root, 'modules'), { withFileTypes: true }).then((es) => es.filter((e) => e.isDirectory()).map((e) => e.name)).catch(() => []);
+  const parts: BuildPartResult[] = [];
+  for (const n of names) {
+    const r = await art(store, buildPartPath(n), BuildPartResult);
+    if (r) parts.push(r.data);
+  }
+  const rank = (p: string) => (p === '_foundation' ? 0 : p === '_integration' ? 2 : 1);
+  parts.sort((a, b) => rank(a.part) - rank(b.part) || (a.tasks[0] ?? '').localeCompare(b.tasks[0] ?? ''));
+  return { request: await store.readJson(STORE_PATHS.buildRequest, BuildRequest).catch(() => null), parts, workers };
 }
 
 /** Dữ liệu dự án cho M2, M3 (điểm duyệt) và M4; null khi thư mục không có dự án AIPSO. */
@@ -60,6 +76,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     designApproved: !!design && approvals?.design?.hash === design.meta.hash,
     scaffold: (await art(store, ARTIFACT_PATHS.scaffold, ScaffoldReport))?.data ?? null,
     g3: (await art(store, ARTIFACT_PATHS.g3, G3Report))?.data ?? null,
+    build: await buildView(store, run?.workers ?? 3),
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
   };

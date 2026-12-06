@@ -214,3 +214,22 @@ Mộc: jest health 2/2; `/api/health` 200 `{"status":"ok","db":"ok"}`, tắt DB 
 
 **Cùng kiểu, cần để ý.** Nâng phiên bản thư viện có đổi kiểu module (ESM, đuôi `.js`) thì chạy thử `npm test` của khung
 với một test import mã sinh ra, không chỉ test có sẵn.
+
+## L-11 · Web build xong nhưng frontend không gọi được API: Vite không đọc .env gốc (06/12/2026)
+
+**Triệu chứng.** Chạy thật Build Agent trên đề Cà Phê Mộc: mọi phần qua G4 (lint, typecheck, build, test, health có
+PostgreSQL), API `/api/menu` trả đúng dữ liệu seed, nhưng mở `/menu` thì trang lỗi `menu.map is not a function`.
+
+**Nguyên nhân gốc.** `.env` của khung nằm ở gốc (dùng chung backend, frontend), nhưng `frontend/vite.config.ts` do stack
+pack sinh không đặt `envDir`, nên Vite chỉ tìm `.env` trong `frontend/`. `VITE_API_URL` rỗng, axios gọi `/menu` vào
+chính Vite, nhận về `index.html` (chuỗi) thay vì mảng món. Lỗi mẫu của AIPSO, mọi khung đều dính; G4 không bắt được
+vì không mở trang trên trình duyệt (Test Agent đang tắt nên không có e2e).
+
+**Cách sửa.** `envDir: '..'` trong `stack-packs/combos/react-nestjs-postgres/files/frontend/vite.config.ts.eta`.
+Cùng đợt: "Mở website" ở M4 mở `/` nếu đề có, không thì trang công khai đầu tiên (đề Cà Phê Mộc không có `/`).
+
+**Test.** `generate.test.ts` "frontend đọc .env ở gốc khung…"; `build-actions.test.ts` "Mở website mở trang đầu tiên…".
+Vá vào bản chép đã build: `/menu` hiện 5 món từ seed, có giá theo size.
+
+**Cùng kiểu, cần để ý.** G4 đạt không có nghĩa là trang chạy được: biến môi trường của frontend, proxy, đường dẫn API chỉ
+lộ ra khi mở trang. Khi bật lại Test Agent (e2e) thì task tích hợp phải chạy e2e; trước đó, chạy thật nhớ mở từng trang.

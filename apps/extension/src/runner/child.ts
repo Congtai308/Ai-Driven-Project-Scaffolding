@@ -16,7 +16,8 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { aipsoTasks, claudeCodeAgent, demoTasks, nodeShell, runTeam, type G3Runtime, type TeamBudget, type TeamControl, type TeamTask } from '@aipco/core/team';
+import { aipsoTasks, claudeCodeAgent, DEFAULT_CONCURRENCY, demoTasks, nodeShell, runTeam, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
 import { createRunStore } from './run-store.js';
@@ -31,6 +32,8 @@ export type StartDeps = {
   now?: () => Date;
   /** Chỉ dùng khi test: đội việc thay cho bộ Agent giả, nguồn AI thay cho claude -p / API. */
   tasks?: TeamTask[];
+  /** Chỉ dùng khi test: việc của bước build thêm vào pha 2. */
+  buildTasks?: () => TeamTask[];
   providerFor?: ProviderFor;
 };
 
@@ -71,6 +74,29 @@ export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConf
   };
 }
 
+/** Phần chạy thật của Build Agent (UC-19): Claude Code có công cụ trong khung, model theo cài đặt Agent build. */
+export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: string, ai: AiRunConfig): BuildRuntime {
+  return {
+    shell: nodeShell(),
+    codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
+    projectDir,
+    aipsoDir,
+    khungDir,
+    model: ai.models.build,
+    strongerModel: MODEL_PRESETS.strongest.build,
+  };
+}
+
+/** Ngân sách còn lại sau khi đã dùng `used` token và `elapsedMs` (không đặt thì không giới hạn). */
+export function remainingBudget(b: TeamBudget | undefined, used: number, elapsedMs: number): TeamBudget | undefined {
+  if (!b) return b;
+  return {
+    ...b,
+    ...(b.maxTokens !== undefined ? { maxTokens: Math.max(0, b.maxTokens - used) } : {}),
+    ...(b.maxMs !== undefined ? { maxMs: Math.max(0, b.maxMs - elapsedMs) } : {}),
+  };
+}
+
 export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const store = new AipsoStore(cmd.projectDir);
@@ -100,25 +126,39 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       };
       await store.init(project);
     }
-    let tasks: TeamTask[];
     let budget: TeamBudget | undefined;
     let leftoverTickets: 'pause' | 'accept' = 'pause';
     let ticketsSince: string | null = null;
-    if (cmd.demo) tasks = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
-    else {
+    const request = cmd.demo && !deps.buildTasks ? null : await loadBuildRequest(store, now);
+    /** Việc của đội Agent; withBuild: thêm bước build (pha 2) khi khung đã có blueprint.json. */
+    let planTasks: (withBuild: boolean) => Promise<TeamTask[]>;
+    if (cmd.demo) {
+      const base = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
+      planTasks = async (withBuild) => (withBuild && deps.buildTasks ? [...base, ...deps.buildTasks()] : base);
+    } else {
       // Đội Agent thật (bản POC theo SRS): cần AI; đầu vào đọc từ .aipso/input/.
       if (!cmd.ai) throw new Error('Chưa cấu hình AI. Mở "Kiểm tra môi trường" để chọn gói Claude hoặc API key.');
+      const ai = cmd.ai;
       const loaded = await loadTeamInput(store, project);
       budget = loaded.budget;
       // Agent tự quyết: phiếu nghiêm trọng còn lại sau 2 vòng được ghi nhận, đi tiếp. Vòng phiếu tính từ lần chốt M2 gần nhất.
       if (loaded.input.runMode === 'auto') leftoverTickets = 'accept';
       ticketsSince = loaded.input.answers?.confirmedAt ?? null;
-      tasks = deps.tasks ?? aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
-        // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
-        runtime: g3RuntimeFor(cmd.projectDir, store.root, cmd.ai),
-        // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
-        ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
+      const rescaffold = { buildStarted: await buildStarted(store), rescaffoldOk: request?.rescaffoldOk ?? false };
+      planTasks = async (withBuild) => {
+        if (deps.tasks) return withBuild && deps.buildTasks ? [...deps.tasks, ...deps.buildTasks()] : deps.tasks;
+        const plan = withBuild && request ? await loadBuildPlan(cmd.projectDir, store) : null;
+        return aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
+          // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
+          runtime: g3RuntimeFor(cmd.projectDir, store.root, ai),
+          rescaffold,
+          // Build Agent (UC-19): chỉ khi người dùng yêu cầu và khung đã có blueprint.json.
+          ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai) } } : {}),
+          // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
+          ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
+      };
     }
+    const tasks = await planTasks(false);
     await acceptLeftoverTickets(store, now);
     const stepOf = new Map<string, PipelineStep>(tasks.map((t) => [t.id, t.step]));
     const runId = newRunId(now());
@@ -133,21 +173,24 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     const steps = { ...project.steps };
     // Có cấu hình AI thì nối cầu nối AI; mỗi lời gọi một dòng calls.jsonl (NFR-04).
     let pauseScreen: string | null = null;
+    let scaffoldRan = false;
     const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
-    const res = await runTeam({
+    const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number, phaseBudget = budget) => runTeam({
       llm,
       runId,
-      tasks,
+      tasks: ts,
       store: createRunStore(store),
       clock: { now: () => now().getTime(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) },
-      untilStep: cmd.untilStep,
-      budget,
+      untilStep,
+      ...(concurrency ? { concurrency } : {}),
+      budget: phaseBudget,
       leftoverTickets,
       ticketsSince,
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });
         if (e.kind === 'pause') pauseScreen = e.screen ?? null;
+        if (e.kind === 'task.done' && e.taskId === 'scaffold') scaffoldRan = true;
         if (e.kind === 'step') {
           steps[e.step] = e.state;
           const snapshot = { ...project!, steps: { ...steps } };
@@ -159,8 +202,24 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
         }
       },
     });
+    const startedAt = now().getTime();
+    let res: TeamResult = await phase(tasks, cmd.untilStep);
+    const totals = { tokensIn: res.tokensIn, tokensOut: res.tokensOut };
+    // Pha 2 (UC-19): khung xong và người dùng yêu cầu build → thêm bước build; việc đã xong được bỏ qua theo checkpoint.
+    if (res.status === 'done' && request && cmd.untilStep !== 'build') {
+      const withBuild = await planTasks(true);
+      for (const t of withBuild) stepOf.set(t.id, t.step);
+      if (withBuild.some((t) => t.step === 'build')) {
+        // Ngân sách của người dùng tính cho cả lần chạy: pha 2 chỉ còn phần chưa dùng ở pha 1.
+        const left = remainingBudget(budget, totals.tokensIn + totals.tokensOut, now().getTime() - startedAt);
+        res = await phase(withBuild, 'build', request.mode === 'parallel' ? request.workers : DEFAULT_CONCURRENCY, left);
+        totals.tokensIn += res.tokensIn;
+        totals.tokensOut += res.tokensOut;
+      }
+    }
+    if (scaffoldRan) await clearRescaffoldOk(store);
     await queue;
-    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: res.tokensIn, tokensOut: res.tokensOut, pauseReason: res.pauseReason, pauseScreen });
+    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: totals.tokensIn, tokensOut: totals.tokensOut, pauseReason: res.pauseReason, pauseScreen });
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {

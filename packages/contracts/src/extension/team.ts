@@ -77,6 +77,8 @@ export const TeamEvent = z.discriminatedUnion('kind', [
   ev('task.start', { taskId: z.string(), agent: AgentId, step: PipelineStep, attempt: z.number().int().min(1), level: EscalationLevel }),
   ev('task.done', { taskId: z.string(), durationMs: Int, hash: Hash }),
   ev('task.fail', { taskId: z.string(), reason: z.string() }),
+  /** Tiến độ trong một việc dài (Build Agent: nhánh, vòng sửa, đang ghép). */
+  ev('task.progress', { taskId: z.string(), note: z.string() }),
   ev('gate', { taskId: z.string(), gateId: GateId.nullable(), passed: z.boolean(), problems: z.array(z.string()) }),
   ev('retry', { taskId: z.string(), attempt: z.number().int().min(1), level: EscalationLevel, reason: z.string() }),
   ev('call', { taskId: z.string(), tokensIn: Int, tokensOut: Int, cacheHit: z.boolean() }),
@@ -109,6 +111,8 @@ export const TaskView = z.object({
   tokensOut: Int,
   calls: Int,
   cacheHits: Int,
+  /** Tiến độ mới nhất trong việc (task.progress). */
+  note: z.string().optional(),
 });
 export type TaskView = z.infer<typeof TaskView>;
 
@@ -194,6 +198,9 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'task.fail':
       patch(e.taskId, { state: 'failed' });
+      break;
+    case 'task.progress':
+      patch(e.taskId, { note: e.note });
       break;
     case 'retry':
       patch(e.taskId, { state: 'retrying', attempt: e.attempt, level: e.level });

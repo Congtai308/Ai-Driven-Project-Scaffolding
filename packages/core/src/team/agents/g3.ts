@@ -171,6 +171,7 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
           timeoutMs: FIX_TIMEOUT_MS,
           signal: ctx.signal,
         });
+        ctx.usage?.(res.tokensIn - res.cacheReadTokens, res.tokensOut);
         if (ctx.signal?.aborted) throw new Error('Đã hủy G3 theo yêu cầu.');
         if (res.unavailable) throw new AiUnavailableError(res.unavailable);
         if (res.limited) throw new AiUnavailableError('Hết hạn mức gói Claude khi Agent sửa khung đang chạy. Chờ mở lại rồi bấm Chạy tiếp.');

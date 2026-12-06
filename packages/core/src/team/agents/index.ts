@@ -2,7 +2,8 @@ import type { Approvals } from '@aipco/contracts';
 import type { TeamTask } from '../types';
 import { acceptTask, confirmTask, domainTask, fromDocs, proposeTask, specTask, type TeamInput } from './analysis';
 import { archTask } from './arch';
-import { approveDesignTask, designTask, scaffoldTask, type ScaffoldWriter } from './build';
+import { approveDesignTask, designTask, scaffoldTask, type RescaffoldGuard, type ScaffoldWriter } from './build';
+import { buildTeamTasks, type BuildOptions } from './build-agent';
 import { archStressTask, criticTask, qualityTask } from './critic';
 import { extractTasks } from './extract';
 import { approveUiFinalTask, approveUiTask, uxDirectionTask, uxPagesTask, type UxOptions } from './ux';
@@ -12,6 +13,7 @@ import { g3Task, type G3Runtime } from './g3';
 export * from './analysis';
 export * from './arch';
 export * from './build';
+export * from './build-agent';
 export * from './convert';
 export * from './critic';
 export * from './data';
@@ -33,6 +35,10 @@ export interface AipsoTeamOptions {
   ux?: Omit<UxOptions, 'topic'>;
   /** G3 chạy thật + Agent sửa khung (UC-18, UC-24): có thì thêm việc g3 sau dựng khung. */
   runtime?: G3Runtime;
+  /** Build Agent (UC-19): có khi người dùng yêu cầu build (input/build.json) và khung đã có blueprint.json. */
+  build?: Omit<BuildOptions, 'runMode'>;
+  /** Chặn dựng lại khung khi đã build (spec mục 7.2). */
+  rescaffold?: RescaffoldGuard;
 }
 
 /**
@@ -62,7 +68,9 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     approveDesignTask(o.input, o.approvals),
     // Agent UX/UI song song nhánh Kiến trúc; dựng khung chờ giao diện được duyệt (uiFinal là đầu vào không bắt buộc của dựng khung).
     ...(ux ? [uiBriefTask(o.input.topic), uxDirectionTask(ux), approveUiTask(o.input), uxPagesTask(ux, o.input), approveUiFinalTask(o.input, o.approvals)] : []),
-    scaffoldTask(o.input, o.writer, o.packsDir),
+    scaffoldTask(o.input, o.writer, o.packsDir, o.rescaffold),
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
+    // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).
+    ...(o.build && o.runtime ? buildTeamTasks({ ...o.build, runMode: o.input.runMode }) : []),
   ] as TeamTask[];
 }
