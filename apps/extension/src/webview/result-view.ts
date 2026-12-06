@@ -135,11 +135,36 @@ export function renderResult(v: ProjectView | null): string {
 ${issues}
 ${renderG3(v)}
 <div class="actions"><button type="button" class="primary" data-action="result.report">Mở báo cáo khung</button><button type="button" data-action="result.prompt">Mở PROMPT.md</button><button type="button" data-action="result.folder">Mở thư mục khung</button></div>
-<p class="muted">Bước tiếp theo: build đủ chức năng bằng Claude Code trong thư mục khung, câu lệnh "Đọc PROMPT.md và thực hiện". Nút "Build đủ chức năng" tự động có ở bản sau.</p>
+${renderBuild(v)}
 ${renderUi(v)}
 ${renderQuality(v)}
 ${renderArchitecture(v)}
 </div>`;
+}
+
+const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
+
+/** Khối "Build đủ chức năng" trên M4 (UC-19): chọn Lần lượt/Song song, kết quả G4 từng phần, mở website. */
+export function renderBuild(v: ProjectView): string {
+  if (v.g3?.status !== 'passed') return '<p class="muted">Khung cần qua G3 chạy thật trước khi build đủ chức năng.</p>';
+  const b = v.build ?? { request: null, parts: [], workers: 3 };
+  const mode = b.request?.mode ?? 'sequential';
+  const radio = (value: string, label: string) => `<label class="inline"><input type="radio" name="buildMode" value="${value}"${mode === value ? ' checked' : ''}> ${label}</label>`;
+  const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
+  const rows = b.parts
+    .map(
+      (p) =>
+        `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span></td><td>${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td>${num(p.tokensIn + p.tokensOut)}</td></tr>`,
+    )
+    .join('');
+  const done = b.parts.some((p) => p.part === '_integration');
+  return `<section class="card build"><h3>Build đủ chức năng</h3>
+<p class="muted">Nền tảng → từng module (G4 + commit) → tích hợp và hướng dẫn sử dụng. Song song: mỗi module một git worktree, ghép lần lượt vào nhánh chính.</p>
+<fieldset class="build-mode"><legend>Cách chạy</legend>${radio('sequential', 'Lần lượt')}${radio('parallel', `Song song (${b.workers} worker)`)}</fieldset>
+<div class="actions"><button type="button" class="primary" data-action="build.start">${b.parts.length ? 'Build tiếp' : 'Build đủ chức năng'}</button>${done ? '<button type="button" data-action="build.openWebsite">Mở website</button>' : ''}</div>
+${rows ? `<table class="build-parts"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token</th></tr></thead><tbody>${rows}</tbody></table>
+<details><summary>Dựng lại khung</summary><p class="muted">Đề hoặc thiết kế đổi thì khung phải dựng lại; việc này ghi đè code đã build.</p><button type="button" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>` : ''}
+</section>`;
 }
 
 /** Khối giao diện trên M4: ảnh trang đầu của hướng đã chọn, trạng thái duyệt, mở M11. */

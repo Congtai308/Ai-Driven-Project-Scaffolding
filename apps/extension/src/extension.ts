@@ -1,6 +1,7 @@
 import { fork } from 'node:child_process';
 import { readdir, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
+import { confirmRescaffold, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
@@ -123,6 +124,27 @@ export function activate(context: vscode.ExtensionContext): void {
         else if (target === 'report') await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(join(khung, 'BAO-CAO-KHUNG.md')));
         // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
         else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
+      }),
+      build: (action, mode) => withActive(async (dir) => {
+        if (action === 'start') {
+          await requestBuild(dir, mode ?? 'sequential', new Date());
+          if (runner.running) return void vscode.window.showInformationMessage('AIPSO: đội Agent đang chạy. Bấm Tạm dừng rồi Chạy tiếp để build theo lựa chọn mới.');
+          await runProject(dir);
+        } else if (action === 'rescaffold') {
+          const pick = await vscode.window.showWarningMessage('Dựng lại khung sẽ ghi đè code Build Agent đã viết (vẫn còn trong lịch sử git). Tiếp tục?', { modal: true }, 'Dựng lại khung');
+          if (pick !== 'Dựng lại khung') return;
+          await confirmRescaffold(dir, new Date());
+          await runProject(dir);
+        } else {
+          // Mở website: bật DB và chạy web trong terminal của editor, chờ backend báo health rồi mở trình duyệt.
+          const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
+          const term = vscode.window.createTerminal({ name: 'AIPSO: website', cwd: khung });
+          term.show();
+          term.sendText('npm run db:up; npm run dev:all');
+          const ok = await waitHealthy(async () => (await fetch('http://localhost:4000/api/health', { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null, 180_000);
+          if (ok) await vscode.env.openExternal(vscode.Uri.parse('http://localhost:3000'));
+          else void vscode.window.showWarningMessage('AIPSO: backend chưa báo health sau 3 phút. Xem terminal "AIPSO: website".');
+        }
       }),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
 
@@ -464,7 +486,13 @@ export function activate(context: vscode.ExtensionContext): void {
         else void vscode.window.showWarningMessage('AIPSO: thư mục này không chứa dự án đó (khác id trong .aipso/project.json).');
       }
     } else if (action === 'restore') await restore(id, entry.dir);
-    else if (action === 'build') void vscode.window.showInformationMessage('AIPSO: bước "Build đủ chức năng" chưa có trong bản POC. Khung đã ở thư mục dự án; mở PROMPT.md để build bằng Claude Code.');
+    else if (action === 'build') {
+      // M0 "Build đủ chức năng": mở M4 để chọn Lần lượt/Song song rồi bấm build.
+      activeDir = entry.dir;
+      open('M4');
+      await postView();
+      return;
+    }
     else await runProject(entry.dir);
     await screenData('M0');
   };

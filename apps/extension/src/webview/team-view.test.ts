@@ -112,3 +112,11 @@ describe('renderTeam theo mockup M3', () => {
     expect(html).toContain('8a3b…ab0');
   });
 });
+
+describe('renderTeam: bước build', () => {
+  it('dòng việc build hiện tiến độ (nhánh, vòng sửa, đang ghép), có thoát HTML', () => {
+    const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'build-module:orders': { agent: 'build', step: 'build', state: 'running', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, note: 'mod/orders · <đang ghép>' } } };
+    const html = renderTeam(s);
+    expect(html).toContain('mod/orders · &lt;đang ghép&gt;');
+  });
+});

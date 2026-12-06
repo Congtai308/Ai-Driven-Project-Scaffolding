@@ -496,3 +496,9 @@ button:has(> svg.i) { display: inline-flex; align-items: center; justify-content
 .g3-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .g3-step .log { flex-basis: 100%; margin: 4px 0 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.12)); border-radius: 4px; }
+
+/* M4: Build đủ chức năng */
+.build .build-mode { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.build-parts { width: 100%; border-collapse: collapse; margin: 12px 0 8px; display: block; overflow-x: auto; }
+.build-parts th, .build-parts td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35)); white-space: nowrap; vertical-align: baseline; }
+.build-parts thead th { font-weight: 600; }

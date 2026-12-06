@@ -200,3 +200,38 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
     expect(html).toContain('ENT-ORDER: Thêm trường &lt;tổng tiền&gt;');
   });
 });
+
+describe('M4: Build đủ chức năng', () => {
+  const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
+  const g3 = { status: 'passed' as const, rounds: 0, patchesApplied: [], designIssue: null, fixes: [], steps: [] };
+  const g4 = { passed: true, steps: [{ id: 'lint' as const, ok: true, ms: 1, tail: '' }], hdsdMissing: [] };
+  const part = (p: string, tasks: string[], over = {}) => ({ part: p, tasks, commit: 'abcdef1234567890', rounds: 1, g4, mode: 'parallel' as const, branch: null, reverted: [], assumptions: [], tokensIn: 1200, tokensOut: 300, ...over });
+
+  it('G3 chưa đạt: không có nút build', () => {
+    const html = renderResult(view({ scaffold, g3: { ...g3, status: 'failed' } }));
+    expect(html).not.toContain('data-action="build.start"');
+  });
+
+  it('G3 đạt, chưa build: nút "Build đủ chức năng", chọn Lần lượt (mặc định) hoặc Song song N worker', () => {
+    const html = renderResult(view({ scaffold, g3, build: { request: null, parts: [], workers: 3 } }));
+    expect(html).toContain('data-action="build.start"');
+    expect(html).toContain('Build đủ chức năng');
+    expect(html).toMatch(/name="buildMode" value="sequential" checked/);
+    expect(html).toContain('Song song (3 worker)');
+    expect(html).not.toContain('data-action="build.openWebsite"');
+  });
+
+  it('đã build: bảng từng phần (G4, vòng sửa, commit, token), nút Mở website khi tích hợp xong, dựng lại khung', () => {
+    const html = renderResult(view({ scaffold, g3, build: { request: { mode: 'parallel', workers: 2, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false }, parts: [part('_foundation', ['T01', 'T02', 'T03']), part('orders', ['T04'], { g4: { ...g4, passed: false }, branch: 'mod/<x>' }), part('_integration', ['T05'])], workers: 2 } }));
+    expect(html).toContain('Nền tảng');
+    expect(html).toContain('Tích hợp');
+    expect(html).toContain('T01–T03');
+    expect(html).toContain('abcdef1');
+    expect(html).toContain('G4 trượt');
+    expect(html).toContain('mod/&lt;x&gt;');
+    expect(html).toMatch(/name="buildMode" value="parallel" checked/);
+    expect(html).toContain('data-action="build.openWebsite"');
+    expect(html).toContain('data-action="build.rescaffold"');
+    expect(html).not.toContain('style=');
+  });
+});

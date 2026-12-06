@@ -59,6 +59,7 @@ function deps(trusted = true) {
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },
     openResult: (t) => { calls.push(`result:${t}`); },
+    build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
   };
   return { d, calls };
@@ -178,5 +179,21 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'ui.choose', direction: '../../etc' }, d);
     await routeMessage({ type: 'ui.request', text: '  ' }, d);
     expect(calls.every((c) => c.startsWith('log:'))).toBe(true);
+  });
+});
+
+describe('M4: Build đủ chức năng', () => {
+  it('bắt đầu build (lần lượt/song song) và dựng lại khung cần Workspace Trust; Mở website cũng vậy', async () => {
+    const ok = deps(true);
+    await routeMessage({ type: 'build.start', mode: 'parallel' }, ok.d);
+    await routeMessage({ type: 'build.start', mode: 'sequential' }, ok.d);
+    await routeMessage({ type: 'build.rescaffold' }, ok.d);
+    await routeMessage({ type: 'build.openWebsite' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite']);
+    const no = deps(false);
+    await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
+    await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(4);
   });
 });
