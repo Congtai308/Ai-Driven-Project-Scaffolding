@@ -1,6 +1,7 @@
 // Màn M5 (GitHub) theo mockup docs/mockups/extension/M5.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { GithubView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
+import { projectTabs } from './project-tabs.js';
 import { esc } from './team-view.js';
 
 function ago(iso: string, now: Date): string {
@@ -12,9 +13,19 @@ function ago(iso: string, now: Date): string {
   return h < 24 ? `${h} giờ` : `${Math.round(h / 24)} ngày`;
 }
 
-/** Công tắc của mockup; chưa có thì tắt kèm lý do (không giả là đang bật). */
-const toggle = (label: string, on: boolean, why: string) =>
-  `<div class="kv"><span>${esc(label)}</span><span class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-disabled="true" title="${esc(why)}"></span></div>`;
+/** Công tắc bấm được (lưu input/github-options.json). */
+const toggle = (label: string, key: 'autoPush' | 'pushModuleBranches', on: boolean, hint: string, busy: boolean) =>
+  `<div class="kv"><span>${esc(label)}<span class="small muted block">${esc(hint)}</span></span><button type="button" class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" data-gh-opt="${key}" aria-label="${esc(label)}"${busy ? ' disabled' : ''}></button></div>`;
+/** Mục luôn bật (không tắt được): hiện rõ, không giả là công tắc bấm được. */
+const fixed = (label: string, why: string) =>
+  `<div class="kv"><span>${esc(label)}</span><span class="switch on" role="switch" aria-checked="true" aria-disabled="true" title="${esc(why)}"></span></div>`;
+
+/** Avatar commit theo loại việc: khung (Scaffold), build/ghép (Build), còn lại Agent tổng. */
+function commitAgent(subject: string): string {
+  if (/^chore: khung/.test(subject)) return 'scaffold';
+  if (/^(feat|merge|chore\(build\)|chore\(shared\))/.test(subject)) return 'build';
+  return 'orchestrator';
+}
 
 export function renderGithub(v: GithubView | null, now: Date): string {
   if (!v?.project) return '<p class="card muted">Chưa chọn dự án. Mở "Dự án" và chọn một dự án đã dựng khung.</p>';
@@ -32,38 +43,50 @@ export function renderGithub(v: GithubView | null, now: Date): string {
   const acts = `<button type="button" data-gh="refresh"${busy ? ' disabled' : ''}>${icon('refresh')}Đồng bộ</button>
 <button type="button" data-gh="open"${r ? '' : ' disabled title="Chưa đẩy lên GitHub"'}>${icon('ext')}Mở trên GitHub</button>
 <button type="button" class="cta" data-gh="push"${busy ? ' disabled' : ''}>${icon('cloud')}Đẩy lên GitHub</button>`;
-  const tabs = `<nav class="ptabs" aria-label="Dự án"><button type="button" data-screen="M4">Tổng quan</button><button type="button" disabled title="Chưa có: màn Story">Story</button><button type="button" class="on" aria-current="page">GitHub</button><button type="button" disabled title="Chưa có">File</button><button type="button" disabled title="Chưa có">Cấu hình</button></nav>`;
+  const tabs = projectTabs('github');
   const notes = [
     v.busy ? `<p class="note" role="status">${esc(v.busy)}…</p>` : '',
     v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : '',
     v.notice ? `<p class="note ok" role="status">${esc(v.notice)}</p>` : '',
     v.scan && !v.scan.ok ? `<details class="card" open><summary>Bí mật cần xử lý trước khi đẩy</summary><ul>${v.scan.findings.slice(0, 20).map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '',
   ].join('');
+  const checkOf = (name: string) => v.checks.find((c) => c.branch === name);
+  const checkCell = (name: string) => {
+    const c = checkOf(name);
+    if (c) return `<span class="chip ${c.g4 ? 'ok' : 'missing'}">G4 ${c.g4 ? 'đạt' : 'trượt'}</span>${c.rounds ? ` <span class="small muted">${c.rounds} vòng sửa</span>` : ''}`;
+    if (name === g?.branch && v.checks.length) return `<span class="chip ok">G4 sau mỗi lần ghép</span>`;
+    return '<span class="muted small">–</span>';
+  };
+  const worker = (name: string) => (name.startsWith('mod/') ? `${avatar('build', 20)}<span>@build</span>` : `${avatar('orchestrator', 20)}<span>@lead</span>`);
+  const gone = g ? v.checks.filter((c) => !g.branches.some((b) => b.name === c.branch)) : [];
   const branches = g
-    ? `<table class="grid"><thead><tr><th scope="col">Nhánh</th><th scope="col">Worker</th><th scope="col">Kiểm tra</th><th scope="col">Trạng thái</th><th scope="col" class="right">Commit</th></tr></thead><tbody>${g.branches
-        .map((b) => `<tr><td><code>${esc(b.name)}</code></td><td class="muted">${b.name === 'main' ? '@lead' : '–'}</td><td><span class="muted" title="Chưa có: kiểm tra theo nhánh ở bước Build">chưa có</span></td><td>${b.current ? 'Nhánh hiện tại' : b.merged ? 'Đã ghép vào main' : 'Chưa ghép'}</td><td class="right">${b.commits}</td></tr>`)
-        .join('')}</tbody></table>`
-    : `<div class="card"><p>Thư mục khung <code>${esc(v.project.khungDir)}</code> chưa có git.</p><button type="button" data-gh="init"${busy ? ' disabled' : ''}>${icon('branch')}Khởi tạo git</button> <span class="small muted">Tạo nhánh main và commit đầu toàn bộ khung. Bấm Đẩy lên GitHub cũng tự khởi tạo.</span></div>`;
+    ? `<div class="table-wrap"><table class="grid"><thead><tr><th scope="col">Nhánh</th><th scope="col">Worker</th><th scope="col">Kiểm tra</th><th scope="col">Trạng thái</th><th scope="col" class="right">Commit</th></tr></thead><tbody>${g.branches
+        .map((b) => `<tr><td><code>${esc(b.name)}</code></td><td><span class="who">${worker(b.name)}</span></td><td>${checkCell(b.name)}</td><td>${b.current ? 'Nhánh hiện tại' : b.merged ? 'Đã ghép vào main' : 'Chưa ghép'}</td><td class="right num">${b.commits}</td></tr>`)
+        .join('')}${gone
+        .map((c) => `<tr class="gone"><td><code>${esc(c.branch)}</code></td><td><span class="who">${worker(c.branch)}</span></td><td>${checkCell(c.branch)}</td><td class="muted">Đã ghép, đã xóa nhánh</td><td class="right"><code class="hash">${esc(c.commit)}</code></td></tr>`)
+        .join('')}</tbody></table></div>`
+    : `<p>Thư mục khung <code>${esc(v.project.khungDir)}</code> chưa có git.</p><button type="button" data-gh="init"${busy ? ' disabled' : ''}>${icon('branch')}Khởi tạo git</button> <span class="small muted">Tạo nhánh main và commit đầu toàn bộ khung. Bấm Đẩy lên GitHub cũng tự khởi tạo.</span>`;
   const commits = g?.commits.length
-    ? `<ul class="commits">${g.commits.map((c) => `<li>${avatar('orchestrator', 24)}<code class="hash">${esc(c.hash)}</code><span class="subj">${esc(c.subject)}</span><span class="small muted">${ago(c.at, now)}</span></li>`).join('')}</ul>`
+    ? `<ul class="commits">${g.commits.map((c) => `<li>${avatar(commitAgent(c.subject), 24)}<code class="hash">${esc(c.hash)}</code><span class="subj">${esc(c.subject)}</span><span class="small muted">${ago(c.at, now)}</span></li>`).join('')}</ul>`
     : '<p class="muted small">Chưa có commit.</p>';
   const clone = r ? `gh repo clone ${r.owner}/${r.name}` : 'Chưa có repo';
   return `<section class="gh">
 <div class="hd"><div><h1>${icon('branch')} <code class="repo">${esc(title)}</code> <span class="chip soft optional">Riêng tư</span></h1><p class="sub">${sub}</p></div><div class="acts">${acts}</div></div>
 ${tabs}
 ${notes}
-<div class="cols"><div>
-<div class="team-head"><h2>Nhánh</h2><span class="small muted">Mỗi module một nhánh ở bước Build; Agent tổng ghép theo thứ tự phụ thuộc</span></div>
-${branches}
-<div class="team-head"><h2>Commit gần đây</h2></div>${commits}
+<div class="cols"><div class="main-col">
+<section class="card"><div class="card-head"><h2>${icon('branch')}Nhánh</h2><span class="small muted">Song song: mỗi module một nhánh mod/&lt;module&gt;, Agent tổng ghép theo thứ tự phụ thuộc, G4 sau mỗi lần ghép</span></div>
+${branches}</section>
+<section class="card"><div class="card-head"><h2>${icon('git')}Commit gần đây</h2></div>${commits}</section>
 </div><div class="side">
-<section class="panel"><h2>Lấy mã về máy</h2><div class="clone"><code>${esc(clone)}</code><button type="button" class="ic sm" data-gh="copyClone"${r ? '' : ' disabled'} aria-label="Chép lệnh clone">${icon('copy')}</button></div></section>
-<h2>Cấu hình GitHub</h2>
-${toggle('Tự đẩy sau khi build xong', false, 'Chưa có: bước Build đủ chức năng')}
-${toggle('Commit sau mỗi task', false, 'Chưa có: bước Build đủ chức năng')}
-${toggle('Đẩy cả nhánh module', false, 'Chưa có: nhánh module có ở bước Build')}
-${toggle('Repo riêng tư', true, 'Luôn bật: repo AIPSO tạo ra luôn là private')}
-<div class="kv"><span>Quét bí mật trước khi đẩy</span><span class="muted">Luôn bật</span></div>
+<section class="card"><div class="card-head"><h2>${icon('down')}Lấy mã về máy</h2></div><div class="clone"><code>${esc(clone)}</code><button type="button" class="ic sm" data-gh="copyClone"${r ? '' : ' disabled'} aria-label="Chép lệnh clone">${icon('copy')}</button></div></section>
+<section class="card"><div class="card-head"><h2>${icon('gear')}Cấu hình GitHub</h2></div>
+${toggle('Tự đẩy sau khi build xong', 'autoPush', v.options.autoPush, 'Build đủ chức năng xong, mọi phần đạt G4 thì tự đẩy', busy)}
+${toggle('Đẩy cả nhánh module', 'pushModuleBranches', v.options.pushModuleBranches, 'Đẩy thêm các nhánh mod/* còn trên máy', busy)}
+${fixed('Commit sau mỗi task', 'Luôn bật: Build Agent commit sau mỗi phần đạt G4')}
+${fixed('Repo riêng tư', 'Luôn bật: repo AIPSO tạo ra luôn là private')}
+${fixed('Quét bí mật trước khi đẩy', 'Luôn bật: có bí mật thì không đẩy')}
+</section>
 </div></div>
 </section>`;
 }

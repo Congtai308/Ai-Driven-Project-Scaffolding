@@ -37,3 +37,9 @@ describe('renderStory (M6)', () => {
     expect(html).toContain('data-filter="build" aria-pressed="true"');
   });
 });
+
+describe('renderStory: thanh tab dự án', () => {
+  it('có tab Story đang mở', () => {
+    expect(renderStory(v, 'all')).toMatch(/data-ptab="story" class="on"/);
+  });
+});

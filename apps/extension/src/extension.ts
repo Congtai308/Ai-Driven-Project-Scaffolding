@@ -3,11 +3,12 @@ import { readdir, readFile, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
+import { resolveInside } from './projects/files.js';
 import { readStory } from './projects/story.js';
 import { freemem, homedir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { findBrowser } from '@aipco/core/team';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, LLM_MODELS, MODEL_PRESETS, ProjectFile, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, LLM_MODELS, MODEL_PRESETS, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -18,7 +19,7 @@ import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
 import { PushError, pushToGithub, type GithubApi } from './github/push.js';
 import { scanSecrets } from './github/secret-scan.js';
-import { buildGithubView, khungOf, type GithubMemo } from './github/view.js';
+import { buildGithubView, khungOf, readGithubOptions, type GithubMemo } from './github/view.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
@@ -127,6 +128,31 @@ export function activate(context: vscode.ExtensionContext): void {
         // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
         else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
       }),
+      ghOption: async (key, value) => {
+        if (!activeDir) return;
+        const store = new AipsoStore(activeDir);
+        await store.writeJson(GITHUB_OPTIONS_PATH, { ...(await readGithubOptions(activeDir)), [key]: value });
+        await ghState();
+      },
+      openFile: (rel) => withActive(async (dir) => {
+        const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
+        const abs = resolveInside(khung, rel);
+        if (!abs) return void vscode.window.showWarningMessage('AIPSO: chỉ mở được file nằm trong thư mục khung.');
+        if (abs.endsWith('.md')) await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(abs));
+        else await vscode.window.showTextDocument(vscode.Uri.file(abs));
+      }),
+      saveOptions: (o) => withActive(async (dir) => {
+        const store = new AipsoStore(dir);
+        const cur = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
+        if (!cur) return void vscode.window.showWarningMessage('AIPSO: dự án chưa có cấu hình chạy (.aipso/input/run-options.json).');
+        await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold });
+        void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
+        await postView();
+      }),
+      sidebarCommand: async (cmd) => {
+        if (cmd === 'settings') await vscode.commands.executeCommand('workbench.action.openSettings', 'aipso');
+        else await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'README.md'));
+      },
       dashboard: async (id) => {
         dashSelected = id;
         await screenData('M8');
@@ -176,7 +202,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const runner = new RunnerHost({
     fork: (script) => fork(script, [], { silent: true }),
     script: context.asAbsolutePath(join('dist', 'runner.cjs')),
-    post: (snapshot) => panels.post({ type: 'run.snapshot', snapshot }),
+    post: (snapshot) => {
+      panels.post({ type: 'run.snapshot', snapshot });
+      void refreshSidebar(false);
+    },
     log: (m) => log.appendLine(m),
     notify: (m) => void vscode.window.showWarningMessage(m),
     // Sau mỗi lần chạy: sao lưu .aipso/ của dự án thật (mục 6.2), cập nhật hạn mức và M0.
@@ -185,6 +214,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!sameDir(cmd.projectDir, demoDir)) await backup(cmd.projectDir).catch((e: unknown) => log.appendLine(`Sao lưu lỗi: ${(e as Error).message}`));
         await usage();
         await screenData('M0');
+        void refreshSidebar();
         if (cmd.demo) return;
         // Người dùng đổi lựa chọn ở M11 khi đang chạy: chạy lại ngay với lựa chọn mới.
         if (restartAfter && sameDir(restartAfter, cmd.projectDir)) {
@@ -200,6 +230,11 @@ export function activate(context: vscode.ExtensionContext): void {
         if (status === 'paused' && snap.pauseReason === 'ai' && snap.pauseResumeAt) {
           autoResume.schedule(cmd.projectDir, new Date(snap.pauseResumeAt));
           await postView();
+        }
+        // Công tắc "Tự đẩy sau khi build xong" (M5): lần chạy này build xong phần tích hợp thì tự đẩy lên GitHub.
+        if (status === 'done' && snap.tasks['build-integration']?.state === 'done' && (await readGithubOptions(cmd.projectDir)).autoPush) {
+          activeDir = cmd.projectDir;
+          void githubAction('push');
         }
         const wait = status === 'paused' && snap.pauseReason === 'review' ? snap.pauseScreen : null;
         if (wait === 'M2' || wait === 'M11' || wait === 'M3') open(wait);
@@ -275,6 +310,7 @@ export function activate(context: vscode.ExtensionContext): void {
           api: (m, pth, b) => githubApi(token)(m, pth, b),
           confirm: async (message, detail) => (await vscode.window.showWarningMessage(message, { modal: true, detail }, 'Tạo repo và đẩy')) === 'Tạo repo và đẩy',
           now: () => new Date(),
+          pushModuleBranches: (await readGithubOptions(dir)).pushModuleBranches,
           progress: (t) => { ghMemo.busy = t; void ghState(); },
         });
         ghMemo.scan = { ok: true, findings: [] };
@@ -630,10 +666,41 @@ export function activate(context: vscode.ExtensionContext): void {
     current = screen;
     panels.open(screen);
   };
+  const sidebar = new SidebarProvider(context.extensionUri, (raw, reply) => {
+    if ((raw as { type?: string } | null)?.type === 'ready') void refreshSidebar();
+    safeHandle(raw, current, reply);
+  });
+  /** Khung bên theo mockup: số đếm, dự án gần đây, đội Agent, môi trường, hạn mức tháng, kết nối AI. */
+  let sidebarAt = 0;
+  const refreshSidebar = async (force = true) => {
+    // Sự kiện đội Agent dồn dập: tối đa một lần mỗi 2 giây (trừ khi cần ngay).
+    if (!force && Date.now() - sidebarAt < 2000) return;
+    sidebarAt = Date.now();
+    const list = await registry.summaries();
+    const snap = runner.snapshot;
+    const runningTasks = Object.values(snap.tasks).filter((t) => t.state === 'running' || t.state === 'retrying');
+    const report = await usage();
+    const ai = (await readAi()).status;
+    const opts = activeDir ? await new AipsoStore(activeDir).readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null) : null;
+    sidebar.post({
+      type: 'sidebar.state',
+      state: {
+        projects: list.length,
+        running: list.filter((p) => p.status === 'running').length,
+        waiting: list.filter((p) => p.status === 'paused' && (p.pauseReason === 'review' || p.pauseReason === 'tickets')).length,
+        recent: [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
+        team: { status: snap.status, agents: [...new Set(runningTasks.map((t) => t.agent))], active: runningTasks.length, workers: opts?.workers ?? 3 },
+        env: env ? { ok: env.checks.every((c) => c.status !== 'missing'), missing: env.checks.filter((c) => c.status === 'missing').length } : null,
+        usage: { tokens: report.month.tokens, limit: report.limit.monthlyTokens },
+        ai: { label: ai.mode === 'subscription' ? 'Gói Claude (Claude Code)' : 'API key Anthropic', connected: aiProbe ? aiProbe.state === 'ok' : null },
+      },
+    });
+  };
   const checkEnv = async () => {
     env = await runDoctor(defaultExec, await sysInfo(context.secrets));
     panels.post({ type: 'env.report', report: env });
     await postAi();
+    void refreshSidebar();
   };
 
   context.subscriptions.push(
@@ -641,7 +708,7 @@ export function activate(context: vscode.ExtensionContext): void {
     panels,
     status,
     vscode.commands.registerCommand('aipso.openUsage', () => open('M7')),
-    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, new SidebarProvider(context.extensionUri, (raw, reply) => safeHandle(raw, current, reply))),
+    vscode.window.registerWebviewViewProvider(SidebarProvider.viewType, sidebar),
     vscode.commands.registerCommand('aipso.newProject', () => open('M1')),
     vscode.commands.registerCommand('aipso.openProjects', () => open('M0')),
     vscode.commands.registerCommand('aipso.openAgents', () => open('M3')),

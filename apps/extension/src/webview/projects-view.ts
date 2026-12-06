@@ -36,7 +36,7 @@ const stepNo = (p: ProjectSummary) => {
   return i < 0 ? 4 : i + 1;
 };
 
-function statusChip(p: ProjectSummary): [Tone, string] {
+export function statusChip(p: ProjectSummary): [Tone, string] {
   const g = groupOf(p);
   if (g === 'missing') return ['neg', 'Mất thư mục'];
   if (g === 'done') return ['pos', 'Khung chạy được'];

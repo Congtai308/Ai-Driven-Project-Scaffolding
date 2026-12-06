@@ -1,12 +1,13 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
-import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView } from '@aipco/contracts';
+import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView, SidebarState } from '@aipco/contracts';
 import './style.css';
 import { renderAi } from './ai-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
 import { renderProjects, type ProjectFilter, type ProjectsViewState } from './projects-view.js';
-import { icon } from './art.js';
 import { renderDashboard } from './dashboard-view.js';
+import { renderSidebar } from './sidebar-view.js';
+import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
@@ -29,6 +30,7 @@ type Incoming =
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: 'dashboard.state'; view: DashboardView }
   | { type: 'story.state'; view: StoryView | null }
+  | { type: 'sidebar.state'; state: SidebarState }
   | { type: 'project.view'; view: ProjectView | null }
   | { type: 'ui.confirmBusiness'; text: string; term: string }
   | { type: string };
@@ -51,24 +53,22 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 };
 const go = (screen: string) => vscode.postMessage({ type: 'navigate', screen });
 
+let sideState: SidebarState | null = null;
 function sidebar(): void {
-  const btn = (screen: string, text: string, ic: string, cls = 'nav') => {
-    const b = el('button', { class: cls, type: 'button' });
-    b.innerHTML = `${icon(ic)}<span>${text}</span>`;
-    b.addEventListener('click', () => go(screen));
-    return b;
-  };
-  const mark = document.body.dataset.mark;
-  const brand = el('div', { class: 'brand', 'aria-label': 'AIPSO' });
-  if (mark) brand.append(el('img', { src: mark, alt: '', width: '34', height: '34' }));
-  brand.append(el('span', { class: 'wm' }, el('b', { class: 'a' }, 'AI'), el('b', { class: 'p' }, 'P'), el('b', { class: 's' }, 'SO')));
-  app.replaceChildren(
-    brand,
-    btn('M1', 'Dự án mới', 'plus', 'primary'),
-    el('nav', { 'aria-label': 'Màn hình' },
-      btn('M8', 'Tổng quan', 'chart'), btn('M0', 'Dự án', 'folder'), btn('M3', 'Đội Agent', 'users'), btn('M6', 'Story', 'clock'), btn('M5', 'GitHub', 'branch'), btn('M7', 'Usage & hạn mức', 'gauge')),
-    el('nav', { class: 'bottom', 'aria-label': 'Công cụ' }, btn('M9', 'Kiểm tra môi trường', 'shield'), btn('M10', 'Bộ tri thức', 'files')),
-  );
+  app.innerHTML = renderSidebar(sideState, document.body.dataset.mark ?? null);
+  applySizes(app);
+}
+// Khung bên: bấm mục menu, dự án gần đây, Cài đặt, Trợ giúp (gắn một lần, nội dung vẽ lại khi có dữ liệu mới).
+if (document.body.dataset.screen === 'sidebar') {
+  app.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const g = t.closest<HTMLButtonElement>('button[data-go]');
+    if (g) return go(g.dataset.go!);
+    const r = t.closest<HTMLButtonElement>('button[data-project]');
+    if (r) return post({ type: 'projects.action', id: r.dataset.project, action: r.dataset.done === 'true' ? 'build' : 'review', screen: 'M3' });
+    const c = t.closest<HTMLButtonElement>('button[data-cmd]');
+    if (c) post({ type: 'sidebar.command', cmd: c.dataset.cmd });
+  });
 }
 
 function envTable(report: EnvReport): HTMLElement {
@@ -104,6 +104,8 @@ let kb: KbViewState | null = null;
 let gh: GithubView | null = null;
 let range: UsageRange = 14;
 let view: ProjectView | null = null;
+/** Tab đang mở của M4 (Tổng quan, File, Cấu hình). */
+let m4Tab: ProjectTab = 'overview';
 let m2d: M2Draft | null = null;
 const post = (m: unknown) => vscode.postMessage(m);
 /** CSP của webview chặn style viết trong thẻ: HTML ghi số đo vào data-h/data-w, gán kích thước bằng JS (CSSOM được phép). */
@@ -380,6 +382,11 @@ function ghView(): HTMLElement {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    const o = t.closest<HTMLButtonElement>('button[data-gh-opt]');
+    if (o && !o.disabled) {
+      post({ type: 'gh.option', key: o.dataset.ghOpt, value: o.getAttribute('aria-checked') !== 'true' });
+      return;
+    }
     const b = t.closest<HTMLButtonElement>('button[data-gh]');
     if (b && !b.disabled) post({ type: `gh.${b.dataset.gh}` });
   });
@@ -462,7 +469,7 @@ function kbView(): HTMLElement {
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
-  box.innerHTML = renderResult(view);
+  box.innerHTML = renderResult(view, m4Tab);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -476,6 +483,12 @@ function resultView(): HTMLElement {
       post({ type: 'build.start', mode });
     } else if (b?.dataset.action === 'build.rescaffold') post({ type: 'build.rescaffold' });
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
+    else if (b?.dataset.action === 'options.save') {
+      const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
+      post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold') });
+    }
+    const fb = t.closest<HTMLButtonElement>('button[data-file]');
+    if (fb) post({ type: 'file.open', path: fb.dataset.file });
   });
   return box;
 }
@@ -565,6 +578,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     const keep = k.error && kb?.draft && kb.draft.id === selected;
     kb = { builtIn: k.builtIn, mine: k.mine, selected, draft: keep ? kb!.draft : null, dirty: keep ? kb!.dirty : false, error: k.error };
     if (document.body.dataset.screen === 'M10') screen('M10');
+  } else if (m.type === 'sidebar.state' && 'state' in m) {
+    sideState = m.state as SidebarState;
+    if (document.body.dataset.screen === 'sidebar') sidebar();
   } else if (m.type === 'story.state' && 'view' in m) {
     story = { view: m.view };
     if (document.body.dataset.screen === 'M6') screen('M6');
@@ -594,3 +610,17 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
 if (document.body.dataset.screen === 'sidebar') sidebar();
 else screen(document.body.dataset.screen ?? 'M0');
 vscode.postMessage({ type: 'ready' });
+
+/* Thanh tab dự án (M4, M5, M6): Story → M6, GitHub → M5, còn lại là tab của M4. */
+app.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-ptab]');
+  if (!t) return;
+  const tab = t.dataset.ptab as ProjectTab;
+  if (tab === 'story') go('M6');
+  else if (tab === 'github') go('M5');
+  else {
+    m4Tab = tab;
+    if (document.body.dataset.screen === 'M4') screen('M4');
+    else go('M4');
+  }
+});
