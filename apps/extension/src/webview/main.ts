@@ -12,7 +12,7 @@ import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
-import { m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
+import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
@@ -158,7 +158,7 @@ function readDraft(form: HTMLFormElement): NewProjectDraft {
   return {
     name: v('name'), description: v('description'), sourceKind: v('sourceKind') === 'docs' ? 'docs' : 'knowledge', system: v('system'),
     uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto',
-    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'),
+    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'), skillWishes: v('skillWishes'),
     agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux') },
     preset: (v('preset') || 'balanced') as NewProjectDraft['preset'], models,
   };
@@ -175,6 +175,11 @@ function newProjectView(): HTMLElement {
     draft = readDraft(form);
     if (t.name === 'preset') draft.models = { ...m1!.presets[draft.preset] };
     if (t.type === 'radio') screen('M1');
+    // Công tắc Agent: vẽ lại để thẻ mờ/sáng và chữ Đang bật/tắt đúng; giữ focus ở công tắc vừa bấm.
+    if (t.getAttribute('role') === 'switch') {
+      screen('M1');
+      document.querySelector<HTMLInputElement>(`input[name="${t.name}"]`)?.focus();
+    }
   });
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -186,6 +191,12 @@ function newProjectView(): HTMLElement {
     const a = b.dataset.action!;
     if (a === 'm1.sample') {
       draft = { ...draft, ...SAMPLE };
+      screen('M1');
+    } else if (a === 'm1.wish') {
+      // Chip gợi ý: thêm một dòng vào ô skill (không trùng).
+      const w = b.dataset.wish ?? '';
+      const lines = draft.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
+      if (w && !lines.includes(w)) draft = { ...draft, skillWishes: [...lines, w].join('\n') };
       screen('M1');
     } else if (a === 'm1.create') post({ type: 'm1.create', draft });
     else post({ type: a });
@@ -345,6 +356,7 @@ function teamView(): HTMLElement {
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b || b.disabled) return;
     if (b.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
+    else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else vscode.postMessage({ type: b.dataset.action });
   });
   return box;
@@ -357,9 +369,17 @@ function m2View(): HTMLElement {
   box.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (!m2d) return;
-    if (t.dataset.keep) m2d.removed = t.checked ? m2d.removed.filter((x) => x !== t.dataset.keep) : [...m2d.removed, t.dataset.keep];
-    else if (t.dataset.q) m2d.answers[t.dataset.q] = t.value;
-    else if (t.matches('[data-lock]')) m2d.locked = t.checked;
+    if (t.dataset.skill) m2d.skills = t.checked ? [...new Set([...m2d.skills, t.dataset.skill])] : m2d.skills.filter((x) => x !== t.dataset.skill);
+    else if (t.dataset.keep) m2d.removed = t.checked ? m2d.removed.filter((x) => x !== t.dataset.keep) : [...m2d.removed, t.dataset.keep];
+    else if (t.dataset.qm) {
+      // Chọn nhiều: nối các ô đã tick theo thứ tự lựa chọn.
+      const picked = Array.from(box.querySelectorAll<HTMLInputElement>(`input[data-qm="${t.dataset.qm}"]:checked`)).map((x) => x.value);
+      m2d.answers[t.dataset.qm] = picked.join(MULTI_SEP);
+    } else if (t.dataset.q) {
+      // Ô "Ý khác" để trống thì quay về đáp án đề xuất.
+      const q = allQuestions(view!).find((x) => x.id === t.dataset.q);
+      m2d.answers[t.dataset.q] = t.value.trim() || (t.matches('[data-other]') ? (q?.suggested ?? '') : AGENT_DECIDES);
+    } else if (t.matches('[data-lock]')) m2d.locked = t.checked;
     else if (t.matches('[data-added]')) m2d.added = t.value;
     screen('M2');
   });
@@ -375,9 +395,9 @@ function m2View(): HTMLElement {
       m2d.removed = b.dataset.action === 'm2.all' ? [] : view.proposal.data.features.map((f) => f.id);
       screen('M2');
     } else if (b.dataset.action === 'm2.suggest') {
-      for (const q of view.proposal.data.questions) m2d.answers[q.id] = q.suggested;
+      for (const q of allQuestions(view)) m2d.answers[q.id] = q.suggested;
       screen('M2');
-    } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true });
+    } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true, ...(view.skillCandidates ? { skills: m2d.skills } : {}) });
   });
   return box;
 }
@@ -576,6 +596,20 @@ function resultView(): HTMLElement {
   return box;
 }
 
+/** Đồng hồ trực tiếp ở M3: mọi [data-since] hiện thời gian đã chạy (m:ss hoặc h:mm:ss), cập nhật mỗi giây. */
+function tickClocks(): void {
+  const now = Date.now();
+  for (const n of Array.from(document.querySelectorAll<HTMLElement>('[data-since]'))) {
+    const sec = Math.max(0, Math.floor((now - Date.parse(n.dataset.since ?? '')) / 1000));
+    if (!Number.isFinite(sec)) continue;
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const ss = String(sec % 60).padStart(2, '0');
+    n.textContent = h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  }
+}
+setInterval(tickClocks, 1000);
+
 function screen(id: string): void {
   document.body.dataset.screen = id;
   const head = el('header', {}, el('h1', {}, TITLE[id] ?? id));
@@ -585,6 +619,7 @@ function screen(id: string): void {
   }
   if (id === 'M3') {
     app.replaceChildren(teamView());
+    tickClocks();
     return;
   }
   if (id === 'M0') {

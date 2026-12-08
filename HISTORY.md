@@ -10,7 +10,28 @@
 |---|---|---|---|---|
 | *(chưa có – Build Agent đang làm)* | | | | |
 
+## 08/12/2026
+- **Góp ý mentor: kho skill, câu hỏi Spec linh hoạt, avatar Đội Agent (S2-20 đến S2-25).** Thiết kế ở tài liệu "Thiết kế: Kho skill, avatar Đội Agent và câu hỏi Spec linh hoạt".
+  - S2-20: M1 gộp "Model AI" và "Đội Agent" thành lưới thẻ có avatar, model trong thẻ, nút gạt cho Agent tùy chọn, xếp theo bước.
+  - S2-21: Stack Pack thêm 3 skill rút gọn có ghi nguồn và giấy phép MIT: `postgres-performance` (Supabase), `react-performance` (Vercel), `verification-before-completion` (obra/superpowers). `rules/database.md` thêm index khóa ngoại, cấm N+1, giao dịch ngắn khi kiểm rồi ghi.
+  - S2-22: câu hỏi Spec không còn cứng (tối đa 6, chỉ trắc nghiệm, một vòng). Câu hỏi sinh từ cờ của Agent Trích xuất; code bỏ câu không có căn cứ; có mức ảnh hưởng, 4 dạng trả lời, "Ý khác", "Để Agent quyết"; hỏi tiếp vòng 2 khi người dùng trả lời khác đề xuất (`clarify`, `spec-clarify.v1`, `spec-propose.v4`).
+  - S2-23: skill nghiệp vụ `domain-rules` sinh tất định từ BR- và ST- theo cấu trúc skill-creator, gắn vào task module có quy tắc.
+  - S2-24: ô "Skill muốn thêm" ở M1; việc `skills-find` gọi `npx skills find` (không tốn token), lọc sai stack và dưới 1.000 lượt cài, nguồn tin cậy trước; M2 chọn; dựng khung lấy skill bằng `npx skills add --copy`, quét mẫu nguy hiểm, chép vào `.claude/skills/`, ghi mã băm vào BAO-CAO-KHUNG.md. Khung chặn `Edit(.claude/skills/**)`. Chạy thật CLI: tìm và lấy `prisma/skills@prisma-cli` (21 file) được.
+  - S2-25: skill `browser-check` dùng `npx -y agent-browser@0.36.0` cho task module có trang và task Tích hợp: Build Agent tự mở web, bấm thử, sửa lỗi, chụp ảnh vào `docs/evidence/` (vùng sở hữu cho phép ảnh ở đây). Chạy thật trên máy: open, snapshot, screenshot, close đạt. Lỗi treo: lệnh `open` bật trình duyệt nền giữ ống đầu ra, gọi thẳng thì không trả về; sửa bằng `scripts/browser.mjs` trong khung (trả kết quả khi tiến trình thoát, không chờ ống đóng, chốt bản 0.36.0), quyền chỉ cho `node scripts/browser.mjs`.
+  - Thêm skill cho khung đã dựng: menu … ở M0 có "Thêm skill cho khung" (chỉ khi khung đã dựng): nhập ý, tìm, chọn nhiều, lấy và quét, chép vào `.claude/skills/`, ghi CLAUDE.md của khung và `.aipso/design/skills-extra.json`; không dựng lại khung.
+  - Sửa lỗi `shell.ts` làm test chập chờn: trả kết quả trước khi file log ghi xong; ký tự UTF-8 bị cắt giữa hai đoạn dữ liệu. Chạy 5 lần liền đạt.
+  - Kiểm tra: lint, typecheck sạch; test core 370, extension 321 đạt; golden 0 lỗi 0 cảnh báo. Chưa chạy đội Agent thật trên đề nào với các thay đổi này.
+  - Còn lại: agent-browser 0.36.0 khai báo Node ≥ 24 (khung dùng Node 22, chỉ cảnh báo vì là binary Rust); dựng lại khung thì CLAUDE.md sinh lại nên mất mục skill thêm sau (file skill vẫn còn); thiết kế hai mức hỏi Cơ bản / Nâng cao chờ duyệt.
+
 ## 07/12/2026
+- **Chạy thật đề Quán Cà Phê Online sau tối ưu (S2-19, song song 3 worker):** web build xong, 5/5 phần đạt G4, 0 vòng sửa. Token build: 363 nghìn token mới vào, 139 nghìn ra, 9,7 triệu đọc lại từ cache. Không so thẳng được với 4,1 triệu của lần 06/12 vì lần đó không tách cache, lại chỉ có 2 module.
+  - Lỗi lộ ra và đã sửa: (1) cổng 5432 bị DB của dự án cũ giữ; Agent sửa khung đổi cổng rồi mở phiếu nhầm cho Thiết kế, khung dựng lại 3 lần, màn duyệt kiến trúc hiện lại (L-12); (2) nút "Mở bằng trình duyệt" ở M11 lỗi 0x2 trên Windows; (3) build xong vẫn hiện "Build tiếp"; (4) web build ra khác mockup: mockup vẽ theo hành trình (tự thêm "Tra cứu đơn" mà đặc tả nói không có), còn Build làm theo FRONTEND.md.
+  - Quyết định (người dùng chốt): mockup vẽ đúng các trang của đặc tả (route, khối, testid) nhưng vẫn sáng tạo, bắt mắt; Build làm giống mockup về bố cục và cách trình bày (đặc tả bố cục bằng chữ nhường cho mẫu đã duyệt). Giữ bước vẽ các trang còn lại, vẽ 3 trang cùng lúc. Cho chọn mẫu kiến trúc khác ở M3. M3 có tiến độ trực tiếp và token theo Agent của cả dự án.
+- **Tối ưu Build Agent (S2-19):** đo lần build 06/12 đề Cà Phê Mộc: 4,1 triệu token vào nhưng chỉ khoảng 92 nghìn token ra; phần lớn là đọc lại hội thoại mỗi lượt (có cache), mỗi phiên tự đọc khoảng 120 KB tài liệu khung. Phát hiện thiếu ngữ cảnh: 15 quy tắc BR không có trong tài liệu khung; giao diện duyệt ở M11 không vào khung (DESIGN.md vẫn preset cam).
+  - Làm: gói ngữ cảnh từng phần (`docs/build/`), BR vào REQUIREMENTS.md (khung cũ lấy từ Mô hình nghiệp vụ vào gói), bước build áp giao diện M11 vào DESIGN.md và `index.css` và chép trang mẫu vào `docs/mockups/`; quy tắc chung qua system prompt; lọc log; lưu token cache riêng; phiên mới ở ranh giới task (nền tảng mỗi task một phiên).
+  - Quyết định (người dùng chốt): Agent UX/UI chỉ vẽ thiết kế, bước build mới áp giao diện vào khung; khung dựng theo preset nên đổi giao diện không phải dựng lại khung.
+  - Quyết định: vòng sửa sau khi G4 trượt luôn tiếp đúng phiên (`--resume`) để Agent nhớ mình vừa sửa gì; phiên mới chỉ mở khi xong trọn một task, không cắt giữa task (người dùng chốt 07/12: xong task rồi mới prompt việc tiếp ở phiên mới).
+  - Kiểm tra: 778/778 test, golden 0 lỗi 0 cảnh báo. Chưa build thật lại để so số.
 - **Giao diện theo mockup v2 (S2-18, PR #42):** Cài đặt M12 (model từng Agent, nguồn AI, gói nhanh), GitHub M5 (đổi tên repo trước lần đẩy đầu, topics, nhánh chính, lần đẩy gần nhất), M3/M4/M6/M7 theo khung `.box`, Story theo từng lần chạy, Dashboard có "Cần xử lý", Bộ tri thức và Kiểm tra môi trường thiết kế lại, Tất cả dự án dạng thẻ có số liệu tổng.
   - Avatar 13 Agent dạng ảnh: 9 ảnh bộ `agent-avatars-9` người dùng gửi, 4 ảnh (Agent tổng, Trích xuất, Sửa khung, Build) vẽ thêm cùng phong cách.
   - Kiểm tra: 762/762 test, golden 0 lỗi 0 cảnh báo, secret-scan sạch, 98 ảnh chụp không tràn ngang. Commit `859c6c7`.

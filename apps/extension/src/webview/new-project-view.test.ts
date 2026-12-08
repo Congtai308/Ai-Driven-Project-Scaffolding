@@ -57,6 +57,31 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/hết hạn mức tháng/);
   });
 
+  it('Đội Agent là lưới thẻ: avatar, model trong thẻ, Agent tùy chọn có công tắc, Agent bắt buộc ghi Luôn chạy', () => {
+    const d = { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true } };
+    const html = renderNewProject(state(), d);
+    expect(html.match(/<li class="agent-card/g)).toHaveLength(10);
+    expect(html.match(/class="av av-28/g)?.length).toBeGreaterThanOrEqual(10);
+    // Model nằm trong thẻ của đúng Agent.
+    expect(html).toMatch(/<li class="agent-card[^"]*" data-agent="build">[\s\S]*?<select name="model\.build"/);
+    // Công tắc có role switch, nhãn; Agent tắt có chữ "Đang tắt" và avatar mờ.
+    expect(html).toMatch(/<input type="checkbox" role="switch" name="agent\.critic" aria-label="Bật Agent Phản biện">/);
+    expect(html).toMatch(/data-agent="critic">[\s\S]*?av-28[^"]*off[\s\S]*?Đang tắt/);
+    expect(html).toMatch(/name="agent\.ux" aria-label="Bật Agent UX\/UI" checked/);
+    expect(html).toMatch(/data-agent="spec">[\s\S]*?Luôn chạy/);
+    for (const g of ['Phân tích', 'Thiết kế', 'Dựng và build']) expect(html).toContain(`<h3>${g}</h3>`);
+    // Không còn khối model rời và khối chip riêng.
+    expect(html).not.toContain('class="models"');
+    expect(html).not.toContain('team-pick');
+  });
+
+  it('ô Skill muốn thêm cạnh mô tả, có chip gợi ý nhanh; giữ nội dung đã gõ', () => {
+    const html = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Tối ưu <DB>' });
+    expect(html).toMatch(/<textarea name="skillWishes"[^>]*>Tối ưu &lt;DB&gt;<\/textarea>/);
+    expect(html).toContain('data-action="m1.wish" data-wish="Bảo mật"');
+    expect(html).toContain('skills.sh');
+  });
+
   it('đề mẫu có tên và mô tả hợp lệ', () => {
     expect(SAMPLE.name.length).toBeGreaterThanOrEqual(2);
     expect(SAMPLE.description.length).toBeGreaterThanOrEqual(10);

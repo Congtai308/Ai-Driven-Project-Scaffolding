@@ -16,7 +16,7 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { aipsoTasks, claudeCodeAgent, DEFAULT_CONCURRENCY, demoTasks, nodeShell, runTeam, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { aipsoTasks, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, nodeShell, runTeam, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamResult, type TeamTask } from '@aipco/core/team';
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
@@ -152,6 +152,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
           // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
           runtime: g3RuntimeFor(cmd.projectDir, store.root, ai),
           rescaffold,
+          // Tìm skill trên skills.sh theo ý người dùng ở M1, lấy về thư mục tạm của dự án (S2-24).
+          skills: cliSkillSource(join(store.root, 'tmp', 'skills')),
           // Build Agent (UC-19): chỉ khi người dùng yêu cầu và khung đã có blueprint.json.
           ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai) } } : {}),
           // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.

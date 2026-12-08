@@ -53,16 +53,42 @@ export type Extracted = z.infer<typeof Extracted>;
 
 /* ------------------------------------------------------------ Spec Agent: đề xuất (FR-02, FR-04, FR-46, FR-49) */
 
+/** Dạng trả lời: chọn một, chọn nhiều, nhập số, viết ngắn. */
+export const QUESTION_KINDS = ['single', 'multi', 'number', 'text'] as const;
+/** Mức ảnh hưởng: high đổi vai trò/thực thể/trạng thái/quy tắc; medium đổi luồng, kiểm tra dữ liệu; low chỉ hiển thị. */
+export const IMPACTS = ['high', 'medium', 'low'] as const;
+export const IMPACT_LABEL: Record<(typeof IMPACTS)[number], string> = { high: 'Cao', medium: 'Vừa', low: 'Thấp' };
+/** Đáp án "Để Agent quyết": khi chốt thay bằng đáp án đề xuất. */
+export const AGENT_DECIDES = 'Để Agent quyết';
+/** Chọn nhiều: các lựa chọn nối bằng "; ". */
+export const MULTI_SEP = '; ';
+
+/**
+ * Câu hỏi làm rõ của Spec Agent. Sinh từ chỗ tài liệu còn hở (sources = mã X của yêu cầu trích có cờ Mơ hồ/Mâu thuẫn/Còn thiếu),
+ * không theo khuôn cố định; round 2 là câu hỏi nối tiếp sau câu trả lời của người dùng.
+ */
 export const Question = z
   .object({
-    id: z.string().regex(/^Q\d{1,2}$/),
+    id: z.string().regex(/^Q\d{1,3}$/),
     question: Text,
-    /** Vì sao đáng hỏi (thông tin còn thiếu). */
+    /** Vì sao đáng hỏi (thông tin còn thiếu, kèm nguồn trong tài liệu). */
     why: z.string().default(''),
-    options: z.array(Text).min(2).max(4),
+    kind: z.enum(QUESTION_KINDS).default('single'),
+    impact: z.enum(IMPACTS).default('medium'),
+    /** Mã X của yêu cầu trích làm căn cứ (bắt buộc khi bắt đầu từ tài liệu). */
+    sources: z.array(z.string().regex(/^X\d{2,}$/)).default([]),
+    round: z.number().int().min(1).max(2).default(1),
+    options: z.array(Text).max(6).default([]),
+    /** Đơn vị cho câu hỏi dạng số: "ly", "phút". */
+    unit: z.string().default(''),
     suggested: Text,
   })
-  .refine((q) => q.options.includes(q.suggested), { message: 'Đáp án đề xuất phải là một trong các lựa chọn', path: ['suggested'] });
+  .superRefine((q, ctx) => {
+    if ((q.kind === 'single' || q.kind === 'multi') && q.options.length < 2) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Câu chọn một/chọn nhiều cần 2–6 lựa chọn' });
+    if (q.kind === 'single' && !q.options.includes(q.suggested)) ctx.addIssue({ code: 'custom', path: ['suggested'], message: 'Đáp án đề xuất phải là một trong các lựa chọn' });
+    if (q.kind === 'multi' && !q.suggested.split(MULTI_SEP).every((x) => q.options.includes(x))) ctx.addIssue({ code: 'custom', path: ['suggested'], message: 'Chọn nhiều: đáp án đề xuất là các lựa chọn nối bằng "; "' });
+    if (q.kind === 'number' && !/^-?\d+(\.\d+)?$/.test(q.suggested)) ctx.addIssue({ code: 'custom', path: ['suggested'], message: 'Câu hỏi dạng số: đáp án đề xuất là một số' });
+  });
 export type Question = z.infer<typeof Question>;
 
 export const RoadmapItem = z.object({ name: Text, description: z.string().default(''), dependsOn: z.array(z.string()).default([]) });
@@ -76,14 +102,18 @@ export const Proposal = z.object({
   features: z.array(Feature).min(1),
   /** Chức năng giai đoạn sau (FR-49), để Thiết kế chừa chỗ. */
   roadmap: z.array(RoadmapItem).default([]),
-  questions: z.array(Question).max(10),
+  questions: z.array(Question).max(40),
 });
 export type Proposal = z.infer<typeof Proposal>;
+
+/** spec/followups.json: câu hỏi nối tiếp (vòng 2) sau câu trả lời của người dùng; rỗng khi không còn chỗ hở mức Cao. */
+export const FollowUps = z.object({ questions: z.array(Question).max(8) });
+export type FollowUps = z.infer<typeof FollowUps>;
 
 /** spec/confirmed.json: bộ chức năng và câu trả lời đã chốt (người dùng ở M2, hoặc đáp án đề xuất khi "Agent tự quyết"). */
 export const Confirmed = z.object({
   features: z.array(Feature).min(1),
-  answers: z.array(z.object({ id: z.string(), question: z.string(), options: z.array(z.string()), suggested: z.string(), answer: z.string() })),
+  answers: z.array(z.object({ id: z.string(), question: z.string(), options: z.array(z.string()), suggested: z.string(), answer: z.string(), decidedBy: z.enum(['user', 'agent']).default('agent') })),
   stackLocked: z.literal(true),
   by: z.enum(['user', 'auto']),
 });
@@ -293,6 +323,10 @@ export type ArchReview = z.infer<typeof ArchReview>;
 /* ------------------------------------------------------------ Dựng khung (G3) */
 
 /** design/scaffold.json: kết quả sinh khung vào thư mục dự án. */
+/** Kết quả cài skill vào khung (trong báo cáo dựng khung). */
+export const SkillInstall = z.object({ id: z.string(), ok: z.boolean(), files: z.number().int().nonnegative(), hash: z.string(), problem: z.string().nullable().default(null) });
+export type SkillInstall = z.infer<typeof SkillInstall>;
+
 export const ScaffoldReport = z.object({
   slug: z.string(),
   files: z.number().int().nonnegative(),
@@ -302,6 +336,8 @@ export const ScaffoldReport = z.object({
   outDir: z.string(),
   /** sha256 nội dung mọi file khung sinh ra (tất định): khung đổi thì G3 chạy lại, bản vá G3 khóa theo nó. Dự án cũ không có. */
   contentHash: z.string().optional(),
+  /** Skill tìm trên skills.sh đã cài (hoặc bị bỏ, kèm lý do) vào `.claude/skills/` của khung. */
+  skills: z.array(SkillInstall).optional(),
 });
 export type ScaffoldReport = z.infer<typeof ScaffoldReport>;
 
@@ -362,6 +398,10 @@ export const BuildPartResult = z.object({
   assumptions: z.array(z.string()),
   tokensIn: z.number().int().nonnegative(),
   tokensOut: z.number().int().nonnegative(),
+  /** Phần token vào đọc từ cache (đã gồm trong tokensIn, giá khoảng 1/10). Mặc định 0 để đọc được dữ liệu cũ. */
+  cacheReadTokens: z.number().int().nonnegative().default(0),
+  /** Số phiên mới Agent tổng mở khi chuyển sang task kế trong phần nhiều task (nền tảng: T01 → T02 → T03). */
+  freshSessions: z.number().int().nonnegative().default(0),
 });
 export type BuildPartResult = z.infer<typeof BuildPartResult>;
 
@@ -379,6 +419,8 @@ export const BuildProgress = z.object({
   stash: z.string().nullable(),
   /** Giả định worker báo (song song: ghi vào DECISIONS.md sau khi ghép, kể cả khi chạy tiếp thẳng vào bước ghép). */
   assumptions: z.array(z.string()).default([]),
+  /** Task đang làm trong phần nhiều task (nền tảng T01–T03): mỗi task một phiên Claude Code, chạy tiếp đúng task. */
+  step: z.number().int().nonnegative().default(0),
 });
 export type BuildProgress = z.infer<typeof BuildProgress>;
 
@@ -397,6 +439,8 @@ export type Approvals = z.infer<typeof Approvals>;
 export const ARTIFACT_PATHS = {
   extracted: 'spec/extracted.json',
   proposal: 'spec/proposal.json',
+  followups: 'spec/followups.json',
+  skills: 'spec/skills.json',
   spec: 'spec/spec.json',
   domain: 'spec/domain.json',
   acceptance: 'spec/acceptance.json',
@@ -417,6 +461,32 @@ export const ARTIFACT_PATHS = {
   buildPreflight: 'design/build-preflight.json',
   approvals: 'input/approvals.json',
 } as const;
+
+/* ------------------------------------------------------------ Tìm skill cho khung (find-skills, skills.sh) */
+
+/** Một skill tìm được trên skills.sh: id dạng owner/repo@skill. */
+export const SkillCandidate = z.object({
+  id: z.string().regex(/^[\w.-]+\/[\w.-]+@[\w.-]+$/),
+  repo: z.string(),
+  skill: z.string(),
+  installs: z.number().int().nonnegative(),
+  url: z.string(),
+  /** Ý người dùng nhập ở M1 mà skill này trả lời. */
+  wish: z.string(),
+  /** Nguồn trong danh sách tin cậy của Stack Pack. */
+  trusted: z.boolean(),
+  /** AIPSO đề xuất (tick sẵn ở M2, "Agent tự quyết" chỉ lấy skill này). */
+  recommended: z.boolean(),
+});
+export type SkillCandidate = z.infer<typeof SkillCandidate>;
+
+/** spec/skills.json: kết quả tìm skill theo ý người dùng; error khi không tìm được (mất mạng, chưa có Node). */
+export const SkillCandidates = z.object({
+  queries: z.array(z.object({ wish: z.string(), query: z.string() })),
+  candidates: z.array(SkillCandidate),
+  error: z.string().nullable().default(null),
+});
+export type SkillCandidates = z.infer<typeof SkillCandidates>;
 
 /** Kết quả trích của một phần tài liệu: spec/extract/P01.json. */
 export const extractPartPath = (partId: string) => `spec/extract/${partId}.json`;
@@ -451,9 +521,24 @@ export const UiBrief = z.object({
   uiStyle: z.enum(UI_STYLES),
   roles: z.array(z.object({ code: RoleCode, name: Text, kind: z.enum(ROLE_KINDS) })).min(1),
   pages: z
-    .array(z.object({ id: ModuleId, name: Text, role: RoleCode, purpose: Text, requirements: z.array(ReqId).min(1), fields: z.array(z.string()).default([]) }))
+    .array(
+      z.object({
+        id: ModuleId,
+        name: Text,
+        role: RoleCode,
+        purpose: Text,
+        requirements: z.array(ReqId).min(1),
+        fields: z.array(z.string()).default([]),
+        /** Route của trang trong thiết kế (FRONTEND.md); rỗng ở dữ liệu cũ. */
+        route: z.string().default(''),
+        /** Đặc tả trang rút từ thiết kế: khối, testid, thông báo, hành vi. Mockup vẽ đúng phần này (không thêm chức năng). */
+        spec: z.string().default(''),
+      }),
+    )
     .min(1)
     .max(6),
+  /** Mọi route của web (điều hướng trong mockup chỉ được trỏ tới các route này). */
+  routes: z.array(z.object({ route: z.string(), name: z.string(), auth: z.string() })).default([]),
   /** Dữ liệu mẫu theo entity → trường → giá trị (từ mô hình nghiệp vụ, không AI). */
   sample: z.record(z.string(), z.record(z.string(), z.string())).default({}),
 });
