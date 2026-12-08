@@ -11,6 +11,8 @@
 | *(chưa có – Build Agent đang làm)* | | | | |
 
 ## 08/12/2026
+- **Tài liệu nộp cập nhật (giữ nguyên bản cũ):** `docs/SRS-AIPSO-v1.2.docx/.pdf` (mục 2.12, FR-71 đến FR-81, sửa FR-04, FR-46, UC-05, UC-15 cho khớp mã nguồn); `docs/PHAN-CONG-AIPSO-v2.xlsx` (trạng thái thật: 42 việc Xong do nhóm trưởng làm, 5 Đang làm; 6 việc làm thêm S2-34–S2-39; sheet mới "Giao việc nâng cấp" 33 việc cho 11 người kèm vùng sở hữu, "Quy tắc phối hợp" 17 quy tắc, "WBS", "Báo cáo tuần"); `docs/KE-HOACH-THUC-HIEN-AIPSO-v2.docx/.pdf` (trạng thái, giai đoạn nâng cấp, mục 6.4); `docs/WBS-AIPSO.docx/.pdf` nộp mentor (WBS 8 gói cấp 1, 35 gói cấp 2, báo cáo tiến độ Tuần 3, mẫu báo cáo tuần).
+- **File liên quan theo việc:** sheet "File liên quan" trong `docs/PHAN-CONG-AIPSO-v2.xlsx` (274 dòng) và `docs/FILE-LIEN-QUAN-AIPSO.docx/.pdf`: mỗi việc N01–N33 có file đọc trước, tài liệu, vùng được sửa, test, file không sửa, lệnh kiểm tra; cảnh báo chồng vùng (chỉ N22 chạm màn của N05, N19, N23–N26).
 - **Hai mức hỏi của Spec (S2-26, nhánh `feat/S2-26-hai-muc-hoi`):** theo tài liệu "Thiết kế: Hai mức hỏi của Spec". Người dùng chưa trả lời 5 câu cần chốt nên dùng các đề xuất: mặc định Cơ bản, tối đa 5 câu, Nâng cao tối đa 3 vòng, chỉ tick sẵn chức năng bổ trợ mức Should, giữ 10 khía cạnh.
   - M1 chọn mức hỏi (`RunOptions.askLevel`). Cơ bản: chỉ chức năng của tài liệu, câu mức Cao tối đa 5, 1 vòng, chỗ hở còn lại thành "Mặc định: …" (`Proposal.assumptions`). Nâng cao: việc `coverage` chấm 10 khía cạnh K1–K10 trước đề xuất, câu hỏi gắn khía cạnh, chức năng bổ trợ `origin: extra` (không bao giờ Must), hỏi tiếp vòng 2 (`clarify`) và vòng 3 (`clarify-3`, mã Q201…).
   - Cổng F-SRS bằng code ở lượt đề xuất: mỗi mã FR của tài liệu có đúng một chức năng hoặc nằm trong lộ trình.
