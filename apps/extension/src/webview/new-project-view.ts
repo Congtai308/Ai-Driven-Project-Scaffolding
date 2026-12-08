@@ -1,5 +1,6 @@
 // Màn M1 (Dự án mới, UC-04) theo mockup docs/mockups/extension/M1.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { LlmAgent, ModelPreset, NewProjectState } from '@aipco/contracts';
+import { avatar } from './art.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
 export interface NewProjectDraft {
@@ -14,6 +15,8 @@ export interface NewProjectDraft {
   budgetMinutes: string;
   workers: string;
   buildAfterScaffold: boolean;
+  /** Skill muốn thêm cho khung (mỗi dòng một ý), AIPSO tìm trên skills.sh. */
+  skillWishes: string;
   /** Agent tick thêm (mặc định bật cả ba). */
   agents: { accept: boolean; critic: boolean; ux: boolean };
   preset: ModelPreset;
@@ -34,25 +37,38 @@ const PRESETS: [ModelPreset, string, string][] = [
   ['strongest', 'Mạnh nhất', 'Opus cho thiết kế và build'],
 ];
 /** Màu mẫu từng phong cách nằm ở style.css (.sw-<id>): CSP của webview chặn style viết trong thẻ. */
+/** Chip gợi ý nhanh cho ô skill (bấm thì thêm một dòng). */
+export const WISH_CHIPS = ['Tối ưu cơ sở dữ liệu', 'Bảo mật', 'Kiểm thử e2e', 'Thiết kế giao diện', 'Hiệu năng web'];
 const STYLES: [NewProjectDraft['uiStyle'], string][] = [
   ['ban-hang', 'Bán hàng'],
   ['doanh-nghiep', 'Doanh nghiệp'],
   ['am-cung', 'Ấm cúng'],
   ['toi-gian', 'Tối giản'],
 ];
-/** Agent luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
-const MUST = ['Trích xuất (khi có tài liệu)', 'Spec', 'Mô hình nghiệp vụ', 'Kiến trúc'];
-const OPTIONAL: ['accept' | 'critic' | 'ux', string, string][] = [
-  ['accept', 'Tiêu chí chấp nhận', 'kịch bản Given/When/Then, luồng màn hình'],
-  ['critic', 'Phản biện', 'AI bắt lỗi nặng, sửa 1 vòng; kiểm kiến trúc với lộ trình'],
-  ['ux', 'UX/UI', 'vẽ mockup, bạn duyệt giao diện ở M11'],
+type Optional = 'accept' | 'critic' | 'ux';
+/** Thẻ Agent ở M1, xếp theo bước như M3. opt = Agent tắt được; còn lại luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
+const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
+  ['Phân tích', [
+    ['extract', 'đọc SRS, PRD, user stories (khi có tài liệu)'],
+    ['spec', 'đề xuất chức năng, hỏi chỗ còn thiếu, viết requirements'],
+    ['domain', 'vai trò, dữ liệu, quy tắc, trạng thái'],
+    ['accept', 'kịch bản Given/When/Then, luồng màn hình', 'accept'],
+    ['critic', 'AI bắt lỗi nặng, sửa 1 vòng; kiểm kiến trúc với lộ trình', 'critic'],
+  ]],
+  ['Thiết kế', [
+    ['arch', 'chọn mẫu kiến trúc theo quy mô, ADR'],
+    ['design', 'thiết kế từng module theo kiểu bài toán'],
+    ['ux', 'vẽ mockup, bạn duyệt giao diện ở M11', 'ux'],
+  ]],
+  ['Dựng và build', [
+    ['fix', 'sửa khung khi G3 chưa đạt'],
+    ['build', 'build đủ chức năng khi bạn bấm'],
+  ]],
 ];
-const AGENTS: LlmAgent[] = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'fix', 'build'];
-
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
     name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, runMode: 'auto',
-    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
+    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, skillWishes: '', agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
   };
 }
 
@@ -71,6 +87,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   const docsErr = field(s, 'docs');
   const tb = field(s, 'budgetTokens');
   const tm = field(s, 'budgetMinutes');
+  const wish = field(s, 'skillWishes');
   const warn = [
     s.envMissing.length ? `<p class="note" role="status">Máy còn thiếu: ${s.envMissing.map(esc).join(', ')}. Vẫn tạo dự án được; AIPSO nhắc trước bước dựng khung. <button type="button" class="link" data-screen="M9">Mở Kiểm tra môi trường</button></p>` : '',
     s.limitOver ? '<p class="note bad" role="alert">Đã hết hạn mức tháng: vẫn tạo dự án được nhưng chưa cho chạy đội Agent. Xem Usage &amp; hạn mức.</p>' : '',
@@ -78,12 +95,19 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   ].join('');
   const docsList = s.docs.length ? `<ul class="files">${s.docs.map((p) => `<li>${esc(p.split(/[\\/]/).pop() ?? p)}</li>`).join('')}</ul><button type="button" class="link" data-action="m1.clearDocs">Bỏ chọn</button>` : '';
   const presets = PRESETS.map(([id, label, hint]) => `<label class="option${d.preset === id ? ' on' : ''}"><input type="radio" name="preset" value="${id}"${checked(d.preset === id)}><b>${label}</b><span class="muted">${hint}</span></label>`).join('');
-  const models = AGENTS.map((a) => {
+  const card = ([a, what, opt]: [LlmAgent, string, Optional?]) => {
     const f = field(s, `models.${a}`);
     const opts = s.modelIds.map((m) => `<option value="${esc(m)}"${d.models[a] === m ? ' selected' : ''}>${esc(m)}</option>`).join('');
     const unknown = s.modelIds.includes(d.models[a]) ? '' : `<option value="${esc(d.models[a])}" selected>${esc(d.models[a])}</option>`;
-    return `<label class="model-row"><span>${esc(AGENT_NAME[a] ?? a)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select>${f.msg}</label>`;
-  }).join('');
+    const nm = AGENT_NAME[a] ?? a;
+    const on = opt ? d.agents[opt] : true;
+    const state = opt
+      ? `<label class="ac-toggle"><input type="checkbox" role="switch" name="agent.${opt}" aria-label="Bật Agent ${esc(nm)}"${checked(on)}><span class="small">${on ? 'Đang bật' : 'Đang tắt'}</span></label>`
+      : '<span class="chip ok small">Luôn chạy</span>';
+    return `<li class="agent-card${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b>${esc(nm)}</b>${state}</div><p class="muted small">${esc(what)}</p>
+<label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</div></li>`;
+  };
+  const team = GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('');
   const styles = STYLES.map(([id, label]) => `<label class="option style${d.uiStyle === id ? ' on' : ''}"><span class="swatch sw-${id}"></span><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> ${label}</label>`).join('');
   // Loại hệ thống từ Bộ tri thức (có sẵn + của tôi, M10); extension chưa gửi thì dùng danh sách mặc định.
   const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));
@@ -104,12 +128,11 @@ ${warn}
 </div></fieldset>
 <label>Mô tả ngắn <button type="button" class="link right" data-action="m1.sample">Dùng đề mẫu</button><textarea name="description" rows="3" minlength="10" maxlength="4000" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
 <p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
-<fieldset><legend>Model AI cho từng Agent</legend><p class="muted">Gói nhanh chỉ để điền sẵn; đổi từng Agent bên dưới. Lưu vào Settings của workspace khi tạo dự án.</p>
-<div class="row3">${presets}</div><div class="models">${models}</div></fieldset>
-<fieldset class="team-pick"><legend>Đội Agent</legend>
-<p class="muted">Luôn chạy: ${MUST.map((m) => `<span class="chip ok">${esc(m)}</span>`).join(' ')}</p>
-${OPTIONAL.map(([k, name, what]) => `<label class="inline agent-pick"><input type="checkbox" name="agent.${k}"${checked(d.agents[k])}><span><b>${esc(name)}</b><span class="muted"> · ${esc(what)}</span></span></label>`).join('')}
-<p class="muted">Tắt bớt thì nhanh và ít token hơn; khung vẫn chạy được.</p></fieldset>
+<label>Skill muốn thêm cho dự án <span class="muted">(không bắt buộc, mỗi dòng một ý)</span><textarea name="skillWishes" rows="2" maxlength="1300" placeholder="Ví dụ: tối ưu truy vấn Postgres&#10;test Playwright"${wish.attrs}>${esc(d.skillWishes)}</textarea>${wish.msg}</label>
+<p class="chips-row"><span class="muted small">Gợi ý nhanh:</span> ${WISH_CHIPS.map((c) => `<button type="button" class="chip-btn" data-action="m1.wish" data-wish="${esc(c)}">${esc(c)}</button>`).join(' ')}</p>
+<p class="muted small">AIPSO tìm trên skills.sh, bạn chọn ở bước sau; skill được cài vào <code>.claude/skills/</code> của khung. Không có mạng thì khung vẫn dùng bộ skill có sẵn.</p>
+<fieldset class="team-cards"><legend>Đội Agent và model AI</legend><p class="muted">Gói nhanh chỉ để điền sẵn model; đổi từng Agent trong thẻ. Lưu vào Settings của workspace khi tạo dự án. Tắt bớt Agent tùy chọn thì nhanh và ít token hơn; khung vẫn chạy được.</p>
+<div class="row3">${presets}</div>${team}</fieldset>
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
 </div>
 <aside class="card"><h2>Lần chạy này</h2>

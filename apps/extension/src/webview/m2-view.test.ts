@@ -19,7 +19,7 @@ const view = (over: Partial<ProjectView> = {}): ProjectView => ({
         { id: 'F02', name: 'Đặt món', description: '', module: 'orders', priority: 'Must' },
       ],
       roadmap: [{ name: 'Tích điểm', description: '', dependsOn: [] }],
-      questions: [{ id: 'Q1', question: 'Có thanh toán online?', why: 'Ảnh hưởng luồng đặt', options: ['Có', 'Không'], suggested: 'Không' }],
+      questions: [{ id: 'Q1', question: 'Có thanh toán online?', why: 'Ảnh hưởng luồng đặt', kind: 'single', impact: 'high', sources: [], round: 1, options: ['Có', 'Không'], unit: '', suggested: 'Không' }],
     },
   },
   confirmed: null,
@@ -35,7 +35,7 @@ const view = (over: Partial<ProjectView> = {}): ProjectView => ({
 describe('M2 Chức năng & hỏi lại', () => {
   it('bản nháp đầu: giữ hết chức năng, đáp án đề xuất, chưa khóa stack nên chưa cho xác nhận', () => {
     const d = m2Draft(view())!;
-    expect(d).toEqual({ hash: H, removed: [], added: '', answers: { Q1: 'Không' }, locked: false });
+    expect(d).toEqual({ hash: H, removed: [], added: '', answers: { Q1: 'Không' }, locked: false, skills: [] });
     const html = renderM2(view(), d);
     expect(html).toContain('Quán &lt;cà phê&gt;');
     expect(html).toContain('(đề xuất)');
@@ -60,6 +60,60 @@ describe('M2 Chức năng & hỏi lại', () => {
     const none = renderM2(v, { ...m2Draft(v)!, removed: ['F01', 'F02'] });
     expect(none).toMatch(/data-action="m2.none" disabled/);
     expect(none).not.toMatch(/data-action="m2.all" disabled/);
+  });
+
+  it('câu hỏi theo dạng: chọn một có Ý khác, chọn nhiều, số có đơn vị, viết ngắn; luôn có Để Agent quyết; mức Vừa/Thấp gập lại', () => {
+    const q = (id: string, over: object) => ({ id, question: `Câu ${id}`, why: '', kind: 'single' as const, impact: 'medium' as const, sources: [], round: 1, options: [], unit: '', suggested: 'A', ...over });
+    const v = view();
+    v.proposal!.data.questions = [
+      q('Q1', { impact: 'high', options: ['A', 'B'], sources: ['X03'] }),
+      q('Q2', { kind: 'multi', options: ['A', 'B', 'C'], suggested: 'A; C' }),
+      q('Q3', { kind: 'number', suggested: '12', unit: 'ly', impact: 'low' }),
+      q('Q4', { kind: 'text', suggested: 'Theo giờ quán' }),
+    ];
+    const html = renderM2(v, { ...m2Draft(v)!, answers: { Q1: 'Thanh toán tại quầy', Q2: 'A; C', Q3: '12', Q4: 'Để Agent quyết' } });
+    expect(html).toMatch(/<input type="text" data-q="Q1" data-other value="Thanh toán tại quầy"/);
+    expect(html).toContain('Căn cứ: X03');
+    expect(html).toContain('Ảnh hưởng cao');
+    expect(html).toMatch(/data-qm="Q2" value="A" checked[\s\S]*data-qm="Q2" value="B">[\s\S]*data-qm="Q2" value="C" checked/);
+    expect(html).toMatch(/type="number" data-q="Q3" value="12"[^>]*> ly/);
+    expect(html).toMatch(/name="q-Q4" data-q="Q4" value="Để Agent quyết" checked/);
+    expect(html.match(/value="Để Agent quyết"/g)).toHaveLength(4);
+    // Câu mức Cao ở ngoài, Vừa/Thấp trong khối gập.
+    expect(html.indexOf('Câu Q1')).toBeLessThan(html.indexOf('<details class="q-more"'));
+    expect(html).toMatch(/<details class="q-more">[\s\S]*Câu Q2[\s\S]*Câu Q3/);
+  });
+
+  it('câu hỏi vòng 2 nổi lên đầu kèm thông báo; bản nháp điền sẵn đáp án đề xuất của câu vòng 2', () => {
+    const v = view({ followups: { questions: [{ id: 'Q101', question: 'Cổng thanh toán nào?', why: 'Bạn chọn có thanh toán', kind: 'single', impact: 'high', sources: [], round: 2, options: ['Ví', 'Thẻ'], unit: '', suggested: 'Ví' }] } });
+    const d = m2Draft(v)!;
+    expect(d.answers.Q101).toBe('Ví');
+    const html = renderM2(v, d);
+    expect(html).toContain('Spec Agent hỏi thêm 1 câu');
+    expect(html.indexOf('Cổng thanh toán nào?')).toBeLessThan(html.indexOf('Có thanh toán online?'));
+  });
+
+  it('không có câu hỏi nào: báo tài liệu đã đủ rõ', () => {
+    const v = view();
+    v.proposal!.data.questions = [];
+    expect(renderM2(v, m2Draft(v)!)).toContain('không cần hỏi thêm');
+  });
+
+  it('skill cho khung: nhóm theo ý, lượt cài, nguồn tin cậy hay không, đề xuất tick sẵn; lỗi tìm thì báo; không tìm thì không có khối', () => {
+    const c = (id: string, trusted: boolean, recommended: boolean, installs: number) => ({ id, repo: id.split('@')[0]!, skill: id.split('@')[1]!, installs, url: `https://skills.sh/${id}`, wish: 'Tối ưu DB', trusted, recommended });
+    const v = view({ skillCandidates: { queries: [{ wish: 'Tối ưu DB', query: 'postgres performance' }], candidates: [c('prisma/skills@prisma-postgres', true, true, 459_700), c('wshobson/agents@postgresql-table-design', false, false, 30_100)], error: null } });
+    const d = m2Draft(v)!;
+    expect(d.skills).toEqual(['prisma/skills@prisma-postgres']);
+    const html = renderM2(v, d);
+    expect(html).toContain('Skill cho khung');
+    expect(html).toContain('data-skill="prisma/skills@prisma-postgres" checked');
+    expect(html).toContain('data-skill="wshobson/agents@postgresql-table-design">');
+    expect(html).toContain('460K lượt cài');
+    expect(html).toContain('Nguồn khác, xem kỹ trước khi cài');
+    // Đã chọn ở M2 trước đó thì giữ lựa chọn đó.
+    expect(m2Draft(view({ ...v, skillsPicked: [] }))!.skills).toEqual([]);
+    expect(renderM2(view({ skillCandidates: { queries: [], candidates: [], error: 'Không tìm được skill (mất mạng).' } }), m2Draft(view())!)).toContain('mất mạng');
+    expect(renderM2(view(), m2Draft(view())!)).not.toContain('Skill cho khung');
   });
 
   it('chưa có đề xuất: hướng về màn Dự án', () => {
@@ -205,7 +259,7 @@ describe('M4: Build đủ chức năng', () => {
   const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
   const g3 = { status: 'passed' as const, rounds: 0, patchesApplied: [], designIssue: null, fixes: [], steps: [] };
   const g4 = { passed: true, steps: [{ id: 'lint' as const, ok: true, ms: 1, tail: '' }], hdsdMissing: [] };
-  const part = (p: string, tasks: string[], over = {}) => ({ part: p, tasks, commit: 'abcdef1234567890', rounds: 1, g4, mode: 'parallel' as const, branch: null, reverted: [], assumptions: [], tokensIn: 1200, tokensOut: 300, ...over });
+  const part = (p: string, tasks: string[], over = {}) => ({ part: p, tasks, commit: 'abcdef1234567890', rounds: 1, g4, mode: 'parallel' as const, branch: null, reverted: [], assumptions: [], tokensIn: 1200, tokensOut: 300, cacheReadTokens: 1000, freshSessions: 0, ...over });
 
   it('G3 chưa đạt: không có nút build', () => {
     const html = renderResult(view({ scaffold, g3: { ...g3, status: 'failed' } }));
@@ -229,10 +283,20 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).toContain('abcdef1');
     expect(html).toContain('G4 trượt');
     expect(html).toContain('mod/&lt;x&gt;');
-    expect(html).toMatch(/name="buildMode" value="parallel" checked/);
+    // Tích hợp đạt G4: build xong, không còn nút Build tiếp.
+    expect(html).toContain('Đã build xong');
+    expect(html).not.toContain('data-action="build.start"');
     expect(html).toContain('data-action="build.openWebsite"');
     expect(html).toContain('data-action="build.rescaffold"');
     expect(html).not.toContain('style=');
+    // Token mới = 1.200 vào − 1.000 đọc từ cache + 300 ra; tổng kèm cache ở chú thích.
+    expect(html).toContain('Token mới');
+    expect(html).toMatch(/title="Tổng 1\.500 token, trong đó 1\.000 đọc lại từ cache">500</);
+    const fresh = renderResult(view({ scaffold, g3, build: { request: { mode: 'sequential', workers: 1, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false }, parts: [part('orders', ['T04'], { freshSessions: 1 })], workers: 1 } }));
+    expect(fresh).toContain('1 phiên mới');
+    // Build dở (chưa có Tích hợp): vẫn chọn cách build và bấm Build tiếp.
+    expect(fresh).toContain('Build tiếp');
+    expect(fresh).toMatch(/name="buildMode" value="sequential" checked/);
   });
 });
 

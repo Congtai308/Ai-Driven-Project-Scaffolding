@@ -75,6 +75,8 @@ export const TopicFile = z.object({
   uiStyle: z.enum(['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']),
   /** "Tự dùng giao diện đề xuất": không dừng ở M11. */
   autoUi: z.boolean(),
+  /** Skill người dùng muốn thêm cho khung (M1, mỗi dòng một ý); AIPSO tìm trên skills.sh. */
+  skillWishes: z.array(z.string().trim().min(2).max(120)).max(10).optional(),
 });
 export type TopicFile = z.infer<typeof TopicFile>;
 

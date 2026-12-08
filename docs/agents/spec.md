@@ -21,10 +21,11 @@ LLM (model chọn riêng)
 ## Luồng xử lý
 
 1. Đọc đề tài, bộ tri thức của loại hệ thống và yêu cầu trích từ tài liệu (nếu có).
-2. Code tính thông tin còn thiếu; Spec Agent chọn câu đáng hỏi nhất để hỏi định hướng (tối đa khoảng 6 câu).
-3. Đề xuất chức năng chính theo module cùng lộ trình chức năng tương lai; người dùng duyệt.
-4. Viết requirements R01..Rn: vai trò, điều kiện, kết quả, thông báo lỗi nguyên văn, phần việc FE/BE/DB, user story; dùng đúng mã của mô hình nghiệp vụ.
-5. Viết yêu cầu phi chức năng có số đo; đặt tối đa 10 câu hỏi làm rõ, mỗi câu có đáp án đề xuất.
+2. Câu hỏi sinh từ chỗ tài liệu còn hở (cờ Mơ hồ, Mâu thuẫn, Còn thiếu của Agent Trích xuất), không theo khuôn cố định, không giới hạn cứng số câu; mỗi câu có mức ảnh hưởng (Cao, Vừa, Thấp) và dạng trả lời (chọn một, chọn nhiều, số, viết ngắn). Code bỏ câu không trỏ về yêu cầu có cờ và xếp câu mức Cao lên trước.
+3. Chế độ Có điểm duyệt: người dùng trả lời khác đề xuất hoặc tự viết ý khác thì Spec xét chỗ hở mới và hỏi tiếp vòng 2 (tối đa 4 câu mức Cao); dùng đáp án đề xuất thì không gọi AI.
+4. Đề xuất chức năng chính theo module cùng lộ trình chức năng tương lai; người dùng duyệt.
+5. Viết requirements R01..Rn: vai trò, điều kiện, kết quả, thông báo lỗi nguyên văn, phần việc FE/BE/DB, user story; dùng đúng mã của mô hình nghiệp vụ.
+6. Viết yêu cầu phi chức năng có số đo; câu nào người dùng để "Để Agent quyết" thì dùng đáp án đề xuất và ghi là Agent quyết.
 
 ## Cổng kiểm
 

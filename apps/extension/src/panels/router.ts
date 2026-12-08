@@ -26,8 +26,9 @@ export type RouteDeps = {
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   saveLimits: (limits: UsageLimits) => void | Promise<void>;
   /** M2: lưu bộ chức năng, câu trả lời, khóa stack rồi chạy tiếp. */
-  confirmM2: (features: Feature[], answers: Record<string, string>) => void | Promise<void>;
+  confirmM2: (features: Feature[], answers: Record<string, string>, skills?: string[]) => void | Promise<void>;
   approveDesign: () => void | Promise<void>;
+  choosePattern: (pattern: string) => void | Promise<void>;
   /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
@@ -55,7 +56,7 @@ export type RouteDeps = {
 };
 
 /** Thao tác ghi vào thư mục dự án hoặc chạy đội Agent: cần Workspace Trust. */
-const NEEDS_TRUST = new Set<ProjectAction>(['restore', 'resume', 'propose', 'build']);
+const NEEDS_TRUST = new Set<ProjectAction>(['restore', 'resume', 'propose', 'build', 'addSkill']);
 
 function trusted(d: RouteDeps): boolean {
   try {
@@ -114,11 +115,15 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'm2.confirm':
       if (!trusted(d)) return;
-      await d.confirmM2(msg.features, msg.answers);
+      await d.confirmM2(msg.features, msg.answers, msg.skills);
       return;
     case 'design.approve':
       if (!trusted(d)) return;
       await d.approveDesign();
+      return;
+    case 'design.choosePattern':
+      if (!trusted(d)) return;
+      await d.choosePattern(msg.pattern);
       return;
     case 'ui.choose':
     case 'ui.request':

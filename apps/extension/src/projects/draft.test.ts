@@ -19,6 +19,13 @@ describe('formFromDraft', () => {
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
   });
 
+  it('ô Skill muốn thêm: mỗi dòng một ý, bỏ trống và trùng; không có ý thì không ghi vào topic', () => {
+    const r = formFromDraft(draft({ skillWishes: 'Tối ưu DB\r\n\n  Tối ưu DB \nKiểm thử e2e\nx' }), 'D:/p', []);
+    expect(r.ok && r.form.topic.skillWishes).toEqual(['Tối ưu DB', 'Kiểm thử e2e']);
+    const none = formFromDraft(draft({ skillWishes: '  ' }), 'D:/p', []);
+    expect(none.ok && 'skillWishes' in none.form.topic).toBe(false);
+  });
+
   it('ô tick Agent ở M1: bỏ tick thì tắt, thiếu thì bật', () => {
     const r = formFromDraft(draft({ agents: { accept: false, critic: true } }), 'D:/p', []);
     expect(r.ok && r.form.run.agents).toEqual({ accept: false, critic: true, ux: true });
