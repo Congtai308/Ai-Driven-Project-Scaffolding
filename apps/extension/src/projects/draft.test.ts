@@ -14,7 +14,7 @@ describe('formFromDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.topic.name).toBe('Quán Cà Phê Online');
-    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, agents: { accept: true, critic: true, ux: true } });
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, agents: { accept: true, critic: true, ux: true }, askLevel: 'basic' });
     expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
   });
@@ -24,6 +24,13 @@ describe('formFromDraft', () => {
     expect(r.ok && r.form.topic.skillWishes).toEqual(['Tối ưu DB', 'Kiểm thử e2e']);
     const none = formFromDraft(draft({ skillWishes: '  ' }), 'D:/p', []);
     expect(none.ok && 'skillWishes' in none.form.topic).toBe(false);
+  });
+
+  it('mức hỏi: advanced giữ nguyên, giá trị khác hoặc thiếu là basic', () => {
+    const adv = formFromDraft(draft({ askLevel: 'advanced' }), 'D:/p', []);
+    expect(adv.ok && adv.form.run.askLevel).toBe('advanced');
+    const r = formFromDraft(draft({ askLevel: 'lạ' }), 'D:/p', []);
+    expect(r.ok && r.form.run.askLevel).toBe('basic');
   });
 
   it('ô tick Agent ở M1: bỏ tick thì tắt, thiếu thì bật', () => {

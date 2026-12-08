@@ -20,7 +20,7 @@ describe('renderNewProject', () => {
     expect(html).toContain('D:\\projects\\quan-ca-phe');
     // CSP của webview chặn style trong thẻ: màu mẫu phong cách đi qua class.
     expect(html).not.toContain('style=');
-    expect(html).toContain('swatch sw-am-cung');
+    expect(html).toContain('pv pv-am-cung');
     expect(html.match(/<select name="model\./g)).toHaveLength(10);
     expect(html).toContain('data-action="m1.create"');
     expect(html).toContain('Đề xuất chức năng');
@@ -75,11 +75,30 @@ describe('renderNewProject', () => {
     expect(html).not.toContain('team-pick');
   });
 
-  it('ô Skill muốn thêm cạnh mô tả, có chip gợi ý nhanh; giữ nội dung đã gõ', () => {
-    const html = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Tối ưu <DB>' });
-    expect(html).toMatch(/<textarea name="skillWishes"[^>]*>Tối ưu &lt;DB&gt;<\/textarea>/);
-    expect(html).toContain('data-action="m1.wish" data-wish="Bảo mật"');
-    expect(html).toContain('skills.sh');
+  it('skill thêm cho khung: thẻ đã chọn cùng một hàng trong ô (biểu tượng, tên, nút bỏ), thẻ vẽ sẵn đánh dấu đã thêm, giải thích trong i', () => {
+    const html = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Bảo mật\nTối ưu <DB>' });
+    const box = /<div class="sk-box">([\s\S]*?)<\/div>/.exec(html)![1]!;
+    expect(box.match(/class="sk-tag"/g)).toHaveLength(2);
+    expect(box).toContain('data-skill-del="Tối ưu &lt;DB&gt;" aria-label="Bỏ skill Tối ưu &lt;DB&gt;"');
+    expect(box).toContain('data-skill-input');
+    expect(html).toMatch(/data-skill-add="Bảo mật" aria-pressed="true">[\s\S]*?Đã thêm/);
+    expect(html).toMatch(/data-skill-add="Kiểm thử e2e" aria-pressed="false">/);
+    expect(html.match(/class="sk-card/g)).toHaveLength(8);
+    expect(html).toMatch(/class="info"[^>]*title="[^"]*skills.sh/);
+  });
+
+  it('phong cách giao diện: thẻ có khung xem trước theo preset và dòng mô tả màu, phông', () => {
+    const html = renderNewProject(state(), emptyDraft(state()));
+    for (const id of ['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']) expect(html).toContain(`class="pv pv-${id}"`);
+    expect(html).toMatch(/<label class="style-card on"><span class="pv pv-am-cung"[\s\S]*?value="am-cung" checked>/);
+    expect(html).toContain('Hồng ấm · Nunito · bo tròn');
+  });
+
+  it('mức hỏi: Cơ bản (mặc định) và Nâng cao, có mô tả', () => {
+    const html = renderNewProject(state(), emptyDraft(state()));
+    expect(html).toMatch(/name="askLevel" value="basic" checked/);
+    expect(html).toContain('Tối đa 5 câu, đúng phạm vi tài liệu');
+    expect(html).toMatch(/name="askLevel" value="advanced">[\s\S]*10 khía cạnh/);
   });
 
   it('đề mẫu có tên và mô tả hợp lệ', () => {

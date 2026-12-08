@@ -22,6 +22,7 @@ import {
   ProjectFile,
   Proposal,
   FollowUps,
+  Coverage,
   SkillCandidates,
   QualityReview,
   CriticReview,
@@ -35,6 +36,12 @@ import { z } from 'zod';
 import { readCalls } from '../usage/usage.js';
 import { AipsoStore } from '../store/aipso-store.js';
 import { khungFiles } from './files.js';
+
+async function followupsOf(store: AipsoStore): Promise<FollowUps | null> {
+  const r2 = (await art(store, ARTIFACT_PATHS.followups, FollowUps))?.data;
+  const r3 = (await art(store, ARTIFACT_PATHS.followups3, FollowUps))?.data;
+  return r2 || r3 ? { questions: [...(r2?.questions ?? []), ...(r3?.questions ?? [])] } : null;
+}
 
 export async function art<T>(store: AipsoStore, rel: string, schema: z.ZodType<T>): Promise<{ hash: string; data: T } | null> {
   const a = await store.readJson(rel, artifactOf(schema)).catch(() => null);
@@ -83,7 +90,9 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     name: project.name,
     runMode: run?.runMode ?? 'auto',
     proposal,
-    followups: (await art(store, ARTIFACT_PATHS.followups, FollowUps))?.data ?? null,
+    // Câu hỏi nối tiếp vòng 2 và vòng 3 (mức Nâng cao) hiện chung một khối ở M2.
+    followups: await followupsOf(store),
+    coverage: (await art(store, ARTIFACT_PATHS.coverage, Coverage))?.data ?? null,
     skillCandidates: (await art(store, ARTIFACT_PATHS.skills, SkillCandidates))?.data ?? null,
     skillsPicked: answers && proposal && answers.proposalHash === proposal.hash ? (answers.skills ?? null) : null,
     confirmed: (await art(store, ARTIFACT_PATHS.confirmed, Confirmed))?.data ?? null,

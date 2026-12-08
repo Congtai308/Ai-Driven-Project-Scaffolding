@@ -1,6 +1,7 @@
 // Màn M1 (Dự án mới, UC-04) theo mockup docs/mockups/extension/M1.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { LlmAgent, ModelPreset, NewProjectState } from '@aipco/contracts';
 import { avatar } from './art.js';
+import { renderSkillPicker } from './skill-art.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
 export interface NewProjectDraft {
@@ -11,6 +12,8 @@ export interface NewProjectDraft {
   uiStyle: 'ban-hang' | 'doanh-nghiep' | 'am-cung' | 'toi-gian';
   autoUi: boolean;
   runMode: 'auto' | 'review';
+  /** Mức hỏi của Spec (S2-26). */
+  askLevel: 'basic' | 'advanced';
   budgetTokens: string;
   budgetMinutes: string;
   workers: string;
@@ -36,15 +39,23 @@ const PRESETS: [ModelPreset, string, string][] = [
   ['balanced', 'Cân bằng', 'Sonnet, Opus cho Kiến trúc và Phản biện'],
   ['strongest', 'Mạnh nhất', 'Opus cho thiết kế và build'],
 ];
-/** Màu mẫu từng phong cách nằm ở style.css (.sw-<id>): CSP của webview chặn style viết trong thẻ. */
-/** Chip gợi ý nhanh cho ô skill (bấm thì thêm một dòng). */
-export const WISH_CHIPS = ['Tối ưu cơ sở dữ liệu', 'Bảo mật', 'Kiểm thử e2e', 'Thiết kế giao diện', 'Hiệu năng web'];
-const STYLES: [NewProjectDraft['uiStyle'], string][] = [
-  ['ban-hang', 'Bán hàng'],
-  ['doanh-nghiep', 'Doanh nghiệp'],
-  ['am-cung', 'Ấm cúng'],
-  ['toi-gian', 'Tối giản'],
+/**
+ * Phong cách giao diện: tên, một dòng mô tả (màu nhấn · phông · bo góc) theo preset thật của khung
+ * (packages/core/src/render/design.ts). Màu xem trước nằm ở style.css (.pv-<id>): CSP chặn style viết trong thẻ.
+ */
+const STYLES: [NewProjectDraft['uiStyle'], string, string][] = [
+  ['ban-hang', 'Bán hàng', 'Cam nổi bật · Inter · bo 8'],
+  ['doanh-nghiep', 'Doanh nghiệp', 'Xanh dương · Inter · bo 6'],
+  ['am-cung', 'Ấm cúng', 'Hồng ấm · Nunito · bo tròn'],
+  ['toi-gian', 'Tối giản', 'Nền tối, xanh ngọc · Inter'],
 ];
+
+/** Khung xem thu nhỏ của website: thanh đầu trang, tiêu đề, 2 dòng chữ, thẻ và nút chính theo màu preset. */
+const preview = (id: string) =>
+  `<span class="pv pv-${id}" aria-hidden="true"><span class="pv-bar"><i></i><i></i><i></i></span><span class="pv-body"><span class="pv-h"></span><span class="pv-l"></span><span class="pv-l s"></span><span class="pv-row"><span class="pv-card"></span><span class="pv-card"></span></span><span class="pv-btn"></span></span></span>`;
+
+/** Ý skill trong bản nháp (mỗi dòng một ý). */
+export const wishList = (d: NewProjectDraft) => d.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
 type Optional = 'accept' | 'critic' | 'ux';
 /** Thẻ Agent ở M1, xếp theo bước như M3. opt = Agent tắt được; còn lại luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
 const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
@@ -67,7 +78,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 ];
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
-    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, runMode: 'auto',
+    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, runMode: 'auto', askLevel: 'basic',
     budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, skillWishes: '', agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
   };
 }
@@ -108,7 +119,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
 <label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</div></li>`;
   };
   const team = GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('');
-  const styles = STYLES.map(([id, label]) => `<label class="option style${d.uiStyle === id ? ' on' : ''}"><span class="swatch sw-${id}"></span><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> ${label}</label>`).join('');
+  const styles = STYLES.map(([id, label, hint]) => `<label class="style-card${d.uiStyle === id ? ' on' : ''}">${preview(id)}<span class="st-name"><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> <b>${label}</b></span><span class="muted small">${hint}</span></label>`).join('');
   // Loại hệ thống từ Bộ tri thức (có sẵn + của tôi, M10); extension chưa gửi thì dùng danh sách mặc định.
   const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));
   const opt = (x: { name: string; features: number }) => `<option value="${esc(x.name)}"${d.system === x.name ? ' selected' : ''}>${esc(x.name)}${x.features ? ` (${x.features} chức năng)` : ''}</option>`;
@@ -128,9 +139,7 @@ ${warn}
 </div></fieldset>
 <label>Mô tả ngắn <button type="button" class="link right" data-action="m1.sample">Dùng đề mẫu</button><textarea name="description" rows="3" minlength="10" maxlength="4000" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
 <p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
-<label>Skill muốn thêm cho dự án <span class="muted">(không bắt buộc, mỗi dòng một ý)</span><textarea name="skillWishes" rows="2" maxlength="1300" placeholder="Ví dụ: tối ưu truy vấn Postgres&#10;test Playwright"${wish.attrs}>${esc(d.skillWishes)}</textarea>${wish.msg}</label>
-<p class="chips-row"><span class="muted small">Gợi ý nhanh:</span> ${WISH_CHIPS.map((c) => `<button type="button" class="chip-btn" data-action="m1.wish" data-wish="${esc(c)}">${esc(c)}</button>`).join(' ')}</p>
-<p class="muted small">AIPSO tìm trên skills.sh, bạn chọn ở bước sau; skill được cài vào <code>.claude/skills/</code> của khung. Không có mạng thì khung vẫn dùng bộ skill có sẵn.</p>
+${renderSkillPicker(wishList(d), wish.msg)}
 <fieldset class="team-cards"><legend>Đội Agent và model AI</legend><p class="muted">Gói nhanh chỉ để điền sẵn model; đổi từng Agent trong thẻ. Lưu vào Settings của workspace khi tạo dự án. Tắt bớt Agent tùy chọn thì nhanh và ít token hơn; khung vẫn chạy được.</p>
 <div class="row3">${presets}</div>${team}</fieldset>
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
@@ -139,6 +148,9 @@ ${warn}
 <fieldset><legend>Cách chạy</legend>
 <label class="option${d.runMode === 'auto' ? ' on' : ''}"><input type="radio" name="runMode" value="auto"${checked(d.runMode === 'auto')}><b>Agent tự quyết</b><span class="muted">Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.</span></label>
 <label class="option${d.runMode === 'review' ? ' on' : ''}"><input type="radio" name="runMode" value="review"${checked(d.runMode === 'review')}><b>Có điểm duyệt</b><span class="muted">Dừng cho bạn chọn mẫu kiến trúc và quyết định khi cần.</span></label></fieldset>
+<fieldset><legend>Mức hỏi</legend>
+<label class="option${d.askLevel === 'basic' ? ' on' : ''}"><input type="radio" name="askLevel" value="basic"${checked(d.askLevel === 'basic')}><b>Cơ bản</b><span class="muted">Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.</span></label>
+<label class="option${d.askLevel === 'advanced' ? ' on' : ''}"><input type="radio" name="askLevel" value="advanced"${checked(d.askLevel === 'advanced')}><b>Nâng cao</b><span class="muted">Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng. Lâu hơn, nhiều token hơn.</span></label></fieldset>
 <label>Ngân sách token<input name="budgetTokens" value="${esc(d.budgetTokens)}" inputmode="numeric" placeholder="Không giới hạn"${tb.attrs}>${tb.msg}</label>
 <label>Thời gian tối đa (phút)<input name="budgetMinutes" value="${esc(d.budgetMinutes)}" inputmode="numeric" placeholder="Không giới hạn"${tm.attrs}>${tm.msg}</label>
 <p class="muted">Để trống = không giới hạn. Chạm ngân sách thì tạm dừng, chạy tiếp được.</p>

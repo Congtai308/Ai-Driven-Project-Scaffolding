@@ -14,7 +14,7 @@ export const TRUSTED_OWNERS = ['anthropics', 'vercel-labs', 'supabase', 'prisma'
 /** Skill gốc mà Stack Pack đã có bản rút gọn: không đề xuất lại. */
 export const PACKED_UPSTREAM = new Set(['supabase/agent-skills@supabase-postgres-best-practices', 'vercel-labs/agent-skills@vercel-react-best-practices', 'obra/superpowers@verification-before-completion']);
 /** Tên skill chứa các chữ này là của stack khác hoặc hạ tầng khác (khung: React, NestJS, Prisma, PostgreSQL, Docker). */
-const OFF_STACK = /\b(vue|nuxt|angular|svelte|next|nextjs|django|flask|fastapi|laravel|rails|spring|dotnet|aspnet|flutter|swift|kotlin|android|ios|mongo|mongodb|mysql|sqlite|clickhouse|neon|aurora|aws|azure|gcp|firebase|supabase|planetscale|drizzle|expo|react-native)\b/i;
+const OFF_STACK = /\b(vue|nuxt|angular|svelte|next|nextjs|django|flask|fastapi|laravel|rails|spring|dotnet|aspnet|flutter|swift|kotlin|android|ios|mongo|mongodb|mysql|sqlite|clickhouse|neon|aurora|aws|azure|gcp|firebase|supabase|planetscale|drizzle|expo|react-native|golang|python|rust|php|ruby|oracle)\b/i;
 export const MIN_INSTALLS = 1000;
 export const PER_WISH = 3;
 
@@ -71,12 +71,23 @@ export function parseFind(text: string): { id: string; repo: string; skill: stri
  * Lọc và xếp hạng: bỏ skill pack đã có, skill sai stack, dưới MIN_INSTALLS; nguồn tin cậy trước rồi theo lượt cài;
  * giữ PER_WISH kết quả mỗi ý. Đề xuất (tick sẵn) = kết quả đầu của mỗi ý nếu là nguồn tin cậy.
  */
-export function rankFor(wish: string, found: ReturnType<typeof parseFind>, taken: Set<string>): SkillCandidate[] {
-  const ok = found.filter((f) => !PACKED_UPSTREAM.has(f.id) && !taken.has(f.id) && !OFF_STACK.test(f.skill.replace(/-/g, ' ')) && f.installs >= MIN_INSTALLS);
+export function rankFor(wish: string, found: ReturnType<typeof parseFind>, taken: Set<string>, limit = PER_WISH): SkillCandidate[] {
+  const off = (f: { skill: string; repo: string }) => OFF_STACK.test(f.skill.replace(/-/g, ' ')) || OFF_REPO.test(f.repo.replace(/[-_/]/g, ' '));
+  const ok = found.filter((f) => !PACKED_UPSTREAM.has(f.id) && !taken.has(f.id) && !off(f) && f.installs >= MIN_INSTALLS);
   const trusted = (f: { repo: string }) => (TRUSTED_OWNERS as readonly string[]).includes(f.repo.split('/')[0]!.toLowerCase());
-  const sorted = [...ok].sort((a, b) => Number(trusted(b)) - Number(trusted(a)) || b.installs - a.installs || (a.id < b.id ? -1 : 1));
-  return sorted.slice(0, PER_WISH).map((f, i) => ({ ...f, wish, trusted: trusted(f), recommended: i === 0 && trusted(f) }));
+  // Liên quan trước: tên skill chứa từ khóa tìm; rồi nguồn tin cậy; rồi giữ thứ tự liên quan của skills.sh.
+  const words = queryOf(wish).split(' ').filter((w) => w.length >= 3);
+  const named = (f: { skill: string }) => words.some((w) => f.skill.toLowerCase().includes(w));
+  const rank = new Map(found.map((f, i) => [f.id, i]));
+  const sorted = [...ok].sort((a, b) => Number(named(b)) - Number(named(a)) || Number(trusted(b)) - Number(trusted(a)) || rank.get(a.id)! - rank.get(b.id)!);
+  return sorted.slice(0, limit).map((f, i) => ({ ...f, wish, trusted: trusted(f), recommended: i === 0 && trusted(f) }));
 }
+
+/** Repo của hạ tầng hoặc nền tảng khác stack khung (skill trong đó thường gắn với nền tảng đó). */
+const OFF_REPO = /\b(azure|aws|gcp|google cloud|cloudflare|solana|convex|firebase|supabase|neondatabase|planetscale|clickhouse)\b/i;
+
+/** Ý người dùng là mã một skill cụ thể (chọn từ kết quả tìm ở M1): owner/repo@skill. */
+export const SKILL_ID = /^([\w.-]+)\/([\w.-]+)@([\w.-]+)$/;
 
 /** Mẫu nguy hiểm trong file skill: tải rồi chạy, xóa hàng loạt, đọc bí mật, đẩy git. Có thì không cài. */
 const DANGER: [RegExp, string][] = [

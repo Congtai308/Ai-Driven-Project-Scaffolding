@@ -1,5 +1,5 @@
 import { ARTIFACT_PATHS, SkillCandidates, type SkillCandidate, type SkillInstall } from '@aipco/contracts';
-import { parseFind, queryOf, rankFor, scanSkill, type SkillSource } from '../runtime/skills';
+import { parseFind, queryOf, rankFor, scanSkill, SKILL_ID, TRUSTED_OWNERS, type SkillSource } from '../runtime/skills';
 import type { TeamTask } from '../types';
 import type { TeamInput } from './analysis';
 
@@ -18,12 +18,21 @@ export function skillsFindTask(input: TeamInput, source: SkillSource): TeamTask<
     inputs: [],
     output: { kind: 'skillCandidates', path: ARTIFACT_PATHS.skills, schema: SkillCandidates },
     run: async (ctx) => {
-      const queries = wishes.map((wish) => ({ wish, query: queryOf(wish) })).filter((q) => q.query.length >= 2);
+      // Ý là mã skill cụ thể (người dùng chọn từ kết quả tìm ở M1): tìm theo tên skill để lấy lượt cài, giữ đúng skill đó.
+      const queries = wishes.map((wish) => ({ wish, query: SKILL_ID.exec(wish)?.[3] ?? queryOf(wish) })).filter((q) => q.query.length >= 2);
       const candidates: SkillCandidate[] = [];
       const taken = new Set<string>();
       for (const q of queries) {
         ctx.progress(`tìm skill: ${q.query}`);
         try {
+          const exact = SKILL_ID.exec(q.wish);
+          if (exact) {
+            const hit = parseFind(await source.find(q.query)).find((f) => f.id === q.wish);
+            const owner = exact[1]!.toLowerCase();
+            const c: SkillCandidate = { id: q.wish, repo: `${exact[1]}/${exact[2]}`, skill: exact[3]!, installs: hit?.installs ?? 0, url: hit?.url ?? `https://skills.sh/${exact[1]}/${exact[2]}/${exact[3]}`, wish: q.wish, trusted: (TRUSTED_OWNERS as readonly string[]).includes(owner), recommended: true };
+            if (!taken.has(c.id)) { taken.add(c.id); candidates.push(c); }
+            continue;
+          }
           const found = rankFor(q.wish, parseFind(await source.find(q.query)), taken);
           for (const c of found) taken.add(c.id);
           candidates.push(...found);

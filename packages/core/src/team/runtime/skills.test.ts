@@ -86,6 +86,15 @@ describe('việc skills-find và cài skill khi dựng khung', () => {
     expect(bad.error).toMatch(/Không tìm được skill.*ENOTFOUND.*bộ skill có sẵn/);
   });
 
+  it('ý là mã skill chọn từ kết quả tìm ở M1: giữ đúng skill đó, lấy lượt cài, luôn đề xuất (kể cả nguồn khác)', async () => {
+    const r = await skillsFindTask(input({ topic: { ...input().topic, skillWishes: ['wshobson/agents@postgresql-table-design', 'someone/x@khong-co'] } }), source()).run(ctx);
+    expect(r.queries.map((q) => q.query)).toEqual(['postgresql-table-design', 'khong-co']);
+    expect(r.candidates.map((c) => [c.id, c.installs, c.trusted, c.recommended])).toEqual([
+      ['wshobson/agents@postgresql-table-design', 30_100, false, true],
+      ['someone/x@khong-co', 0, false, true],
+    ]);
+  });
+
   it('chọn: người dùng chọn ở M2 thì theo đó; chưa chọn thì lấy skill đề xuất', async () => {
     const found = await skillsFindTask(input(), source()).run(ctx);
     expect(chosenSkills(input(), found).map((c) => c.id)).toEqual(['prisma/skills@prisma-postgres']);
