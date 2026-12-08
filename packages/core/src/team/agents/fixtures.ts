@@ -13,6 +13,7 @@ export function sample(): { proposal: Proposal; confirmed: Confirmed; spec: Spec
       summary: 'Web đặt món cho quán cà phê',
       goal: 'Khách tự đặt món, nhân viên nhận đơn',
       features,
+      assumptions: [],
       roadmap: [{ name: 'Tích điểm', description: '', dependsOn: ['F02'] }],
       questions: [{ id: 'Q1', question: 'Có thanh toán online không?', why: 'Ảnh hưởng luồng đặt món', kind: 'single', impact: 'high', sources: [], round: 1, options: ['Có', 'Không'], unit: '', suggested: 'Không' }],
     },

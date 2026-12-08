@@ -28,6 +28,7 @@ export function shopvn() {
     summary: f.analysis.project.summary,
     goal: f.analysis.project.goal,
     features,
+    assumptions: [],
     roadmap: [{ name: 'Tích điểm thành viên', description: 'Cộng điểm theo đơn hàng', dependsOn: ['F06'] }],
     questions: f.analysis.clarifications.map((c, i) => ({ id: `Q${i + 1}`, question: c.question, why: '', kind: 'single' as const, impact: 'medium' as const, sources: [], round: 1, options: c.options, unit: '', suggested: c.default })),
   };

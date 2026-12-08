@@ -4,7 +4,8 @@ import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview,
 import './style.css';
 import { setMediaBase } from './art.js';
 import { renderEnv } from './env-view.js';
-import { emptyDraft, renderNewProject, SAMPLE, type NewProjectDraft } from './new-project-view.js';
+import { emptyDraft, renderNewProject, SAMPLE, wishList, type NewProjectDraft } from './new-project-view.js';
+import { EMPTY_SEARCH, renderSkillPicker, toggleWish, type SkillSearch } from './skill-art.js';
 import { renderProjects, type ProjectFilter, type ProjectsLayout, type ProjectsSort, type ProjectsViewState } from './projects-view.js';
 import { renderDashboard } from './dashboard-view.js';
 import { renderSidebar } from './sidebar-view.js';
@@ -29,6 +30,7 @@ type Incoming =
   | { type: 'ai.status'; status: AiStatus }
   | { type: 'projects.list'; projects: ProjectSummary[] }
   | { type: 'm1.state'; state: NewProjectState }
+  | { type: 'skills.results'; query: string; results: SkillSearch['results']; error: string | null }
   | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
   | { type: 'dashboard.state'; view: DashboardView }
   | { type: 'story.state'; view: StoryView | null }
@@ -157,12 +159,84 @@ function readDraft(form: HTMLFormElement): NewProjectDraft {
   for (const k of Object.keys(models)) models[k as keyof typeof models] = v(`model.${k}`) || models[k as keyof typeof models];
   return {
     name: v('name'), description: v('description'), sourceKind: v('sourceKind') === 'docs' ? 'docs' : 'knowledge', system: v('system'),
-    uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto',
-    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'), skillWishes: v('skillWishes'),
+    uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto', askLevel: v('askLevel') === 'advanced' ? 'advanced' : 'basic',
+    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'),
+    // Ô skill không là ô form: giữ trong bản nháp, thêm/bỏ qua các thẻ (xem skillEvents).
+    skillWishes: draft?.skillWishes ?? '',
     agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux') },
     preset: (v('preset') || 'balanced') as NewProjectDraft['preset'], models,
   };
 }
+/**
+ * Ô skill ở M1: bấm thẻ vẽ sẵn để thêm/bỏ, × để bỏ, gõ rồi Enter hoặc dấu phẩy để thêm, Backspace ở ô trống bỏ thẻ cuối.
+ * Chỉ vẽ lại khối skill (không vẽ lại cả màn hình) nên giao diện không nhảy, con trỏ vẫn ở ô nhập.
+ */
+/** Ô tìm skill ở M1: chữ đang gõ và kết quả skills.sh (giữ khi vẽ lại khối skill). */
+let skillSearch: SkillSearch = EMPTY_SEARCH;
+let skillTimer: ReturnType<typeof setTimeout> | undefined;
+/** Vẽ lại riêng khối skill của M1 (không vẽ lại cả màn hình); giữ con trỏ ở ô nhập nếu cần. */
+function redrawSkills(focus: boolean): void {
+  const pick = document.querySelector('[data-skill-pick]');
+  if (!pick || !draft) return;
+  pick.outerHTML = renderSkillPicker(wishList(draft), '', skillSearch);
+  if (focus) {
+    const input = document.querySelector<HTMLInputElement>('[data-skill-input]');
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }
+}
+/** Kết quả tìm từ extension: chỉ nhận khi đúng chữ đang gõ (bỏ kết quả của lần gõ cũ). */
+function onSkillResults(m: { query: string; results: SkillSearch['results']; error: string | null }): void {
+  if (m.query.trim() !== skillSearch.query.trim()) return;
+  skillSearch = { ...skillSearch, loading: false, results: m.results, error: m.error };
+  redrawSkills(document.activeElement?.matches('[data-skill-input]') ?? false);
+}
+
+/**
+ * Ô skill ở M1: gõ để lọc thẻ vẽ sẵn và tìm trên skills.sh (dừng gõ 450 ms mới tìm), bấm kết quả hoặc thẻ để thêm/bỏ,
+ * × để bỏ, Enter hoặc dấu phẩy để thêm đúng chữ đang gõ, Backspace ở ô trống bỏ thẻ cuối.
+ * Chỉ vẽ lại khối skill nên giao diện không nhảy, con trỏ vẫn ở ô nhập.
+ */
+function skillEvents(box: HTMLElement, form: HTMLFormElement): void {
+  const set = (list: string[], focus: boolean, clearQuery = false) => {
+    draft = { ...readDraft(form), skillWishes: list.join('\n') };
+    if (clearQuery) skillSearch = EMPTY_SEARCH;
+    redrawSkills(focus);
+  };
+  box.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (!draft) return;
+    const add = t.closest<HTMLElement>('[data-skill-add]');
+    if (add) return set(toggleWish(wishList(draft), add.dataset.skillAdd ?? ''), true, !!add.closest('.sk-results'));
+    const del = t.closest<HTMLElement>('[data-skill-del]');
+    if (del) return set(toggleWish(wishList(draft), del.dataset.skillDel ?? '', false), true);
+    if (t.closest('.sk-box')) box.querySelector<HTMLInputElement>('[data-skill-input]')?.focus();
+  });
+  box.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!draft || !t.matches('[data-skill-input]')) return;
+    const q = t.value;
+    const searchable = q.trim().length >= 2;
+    skillSearch = { query: q, loading: searchable, results: null, error: null };
+    redrawSkills(true);
+    clearTimeout(skillTimer);
+    if (searchable) skillTimer = setTimeout(() => post({ type: 'skills.search', query: q.trim().slice(0, 80) }), 450);
+  });
+  box.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!draft || !t.matches('[data-skill-input]')) return;
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      if (t.value.trim()) set(toggleWish(wishList(draft), t.value, true), true, true);
+    } else if (e.key === 'Escape' && t.value) {
+      set(wishList(draft), true, true);
+    } else if (e.key === 'Backspace' && !t.value) {
+      const list = wishList(draft);
+      if (list.length) set(list.slice(0, -1), true);
+    }
+  });
+}
+
 function newProjectView(): HTMLElement {
   if (!m1) return loading('Đang chuẩn bị form…');
   draft ??= emptyDraft(m1);
@@ -181,6 +255,7 @@ function newProjectView(): HTMLElement {
       document.querySelector<HTMLInputElement>(`input[name="${t.name}"]`)?.focus();
     }
   });
+  skillEvents(box, form);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -192,13 +267,12 @@ function newProjectView(): HTMLElement {
     if (a === 'm1.sample') {
       draft = { ...draft, ...SAMPLE };
       screen('M1');
-    } else if (a === 'm1.wish') {
-      // Chip gợi ý: thêm một dòng vào ô skill (không trùng).
-      const w = b.dataset.wish ?? '';
-      const lines = draft.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
-      if (w && !lines.includes(w)) draft = { ...draft, skillWishes: [...lines, w].join('\n') };
-      screen('M1');
-    } else if (a === 'm1.create') post({ type: 'm1.create', draft });
+    } else if (a === 'm1.create') {
+      // Chữ đang gõ dở trong ô skill (chưa Enter) cũng tính là một ý.
+      const pending = box.querySelector<HTMLInputElement>('[data-skill-input]')?.value ?? '';
+      if (pending.trim()) draft = { ...draft, skillWishes: toggleWish(wishList(draft), pending, true).join('\n') };
+      post({ type: 'm1.create', draft });
+    }
     else post({ type: a });
   });
   return box;
@@ -692,6 +766,8 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'projects.list' && 'projects' in m) {
     projects = m.projects;
     if (document.body.dataset.screen === 'M0') screen('M0');
+  } else if (m.type === 'skills.results' && 'results' in m) {
+    onSkillResults(m);
   } else if (m.type === 'm1.state' && 'state' in m) {
     m1 = m.state;
     if (document.body.dataset.screen === 'M1') screen('M1');

@@ -61,7 +61,9 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     flow: [
       'Đọc đề tài, bộ tri thức của loại hệ thống và yêu cầu trích từ tài liệu (nếu có).',
       'Câu hỏi sinh từ chỗ tài liệu còn hở (cờ Mơ hồ, Mâu thuẫn, Còn thiếu của Agent Trích xuất), không theo khuôn cố định, không giới hạn cứng số câu; mỗi câu có mức ảnh hưởng (Cao, Vừa, Thấp) và dạng trả lời (chọn một, chọn nhiều, số, viết ngắn). Code bỏ câu không trỏ về yêu cầu có cờ và xếp câu mức Cao lên trước.',
-      'Chế độ Có điểm duyệt: người dùng trả lời khác đề xuất hoặc tự viết ý khác thì Spec xét chỗ hở mới và hỏi tiếp vòng 2 (tối đa 4 câu mức Cao); dùng đáp án đề xuất thì không gọi AI.',
+      'Mức hỏi chọn ở M1. Cơ bản: tối đa 5 câu mức Cao, 1 vòng, đúng các chức năng của tài liệu, chỗ hở còn lại ghi thành mặc định Agent tự chọn. Nâng cao: chấm bao phủ 10 khía cạnh (vai trò, dữ liệu, trạng thái, điều hướng, danh sách, thông báo, quản trị, giao diện, phi chức năng, vận hành), hỏi khía cạnh tài liệu chưa quyết, đề xuất chức năng bổ trợ (Ngoài SRS, không bao giờ Must).',
+      'Cổng F-SRS bằng code: mỗi mã FR của tài liệu có đúng một chức năng hoặc nằm trong lộ trình; thiếu thì Spec làm lại.',
+      'Mức Nâng cao, chế độ Có điểm duyệt: người dùng trả lời khác đề xuất hoặc tự viết ý khác thì Spec xét chỗ hở mới và hỏi tiếp, tối đa 3 vòng (mỗi vòng tối đa 4 câu mức Cao); dùng đáp án đề xuất thì không gọi AI.',
       'Đề xuất chức năng chính theo module cùng lộ trình chức năng tương lai; người dùng duyệt.',
       'Viết requirements R01..Rn: vai trò, điều kiện, kết quả, thông báo lỗi nguyên văn, phần việc FE/BE/DB, user story; dùng đúng mã của mô hình nghiệp vụ.',
       'Viết yêu cầu phi chức năng có số đo; câu nào người dùng để "Để Agent quyết" thì dùng đáp án đề xuất và ghi là Agent quyết.',

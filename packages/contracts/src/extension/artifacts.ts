@@ -53,6 +53,22 @@ export type Extracted = z.infer<typeof Extracted>;
 
 /* ------------------------------------------------------------ Spec Agent: đề xuất (FR-02, FR-04, FR-46, FR-49) */
 
+/** 10 khía cạnh bao phủ của mức hỏi Nâng cao (S2-26): web hoàn chỉnh nào cũng phải trả lời được. */
+export const ASPECTS = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10'] as const;
+export type AspectId = (typeof ASPECTS)[number];
+export const ASPECT_LABEL: Record<AspectId, string> = {
+  K1: 'Vai trò và tài khoản', K2: 'Dữ liệu và ràng buộc', K3: 'Trạng thái và quy tắc', K4: 'Luồng màn hình và điều hướng', K5: 'Danh sách',
+  K6: 'Thông báo và phản hồi', K7: 'Quản trị và cấu hình', K8: 'Giao diện và trải nghiệm', K9: 'Phi chức năng', K10: 'Vận hành và lộ trình',
+};
+/** Web hoàn chỉnh cần gì ở mỗi khía cạnh (đưa vào prompt chấm bao phủ, hiện ở M2). */
+export const ASPECT_NEEDS: Record<AspectId, string> = {
+  K1: 'ai đăng nhập, ai tạo tài khoản, đăng xuất, quên mật khẩu, hết phiên', K2: 'mọi trường có kiểu, giới hạn, bắt buộc; dữ liệu mẫu để dùng thử',
+  K3: 'mọi chuyển trạng thái, hủy, quá hạn, quy tắc giới hạn', K4: 'trang chủ, menu, sau khi xong đi đâu, trang 404, trạng thái trống',
+  K5: 'tìm, lọc, sắp xếp, phân trang', K6: 'câu thành công/thất bại nguyên văn, báo khi có việc mới', K7: 'ai sửa dữ liệu nền, cài đặt của hệ thống',
+  K8: 'xem tốt trên điện thoại, định dạng tiền/giờ, dùng được bằng bàn phím', K9: 'hiệu năng, số người cùng lúc, bảo mật, giới hạn tần suất, nhật ký',
+  K10: 'múi giờ, sao lưu, chức năng giai đoạn sau cần chừa chỗ',
+};
+
 /** Dạng trả lời: chọn một, chọn nhiều, nhập số, viết ngắn. */
 export const QUESTION_KINDS = ['single', 'multi', 'number', 'text'] as const;
 /** Mức ảnh hưởng: high đổi vai trò/thực thể/trạng thái/quy tắc; medium đổi luồng, kiểm tra dữ liệu; low chỉ hiển thị. */
@@ -77,7 +93,9 @@ export const Question = z
     impact: z.enum(IMPACTS).default('medium'),
     /** Mã X của yêu cầu trích làm căn cứ (bắt buộc khi bắt đầu từ tài liệu). */
     sources: z.array(z.string().regex(/^X\d{2,}$/)).default([]),
-    round: z.number().int().min(1).max(2).default(1),
+    round: z.number().int().min(1).max(3).default(1),
+    /** Khía cạnh K1–K10 (mức Nâng cao). */
+    aspect: z.enum(ASPECTS).optional(),
     options: z.array(Text).max(6).default([]),
     /** Đơn vị cho câu hỏi dạng số: "ly", "phút". */
     unit: z.string().default(''),
@@ -103,8 +121,16 @@ export const Proposal = z.object({
   /** Chức năng giai đoạn sau (FR-49), để Thiết kế chừa chỗ. */
   roadmap: z.array(RoadmapItem).default([]),
   questions: z.array(Question).max(40),
+  /** Mức Cơ bản: chỗ còn hở Agent tự chọn mặc định thay vì hỏi (hiện ở M2, sửa được). */
+  assumptions: z.array(Text).max(30).default([]),
 });
 export type Proposal = z.infer<typeof Proposal>;
+
+/** spec/coverage.json (mức Nâng cao): SRS đã quyết khía cạnh nào, kèm mã X làm chứng. */
+export const Coverage = z.object({
+  aspects: z.array(z.object({ id: z.enum(ASPECTS), status: z.enum(['decided', 'partial', 'open']), evidence: z.array(z.string().regex(/^X\d{2,}$/)).default([]), note: z.string().default('') })).max(10),
+});
+export type Coverage = z.infer<typeof Coverage>;
 
 /** spec/followups.json: câu hỏi nối tiếp (vòng 2) sau câu trả lời của người dùng; rỗng khi không còn chỗ hở mức Cao. */
 export const FollowUps = z.object({ questions: z.array(Question).max(8) });
@@ -440,6 +466,8 @@ export const ARTIFACT_PATHS = {
   extracted: 'spec/extracted.json',
   proposal: 'spec/proposal.json',
   followups: 'spec/followups.json',
+  followups3: 'spec/followups-3.json',
+  coverage: 'spec/coverage.json',
   skills: 'spec/skills.json',
   spec: 'spec/spec.json',
   domain: 'spec/domain.json',

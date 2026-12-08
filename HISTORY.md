@@ -11,6 +11,13 @@
 | *(chưa có – Build Agent đang làm)* | | | | |
 
 ## 08/12/2026
+- **Hai mức hỏi của Spec (S2-26, nhánh `feat/S2-26-hai-muc-hoi`):** theo tài liệu "Thiết kế: Hai mức hỏi của Spec". Người dùng chưa trả lời 5 câu cần chốt nên dùng các đề xuất: mặc định Cơ bản, tối đa 5 câu, Nâng cao tối đa 3 vòng, chỉ tick sẵn chức năng bổ trợ mức Should, giữ 10 khía cạnh.
+  - M1 chọn mức hỏi (`RunOptions.askLevel`). Cơ bản: chỉ chức năng của tài liệu, câu mức Cao tối đa 5, 1 vòng, chỗ hở còn lại thành "Mặc định: …" (`Proposal.assumptions`). Nâng cao: việc `coverage` chấm 10 khía cạnh K1–K10 trước đề xuất, câu hỏi gắn khía cạnh, chức năng bổ trợ `origin: extra` (không bao giờ Must), hỏi tiếp vòng 2 (`clarify`) và vòng 3 (`clarify-3`, mã Q201…).
+  - Cổng F-SRS bằng code ở lượt đề xuất: mỗi mã FR của tài liệu có đúng một chức năng hoặc nằm trong lộ trình.
+  - M2: nhãn "Từ tài liệu" / "Ngoài SRS", cảnh báo khi bỏ chức năng của tài liệu, thanh độ bao phủ và 10 ô khía cạnh trỏ tới nhóm câu hỏi, danh sách mặc định Agent tự chọn.
+  - Prompt: `spec-propose.v5` (+adv, +kb1), `spec-clarify.v2`, `spec-coverage.v1`.
+  - Kiểm tra: 829/829 test, golden 0 lỗi 0 cảnh báo, `.vsix` 2,62 MB, secret-scan sạch. Chưa chạy AI thật với hai mức.
+  - M1 làm lại theo góp ý: phong cách giao diện có khung xem thu nhỏ đúng preset (sửa màu mẫu sai và ô màu bị co về 0); ô skill dạng thẻ (biểu tượng vẽ sẵn, ×), 8 thẻ gợi ý kích thước cố định, chỉ vẽ lại khối skill nên không nhảy; gõ để tìm trên skills.sh (`skills.search`, chờ 450 ms, nhớ kết quả trong phiên), bấm kết quả thêm đúng skill `owner/repo@skill` và dựng khung cài đúng skill đó. Xếp hạng kết quả: tên chứa từ khóa trước, rồi nguồn tin cậy, rồi thứ tự của skills.sh; lọc skill ngôn ngữ và nền tảng khác. Thử thật: "postgres", "bảo mật", "stripe" mỗi lần 1,5–5 giây.
 - **Góp ý mentor: kho skill, câu hỏi Spec linh hoạt, avatar Đội Agent (S2-20 đến S2-25).** Thiết kế ở tài liệu "Thiết kế: Kho skill, avatar Đội Agent và câu hỏi Spec linh hoạt".
   - S2-20: M1 gộp "Model AI" và "Đội Agent" thành lưới thẻ có avatar, model trong thẻ, nút gạt cho Agent tùy chọn, xếp theo bước.
   - S2-21: Stack Pack thêm 3 skill rút gọn có ghi nguồn và giấy phép MIT: `postgres-performance` (Supabase), `react-performance` (Vercel), `verification-before-completion` (obra/superpowers). `rules/database.md` thêm index khóa ngoại, cấm N+1, giao dịch ngắn khi kiểm rồi ghi.

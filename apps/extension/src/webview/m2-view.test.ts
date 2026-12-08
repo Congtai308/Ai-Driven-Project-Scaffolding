@@ -1,6 +1,6 @@
-import { ARCH_LABEL, CRITIC_KIND_LABEL, G3_STEP_LABEL, QUALITY_LABEL, STRESS_LABEL, type G3StepId, type ProjectView } from '@aipco/contracts';
+import { ARCH_LABEL, ASPECTS, ASPECT_LABEL, CRITIC_KIND_LABEL, G3_STEP_LABEL, QUALITY_LABEL, STRESS_LABEL, type G3StepId, type ProjectView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { m2Draft, m2Features, renderM2 } from './m2-view.js';
+import { ASPECT_IDS, ASPECT_NAMES, m2Draft, m2Features, renderM2 } from './m2-view.js';
 import { ARCH_NAMES, CRITERIA_NAMES, G3_STEP_NAMES, ISSUE_KIND_NAMES, STRESS_NAMES, renderResult } from './result-view.js';
 import { renderTeam } from './team-view.js';
 import { emptySnapshot } from '@aipco/contracts';
@@ -18,6 +18,7 @@ const view = (over: Partial<ProjectView> = {}): ProjectView => ({
         { id: 'F01', name: 'Đăng nhập', description: '', module: 'auth', priority: 'Must' },
         { id: 'F02', name: 'Đặt món', description: '', module: 'orders', priority: 'Must' },
       ],
+      assumptions: [],
       roadmap: [{ name: 'Tích điểm', description: '', dependsOn: [] }],
       questions: [{ id: 'Q1', question: 'Có thanh toán online?', why: 'Ảnh hưởng luồng đặt', kind: 'single', impact: 'high', sources: [], round: 1, options: ['Có', 'Không'], unit: '', suggested: 'Không' }],
     },
@@ -114,6 +115,40 @@ describe('M2 Chức năng & hỏi lại', () => {
     expect(m2Draft(view({ ...v, skillsPicked: [] }))!.skills).toEqual([]);
     expect(renderM2(view({ skillCandidates: { queries: [], candidates: [], error: 'Không tìm được skill (mất mạng).' } }), m2Draft(view())!)).toContain('mất mạng');
     expect(renderM2(view(), m2Draft(view())!)).not.toContain('Skill cho khung');
+  });
+
+  it('mức hỏi: nhãn Từ tài liệu / Ngoài SRS, bổ trợ mức Could để trống, cảnh báo khi bỏ chức năng của tài liệu, giả định Agent tự chọn', () => {
+    const v = view();
+    v.proposal!.data.features = [
+      { id: 'F01', name: 'Đặt món', description: '(FR-01) Khách đặt món', module: 'orders', priority: 'Must', origin: 'srs' },
+      { id: 'F02', name: 'Đăng xuất', description: '(Bổ trợ) Đăng xuất', module: 'auth', priority: 'Should', origin: 'extra' },
+      { id: 'F03', name: 'Tra đơn', description: '(Bổ trợ) Tra đơn bằng mã', module: 'orders', priority: 'Could', origin: 'extra' },
+    ];
+    v.proposal!.data.assumptions = ['Mặc định: danh sách 20 dòng mỗi trang'];
+    const d = m2Draft(v)!;
+    expect(d.removed).toEqual(['F03']);
+    const html = renderM2(v, d);
+    expect(html).toMatch(/F01 Đặt món <span class="chip soft">Từ tài liệu<\/span>/);
+    expect(html.match(/Ngoài SRS/g)).toHaveLength(2);
+    expect(html).toContain('Agent đã tự chọn 1 mặc định');
+    expect(html).not.toContain('Bạn đang bỏ');
+    expect(renderM2(v, { ...d, removed: ['F01'] })).toContain('Bạn đang bỏ 1 chức năng có trong tài liệu yêu cầu: Đặt món');
+  });
+
+  it('mức Nâng cao: thanh bao phủ, ô khía cạnh trỏ tới nhóm câu hỏi; nhãn khía cạnh khớp contracts', () => {
+    const q = (id: string, aspect: 'K1' | 'K4') => ({ id, question: `Câu ${id}`, why: '', kind: 'single' as const, impact: 'medium' as const, sources: [], round: 1, options: ['A', 'B'], unit: '', suggested: 'A', aspect });
+    const v = view({ coverage: { aspects: ASPECTS.map((id) => ({ id, status: id === 'K2' || id === 'K9' ? 'decided' as const : 'open' as const, evidence: [], note: id === 'K4' ? 'Chưa nói trang 404' : '' })) } });
+    v.proposal!.data.questions = [q('Q1', 'K4'), q('Q2', 'K1')];
+    const html = renderM2(v, m2Draft(v)!);
+    expect(html).toContain('Độ bao phủ <span class="muted">4/10');
+    expect(html).toContain('class="w40"');
+    expect(html).toMatch(/<li class="asp ask" title="Chưa nói trang 404"><a href="#asp-K4">/);
+    expect(html).toMatch(/<li class="asp srs"><b>K2<\/b>/);
+    expect(html).toMatch(/<li class="asp agent"><b>K3<\/b>/);
+    // Nhóm theo khía cạnh, đúng thứ tự K1 trước K4.
+    expect(html.indexOf('id="asp-K1"')).toBeLessThan(html.indexOf('id="asp-K4"'));
+    expect(ASPECT_IDS).toEqual([...ASPECTS]);
+    expect(ASPECT_NAMES).toEqual(ASPECT_LABEL);
   });
 
   it('chưa có đề xuất: hướng về màn Dự án', () => {

@@ -25,6 +25,8 @@ export const Feature = z.object({
   description: z.string(),
   module: z.string().min(1),
   priority: z.enum(['Must', 'Should', 'Could']),
+  /** srs: chức năng có trong tài liệu yêu cầu; extra: chức năng bổ trợ Spec đề xuất ở mức hỏi Nâng cao (không bao giờ là Must). */
+  origin: z.enum(['srs', 'extra']).optional(),
 });
 export type Feature = z.infer<typeof Feature>;
 

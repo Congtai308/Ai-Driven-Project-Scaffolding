@@ -104,6 +104,8 @@ export const RunOptions = z.object({
   buildAfterScaffold: z.boolean(),
   /** Dự án cũ không có: bật cả ba. */
   agents: AgentChoice.default(ALL_AGENTS),
+  /** Mức hỏi của Spec (S2-26): basic = ít câu, đúng phạm vi SRS; advanced = 10 khía cạnh để ra web hoàn chỉnh. */
+  askLevel: z.enum(['basic', 'advanced']).default('basic'),
 });
 export type RunOptions = z.infer<typeof RunOptions>;
 

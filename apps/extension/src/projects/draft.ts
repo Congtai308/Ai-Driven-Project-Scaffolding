@@ -47,7 +47,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
     topic: { name: str(d.name).trim(), description: str(d.description).trim(), uiStyle: d.uiStyle, autoUi: d.autoUi === true, ...wishesOf(d.skillWishes) },
     source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
     dir: dir ?? '',
-    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, agents: agentsOf(d.agents) },
+    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, agents: agentsOf(d.agents), askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic' },
     preset,
     models,
   };

@@ -24,6 +24,8 @@ export type RouteDeps = {
   projectAction: (id: string, action: ProjectAction, screen?: 'M2' | 'M3' | 'M11') => void | Promise<void>;
   m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
+  /** M1: tìm skill trên skills.sh cho ô skill. */
+  searchSkills: (query: string) => void | Promise<void>;
   saveLimits: (limits: UsageLimits) => void | Promise<void>;
   /** M2: lưu bộ chức năng, câu trả lời, khóa stack rồi chạy tiếp. */
   confirmM2: (features: Feature[], answers: Record<string, string>, skills?: string[]) => void | Promise<void>;
@@ -105,6 +107,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'm1.pickDocs':
     case 'm1.clearDocs':
       await d.m1(msg.type.slice(3) as 'pickDir' | 'pickDocs' | 'clearDocs');
+      return;
+    case 'skills.search':
+      // Chỉ đọc danh mục công khai trên skills.sh, không ghi gì vào máy người dùng ngoài thư mục tạm.
+      await d.searchSkills(msg.query);
       return;
     case 'm1.create':
       if (!trusted(d)) return;

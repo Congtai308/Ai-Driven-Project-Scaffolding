@@ -65,6 +65,7 @@ function deps(trusted = true) {
     projectAction: (id, a) => { calls.push(`project:${a}:${id}`); },
     m1: (a) => { calls.push(`m1:${a}`); },
     createProject: () => { calls.push('create'); },
+    searchSkills: (q: string) => { calls.push(`skills:${q}`); },
     saveLimits: (l) => { calls.push(`limits:${l.monthlyTokens}`); },
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },

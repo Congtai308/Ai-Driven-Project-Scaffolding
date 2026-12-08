@@ -6,11 +6,11 @@ import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './proje
 import { readDashboard } from './projects/dashboard.js';
 import { resolveInside } from './projects/files.js';
 import { readStory } from './projects/story.js';
-import { freemem, homedir, totalmem } from 'node:os';
+import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import { cliSkillSource, findBrowser } from '@aipco/core/team';
+import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -85,6 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
       projectAction: (id, action, sc) => projectAction(id, action, sc),
       m1: (action) => m1Pick(action, reply),
       createProject: (draft) => createFromDraft(draft, reply),
+      searchSkills: async (query) => reply({ type: 'skills.results', query, ...(await searchSkills(query)) }),
       saveLimits: (l) => saveLimits(l),
       confirmM2: (features, answers, skills) => withActive(async (dir) => {
         await saveM2(dir, features, answers, new Date(), skills);
@@ -584,6 +585,24 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.showInformationMessage('AIPSO: đã khôi phục .aipso/ từ bản sao gần nhất.');
     } catch (e) {
       void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
+    }
+  };
+  /**
+   * M1: tìm skill trên skills.sh theo chữ người dùng gõ (lọc stack, nguồn tin cậy trước, tối đa 8).
+   * Nhớ kết quả theo từ khóa trong phiên để gõ lại không gọi mạng lần nữa.
+   */
+  const skillCache = new Map<string, { results: SkillCandidate[]; error: string | null }>();
+  const searchSkills = async (query: string) => {
+    const key = query.trim().toLowerCase();
+    const hit = skillCache.get(key);
+    if (hit) return hit;
+    try {
+      const out = await cliSkillSource(join(tmpdir(), 'aipso-skills')).find(queryOf(query));
+      const r = { results: rankFor(query, parseFind(out), new Set(), 8), error: null };
+      skillCache.set(key, r);
+      return r;
+    } catch (e) {
+      return { results: [], error: `Không tìm được trên skills.sh (${(e as Error).message.slice(0, 120)}).` };
     }
   };
   /** Menu … ở M0 "Thêm skill cho khung": tìm trên skills.sh, chọn, cài vào .claude/skills/ của khung đã dựng (S2-24). */
