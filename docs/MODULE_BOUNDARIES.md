@@ -21,7 +21,8 @@ db, llm: không phụ thuộc package nội bộ nào
 5. `web` chỉ dùng `blueprint` (kiểu + fixture mẫu) và `contracts`; **không** import `core`, `db`, `llm`.
 6. `api` không gọi LLM trực tiếp; việc dài đẩy sang `worker` qua BullMQ.
 7. `stack-packs/` là dữ liệu (file + `pack.json`), chỉ `core/packs.ts` đọc.
-8. Không import đường dẫn nội bộ của package khác (`@aipco/x/src/...`); chỉ qua `index.ts` (entry đã build ở `dist/`).
+8. `apps/extension` chỉ phụ thuộc `contracts`, `core`, `blueprint`, `llm`; không phụ thuộc `db` hay `apps/*`. Chi tiết: `docs/architecture/EXTENSION-ARCHITECTURE.md`.
+9. Không import đường dẫn nội bộ của package khác (`@aipco/x/src/...`); chỉ qua `index.ts` (entry đã build ở `dist/`).
 
 ## Trách nhiệm
 | Package | Trách nhiệm |
@@ -33,4 +34,5 @@ db, llm: không phụ thuộc package nội bộ nào
 | `packages/db` | Drizzle schema + migration: `projects`, `blueprint_versions`, `runs`, `agent_steps`, `run_events`, `llm_cache`, `build_reports` |
 | `apps/api` | NestJS: project, khóa stack, run, SSE, xem file, tải ZIP, metrics |
 | `apps/worker` | BullMQ: job `analyze` / `generate`, ghi trace + sự kiện |
+| `apps/extension` | Extension VS Code / Antigravity: khung bên, tab chính, tab riêng M3/M8, lưu trữ `.aipso/`, kiểm tra môi trường, bộ chạy ở tiến trình con |
 | `apps/web` | React: danh sách, `/new`, trang project (câu hỏi, tiến độ, xem gói), `/dashboard` |

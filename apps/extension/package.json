@@ -1,0 +1,254 @@
+{
+  "name": "aipso",
+  "displayName": "AIPSO",
+  "description": "AI-driven Project Scaffolding Orchestrator: từ yêu cầu phần mềm, đội Agent AI phân tích, chọn kiến trúc và dựng khung project chạy được.",
+  "publisher": "nhom4-uth",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "icon": "media/aipso-mark.png",
+  "engines": {
+    "vscode": "^1.107.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Chỉ xem dự án, không chạy Agent khi thư mục chưa được tin cậy."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "aipso.newProject",
+        "title": "AIPSO: Dự án mới"
+      },
+      {
+        "command": "aipso.openProjects",
+        "title": "AIPSO: Tất cả dự án"
+      },
+      {
+        "command": "aipso.openAgents",
+        "title": "AIPSO: Đội Agent"
+      },
+      {
+        "command": "aipso.openUsage",
+        "title": "AIPSO: Usage & hạn mức"
+      },
+      {
+        "command": "aipso.openDashboard",
+        "title": "AIPSO: Dashboard"
+      },
+      {
+        "command": "aipso.checkEnv",
+        "title": "AIPSO: Kiểm tra môi trường"
+      },
+      {
+        "command": "aipso.setApiKey",
+        "title": "AIPSO: Đặt API key"
+      },
+      {
+        "command": "aipso.checkUpdate",
+        "title": "AIPSO: Kiểm tra bản mới"
+      },
+      {
+        "command": "aipso.runDemo",
+        "title": "AIPSO: Chạy thử đội Agent (Agent giả)"
+      },
+      {
+        "command": "aipso.testAi",
+        "title": "AIPSO: Thử kết nối AI (1 lời gọi ngắn)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aipso",
+          "title": "AIPSO",
+          "icon": "media/aipso.svg"
+        }
+      ]
+    },
+    "views": {
+      "aipso": [
+        {
+          "type": "webview",
+          "id": "aipso.sidebar",
+          "name": "AIPSO"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AIPSO",
+      "properties": {
+        "aipso.ai.mode": {
+          "type": "string",
+          "enum": [
+            "subscription",
+            "apiKey"
+          ],
+          "enumDescriptions": [
+            "Dùng gói Claude đang đăng nhập trên máy (Claude Code)",
+            "Dùng API key Anthropic lưu trong SecretStorage"
+          ],
+          "default": "subscription",
+          "description": "Nguồn AI cho đội Agent."
+        },
+        "aipso.models.preset": {
+          "type": "string",
+          "enum": [
+            "saving",
+            "balanced",
+            "strongest"
+          ],
+          "enumDescriptions": [
+            "Tiết kiệm: Haiku cho phân tích, Sonnet để build",
+            "Cân bằng: Sonnet, Opus cho Kiến trúc và Phản biện",
+            "Mạnh nhất: Opus cho thiết kế và build"
+          ],
+          "default": "balanced",
+          "description": "Gói model nhanh để điền sẵn model cho từng Agent."
+        },
+        "aipso.models.extract": {
+          "type": "string",
+          "default": "claude-haiku-5-5",
+          "description": "Model của Agent Trích xuất."
+        },
+        "aipso.models.spec": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Spec Agent."
+        },
+        "aipso.models.domain": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent Mô hình nghiệp vụ."
+        },
+        "aipso.models.accept": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent Tiêu chí chấp nhận."
+        },
+        "aipso.models.critic": {
+          "type": "string",
+          "default": "claude-opus-5-5",
+          "description": "Model của Agent Phản biện."
+        },
+        "aipso.models.arch": {
+          "type": "string",
+          "default": "claude-opus-5-5",
+          "description": "Model của Agent Kiến trúc."
+        },
+        "aipso.models.design": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent thiết kế chuyên biệt."
+        },
+        "aipso.models.ux": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent UX/UI."
+        },
+        "aipso.models.fix": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent sửa khung."
+        },
+        "aipso.models.build": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Build Agent."
+        },
+        "aipso.workers": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 6,
+          "default": 3,
+          "description": "Số worker build chạy song song."
+        },
+        "aipso.backup.maxRuns": {
+          "type": "number",
+          "default": 20,
+          "description": "Số lần chạy giữ bản sao .aipso/ trong globalStorage."
+        },
+        "aipso.backup.maxMB": {
+          "type": "number",
+          "default": 500,
+          "description": "Dung lượng tối đa cho bản sao .aipso/ (MB)."
+        },
+        "aipso.limit.monthlyTokens": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Hạn mức token mỗi tháng (0 = không đặt). Xem ở Usage & hạn mức."
+        },
+        "aipso.limit.monthlyUsd": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Hạn mức chi phí USD mỗi tháng, chỉ tính lời gọi qua API key (0 = không đặt)."
+        },
+        "aipso.limit.warnPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 80,
+          "description": "Báo trên thanh trạng thái khi dùng tới phần trăm này của hạn mức tháng (0 = không báo)."
+        },
+        "aipso.limit.onLimit": {
+          "type": "string",
+          "enum": [
+            "pause",
+            "warn"
+          ],
+          "enumDescriptions": [
+            "Hết hạn mức thì không cho chạy mới",
+            "Chỉ cảnh báo"
+          ],
+          "default": "pause",
+          "description": "Khi chạm hạn mức tháng."
+        },
+        "aipso.limit.perRunTokens": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0,
+          "description": "Ngân sách token mặc định cho mỗi lần chạy (0 = không giới hạn)."
+        },
+        "aipso.update.check": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tự kiểm bản AIPSO mới trên GitHub Releases khi mở editor (cần đăng nhập GitHub trong editor)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies -o dist/aipso.vsix",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "watch": "node esbuild.mjs --watch",
+    "dev": "node scripts/dev.mjs",
+    "skills:bundle": "node scripts/bundle-skills.mjs"
+  },
+  "dependencies": {
+    "@aipco/contracts": "*",
+    "@aipco/core": "*",
+    "@aipco/llm": "*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/vscode": "1.107.0",
+    "@vscode/vsce": "3.9.2",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,4 +1,4 @@
-# AIPCO setup cho Windows – chạy 1 lệnh (R-ENV-6). Do AIPCO sinh – không sửa.
+# AIPSO setup cho Windows – chạy 1 lệnh (R-ENV-6). Do AIPSO sinh – không sửa.
 #   powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
 #   Tùy chọn: -SkipClaude (không cài Claude Code)  -SkipDocker (không bật database)
 # Tương thích Windows PowerShell 5.1 và PowerShell 7.
@@ -37,7 +37,7 @@ function Add-UserPath($dir) {
 }
 function Is-NonAscii($s) { return ($s -match '[^\x20-\x7E]') }
 
-Write-Host "AIPCO setup – chuẩn bị môi trường (Node $NodeMajor, Docker, Claude Code, Playwright)" -ForegroundColor White
+Write-Host "AIPSO setup – chuẩn bị môi trường (Node $NodeMajor, Docker, Claude Code, Playwright)" -ForegroundColor White
 Refresh-Path
 
 # ---------------------------------------------------------------- 1. Node
@@ -78,7 +78,7 @@ elseif (Has 'winget') {
   if (Has 'git') { Ok (git --version) } else { Bad 'Chưa cài được Git' 'Tải ở https://git-scm.com/downloads/win rồi chạy lại script' }
 } else { Bad 'Chưa có Git' 'Tải ở https://git-scm.com/downloads/win rồi chạy lại script' }
 if ((Has 'git') -and -not (Test-Path '.git')) {
-  git init -q; git add -A; git -c user.name='AIPCO' -c user.email='aipco@local' commit -q -m 'chore: gói ngữ cảnh AIPCO (baseline)' 2>$null
+  git init -q; git add -A; git -c user.name='AIPSO' -c user.email='aipso@local' commit -q -m 'chore: khung AIPSO (baseline)' 2>$null
   Ok 'Đã tạo git repo + commit baseline'
 }
 

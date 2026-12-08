@@ -1,6 +1,6 @@
 # DECISIONS.md – Sổ giả định và vướng mắc
 
-> Coding Agent ghi vào đây thay vì hỏi người dùng. AIPCO đọc file này sau mỗi lần chạy để cải thiện Stack Pack (Feedback Loop).
+> Coding Agent ghi vào đây thay vì hỏi người dùng. AIPSO đọc file này sau mỗi lần chạy để cải thiện Stack Pack (Feedback Loop).
 > Mỗi dòng 1 mục. Không xóa mục cũ.
 
 ## Giả định

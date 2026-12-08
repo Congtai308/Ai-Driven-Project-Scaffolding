@@ -1,4 +1,4 @@
-/** Định dạng theo docs/FRONTEND.md (DO AIPCO SINH – không đổi kết quả hiển thị). */
+/** Định dạng theo docs/FRONTEND.md (DO AIPSO SINH – không đổi kết quả hiển thị). */
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 });
 
 /** 150000 → "150.000 ₫" */

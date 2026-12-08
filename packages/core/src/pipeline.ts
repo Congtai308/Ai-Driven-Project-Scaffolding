@@ -153,7 +153,7 @@ export async function runSplitOnTruncation<T>(batch: string[], run: (part: strin
 }
 
 /** Bước 3: sinh gói (không dùng LLM). */
-export async function buildPackage(blueprint: Blueprint, opts: PipelineOptions & { meta?: { projectId: string; runId: string } } = {}): Promise<GenerateResult> {
+export async function buildPackage(blueprint: Blueprint, opts: PipelineOptions = {}): Promise<GenerateResult> {
   await opts.onEvent?.({ type: 'phase', phase: 'render', message: 'Renderer · Test Compiler · Prompt Assembler · Validator' });
-  return generatePackage(blueprint, { packsDir: opts.packsDir, meta: opts.meta });
+  return generatePackage(blueprint, { packsDir: opts.packsDir });
 }

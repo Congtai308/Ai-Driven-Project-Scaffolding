@@ -23,7 +23,7 @@ export function sha256(text: string): string {
 
 /** Chuẩn hóa văn bản sinh ra: LF, không BOM, đúng 1 newline cuối. */
 export function normalizeText(text: string): string {
-  return `${text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
+  return `${(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
 }
 
 /** Windows PowerShell 5.1 chỉ đọc đúng tiếng Việt trong .ps1 khi file có UTF-8 BOM. */

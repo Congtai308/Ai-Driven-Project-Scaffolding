@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ClaudeCodeProvider, type ClaudeCodeRun } from './claude-code';
+import { ClaudeCodeProvider, parseResetAt, type ClaudeCodeRun } from './claude-code';
+import { LlmUnavailableError } from './errors';
 import { createProvider } from './index';
 
 const okJson = (over: Record<string, unknown> = {}) => JSON.stringify({
@@ -81,6 +82,22 @@ describe('ClaudeCodeProvider', () => {
     await expect(p.complete({ system: 's', user: 'u', maxTokens: 10 })).rejects.toThrow(/Please run \/login/);
   });
 
+  it('mất mạng (ENOTFOUND, không tới được máy chủ) → LlmUnavailableError "Mất kết nối mạng", không làm lại', async () => {
+    const p = new ClaudeCodeProvider({ run: fakeRun(okJson({ is_error: true, subtype: 'error_during_execution', result: "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)" })).run });
+    const e = await p.complete({ system: 's', user: 'u', maxTokens: 10 }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(LlmUnavailableError);
+    expect((e as Error).message).toMatch(/Mất kết nối mạng/);
+  });
+
+  it('hết hạn mức 5 giờ có giờ mở lại → LlmUnavailableError mang resumeAt', async () => {
+    const p = new ClaudeCodeProvider({ run: fakeRun(okJson({ is_error: true, subtype: 'error_during_execution', result: "You've hit your 5-hour limit · resets 1:40pm" })).run });
+    const e = (await p.complete({ system: 's', user: 'u', maxTokens: 10 }).catch((x: unknown) => x)) as LlmUnavailableError;
+    expect(e).toBeInstanceOf(LlmUnavailableError);
+    expect(e.resumeAt).toBeInstanceOf(Date);
+    expect(e.resumeAt!.getHours()).toBe(13);
+    expect(e.resumeAt!.getMinutes()).toBe(40);
+  });
+
   it('CLI thoát lỗi, không có JSON → ném lỗi kèm stderr', async () => {
     const p = new ClaudeCodeProvider({ run: fakeRun('', 1, 'claude: command not found').run });
     await expect(p.complete({ system: 's', user: 'u', maxTokens: 10 })).rejects.toThrow(/command not found/);
@@ -90,5 +107,55 @@ describe('ClaudeCodeProvider', () => {
     const p = createProvider({ provider: 'claude-code' });
     expect(p.name).toBe('claude-code');
     expect(p.model).toBe('claude-code');
+  });
+});
+
+describe('ClaudeCodeProvider gửi ảnh (Agent UX/UI tự nhìn mockup)', () => {
+  const img = { mediaType: 'image/jpeg' as const, base64: 'QUJD' };
+  const stream = (over: Record<string, unknown> = {}) => [JSON.stringify({ type: 'system', subtype: 'init' }), okJson(over)].join('\n');
+
+  it('có ảnh: stdin là một dòng stream-json với khối text và image, đọc dòng result cuối', async () => {
+    const f = fakeRun(stream({ result: '<notes>x</notes>' }));
+    const r = await new ClaudeCodeProvider({ run: f.run }).complete({ system: 's', user: 'XEM ANH', maxTokens: 64000, images: [img] });
+    const { args, stdin } = f.calls[0]!;
+    const val = (k: string) => args[args.indexOf(k) + 1];
+    expect(val('--input-format')).toBe('stream-json');
+    expect(val('--output-format')).toBe('stream-json');
+    expect(args).toContain('--verbose');
+    const msg = JSON.parse(stdin.trim());
+    expect(msg).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'XEM ANH' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } }] } });
+    expect(r.text).toBe('<notes>x</notes>');
+    expect(r.outputTokens).toBe(15);
+  });
+
+  it('không ảnh: giữ đường cũ --output-format json, user qua stdin nguyên văn', async () => {
+    const f = fakeRun(okJson());
+    await new ClaudeCodeProvider({ run: f.run }).complete({ system: 's', user: 'u', maxTokens: 10, images: [] });
+    const { args, stdin } = f.calls[0]!;
+    expect(args).not.toContain('--input-format');
+    expect(stdin).toBe('u');
+  });
+});
+
+describe('parseResetAt (giờ mở lại của gói Claude, giờ máy)', () => {
+  const at = (h: number, m = 0, day = 5) => new Date(2026, 11, day, h, m, 0, 0);
+  it('"resets 1:40pm" lúc 10:00 → 13:40 hôm nay; lúc 14:00 → 13:40 hôm sau', () => {
+    expect(parseResetAt("You've hit your 5-hour limit · resets 1:40pm", at(10))).toEqual(at(13, 40));
+    expect(parseResetAt("You've hit your 5-hour limit · resets 1:40pm", at(14))).toEqual(at(13, 40, 6));
+  });
+  it('"resets 9am", "resets 12am", "resets 12:30pm"', () => {
+    expect(parseResetAt('resets 9am', at(8))).toEqual(at(9));
+    expect(parseResetAt('resets 12am', at(8))).toEqual(at(0, 0, 6));
+    expect(parseResetAt('resets 12:30pm', at(8))).toEqual(at(12, 30));
+  });
+  it('"resets Mon 9am" → thứ Hai gần nhất 09:00 (05/12/2026 là thứ Bảy)', () => {
+    expect(parseResetAt("You've hit your weekly limit · resets Mon 9am", at(10))).toEqual(at(9, 0, 7));
+  });
+  it('kèm múi giờ trong ngoặc vẫn đọc được giờ', () => {
+    expect(parseResetAt('resets 3pm (Asia/Saigon)', at(10))).toEqual(at(15));
+  });
+  it('mẫu lạ → undefined', () => {
+    expect(parseResetAt('You have hit a limit', at(10))).toBeUndefined();
+    expect(parseResetAt('resets soon', at(10))).toBeUndefined();
   });
 });

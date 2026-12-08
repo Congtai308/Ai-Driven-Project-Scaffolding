@@ -1,14 +1,19 @@
-import type { Blueprint, Endpoint, Entity, EntityField, Page } from '@aipco/blueprint';
+import { ROLE_KIND_LABEL, type Blueprint, type Endpoint, type Entity, type EntityField, type Page } from '@aipco/blueprint';
 import type { ComposedPack } from '../packs';
 import { anchor, code, table } from '../util';
-import { PRESETS } from './design';
+import { themeTokens } from './design';
 
 export interface DocCtx {
   bp: Blueprint;
   pack: ComposedPack;
 }
 
-const AUTH_LABEL: Record<string, string> = { public: 'Public', auth: 'Đã đăng nhập', ADMIN: 'ADMIN', STAFF: 'ADMIN hoặc STAFF', CUSTOMER: 'CUSTOMER', guest: 'Chỉ khách chưa đăng nhập' };
+const AUTH_FIXED: Record<string, string> = { public: 'Public', auth: 'Đã đăng nhập', guest: 'Chỉ khách chưa đăng nhập', STAFF: 'ADMIN hoặc STAFF' };
+
+/** Nhãn quyền: public/auth/guest, một mã vai trò, hoặc nhiều vai trò "WAREHOUSE,ADMIN" → "WAREHOUSE hoặc ADMIN". */
+export function authLabel(a: string): string {
+  return AUTH_FIXED[a] ?? a.split(',').join(' hoặc ');
+}
 
 /* ============================================================ REQUIREMENTS */
 export function renderRequirements({ bp }: DocCtx): string {
@@ -24,15 +29,21 @@ export function renderRequirements({ bp }: DocCtx): string {
     `- **Mục tiêu:** ${p.goal}`,
     `- **Vai trò:** ${bp.roles.map((r) => `${code(r.id)} (${r.name} – ${r.description})`).join(', ')}`,
   ];
-  if (p.outOfScope.length) out.push(`- **Ngoài phạm vi:** ${p.outOfScope.join(', ')}`);
+  if (bp.roadmap.length) out.push(`- **Lộ trình giai đoạn sau (chưa làm, kiến trúc đã chừa chỗ – docs/ARCHITECTURE.md mục 7):** ${bp.roadmap.map((r) => r.name).join(', ')}`);
+  else if (p.outOfScope.length) out.push(`- **Ngoài phạm vi:** ${p.outOfScope.join(', ')}`);
   out.push('', '## 2. Danh sách yêu cầu', '', table(['ID', 'Tên', 'Vai trò', 'Ưu tiên'], bp.requirements.map((r) => [r.id, r.title, r.roles.join(', '), r.priority])), '', '## 3. Chi tiết');
   for (const r of bp.requirements) {
     out.push('', `### ${r.id} – ${r.title}`, `- **Mô tả:** ${r.description}`, '- **Luồng:**', ...r.flow.map((f, i) => `  ${i + 1}. ${f}`));
     if (r.constraints.length) out.push('- **Ràng buộc:**', ...r.constraints.map((c) => `  - ${c}`));
     if (r.edgeCases.length) out.push('- **Edge case:**', '', table(['Tình huống', 'Kết quả'], r.edgeCases.map((e) => [e.case, e.result])), '');
     out.push('- **Chấp nhận:**', ...r.acceptance.map((a) => `  - ${a}`));
+    const rules = (bp.businessRules ?? []).filter((b) => b.requirements.includes(r.id));
+    if (rules.length) out.push('- **Quy tắc nghiệp vụ:**', ...rules.map((b) => `  - ${code(b.code)} ${b.statement}`));
   }
   if (bp.nonFunctional.length) out.push('', '## 4. Yêu cầu phi chức năng', ...bp.nonFunctional.map((n) => `- ${n}`));
+  if (bp.businessRules?.length) {
+    out.push('', '## 4b. Quy tắc nghiệp vụ', '', table(['Mã', 'Quy tắc', 'Yêu cầu'], bp.businessRules.map((b) => [code(b.code), b.statement, b.requirements.join(', ') || '—'])));
+  }
   if (bp.clarifications.length) {
     out.push('', '## 5. Quyết định đã chốt (câu hỏi làm rõ)', '', table(['ID', 'Câu hỏi', 'Đã chọn'], bp.clarifications.map((c) => [c.id, c.question, c.answer ?? c.default])));
   }
@@ -50,7 +61,7 @@ function fieldType(f: EntityField): string {
     case 'bool': return 'Boolean';
     case 'datetime': return 'DateTime';
     case 'enum': return f.enum ?? 'enum';
-    case 'ref': return 'Int';
+    case 'ref': return f.ref?.key ? 'String' : 'Int';
     default: return f.type;
   }
 }
@@ -62,7 +73,7 @@ function fieldConstraints(f: EntityField, e: Entity): string {
   if (f.index) c.push('INDEX');
   if (f.ref) {
     const target = f.ref.entity;
-    c.push(`FK → ${target}.id, onDelete ${f.ref.onDelete[0]!.toUpperCase()}${f.ref.onDelete.slice(1)}`);
+    c.push(`FK → ${target}.${f.ref.key ?? 'id'}, onDelete ${f.ref.onDelete[0]!.toUpperCase()}${f.ref.onDelete.slice(1)}`);
   }
   if (f.min !== undefined) c.push(`≥ ${f.min}`);
   if (f.pattern) c.push(`\`${f.pattern}\``);
@@ -75,7 +86,11 @@ export function renderDatabase({ bp, pack }: DocCtx): string {
   const out: string[] = [
     '# DATABASE.md – Thiết kế cơ sở dữ liệu',
     '',
-    `> ${pack.stackDescription.find((s) => s.startsWith('Database')) ?? 'Database'}. Tên bảng snake_case số nhiều; tên model PascalCase số ít.`,
+    `> ${pack.stackDescription.find((s) => s.startsWith('Database')) ?? 'Database'}. ${
+      bp.entities.some((e) => e.fields.some((f) => f.column))
+        ? 'Tên bảng và tên cột theo từ điển dữ liệu của đề (cột ghi trong ngoặc, Prisma `@map`); code dùng tên trường camelCase, model PascalCase.'
+        : 'Tên bảng snake_case số nhiều; tên model PascalCase số ít.'
+    }`,
     '> Bảng có `timestamps` = có `createdAt`, `updatedAt` (DateTime, mặc định now).',
     '',
   ];
@@ -86,7 +101,7 @@ export function renderDatabase({ bp, pack }: DocCtx): string {
   for (const e of bp.entities) {
     out.push('', `### ${e.table}`, `Model \`${e.name}\`${e.description ? ` – ${e.description}` : ''} · timestamps: ${e.timestamps ? 'có' : 'không'}`, '');
     out.push(table(['Cột', 'Kiểu', 'Null', 'Mặc định', 'Ràng buộc'], e.fields.map((f) => [
-      f.name, fieldType(f), f.nullable ? 'Có' : 'Không', f.type === 'id' ? 'autoincrement' : f.default ?? (f.nullable ? 'null' : '—'), fieldConstraints(f, e),
+      f.column ? `${f.name} (cột \`${f.column}\`)` : f.name, fieldType(f), f.nullable ? 'Có' : 'Không', f.type === 'id' ? 'autoincrement' : f.default ?? (f.nullable ? 'null' : '—'), fieldConstraints(f, e),
     ])));
     for (const u of e.uniques) out.push('', `- UNIQUE(${u.join(', ')})`);
   }
@@ -126,7 +141,7 @@ export function renderApi({ bp }: DocCtx): string {
     '',
     `- Base URL: \`${bp.api.baseUrl}\``,
     `- Định dạng lỗi: \`${bp.api.errorFormat}\``,
-    '- Quyền: `Public` · `Đã đăng nhập` · `ADMIN` (chỉ quản trị viên) · `ADMIN hoặc STAFF` (quản trị viên hoặc nhân viên) · `CUSTOMER`',
+    `- Quyền: \`Public\` · \`Đã đăng nhập\` · mã vai trò (${bp.roles.filter((r) => r.id !== 'GUEST').map((r) => code(r.id)).join(', ')}); nhiều vai trò ghi "A hoặc B"${bp.roles.some((r) => r.id === 'STAFF') ? '; `ADMIN hoặc STAFF` = quản trị viên hoặc nhân viên' : ''}.`,
     '- Không token / token sai → 401 `"Unauthorized"`; sai role → 403 `"Forbidden"`',
     `- Phân trang: \`${bp.api.pagination}\``,
   ];
@@ -136,7 +151,7 @@ export function renderApi({ bp }: DocCtx): string {
     if (!eps.length) continue;
     out.push('', `## ${m.id}`, `> ${m.name}: ${m.responsibility}`);
     for (const e of eps) {
-      out.push('', `### ${endpointHeading(e)}`, `**${AUTH_LABEL[e.auth]}** · ${e.requirements.join(', ')} · \`${e.id}\` – ${e.summary}`);
+      out.push('', `### ${endpointHeading(e)}`, `**${authLabel(e.auth)}** · ${e.requirements.join(', ')} · \`${e.id}\` – ${e.summary}`);
       if (e.query.length) out.push('', 'Query:', '', table(['Tham số', 'Kiểu', 'Bắt buộc', 'Quy tắc'], e.query.map((q) => [q.name, q.type, q.required ? 'Có' : 'Không', q.rule])));
       if (e.body.length) out.push('', 'Body:', '', table(['Trường', 'Kiểu', 'Bắt buộc', 'Quy tắc'], e.body.map((b) => [b.name, b.type, b.required ? 'Có' : 'Không', b.rule])));
       out.push('', `Thành công: **${e.status}** → ${code(e.paged ? `phân trang ${e.response.replace(/^phân trang /, '')}` : e.response)}`);
@@ -168,10 +183,10 @@ export function renderFrontend({ bp }: DocCtx): string {
     table(['Phần tử', 'testid', 'Ghi chú'], bp.ui.testids.map((t) => [t.element, code(t.id), t.note])),
   ];
   if (bp.ui.rules.length) out.push('', '**Quy tắc chung**', ...bp.ui.rules.map((r) => `- ${r}`));
-  out.push('', '## 2. Route', '', table(['Route', 'Trang', 'Quyền', 'Yêu cầu'], bp.pages.map((p) => [code(p.route), p.name, AUTH_LABEL[p.auth], p.requirements.join(', ')])));
+  out.push('', '## 2. Route', '', table(['Route', 'Trang', 'Quyền', 'Yêu cầu'], bp.pages.map((p) => [code(p.route), p.name, authLabel(p.auth), p.requirements.join(', ')])));
   out.push('', '## 3. Chi tiết trang');
   for (const p of bp.pages) {
-    out.push('', `### ${pageHeading(p)}`, `**${p.name}** · ${AUTH_LABEL[p.auth]} · layout \`${p.layout}\` · nhóm \`${p.group}\``, '', p.description);
+    out.push('', `### ${pageHeading(p)}`, `**${p.name}** · ${authLabel(p.auth)} · layout \`${p.layout}\` · nhóm \`${p.group}\``, '', p.description);
     if (p.apis.length) out.push('', `API: ${p.apis.map((a) => { const e = bp.endpoints.find((x) => x.id === a); return e ? code(`${e.method} ${e.path}`) : code(a); }).join(', ')}`);
     if (p.testids.length) out.push('', table(['Phần tử', 'testid', 'Ghi chú'], p.testids.map((t) => [t.element, code(t.id), t.note])));
     if (p.messages.length) out.push('', 'Thông báo (nguyên văn):', ...p.messages.map((m) => `- "${m.text}" – ${m.when}`));
@@ -186,13 +201,15 @@ export function renderFrontend({ bp }: DocCtx): string {
 }
 
 /* ============================================================ DESIGN */
-export function renderDesign({ bp }: DocCtx): string {
-  const t = PRESETS[bp.design.preset];
+export function renderDesign({ bp }: Pick<DocCtx, 'bp'>): string {
+  const t = themeTokens(bp);
   const wire = bp.pages.filter((p) => p.route !== '*').map((p) => `- **${p.route}** (${p.layout}): ${p.description}`);
   return [
     '# DESIGN.md – Đặc tả giao diện',
     '',
-    `> Preset: **${t.name}** (${t.fit}) – ${t.layoutNote}. Chỉ dùng token dưới đây; không tự đặt mã màu, cỡ chữ, khoảng cách.`,
+    bp.design.theme
+      ? `> Giao diện: **${t.name}** (người dùng đã duyệt ở M11) – ${t.layoutNote} Chỉ dùng token dưới đây; không tự đặt mã màu, cỡ chữ, khoảng cách. Trang mẫu HTML đã duyệt nằm ở \`docs/mockups/\`: bám bố cục và cách trình bày ở đó.`
+      : `> Preset: **${t.name}** (${t.fit}) – ${t.layoutNote}. Chỉ dùng token dưới đây; không tự đặt mã màu, cỡ chữ, khoảng cách.`,
     '> Token khai báo trong `frontend/src/styles/index.css` bằng `@theme` của Tailwind CSS 4.',
     '',
     '## 1. Design tokens',
@@ -270,9 +287,14 @@ export function renderStack({ pack }: DocCtx): string {
 }
 
 /* ============================================================ ARCHITECTURE */
+/** Mẫu mặc định của bộ khung S1 khi Blueprint không có quyết định của Agent Kiến trúc (CLI, mẫu golden). */
+const DEFAULT_ARCH = { label: 'Modular monolith', reasons: ['Mặc định của khung S1: 1 backend, chia module theo nghiệp vụ'] };
+
 export function renderArchitecture({ bp, pack }: DocCtx): string {
   const tx = bp.modules.flatMap((m) => m.transactions.map((t) => `- \`${m.id}\`: ${t}`));
-  return [
+  const arch = bp.architecture ?? DEFAULT_ARCH;
+  const c = bp.runtimeConfig;
+  const out = [
     '# ARCHITECTURE.md – Kiến trúc hệ thống',
     '',
     '## 1. Tổng thể',
@@ -285,14 +307,23 @@ export function renderArchitecture({ bp, pack }: DocCtx): string {
     '                           ▼',
     `                      Database (:${pack.ports.database}, Docker)`,
     '```',
-    '- Kiểu: **Modular Monolith** – 1 backend, chia module theo nghiệp vụ.',
+    `- Mẫu kiến trúc: **${arch.label}**${bp.architecture ? ' (Agent Kiến trúc chọn, xem ADR trong `DECISIONS.md`)' : ''}.`,
+    ...arch.reasons.map((r) => `  - ${r}`),
+    ...(bp.architecture?.alternatives.length ? ['- Phương án đã xét:', ...bp.architecture.alternatives.map((a) => `  - ${a.label}: ${a.score} điểm${a.reasons.length ? ` (${a.reasons.join('; ')})` : ''}`)] : []),
     '- Giao tiếp: REST JSON. Contract duy nhất: `docs/API.md`.',
     '',
     '## 2. Backend – module',
-    table(['Module', 'Trách nhiệm', 'Yêu cầu', 'Entity', 'Phụ thuộc'], bp.modules.map((m) => [code(m.id) + (m.internal ? ' (nội bộ)' : ''), m.responsibility, m.requirements.join(', '), m.entities.join(', '), m.dependsOn.join(', ')])),
+    table(['Module', 'Thư mục', 'Trách nhiệm', 'Yêu cầu', 'Entity', 'Phụ thuộc'], bp.modules.map((m) => [code(m.id) + (m.internal ? ' (nội bộ)' : ''), code(`backend/src/modules/${m.id}/`), m.responsibility, m.requirements.join(', '), m.entities.join(', '), m.dependsOn.join(', ')])),
     '',
-    '**Phân tầng trong mỗi module:** controller (nhận request, DTO) → service (nghiệp vụ, transaction) → ORM. Không gọi ORM trong controller.',
+    '- Mỗi module một thư mục `backend/src/modules/<module>/`, đã đăng ký sẵn trong `backend/src/app.module.ts`. Module chỉ gọi module có trong cột Phụ thuộc (không có vòng).',
+    '- **Phân tầng trong mỗi module:** controller (nhận request, DTO) → service (nghiệp vụ, transaction) → ORM. Không gọi ORM trong controller.',
     ...(tx.length ? ['', '**Transaction bắt buộc:**', ...tx] : []),
+  ];
+  if (bp.lifecycles.length) {
+    out.push('', '### Vòng đời trạng thái', 'Mỗi vòng đời có hàm kiểm tra chuyển hợp lệ sinh sẵn; service gọi hàm này trước khi đổi trạng thái, chuyển không hợp lệ trả 409.', '');
+    out.push(table(['Mã', 'Trường', 'File', 'Chuyển hợp lệ'], bp.lifecycles.map((l) => [l.code, `${l.entity}.${l.field}`, code(lifecycleFile(l)), l.transitions.map((t) => `${t.from} → ${t.to} (${t.by}, ${t.requirement})`).join('; ')])));
+  }
+  out.push(
     '',
     '## 3. Frontend – tổ chức',
     '- Router: route bảo vệ bằng `RequireAuth` và `RequireRole` theo cột quyền trong FRONTEND.md.',
@@ -300,18 +331,63 @@ export function renderArchitecture({ bp, pack }: DocCtx): string {
     '- Trạng thái auth: `AuthProvider`.',
     `- Nhóm trang: ${[...new Set(bp.pages.map((p) => p.group))].map(code).join(', ')}.`,
     '',
-    '## 4. Xác thực',
-    `1. Đăng nhập \`POST ${bp.auth.loginEndpoint}\` → \`{ ${bp.auth.tokenField}, refreshToken, user }\`.`,
+    '## 4. Xác thực và vai trò',
+    `1. Đăng nhập \`POST ${bp.auth.loginEndpoint}\` → \`{ ${bp.auth.tokenField}, refreshToken, user }\`. Access token hết hạn sau \`${c.jwtAccessTtl}\`, refresh token sau \`${c.jwtRefreshTtl}\`.`,
     '2. FE gắn `Authorization: Bearer <token>`.',
     '3. 401 → gọi refresh một lần → thành công thì gọi lại request, thất bại thì đăng xuất.',
+    `4. Vai trò: ${bp.roles.map((r) => `${code(r.id)} ${r.name}${r.kind ? ` (${ROLE_KIND_LABEL[r.kind]})` : ''}`).join(', ')}. Mỗi vai trò có tài khoản dùng thử trong \`backend/prisma/seed-data.ts\`.`,
     '',
     '## 5. Xử lý lỗi',
     `- BE: exception chuẩn + global filter trả \`${bp.api.errorFormat}\`; lỗi validate trả 400 với \`errors\` theo field.`,
     '- FE: lỗi field hiển thị dưới input; lỗi chung hiển thị `toast-error` với `message` từ server.',
     '',
-    '## 6. Môi trường',
-    `Biến môi trường trong \`.env.example\`: ${Object.keys(pack.env).map(code).join(', ')}.`,
-  ].join('\n');
+    '## 6. Cấu hình và yêu cầu phi chức năng',
+    `Biến môi trường trong \`.env.example\` (backend đọc một chỗ ở \`backend/src/config/app-config.ts\`): ${Object.keys(envOf(bp, pack)).map(code).join(', ')}.`,
+    '',
+    table(['Cấu hình', 'Giá trị'], [
+      ['Giới hạn tần suất', c.rateLimits.length ? c.rateLimits.map((r) => `${r.max} yêu cầu / ${r.windowSec} giây · ${r.path || 'mọi API'}${r.nfr ? ` (${r.nfr})` : ''}`).join('; ') : 'Không giới hạn'],
+      ['Thời hạn JWT', `access ${c.jwtAccessTtl} · refresh ${c.jwtRefreshTtl}`],
+      ['Phân trang mặc định', `${c.pageSize} bản ghi, tối đa ${c.pageSizeMax}`],
+      ['CORS', [pack.env.CORS_ORIGIN ?? '', ...c.corsOrigins].filter(Boolean).join(', ')],
+      ['Băm mật khẩu', `bcrypt ${c.bcryptRounds} vòng`],
+      ['Ghi log', c.logLevel],
+    ]),
+  );
+  if (bp.nfrTrace.length) {
+    out.push('', '**Truy vết yêu cầu phi chức năng → cấu hình:**', '', table(['NFR', 'Yêu cầu', 'Số đo', 'Cấu hình', 'Giá trị / lý do'], bp.nfrTrace.map((t) => [t.id, t.statement, t.metric, t.setting ? code(t.setting) : '—', t.setting ? t.value : t.reason])));
+  }
+  if (bp.roadmap.length) {
+    out.push(
+      '',
+      '## 7. Lộ trình mở rộng (chừa chỗ, FR-49)',
+      'Chức năng giai đoạn sau chưa làm ở bản này: không tạo bảng, API, trang trước. Khi làm, thêm theo cột "Chỗ trong kiến trúc" và quy tắc thêm module trong ADR (`DECISIONS.md`).',
+      '',
+      table(['Chức năng', 'Mô tả', 'Chỗ trong kiến trúc'], bp.roadmap.map((r) => [r.name, r.description || '—', r.plan])),
+    );
+  }
+  return out.join('\n');
+}
+
+/** File hàm kiểm tra vòng đời: backend/src/modules/orders/order-status.lifecycle.ts */
+export function lifecycleFile(l: { entity: string; field: string; module: string }): string {
+  const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  return `backend/src/modules/${l.module}/${kebab(l.entity)}-${kebab(l.field)}.lifecycle.ts`;
+}
+
+/** Biến môi trường của khung: của Stack Pack + cấu hình từ NFR (FR-48). */
+export function envOf(bp: Blueprint, pack: ComposedPack): Record<string, string> {
+  const c = bp.runtimeConfig;
+  const cors = [pack.env.CORS_ORIGIN ?? '', ...c.corsOrigins].filter(Boolean).join(',');
+  return {
+    ...pack.env,
+    CORS_ORIGIN: cors,
+    JWT_ACCESS_TTL: c.jwtAccessTtl,
+    JWT_REFRESH_TTL: c.jwtRefreshTtl,
+    PAGE_SIZE: String(c.pageSize),
+    PAGE_SIZE_MAX: String(c.pageSizeMax),
+    BCRYPT_ROUNDS: String(c.bcryptRounds),
+    LOG_LEVEL: c.logLevel,
+  };
 }
 
 /* ============================================================ README + CLAUDE */
@@ -320,7 +396,7 @@ export function renderReadme({ bp, pack }: DocCtx): string {
   return [
     `# ${bp.project.name}`,
     '',
-    '> Gói ngữ cảnh do **AIPCO** sinh ra. Mở thư mục này bằng Coding Agent (Claude Code) rồi chạy nội dung `PROMPT.md`.',
+    '> Khung project do **AIPSO** dựng từ yêu cầu của bạn. Báo cáo khung: `BAO-CAO-KHUNG.md`. Muốn build đủ chức năng: mở thư mục này bằng Claude Code rồi chạy nội dung `PROMPT.md`.',
     '',
     '## Giới thiệu',
     bp.project.summary,
@@ -354,13 +430,12 @@ export function renderReadme({ bp, pack }: DocCtx): string {
     `npm run dev:all             # FE ${pack.urls.frontend} · BE ${pack.urls.api}`,
     '```',
     '',
-    '## Đo chỉ số build (gửi về Dashboard AIPCO)',
-    'Claude Code tự ghi mốc thời gian qua hook (`.claude/settings.json` → `scripts/aipco-hook.mjs`). Sau khi build xong:',
+    '## Đo chỉ số build',
+    'Claude Code tự ghi mốc thời gian qua hook (`.claude/settings.json` → `scripts/metrics-hook.mjs`, chỉ ghi thời điểm, không ghi nội dung prompt). Sau khi build xong:',
     '```bash',
-    'npm run acceptance',
-    'npm run aipco:report -- --checks --upload http://localhost:4100   # bỏ --upload nếu chỉ xem tại máy',
+    'npm run metrics:report -- --checks',
     '```',
-    'Báo cáo: thời gian (tổng / làm việc thực), token (vào, ra, cache – gồm cả subagent), số lần gọi công cụ, task xong, test pass, số lần phải nhắn thêm. File: `.aipco/build-report.json` (có thể tải lên ở trang dự án trên AIPCO).',
+    'Báo cáo: thời gian (tổng / làm việc thực), token (vào, ra, cache – gồm cả subagent), số lần gọi công cụ, task xong, số lần phải nhắn thêm, lint/typecheck/build/test. File: `.metrics/build-report.json`.',
     '',
     '## Kiểm tra',
     '```bash',
@@ -378,7 +453,8 @@ export function renderReadme({ bp, pack }: DocCtx): string {
       ['CLAUDE.md', 'Quy tắc tổng và bảng mặc định cho Agent'],
       ['PROCESS.md', 'Quy trình làm việc cho từng task'],
       ['DECISIONS.md', 'Sổ giả định / vướng mắc'],
-      ['blueprint.json', 'Nguồn sự thật (AIPCO)'],
+      ['BAO-CAO-KHUNG.md', 'Báo cáo khung: mục, nội dung, Agent làm ra, số liệu'],
+      ['blueprint.json', 'Nguồn sự thật (AIPSO)'],
       ['docs/REQUIREMENTS.md', 'Yêu cầu, edge case'],
       ['docs/ARCHITECTURE.md', 'Kiến trúc'],
       ['docs/STRUCTURE.md', 'Cây thư mục'],
@@ -416,7 +492,7 @@ export function renderClaude({ bp, pack }: DocCtx): string {
     '## Quy tắc cốt lõi',
     '1. Làm theo `PROCESS.md` cho mọi task.',
     '2. Đọc `rules/` liên quan trước khi code phần đó.',
-    '3. Dùng skill trong `.claude/skills/` khi task chỉ định.',
+    '3. Dùng skill trong `.claude/skills/` khi task chỉ định; skill nói khác `rules/` hay `docs/` thì theo `rules/` và `docs/`.',
     '4. Gắn đúng `data-testid` theo `docs/FRONTEND.md`.',
     '5. Thông báo hiển thị dùng **nguyên văn** trong `docs/FRONTEND.md` / `docs/API.md`.',
     '6. Không commit secret; chỉ dùng biến trong `.env.example`.',

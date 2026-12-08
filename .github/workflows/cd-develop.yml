@@ -1,0 +1,53 @@
+name: CD develop
+# Giao liên tục: mỗi lần develop có mã mới và CI xanh thì tự đóng gói .vsix,
+# cập nhật bản thử nghiệm "develop-moi-nhat" trên trang Releases để cả nhóm và mentor tải.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+
+concurrency:
+  group: cd-develop
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ban-thu-nghiem:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Có extension chưa
+        id: co
+        run: |
+          if [ -f apps/extension/package.json ]; then echo "ext=1" >> "$GITHUB_OUTPUT"; else echo "::notice::Chưa có apps/extension, bỏ qua phát hành bản thử nghiệm"; fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.co.outputs.ext == '1'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Đóng gói .vsix
+        if: steps.co.outputs.ext == '1'
+        run: |
+          npm ci
+          npm run package:ext
+          SHORT=$(git rev-parse --short HEAD)
+          mkdir -p out
+          cp apps/extension/dist/aipso.vsix "out/aipso-develop-${SHORT}.vsix"
+          (cd out && sha256sum -- ./* > SHA256SUMS.txt)
+      - name: Cập nhật bản thử nghiệm develop-moi-nhat
+        if: steps.co.outputs.ext == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh release delete develop-moi-nhat --cleanup-tag --yes 2>/dev/null || true
+          gh release create develop-moi-nhat out/* --prerelease --target "$SHA" \
+            --title "Bản thử nghiệm develop ($(git rev-parse --short HEAD))" \
+            --notes "Bản build tự động từ develop, commit $SHA. Chỉ để thử, chưa qua buổi review. Bản ổn định xem các Release có tag vX.Y.Z."

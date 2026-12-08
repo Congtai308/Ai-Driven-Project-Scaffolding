@@ -20,6 +20,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./team": {
+      "import": {
+        "types": "./dist/team.d.ts",
+        "default": "./dist/team.js"
+      },
+      "require": {
+        "types": "./dist/team.d.cts",
+        "default": "./dist/team.cjs"
+      }
     }
   },
   "files": [
@@ -32,10 +42,13 @@
   },
   "dependencies": {
     "@aipco/blueprint": "*",
+    "@aipco/contracts": "*",
     "@aipco/llm": "*",
-    "yazl": "3.3.1",
     "eta": "4.6.0",
-    "zod": "4.6.7"
+    "pdfjs-dist": "6.5.438",
+    "yazl": "3.3.1",
+    "zod": "4.6.7",
+    "@aipco/design-kb": "*"
   },
   "devDependencies": {
     "@types/yazl": "3.3.1"

@@ -60,6 +60,10 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
     }
     if (!e.fields.some((f) => f.type === 'id')) err('đặc-tả-đủ', `${e.name} thiếu khóa chính`);
   }
+  const roleIds = new Set(bp.roles.map((r) => r.id));
+  const unknownRoles = (auth: string) => (['public', 'auth', 'guest'].includes(auth) ? [] : auth.split(',').filter((r) => !roleIds.has(r)));
+  for (const ep of bp.endpoints) unknownRoles(ep.auth).forEach((r) => err('tham-chiếu', `Endpoint ${ep.id} cho quyền vai trò không tồn tại ${r}`));
+  for (const p of bp.pages) unknownRoles(p.auth).forEach((r) => err('tham-chiếu', `Trang ${p.route} cho quyền vai trò không tồn tại ${r}`));
   for (const ep of bp.endpoints) {
     if (!modIds.has(ep.module)) err('tham-chiếu', `Endpoint ${ep.id} thuộc module không tồn tại ${ep.module}`);
     ep.requirements.filter((r) => !scopeOk(r)).forEach((r) => err('tham-chiếu', `Endpoint ${ep.id} trỏ yêu cầu không tồn tại ${r}`));
@@ -74,7 +78,10 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
   const accounts = new Set(bp.seed.accounts.map((a) => a.email));
   for (const a of Object.values(bp.auth.actors)) if (!accounts.has(a.email)) err('tham-chiếu', `Tài khoản test ${a.email} không có trong seed`);
   if (!bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.loginEndpoint)) err('tham-chiếu', `Không có endpoint đăng nhập ${bp.auth.loginEndpoint}`);
-  if (!bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.registerEndpoint)) err('tham-chiếu', `Không có endpoint đăng ký ${bp.auth.registerEndpoint}`);
+  // Đăng ký chỉ bắt buộc khi đề có khách tự tạo tài khoản (vai trò customer) hoặc test cần tài khoản mới. Đề mà tài khoản
+  // do quán cấp sẵn (seed) thì không có đăng ký; trước đây bắt buộc nên AI bịa trang "Tạo tài khoản nhân viên".
+  const selfSignup = bp.roles.some((r) => r.kind === undefined || r.kind === 'customer') || bp.tests.some((t) => t.steps.some((s) => 'as' in s && s.as === 'new'));
+  if (selfSignup && !bp.endpoints.some((e) => e.method === 'POST' && e.path === bp.auth.registerEndpoint)) err('tham-chiếu', `Không có endpoint đăng ký ${bp.auth.registerEndpoint}`);
   for (const id of Object.values(bp.auth.loginTestids)) if (!allTestids.has(id)) err('tham-chiếu', `testid đăng nhập ${id} không có trong FRONTEND`);
 
   /* test ↔ tài liệu */
@@ -119,7 +126,8 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
 }
 
 /* ------------------------------------------------------------ 2. Gói đầu ra */
-const AMBIGUOUS = /\bTBD\b|\bTODO\b|tùy chọn|nếu cần|v\.v\./i;
+/** Chữ mơ hồ bị cấm trong tài liệu gói (Zero-Question). Đội Agent extension dùng lại để chặn ngay tại Agent viết ra. */
+export const AMBIGUOUS = /\bTBD\b|\bTODO\b|tùy chọn|nếu cần|v\.v\./i;
 const SECRETS: Array<[string, RegExp]> = [
   ['openai/anthropic key', /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/],
   ['AWS key', /\bAKIA[0-9A-Z]{16}\b/],
@@ -130,6 +138,9 @@ const SECRETS: Array<[string, RegExp]> = [
 function headingsOf(md: string): Set<string> {
   return new Set(md.split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => anchor(l.replace(/^#+ /, ''))));
 }
+
+/** File Coding Agent tạo trong lúc build (task tích hợp): tài liệu được nhắc tới trước khi có. */
+const AGENT_CREATED = new Set(['docs/HDSD.md', 'docs/evidence', 'docs/mockups']);
 
 export function validatePackage(files: Map<string, string>, tasks: Task[], bp: Blueprint, pack: ComposedPack): Issue[] {
   const issues: Issue[] = [];
@@ -143,7 +154,7 @@ export function validatePackage(files: Map<string, string>, tasks: Task[], bp: B
     if (!text) { err('prompt', `Thiếu ${doc}`); continue; }
     for (const m of text.matchAll(/`((?:docs|rules|acceptance|scripts|\.claude)\/[^`\s#]*|[A-Z]+\.md|blueprint\.json|\.env\.example|playwright\.config\.ts)(?:#([^`\s]+))?`/g)) {
       const path = m[1]!.replace(/\/$/, '');
-      const exists = files.has(path) || [...files.keys()].some((k) => k.startsWith(`${path}/`));
+      const exists = files.has(path) || [...AGENT_CREATED].some((a) => path === a || path.startsWith(`${a}/`)) || [...files.keys()].some((k) => k.startsWith(`${path}/`));
       if (!exists) { err('prompt-tham-chiếu', `${doc} tham chiếu ${path} không tồn tại`); continue; }
       if (m[2] && path.endsWith('.md')) {
         if (!headingsOf(files.get(path)!).has(m[2])) err('prompt-anchor', `${doc} tham chiếu ${path}#${m[2]} – không có tiêu đề tương ứng`);
@@ -154,7 +165,7 @@ export function validatePackage(files: Map<string, string>, tasks: Task[], bp: B
   for (const t of tasks) {
     t.deps.forEach((d) => { if (!ids.has(d)) err('task-phụ-thuộc', `${t.id} phụ thuộc ${d} chưa đứng trước`); });
     ids.add(t.id);
-    if (t.skill && !files.has(`.claude/skills/${t.skill}/SKILL.md`)) err('task-skill', `${t.id} dùng skill ${t.skill} không có trong gói`);
+    for (const sk of t.skills) if (!files.has(`.claude/skills/${sk}/SKILL.md`)) err('task-skill', `${t.id} dùng skill ${sk} không có trong gói`);
     if (!t.verify) err('task', `${t.id} thiếu lệnh kiểm tra`);
     if (!t.done.length) err('task', `${t.id} thiếu điều kiện đạt`);
   }

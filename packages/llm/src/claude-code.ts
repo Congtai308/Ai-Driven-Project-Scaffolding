@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LlmRateLimitError, LlmUnavailableError } from './errors';
 import type { CompletionRequest, CompletionResult, LlmProvider } from './index';
 
 /** Chạy CLI: trả mã thoát + stdout/stderr. Tách ra để test không gọi Claude thật. */
@@ -41,6 +42,64 @@ function defaultRun(bin: string, timeoutMs: number): ClaudeCodeRun {
   });
 }
 
+const LOGIN = /not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|oauth token/i;
+const LIMIT = /usage limit|rate.?limit|\b429\b/i;
+/** "You've hit your 5-hour limit · resets 1:40pm", "You've hit your weekly limit · resets Mon 9am". */
+const PLAN_LIMIT = /hit your [\w -]{0,20}limit/i;
+/** Mất mạng: "Can't reach the API server … (ENOTFOUND)", ECONNRESET, ETIMEDOUT, EAI_AGAIN. */
+const NETWORK = /can'?t reach the api server|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network error|getaddrinfo/i;
+/** Mẫu nhận diện lỗi trong đầu ra của Claude Code CLI; Agent chạy Claude Code có công cụ (sửa khung, build) dùng lại. */
+export const CLAUDE_CLI_PATTERNS = { LOGIN, LIMIT, PLAN_LIMIT, NETWORK } as const;
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/**
+ * Giờ mở lại trong thông báo hết hạn mức của CLI ("resets 1:40pm", "resets Mon 9am", "resets 3pm (Asia/Saigon)"),
+ * tính theo giờ máy: giờ đã qua trong ngày thì sang hôm sau; có thứ thì lấy ngày gần nhất có thứ đó. Mẫu lạ → undefined.
+ */
+export function parseResetAt(text: string, now: Date): Date | undefined {
+  const m = /resets\s+(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(text);
+  if (!m) return undefined;
+  let h = Number(m[2]) % 12;
+  if (m[4]!.toLowerCase() === 'pm') h += 12;
+  const min = Number(m[3] ?? 0);
+  if (h > 23 || min > 59) return undefined;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, min, 0, 0);
+  if (m[1]) {
+    const want = DAYS.indexOf(m[1].toLowerCase());
+    let add = (want - d.getDay() + 7) % 7;
+    if (add === 0 && d <= now) add = 7;
+    d.setDate(d.getDate() + add);
+  } else if (d <= now) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+const MODEL = /issue with the selected model|model.{0,40}(not found|not available|not exist|invalid)|not have access|\b404\b/i;
+
+/** Đổi lỗi của CLI thành lỗi có kiểu. CLI chỉ báo bằng chữ nên phải dò mẫu chữ. */
+function classify(text: string): Error {
+  const short = text.trim().slice(0, 300);
+  // Hết hạn mức 5 giờ hoặc tuần của gói: chờ hàng giờ, làm lại không khỏi → tạm dừng, báo giờ mở lại.
+  if (PLAN_LIMIT.test(text)) {
+    const at = parseResetAt(text, new Date());
+    const hhmm = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+    return new LlmUnavailableError(
+      at ? `Gói Claude đã hết hạn mức sử dụng, mở lại lúc ${hhmm}. AIPSO tự chạy tiếp lúc đó nếu cửa sổ còn mở, hoặc bấm Chạy tiếp. (${short})` : `Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`,
+      at,
+    );
+  }
+  // Mất mạng: làm lại ngay không khỏi, không leo nấc model; tạm dừng, có mạng lại thì Chạy tiếp.
+  if (NETWORK.test(text)) return new LlmUnavailableError(`Mất kết nối mạng, không gọi được Claude. Kiểm tra mạng rồi bấm Chạy tiếp. (${short})`);
+  if (LIMIT.test(text)) {
+    // "Claude AI usage limit reached|<giờ mở lại, giây epoch>"
+    const reset = /usage limit reached\|(\d{9,})/i.exec(text);
+    const wait = reset ? Number(reset[1]) * 1000 - Date.now() : undefined;
+    return new LlmRateLimitError(`Gói Claude gặp giới hạn tần suất hoặc hết hạn mức: ${short}`, wait !== undefined && wait > 0 ? wait : undefined);
+  }
+  if (LOGIN.test(text)) return new LlmUnavailableError(`Claude Code chưa đăng nhập hoặc phiên đăng nhập hết hạn. Mở terminal, chạy "claude" rồi gõ /login, sau đó bấm Chạy tiếp. (${short})`);
+  if (MODEL.test(text)) return new LlmUnavailableError(`Gói Claude không dùng được model này. Chọn model khác trong Settings aipso.models.*. (${short})`);
+  return new Error(`Claude Code lỗi: ${short}`);
+}
+
 /**
  * Gọi Claude qua Claude Code CLI (`claude -p`) – dùng gói Claude đang đăng nhập, không cần API key.
  * Một lượt, không công cụ, không nạp settings/MCP/skill/CLAUDE.md của người dùng; system prompt qua file
@@ -62,9 +121,11 @@ export class ClaudeCodeProvider implements LlmProvider {
     try {
       const sysFile = join(dir, 'system.txt');
       writeFileSync(sysFile, req.system, 'utf8');
+      const withImages = !!req.images?.length;
       const args = [
         '-p',
-        '--output-format', 'json',
+        // Có ảnh: tin nhắn dạng stream-json (khối text + image base64), kết quả là dòng type "result" cuối.
+        ...(withImages ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
         '--system-prompt-file', sysFile,
         '--tools', '',
         '--setting-sources', 'project',
@@ -77,11 +138,24 @@ export class ClaudeCodeProvider implements LlmProvider {
       if (this.opts.apiKey) env.ANTHROPIC_API_KEY = this.opts.apiKey;
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
-      const out = await this.run(args, req.user, env, dir);
+      const stdin = withImages
+        ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: req.user }, ...req.images!.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.base64 } }))] } }) + '\n'
+        : req.user;
+      const out = await this.run(args, stdin, env, dir);
+      if (out.code === 127 || /ENOENT/.test(out.stderr)) throw new LlmUnavailableError('Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.');
       let json: CliJson | undefined;
-      try { json = JSON.parse(out.stdout) as CliJson; } catch { /* không phải JSON */ }
-      if (!json) throw new Error(`Claude Code lỗi (mã ${out.code}): ${(out.stderr || out.stdout).trim().slice(0, 300) || 'không có output'}`);
-      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw new Error(`Claude Code lỗi: ${(json.result ?? json.subtype ?? '').slice(0, 300)}`);
+      try {
+        json = withImages
+          ? (out.stdout.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) as CliJson & { type?: string }; } catch { return null; } }).filter((x) => x?.type === 'result').pop() ?? undefined)
+          : (JSON.parse(out.stdout) as CliJson);
+      } catch { /* không phải JSON */ }
+      if (!json) {
+        const text = (out.stderr || out.stdout).trim();
+        const e = classify(text);
+        if (e instanceof LlmRateLimitError || e instanceof LlmUnavailableError) throw e;
+        throw new Error(`Claude Code lỗi (mã ${out.code}): ${text.slice(0, 300) || 'không có output'}`);
+      }
+      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw classify(json.result ?? json.subtype ?? '');
       const u = json.usage ?? {};
       return {
         text: json.result ?? '',

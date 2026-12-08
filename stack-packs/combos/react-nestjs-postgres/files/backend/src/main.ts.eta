@@ -7,13 +7,17 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { rateLimit } from './common/rate-limit.middleware';
 import { validationPipe } from './common/validation';
+import { appConfig, loggerLevels } from './config/app-config';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { logger: loggerLevels(appConfig.logLevel) });
   app.setGlobalPrefix('api');
   // CORS chỉ cho đúng origin trong CORS_ORIGIN (phân tách bằng dấu phẩy) – không dùng '*'
-  app.enableCors({ origin: (process.env.CORS_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean) });
+  app.enableCors({ origin: appConfig.corsOrigins });
+  // Giới hạn tần suất theo yêu cầu phi chức năng (src/config/app-config.ts)
+  app.use(rateLimit(appConfig.rateLimits));
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new HttpExceptionFilter());
   await app.listen(Number(process.env.PORT ?? <%= it.pack.ports.backend %>));

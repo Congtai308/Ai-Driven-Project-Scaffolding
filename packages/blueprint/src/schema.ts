@@ -5,9 +5,17 @@ export const RequirementId = z.string().regex(/^R\d{2}$/, 'Mã yêu cầu dạng
 export const TestScope = z.union([RequirementId, z.literal('SEC')]);
 
 export const Priority = z.enum(['Must', 'Should', 'Could']);
-/** STAFF = ADMIN hoặc STAFF (nhân viên vận hành); ADMIN = chỉ quản trị viên. */
-export const AuthLevel = z.enum(['public', 'auth', 'ADMIN', 'STAFF', 'CUSTOMER']);
-export const PageAuth = z.enum(['public', 'guest', 'CUSTOMER', 'ADMIN', 'STAFF', 'auth']);
+/**
+ * Quyền gọi endpoint: public, auth (đã đăng nhập) hoặc mã vai trò trong `roles` (nhiều vai trò nối bằng dấu phẩy: "BARISTA,MANAGER").
+ * Mẫu cũ: STAFF = ADMIN hoặc STAFF (nhân viên vận hành); ADMIN = chỉ quản trị viên.
+ */
+const ROLE_LIST = '[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*';
+export const AuthLevel = z.string().regex(new RegExp(`^(public|auth|${ROLE_LIST})$`), 'Quyền: public, auth hoặc mã vai trò');
+/** Như AuthLevel, thêm guest (chỉ khách chưa đăng nhập: trang đăng nhập, đăng ký). */
+export const PageAuth = z.string().regex(new RegExp(`^(public|guest|auth|${ROLE_LIST})$`), 'Quyền trang: public, guest, auth hoặc mã vai trò');
+/** Loại vai trò (khớp Mô hình nghiệp vụ): quyết định khu giao diện và tài khoản dùng thử. */
+export const RoleKind = z.enum(['guest', 'customer', 'staff', 'admin']);
+export const ROLE_KIND_LABEL: Record<z.infer<typeof RoleKind>, string> = { guest: 'chưa đăng nhập', customer: 'người dùng cuối', staff: 'nhân viên', admin: 'quản trị' };
 
 /* ---------------------------------------------------------------- stack */
 /** Thu hẹp phạm vi (25/11/2026, theo v9): một stack duy nhất React + NestJS + PostgreSQL + Docker. */
@@ -37,9 +45,10 @@ export const Requirement = z.object({
 });
 
 export const Role = z.object({
-  id: z.string().regex(/^[A-Z_]+$/),
+  id: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
   name: z.string(),
   description: z.string(),
+  kind: RoleKind.optional(),
 });
 
 export const Clarification = z.object({
@@ -63,9 +72,12 @@ export const EntityField = z.object({
   index: z.boolean().default(false),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   enum: z.string().optional(),
-  ref: z.object({ entity: z.string(), onDelete: z.enum(['cascade', 'restrict', 'setNull']) }).optional(),
+  /** key: trường duy nhất của entity đích làm khóa ngoại (mã như SRS: ma_don); không có thì theo id. */
+  ref: z.object({ entity: z.string(), onDelete: z.enum(['cascade', 'restrict', 'setNull']), key: z.string().regex(/^[a-z][a-zA-Z0-9]*$/).optional() }).optional(),
   pattern: z.string().optional(),
   note: z.string().optional(),
+  /** Tên cột trong CSDL khi khác tên trường (từ điển dữ liệu của đề: ma_mon, gia_S). */
+  column: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/).optional(),
 });
 
 export const Entity = z.object({
@@ -236,9 +248,27 @@ export const AcceptanceTest = z.object({
 });
 
 /* ---------------------------------------------------------------- thiết kế */
+/** Giao diện người dùng duyệt ở M11 (Agent UX/UI): thay token của preset trong DESIGN.md và index.css. */
+export const DesignTheme = z.object({
+  name: z.string().min(1),
+  idea: z.string().default(''),
+  /** Màu theo vai trò của Agent UX/UI: ground, surface, border, text, muted, accent, positive, negative, warning… */
+  colors: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)),
+  font: z.string().min(1),
+  radius: z.number().int().min(0).max(32),
+});
+
 export const DesignSpec = z.object({
   preset: StylePreset,
   notes: z.array(z.string()).default([]),
+  theme: DesignTheme.optional(),
+});
+
+/** Quy tắc nghiệp vụ của Mô hình nghiệp vụ (mã BR-xx), gắn requirement; không có ở gói CLI. */
+export const BusinessRule = z.object({
+  code: z.string().regex(/^BR-\d{2,}$/),
+  statement: z.string().min(1),
+  requirements: z.array(z.string()).default([]),
 });
 
 /* ---------------------------------------------------------------- auth contract cho test */
@@ -257,6 +287,47 @@ export const AuthContract = z.object({
     staff: z.object({ email: z.string(), password: z.string() }).optional(),
   }),
 });
+
+/* ---------------------------------------------------------------- kiến trúc, cấu hình NFR, vòng đời (đội Agent extension) */
+/** Mẫu kiến trúc Agent Kiến trúc chọn (FR-63) và ADR, để khung thể hiện đúng quyết định. */
+export const ArchitectureChoice = z.object({
+  pattern: z.string(),
+  label: z.string(),
+  reasons: z.array(z.string()).default([]),
+  alternatives: z.array(z.object({ label: z.string(), score: z.number(), reasons: z.array(z.string()).default([]) })).default([]),
+  adr: z.string(),
+});
+
+/** Giới hạn tần suất: path rỗng = mọi API; path dạng "/auth/register" (không gồm /api). */
+export const RateLimitRule = z.object({ path: z.string().default(''), max: z.number().int().positive(), windowSec: z.number().int().positive(), nfr: z.string().optional() });
+
+/** Cấu hình chạy của khung, ánh xạ từ yêu cầu phi chức năng có số đo (FR-48, SRS mục 2.4). */
+export const RuntimeConfig = z.object({
+  rateLimits: z.array(RateLimitRule).default([]),
+  jwtAccessTtl: z.string().regex(/^\d+[smhd]$/).default('15m'),
+  jwtRefreshTtl: z.string().regex(/^\d+[smhd]$/).default('7d'),
+  pageSize: z.number().int().positive().default(20),
+  pageSizeMax: z.number().int().positive().default(100),
+  bcryptRounds: z.number().int().min(10).max(15).default(10),
+  corsOrigins: z.array(z.string()).default([]),
+  logLevel: z.enum(['error', 'warn', 'log', 'debug']).default('log'),
+});
+
+/** Dấu vết NFR → cấu hình: setting rỗng nghĩa là NFR không phải cấu hình khung (đo khi build, hạ tầng…), reason nói rõ. */
+export const NfrTrace = z.object({ id: z.string(), statement: z.string(), metric: z.string(), setting: z.string().default(''), value: z.string().default(''), reason: z.string().default('') });
+
+/** Vòng đời trạng thái (ST-) → enum + hàm kiểm tra chuyển hợp lệ trong khung. */
+export const Lifecycle = z.object({
+  code: z.string(),
+  entity: z.string(),
+  field: z.string(),
+  enum: z.string(),
+  module: z.string(),
+  transitions: z.array(z.object({ from: z.string(), to: z.string(), by: z.string(), requirement: z.string() })).default([]),
+});
+
+/** Chức năng lộ trình (FR-49): chưa làm ở bản này, kiến trúc chừa chỗ (module sẽ chứa nó). */
+export const RoadmapPlan = z.object({ name: z.string(), description: z.string().default(''), modules: z.array(z.string()).default([]), plan: z.string() });
 
 /* ---------------------------------------------------------------- Blueprint */
 export const Blueprint = z.object({
@@ -288,6 +359,14 @@ export const Blueprint = z.object({
   auth: AuthContract,
   /** Rỗng khi Test Agent đang tắt (TEST_AGENT_ENABLED=false) – gói không có test nghiệm thu. */
   tests: z.array(AcceptanceTest),
+  /** Đội Agent extension: mẫu kiến trúc + ADR; không có thì khung dùng Modular Monolith mặc định của S1. */
+  architecture: ArchitectureChoice.optional(),
+  runtimeConfig: RuntimeConfig.default(RuntimeConfig.parse({})),
+  nfrTrace: z.array(NfrTrace).default([]),
+  lifecycles: z.array(Lifecycle).default([]),
+  roadmap: z.array(RoadmapPlan).default([]),
+  /** Đội Agent extension: quy tắc nghiệp vụ BR-xx (vắng ở gói CLI, giữ golden không đổi). */
+  businessRules: z.array(BusinessRule).optional(),
 });
 
 export type Blueprint = z.infer<typeof Blueprint>;
@@ -307,3 +386,11 @@ export type StackSelection = z.infer<typeof StackSelection>;
 export type FrontendId = z.infer<typeof FrontendId>;
 export type BackendId = z.infer<typeof BackendId>;
 export type StylePreset = z.infer<typeof StylePreset>;
+export type Role = z.infer<typeof Role>;
+export type ArchitectureChoice = z.infer<typeof ArchitectureChoice>;
+export type RuntimeConfig = z.infer<typeof RuntimeConfig>;
+export type NfrTrace = z.infer<typeof NfrTrace>;
+export type Lifecycle = z.infer<typeof Lifecycle>;
+export type RoadmapPlan = z.input<typeof RoadmapPlan>;
+export type DesignTheme = z.infer<typeof DesignTheme>;
+export type BusinessRule = z.infer<typeof BusinessRule>;

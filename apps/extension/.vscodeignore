@@ -1,0 +1,12 @@
+**
+!package.json
+!dist/extension.cjs
+!dist/runner.cjs
+!dist/webview.js
+!dist/webview.css
+!dist/stack-packs/**
+!media/**
+!README.md
+!CHANGELOG.md
+!skills/**
+!THIRD_PARTY_NOTICES.md

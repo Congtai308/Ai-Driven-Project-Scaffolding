@@ -1,3 +1,4 @@
+import { DOMAIN_SKILL, renderDomainSkill } from './render/domain-skill';
 import type { Blueprint } from '@aipco/blueprint';
 import { Eta } from 'eta';
 import { buildTasks, type Task } from './assemble/tasks';
@@ -31,15 +32,11 @@ function versionNotesMd(pack: ComposedPack, layerId: string): string {
  * Sinh toàn bộ gói ngữ cảnh từ Blueprint đã khóa stack. Tất định: cùng input → cùng output.
  * Không gọi LLM – Renderer, Test Compiler, Assembler, Validator đều là template/rule.
  */
-export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?: { projectId: string; runId: string } } = {}): GenerateResult {
+export function generatePackage(bp: Blueprint, opts: { packsDir?: string } = {}): GenerateResult {
   if (!bp.stack.locked) throw new Error('Stack chưa khóa (R-LOCK-2)');
   const pack = loadComposedPack(bp.stack.packId, opts.packsDir);
   const tasks = buildTasks(bp, pack);
-  const milestones = {
-    backend: tasks.find((t) => t.milestone === 'backend')?.id ?? '—',
-    frontend: tasks.find((t) => t.milestone === 'frontend')?.id ?? '—',
-  };
-  const it = { bp, pack, milestones, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
+  const it = { bp, pack, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
 
   const files = new Map<string, string>();
 
@@ -54,6 +51,13 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?:
     }
     const target = f.path === 'STRUCTURE.md' ? 'docs/STRUCTURE.md' : f.path;
     files.set(target, content);
+  }
+
+  // 1b. Quyết định kiến trúc của Agent Kiến trúc (ADR) đứng đầu sổ quyết định
+  if (bp.architecture && files.has('DECISIONS.md')) {
+    const [head, ...rest] = files.get('DECISIONS.md')!.split('\n## ');
+    const adr = bp.architecture.adr.replace(/^# /gm, '### ');
+    files.set('DECISIONS.md', [head!.trimEnd(), '', '## Quyết định kiến trúc (ADR, Agent Kiến trúc ghi)', '', adr, '', ...rest.map((r) => `## ${r}`)].join('\n'));
   }
 
   // 2. Tài liệu sinh từ Blueprint
@@ -75,14 +79,17 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string; meta?:
   if (pack.scaffold === 's1') for (const [p, c] of renderScaffoldS1(bp, pack)) files.set(p, c);
   for (const [p, c] of renderProjectFiles(bp, pack)) files.set(p, c);
   for (const [p, c] of compileTests(bp, pack).files) files.set(p, c);
+  // Skill nghiệp vụ riêng của đề (quy tắc BR-, vòng đời ST-); đề không có quy tắc thì không có.
+  const domainSkill = renderDomainSkill(bp);
+  if (domainSkill) files.set(`.claude/skills/${DOMAIN_SKILL}/SKILL.md`, domainSkill);
 
-  // Liên kết gói ↔ dự án trong AIPCO để `npm run aipco:report -- --upload` biết gửi về đâu (chỉ khi sinh từ web)
-  if (opts.meta) files.set('.aipco/project.json', stableJson(opts.meta));
 
   // 3b. Chặn sửa tài liệu đặc tả nhưng vẫn cho tick docs/TASKS.md (deny luôn thắng allow nên phải liệt kê từng file)
   const settings = JSON.parse(files.get('.claude/settings.json')!) as { permissions: { allow: string[]; deny: string[] } };
   const docDeny = [...files.keys()].filter((p) => p.startsWith('docs/') && p !== 'docs/TASKS.md').sort().map((p) => `Edit(${p})`);
   settings.permissions.deny = settings.permissions.deny.flatMap((d) => (d === 'Edit(docs/**)' ? docDeny : [d]));
+  // Skill của khung (pack, nghiệp vụ, skills.sh) là chỉ dẫn đã kiểm: Coding Agent dùng, không tự sửa.
+  if (!settings.permissions.deny.includes('Edit(.claude/skills/**)')) settings.permissions.deny.push('Edit(.claude/skills/**)');
   files.set('.claude/settings.json', stableJson(settings));
 
   // 4. Chuẩn hóa (LF, không BOM) rồi mới tính checksum test

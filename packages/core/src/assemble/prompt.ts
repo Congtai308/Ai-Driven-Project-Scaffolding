@@ -8,8 +8,8 @@ export function renderTasks(tasks: Task[]): string {
     '# TASKS.md – Checklist triển khai',
     '',
     '> Do Prompt Assembler ghép từ blueprint, sắp theo phụ thuộc. Làm theo `PROCESS.md`. Tick `[x]` khi đạt.',
-    '> Mỗi task: **Làn · Phụ thuộc · Yêu cầu · Đọc · Skill · Đạt khi · Kiểm tra**.',
-    '> Làn `backend` và `frontend` chạy **song song** bằng subagent (xem `PROMPT.md` mục 2); làn `main` do agent chính làm.',
+    '> Bố cục theo module: **Nền tảng** (cài, dữ liệu, đăng nhập + khung frontend) → **Module** (mỗi task làm cả BE và FE của một module) → **Tích hợp** (chạy web, HDSD, nghiệm thu cuối).',
+    '> Mỗi task: **Phụ thuộc · Yêu cầu · Vùng sở hữu · Đọc · Skill · Đạt khi · Kiểm tra**. Task module chỉ sửa file trong vùng sở hữu của mình.',
   ];
   let phase = '';
   for (const t of tasks) {
@@ -20,10 +20,11 @@ export function renderTasks(tasks: Task[]): string {
     const deps = t.key === 'final' ? 'tất cả task trước' : t.deps.length ? t.deps.join(', ') : '—';
     out.push(
       '',
-      `- [ ] **${t.id} – ${t.title}**${t.milestone ? ` · **mốc ${t.milestone}**` : ''}`,
-      `  - Làn: \`${t.lane}\` · Phụ thuộc: ${deps} · Yêu cầu: ${t.scopes.length ? t.scopes.join(', ') : '—'}`,
+      `- [ ] **${t.id} – ${t.title}**`,
+      `  - Phụ thuộc: ${deps} · Yêu cầu: ${t.scopes.length ? t.scopes.join(', ') : '—'}`,
+      `  - Vùng sở hữu: ${t.zone.length ? t.zone.map((z) => `\`${z}\``).join(', ') : 'không giới hạn (trừ file cấm sửa)'}`,
       `  - Đọc: ${t.read.map((r) => `\`${r}\``).join(', ')}`,
-      ...(t.skill ? [`  - Skill: \`${t.skill}\``] : []),
+      ...(t.skills.length ? [`  - Skill: ${t.skills.map((x) => `\`${x}\``).join(', ')}`] : []),
       '  - Đạt khi:',
       ...t.done.map((d) => `    - ${d}`),
       `  - Kiểm tra: \`${t.verify}\``,
@@ -33,7 +34,7 @@ export function renderTasks(tasks: Task[]): string {
 }
 
 export function renderPrompt(bp: Blueprint, pack: ComposedPack, tasks: Task[]): string {
-  const lane = (l: Task['lane']) => tasks.filter((t) => t.lane === l);
+  const of = (p: Task['phase']) => tasks.filter((t) => t.phase === p);
   const range = (ts: Task[]) => (ts.length > 1 ? `${ts[0]!.id}–${ts[ts.length - 1]!.id}` : ts[0]?.id ?? '—');
   const first = bp.requirements[0]!.id;
   const last = bp.requirements[bp.requirements.length - 1]!.id;
@@ -56,17 +57,14 @@ export function renderPrompt(bp: Blueprint, pack: ComposedPack, tasks: Task[]): 
     '',
     'Các file khác **chỉ đọc khi task yêu cầu** (mục "Đọc" của từng task, đọc đúng mục theo anchor).',
     '',
-    '## 2. Thực hiện (song song 2 làn)',
-    `1. **Làn main – tuần tự:** ${lane('main').filter((t) => t.phase === 'Nền tảng').map((t) => t.id).join(', ')}. Commit sau mỗi task.`,
-    `2. **Chạy song song** – trong **cùng một lượt**, gọi 2 subagent bằng Task tool:`,
-    `   - \`backend-dev\`: làm ${range(lane('backend'))} (làn \`backend\`)`,
-    `   - \`frontend-dev\`: làm ${range(lane('frontend'))} (làn \`frontend\`)`,
-    '   - Prompt cho mỗi subagent: "Làm các task làn <làn> chưa tick trong docs/TASKS.md theo .claude/agents/<tên>.md, báo cáo theo mẫu ở đó."',
-    '   - Chờ cả 2 xong → tick các task đã đạt trong `docs/TASKS.md`, chép giả định subagent báo vào `DECISIONS.md`, commit theo làn (`git add backend` / `git add frontend`).',
-    '   - Subagent báo `BLOCKED` hoặc còn task chưa đạt → gọi lại đúng subagent đó với danh sách task còn lại (tối đa 2 lần), sau đó tự làm.',
-    `3. **Làn main – tuần tự:** ${lane('main').filter((t) => t.phase !== 'Nền tảng').map((t) => t.id).join(', ')} (ghép + e2e + nghiệm thu cuối).`,
-    '- Không gọi được subagent → tự làm tuần tự theo thứ tự trong `docs/TASKS.md` (kết quả như nhau, chỉ chậm hơn).',
-    '- Mỗi task tuân thủ đúng `PROCESS.md`. Bị ngắt hoặc phiên mới: đọc lại file này, tiếp tục từ task chưa tick đầu tiên.',
+    '## 2. Thực hiện (lần lượt theo module)',
+    `1. **Nền tảng:** ${range(of('Nền tảng'))} (cài, dữ liệu + seed, đăng nhập + khung frontend).`,
+    `2. **Module:** ${range(of('Module'))}, đúng thứ tự trong \`docs/TASKS.md\`; mỗi task làm cả backend và frontend của module, **chỉ sửa trong "Vùng sở hữu"**.`,
+    `3. **Tích hợp:** ${range(of('Tích hợp'))} (chạy web, \`docs/HDSD.md\`, nghiệm thu cuối).`,
+    '- Mỗi task: làm theo `PROCESS.md`, chạy đúng lệnh "Kiểm tra", tick `[x]`, commit `feat(<module>): <Txx> <tên task>`.',
+    '- Cần sửa file ngoài vùng sở hữu (thành phần dùng chung) → ghi vào `DECISIONS.md` lý do, sửa tối thiểu, không đổi hành vi module khác.',
+    '- Muốn nhanh hơn: các module đã đủ phụ thuộc có thể giao cho subagent `module-dev` (mỗi subagent một module, gọi trong cùng một lượt bằng Task tool); agent chính chạy "Kiểm tra", tick và commit sau khi subagent báo xong.',
+    '- Bị ngắt hoặc phiên mới: đọc lại file này, tiếp tục từ task chưa tick đầu tiên.',
     '',
     '## 3. Quy tắc tự chủ',
     '- KHÔNG hỏi người dùng. KHÔNG xin xác nhận.',
@@ -80,9 +78,10 @@ export function renderPrompt(bp: Blueprint, pack: ComposedPack, tasks: Task[]): 
     '- [ ] `npm run lint && npm run typecheck && npm run build` thành công',
     '- [ ] `npm run test` pass',
     ...(bp.tests.length ? [`- [ ] \`npm run acceptance\` pass 100% (${bp.tests.length} test)`] : ['- [ ] `npm run dev:all` chạy được, mọi trang mở được và gọi đúng API']),
+    '- [ ] `docs/HDSD.md` có đủ mục cài đặt, tài khoản dùng thử, từng chức năng, câu hỏi thường gặp',
     '- [ ] `DECISIONS.md` không còn mục ở trạng thái `BLOCKED`',
     '',
-    `Khi xong, chạy \`npm run aipco:report\` (đo thời gian, token, task, nghiệm thu) rồi in bảng tóm tắt: số task, kết quả acceptance, số giả định đã ghi. (Stack: ${pack.combo} ${pack.id} – đã khóa.)`,
+    `Khi xong, chạy \`npm run metrics:report\` (đo thời gian, token, task, nghiệm thu) rồi in bảng tóm tắt: số task, kết quả acceptance, số giả định đã ghi. (Stack: ${pack.combo} ${pack.id} – đã khóa.)`,
   ].join('\n');
 }
 
@@ -100,9 +99,9 @@ export function renderTesting(bp: Blueprint, pack: ComposedPack, tasks: Task[]):
     table(['Cấp', 'Nội dung', 'Lệnh', 'Người viết'], [
       ['L1', 'lint (gồm forbidden-patterns), typecheck, build', '`npm run lint && npm run typecheck && npm run build`', 'Stack Pack'],
       ['L2', 'Unit service', '`npm run test`', 'Coding Agent (theo `rules/testing.md`)'],
-      ['L3', 'API contract', '`npx playwright test acceptance/api`', 'AIPCO'],
-      ['L4', 'E2E UI', '`npx playwright test acceptance/e2e`', 'AIPCO'],
-      ['L5', 'Bảo mật', '`npx playwright test acceptance/security`', 'AIPCO'],
+      ['L3', 'API contract', '`npx playwright test acceptance/api`', 'AIPSO'],
+      ['L4', 'E2E UI', '`npx playwright test acceptance/e2e`', 'AIPSO'],
+      ['L5', 'Bảo mật', '`npx playwright test acceptance/security`', 'AIPSO'],
       ['L3–L5', 'Toàn bộ nghiệm thu', '`npm run acceptance`', ''],
     ]),
     '',

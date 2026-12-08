@@ -1,0 +1,33 @@
+name: Guard
+# Repo riêng tư gói Free không bật được quy tắc bảo vệ nhánh.
+# Workflow này phát hiện commit đẩy thẳng lên main/develop (không qua Pull Request) và mở issue báo nhóm trưởng.
+on:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  day-thang:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kiểm tra commit có đi qua Pull Request không
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          PRS=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+          if [ "$PRS" != "0" ] && [ "$FORCED" != "true" ]; then echo "Đi qua Pull Request: hợp lệ"; exit 0; fi
+          REASON="đẩy thẳng (không qua Pull Request)"
+          [ "$FORCED" = "true" ] && REASON="force push"
+          gh issue create -R "$REPO" --title "Vi phạm quy ước: $REASON lên $BRANCH" \
+            --body "Commit \`$SHA\` do $ACTOR $REASON lên \`$BRANCH\`. Theo CONTRIBUTING.md, mọi thay đổi vào main/develop phải qua Pull Request có người duyệt. Nhóm trưởng kiểm tra và quyết định giữ hay hoàn tác."
+          echo "::error::$REASON lên $BRANCH"
+          exit 1

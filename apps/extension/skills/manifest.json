@@ -1,0 +1,306 @@
+{
+  "note": "Sinh bằng scripts/bundle-skills.mjs; không sửa tay.",
+  "skills": [
+    {
+      "id": "taste",
+      "name": "design-taste-frontend (tasteskill v2)",
+      "author": "Leonxlnx",
+      "license": "MIT"
+    },
+    {
+      "id": "frontend-design",
+      "name": "frontend-design (Anthropic)",
+      "author": "Anthropic",
+      "license": "Apache-2.0"
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "name": "ui-ux-pro-max",
+      "author": "Next Level Builder",
+      "license": "MIT"
+    },
+    {
+      "id": "web-quality",
+      "name": "web-quality-skills (accessibility)",
+      "author": "Addy Osmani",
+      "license": "MIT"
+    }
+  ],
+  "files": [
+    {
+      "path": "taste/LICENSE",
+      "skill": "taste",
+      "sha256": "4575a543ab88dad12ccea7d97e563d0bce5b448b06072e65d3264497dad326df"
+    },
+    {
+      "path": "taste/SKILL.md",
+      "skill": "taste",
+      "sha256": "3435ed963b15a1b6447746ec8844ab2cd38d8d2e8ead3451937f42df01e408c4"
+    },
+    {
+      "path": "taste/assets/app.css",
+      "skill": "taste",
+      "sha256": "16518c3a999fb81b2698137f1f743128c189272e8b1d411c4b02598c6755b67f"
+    },
+    {
+      "path": "taste/assets/base.css",
+      "skill": "taste",
+      "sha256": "aa6ea21613c79e06e06dea3d33200c78590c89b0346bb976ec07947bb45ceafa"
+    },
+    {
+      "path": "taste/assets/base.js",
+      "skill": "taste",
+      "sha256": "8d50416125596b84c0083d5d5ffba09add57db4b06cbf0eedac2d4999b7653bc"
+    },
+    {
+      "path": "taste/assets/charts.js",
+      "skill": "taste",
+      "sha256": "a7e916594729576b7c7e37048a68508a3243fe8fbc9654775cd245232e9f8100"
+    },
+    {
+      "path": "taste/library/app.json",
+      "skill": "taste",
+      "sha256": "3678ccbe1e8d05feff6d4f07fa16a0d610aefeea5e697e842a876713ba763cf5"
+    },
+    {
+      "path": "taste/library/directions.json",
+      "skill": "taste",
+      "sha256": "d71e3824af33a92d9e1ca543e17f80baa5b7a30c815df5125cfe3300a14892c1"
+    },
+    {
+      "path": "taste/library/heroes.json",
+      "skill": "taste",
+      "sha256": "98d5e01104412a5fb27936f9c686f3bc0a5f76ce0793186d3de46b982c65b172"
+    },
+    {
+      "path": "taste/library/motions.json",
+      "skill": "taste",
+      "sha256": "51815dd09a823c829897f99ed9ea7dc5c35bd305ac989b8a0632ea6d42a3f08b"
+    },
+    {
+      "path": "taste/library/palettes.json",
+      "skill": "taste",
+      "sha256": "a14be9f45baba848c53436f4aa44eb4f1925ad3e232c5d1dcddf4f565661a525"
+    },
+    {
+      "path": "taste/library/photos.json",
+      "skill": "taste",
+      "sha256": "8fc3b76bca90f44675bd99d99bb4ce95b0756c6c5d4141b7e917d11d90e61520"
+    },
+    {
+      "path": "taste/library/sections.json",
+      "skill": "taste",
+      "sha256": "7c2c8a470a22501176948661f803434db8c542a511281752c717252de80c1ad8"
+    },
+    {
+      "path": "taste/library/sites.json",
+      "skill": "taste",
+      "sha256": "a2bc4d0cff8ebff481f0dfd4879c106d5e1e16cb3122f9ab3702184a5e1f3502"
+    },
+    {
+      "path": "taste/library/type.json",
+      "skill": "taste",
+      "sha256": "dbabf41a468775cf6cc5ea5f3c898b0663293822e167b72b02feba1ef03ebf37"
+    },
+    {
+      "path": "taste/references/app-screens.md",
+      "skill": "taste",
+      "sha256": "55e937ec30de605b53a11310b446f328a3ce7403de24fff008920a00be1a5ed4"
+    },
+    {
+      "path": "taste/references/colour.md",
+      "skill": "taste",
+      "sha256": "6556bcc7eed48b7bc2d0d281c28bf57c1b75e94d7ca0bde49f5d9df8c6a09351"
+    },
+    {
+      "path": "taste/references/copy.md",
+      "skill": "taste",
+      "sha256": "676edbe75d5f3cfd8a793010ea9f730525ae074b231a674c2426264d3398262e"
+    },
+    {
+      "path": "taste/references/critique.md",
+      "skill": "taste",
+      "sha256": "9c2f4392674530b3f02ac529fba53d82ab37b85f401c4c1989fbe98d6217f0b4"
+    },
+    {
+      "path": "taste/references/imagery.md",
+      "skill": "taste",
+      "sha256": "518def6b2c643b295e13e66b09b66f2e3fc1421d3cf6c7dbb1dc749097ad2ad9"
+    },
+    {
+      "path": "taste/references/layout.md",
+      "skill": "taste",
+      "sha256": "40080640719b07737afb94a8868afef87767a1ab4892814d9b6882e2d283453b"
+    },
+    {
+      "path": "taste/references/motion.md",
+      "skill": "taste",
+      "sha256": "79f94d8469898d2bf6186c198ad86ddf691a67c6536eaec36a4ec101285d9a37"
+    },
+    {
+      "path": "taste/references/research.md",
+      "skill": "taste",
+      "sha256": "83433646a352cae588591e05bc0a75fe1deadff55ede8851bc8dd5dd483adfc5"
+    },
+    {
+      "path": "taste/references/scenes.md",
+      "skill": "taste",
+      "sha256": "733ac7258a1a28f2f6ae8205bc36ba66c563594ad0a2e2f829c5eaaba3199a61"
+    },
+    {
+      "path": "taste/references/tells.md",
+      "skill": "taste",
+      "sha256": "8e6de4411c43d3108f832b3f33bb1a2a838148a72b92a176df893b67d99a0da9"
+    },
+    {
+      "path": "taste/references/type.md",
+      "skill": "taste",
+      "sha256": "6353ff1d0ce2f9913628c88fbcb7dad3cc3877e61196848bce99e33a17d20611"
+    },
+    {
+      "path": "taste/scripts/draw.mjs",
+      "skill": "taste",
+      "sha256": "6c2047d207d2400d3b099956dfe2ac306203b614246e66bc8760212a7f797dbf"
+    },
+    {
+      "path": "taste/scripts/inspect.mjs",
+      "skill": "taste",
+      "sha256": "c0d7366f789b3f594787b37a525d1d7096104a499aac8a97ae04b405046cf02c"
+    },
+    {
+      "path": "taste/scripts/lib/app-draw.mjs",
+      "skill": "taste",
+      "sha256": "aa0802d341d19b53ec14ec21746e428be49a8ec3ed7b30253194105fc18a8df6"
+    },
+    {
+      "path": "taste/scripts/lib/cdp.mjs",
+      "skill": "taste",
+      "sha256": "320fb75c6454a97b88458e5c33559a1188042aa0041bd5eff53455900236c88a"
+    },
+    {
+      "path": "taste/scripts/lib/inspection-files.mjs",
+      "skill": "taste",
+      "sha256": "5635c0d5fbe0f5bd012e58534bcd554ff7440a4e5c724a61a61c476c7f42e918"
+    },
+    {
+      "path": "taste/scripts/lib/probe.mjs",
+      "skill": "taste",
+      "sha256": "a5a17df891e438f55f196d8233601c3c79c873755f442c1ac5c3568de4e6bb48"
+    },
+    {
+      "path": "taste/scripts/lib/rules.mjs",
+      "skill": "taste",
+      "sha256": "8244aa9f53e77a59a562410310414e6b1a0f0cf002ce8f5aa792740b7f0149bf"
+    },
+    {
+      "path": "taste/scripts/lint.mjs",
+      "skill": "taste",
+      "sha256": "05f2fae2f56fc051b539cdbacb43a6f78fbbfb9644bb74aa11be472ff12dcaf5"
+    },
+    {
+      "path": "frontend-design/LICENSE.txt",
+      "skill": "frontend-design",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    {
+      "path": "frontend-design/SKILL.md",
+      "skill": "frontend-design",
+      "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+    },
+    {
+      "path": "ui-ux-pro-max/LICENSE",
+      "skill": "ui-ux-pro-max",
+      "sha256": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014"
+    },
+    {
+      "path": "ui-ux-pro-max/data/app-interface.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "331e7cf2c0b222d80c566c5f255c63cb339f65bfd02e471a720f28e4864a9f08"
+    },
+    {
+      "path": "ui-ux-pro-max/data/catalog-summary.json",
+      "skill": "ui-ux-pro-max",
+      "sha256": "6638da97231c07fb5cef3cd9d3ce483ca7b2f9748980f8c27490eb03968d8894"
+    },
+    {
+      "path": "ui-ux-pro-max/data/charts.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "4115cf1120680f2cedef0676cb648f30c7ef4699e2a947535d4113e71ed3b12a"
+    },
+    {
+      "path": "ui-ux-pro-max/data/colors.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "8162429222bce22df62b564085946a30d07cc9722c58d0a3a494bd0d1d00841c"
+    },
+    {
+      "path": "ui-ux-pro-max/data/google-fonts.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "1c8c3b2ea1faf6a1012da463756def8b3889db33f2226f0343bb4daa80307d03"
+    },
+    {
+      "path": "ui-ux-pro-max/data/icons.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "50816c6012030178195a16ee481ebf58b47bd985d70e8ec58886cc83f6eddafc"
+    },
+    {
+      "path": "ui-ux-pro-max/data/landing.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "9a2edd3bb676c2a58f00ade7a062e285222d4297bfd847c8d5b056f0dbbf52d0"
+    },
+    {
+      "path": "ui-ux-pro-max/data/motion.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "381affe8df8ea1f66fbbda2598827f9f54299107bbe6a1b4e9b68f6b62091ceb"
+    },
+    {
+      "path": "ui-ux-pro-max/data/products.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "42473f75e8dde5987bdf89ce55d8c168091b80a356cae691dd60247d80720b70"
+    },
+    {
+      "path": "ui-ux-pro-max/data/react-performance.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "3d925802539abac5afeb63ae8aa1960b7229ad271b3a47caed40ab2d97ad0734"
+    },
+    {
+      "path": "ui-ux-pro-max/data/styles.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "a93a4d9d7025856575d7b7583bda020be9043013432c5af7c58af9dbdfb206b7"
+    },
+    {
+      "path": "ui-ux-pro-max/data/typography.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "321fc446e89024488ebae96dda93efc4d2307bd8bddb240857ad51364f6782c8"
+    },
+    {
+      "path": "ui-ux-pro-max/data/ui-reasoning.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "f0774dd741cecdad5eec842034bd6d5e9ea50e9f220a1910069748daa0bb8e9a"
+    },
+    {
+      "path": "ui-ux-pro-max/data/ux-guidelines.csv",
+      "skill": "ui-ux-pro-max",
+      "sha256": "ff81ec613f70ba9fc3fcce52dbe4ae35d44b2079dbe6dc066d2d6e38c28facd5"
+    },
+    {
+      "path": "ui-ux-pro-max/fixtures/relevance-baseline.json",
+      "skill": "ui-ux-pro-max",
+      "sha256": "0df200fc54c1cb97a52d6775e7f501509163cea8f8b73fd7268429bc1f835afe"
+    },
+    {
+      "path": "ui-ux-pro-max/fixtures/relevance-cases.json",
+      "skill": "ui-ux-pro-max",
+      "sha256": "e77d36eebbf6ddc2860946a02cdb659351da6c09f2688f1ed30939a418099646"
+    },
+    {
+      "path": "web-quality/LICENSE",
+      "skill": "web-quality",
+      "sha256": "c122223ac43e86421958e18623979942c21b642951e2e3736dcb63eff13587c3"
+    },
+    {
+      "path": "web-quality/accessibility/SKILL.md",
+      "skill": "web-quality",
+      "sha256": "267fb2a0707d6142f2871f22688203a42ba21291a2aa200fb740936e41362b5d"
+    }
+  ]
+}

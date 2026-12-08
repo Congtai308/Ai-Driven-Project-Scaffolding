@@ -1,16 +1,18 @@
 # AI-Driven Project Scaffolding from Software Requirements (AIPSO) – Tổng hợp dự án
 
 > **AIPSO – AI-driven Project Scaffolding Orchestrator**, sản phẩm của đề tài *AI-Driven Project Scaffolding from Software Requirements*. Ý nghĩa tên: **AI** (AI-driven) · **P** (Project) · **S** (Scaffolding) · **O** (Orchestrator – Agent tổng điều hành đội Agent).
-> **Đổi tên 23/11/2026:** tên cũ là AIPCO (AI Project Context Orchestrator). Mới đổi trong tài liệu; mã nguồn vẫn giữ định danh `aipco` (tên package `@aipco/*`, lệnh `aipco:report`, thư mục `.aipco/`). Chữ "AIPCO" còn lại trong file này nghĩa là AIPSO. File này là bản tóm tắt làm việc hằng ngày; đặc tả đầy đủ (FR/NFR/UC, kiến trúc, đánh giá) ở `docs/PROJECT_SPEC.md`. Claude Code tự đọc file này khi mở repo.
+> **Đổi tên 23/11/2026:** tên cũ là AIPCO (AI Project Context Orchestrator). Mới đổi trong tài liệu; mã nguồn vẫn giữ định danh `aipco` (tên package `@aipco/*`); trong khung sinh ra đã đổi hết (04/12/2026: `.metrics/`, `npm run metrics:report`, không còn chữ "aipco"). Chữ "AIPCO" còn lại trong file này nghĩa là AIPSO. File này là bản tóm tắt làm việc hằng ngày; đặc tả đầy đủ (FR/NFR/UC, kiến trúc, đánh giá) ở `docs/PROJECT_SPEC.md`. Claude Code tự đọc file này khi mở repo.
 > Cập nhật: 23/11/2026.
 >
-> **Hướng mới từ 27/11/2026 (theo mentor, đã duyệt): AIPSO là extension VS Code / Antigravity**, không còn là web nhiều người dùng. Chuẩn mới nằm ở `docs/SRS-AIPSO-v1.1.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Khi khác với phần dưới đây thì theo hai tài liệu đó. Tóm tắt:
+> **Hướng mới từ 27/11/2026 (theo mentor, đã duyệt): AIPSO là extension VS Code / Antigravity**, không còn là web nhiều người dùng. Chuẩn mới nằm ở `docs/SRS-AIPSO.docx` và `docs/superpowers/specs/2026-11-27-aipso-extension-design.md`. Khi khác với phần dưới đây thì theo hai tài liệu đó. Tóm tắt:
 > - Chỉ hỗ trợ Windows 10/11 (macOS, Linux là hướng phát triển). Cài bằng file `.vsix`, khai báo `engines.vscode ^1.107.0`. Antigravity 2.6 dựa trên VS Code OSS 1.107.0.
-> - **Không có chọn cấp** (27/11, theo mentor: nghe như bị giới hạn). Mỗi lần chạy luôn đi trọn 4 bước: phân tích yêu cầu, thiết kế kiến trúc, dựng khung, build website hoàn chỉnh; tạm dừng và chạy tiếp từ bước đã xong. "4 mốc chức năng" chỉ là lộ trình nhóm làm dần. Tài liệu không ghi "đề N chức năng" mà ghi đề mẫu cơ bản / đề mẫu chuẩn / đề quy mô lớn. Spec Agent đề xuất bộ chức năng, người dùng sửa. **Không giới hạn số chức năng**; từ 100 chức năng trở lên thì cảnh báo thời gian.
+> - **Đội Agent (30/11):** phân tích yêu cầu là trọng tâm, gồm 5 Agent: Trích xuất (đọc SRS/PRD/user stories), Spec (hỏi thích ứng, chức năng, lộ trình, requirements, phi chức năng; nhóm trưởng làm), Mô hình nghiệp vụ (vai trò–quyền, từ điển dữ liệu, quy tắc, trạng thái, mã chuẩn ROLE-/ENT-/BR-/ST-), Tiêu chí chấp nhận (GWT đủ ca, luồng màn hình), Phản biện (chấm ISO/IEC/IEEE 29148 bằng code + tìm lỗ hổng; Khả làm). Hai đầu vào: tài liệu yêu cầu hoặc bộ tri thức (người dùng tự thêm được). Khung may đo theo requirement (SRS mục 2.4), Agent sửa khung khi G3 chưa đạt. Quy tắc phối hợp (SRS mục 2.2): kho dữ liệu chung `.aipso/`, mỗi loại dữ liệu một Agent sở hữu, tham chiếu bằng mã chuẩn, mã băm và phụ thuộc, cổng sau mỗi Agent, sửa tại nguồn bằng phiếu. FR-44 đến FR-62.
+> - **Kiến trúc theo requirement và giao diện (03/12):** Agent Kiến trúc (Design Core) chọn mẫu kiến trúc theo quy mô, người sử dụng, tính chất nghiệp vụ (MVC phân lớp, modular monolith, mở rộng ngang, tách khu khách/quản trị, sự kiện, máy trạng thái; Should: multi-tenant, CQRS gọn, Hexagonal), code chấm điểm, ADR. Agent thiết kế chuyên biệt (Design Module) nạp bộ ngữ cảnh theo kiểu bài toán. Agent UX/UI vẽ mockup, người dùng duyệt ở M11. Gói skill thiết kế đóng gói sẵn, không Python, không mạng (SRS mục 2.5, 2.6; FR-63 đến FR-70).
+> - **Scaffolding là sản phẩm chính (29/11):** không có chọn cấp. Mỗi lần chạy qua phân tích yêu cầu, thiết kế kiến trúc, dựng khung và **dừng ở khung project chạy được** (đã qua G3). Bước build đủ chức năng chỉ chạy khi người dùng bấm "Build đủ chức năng" ở M4 hoặc bật "Xong khung thì build luôn" ở M1. Hai cách chạy: "Agent tự quyết" (làm lại đến khi đạt) và "Có điểm duyệt". Tạm dừng và chạy tiếp từ bước đã xong. "4 mốc chức năng" chỉ là lộ trình nhóm làm dần. Tài liệu không ghi "đề N chức năng" mà ghi đề mẫu cơ bản / đề mẫu chuẩn / đề quy mô lớn. Spec Agent đề xuất bộ chức năng, người dùng sửa. **Không giới hạn số chức năng**; từ 100 chức năng trở lên thì cảnh báo thời gian.
 > - Dữ liệu nằm trong `.aipso/` của dự án (input, spec, design, modules, issues, requests, runs, metrics), **không dùng Postgres/Redis cho AIPSO**. Sao lưu vào globalStorage. Không có bí mật trong `.aipso/`.
 > - AI: `aipso.ai.mode` = `subscription` (gói Claude trên máy) hoặc `apiKey` (SecretStorage). GitHub dùng đăng nhập có sẵn của VS Code, không cần PAT.
 > - Kiểm tra môi trường lúc mở extension, có nút "Cài giúp tôi" cho Claude Code, Git, Node. Docker chỉ kiểm tra và báo.
-> - Dùng lại nguyên `packages/core`, `blueprint`, `llm`, `contracts`, `stack-packs`. `apps/api`, `apps/worker`, `apps/web`, `packages/db` giữ trong repo làm hướng phát triển (bản web).
+> - Dùng lại nguyên `packages/core`, `blueprint`, `llm`, `contracts`, `stack-packs`. Bản web (`apps/api`, `apps/worker`, `apps/web`, `packages/db`, docker-compose) **đã xóa 04/12/2026**; mã cũ còn trong lịch sử git (Build Agent bản web: `git show bccc7c0:apps/worker/src/build/run-build.ts`).
 > - Build website phải đạt 5/5 lần với đề mẫu cơ bản và 3/3 lần với đề mẫu chuẩn (NFR-13). Mockup extension mới (giống bộ web đã duyệt): `docs/mockups/extension/`.
 
 ---
@@ -37,36 +39,30 @@
 ④ Thiết kế   Data Agent → API Agent → UI Agent → Test Agent (song song theo lô 4 yêu cầu + lô SEC)
              → Blueprint trung lập (zod) → tự sửa test tối đa 2 vòng
 ⑤ Sinh gói   (không LLM, tất định) Stack Pack + Renderer + Scaffold + Test Compiler + Prompt Assembler + Validator → ZIP
-⑥ Build Agent (tự động) chép gói ra BUILDS_DIR → doctor → claude -p "Đọc PROMPT.md và thực hiện" (2 làn subagent song song)
-             → AIPSO tự chạy nghiệm thu + aipco:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
+⑥ Build Agent (extension, bấm M4) nền tảng T01–T03 → từng module (BE + FE trong vùng sở hữu, G4 + commit) → tích hợp + HDSD;
+             lần lượt (mặc định) hoặc song song bằng git worktree (một hàng ghép, G4 sau mỗi lần ghép)
+             → AIPSO tự chạy nghiệm thu + metrics:report → bật web :3000 → link trên trang dự án (hàng đợi aipco-build, 1 build/lúc)
              (vẫn dùng tay được: setup.ps1 / setup.sh → claude → "Đọc PROMPT.md và thực hiện")
-⑦ Đo         npm run aipco:report -- --upload → Dashboard AIPCO
+⑦ Đo         npm run metrics:report -- --checks → .metrics/build-report.json
 ```
 
 Đổi yêu cầu → **sinh lại toàn bộ gói** (cùng stack). Muốn stack khác → tạo dự án mới.
 
 ---
 
-## 3. Chạy AIPCO
+## 3. Chạy AIPSO
 
-**Cần:** Node 22, Docker Desktop đang mở. Thư mục làm việc phải ghi được (máy Windows của tác giả: dùng `D:\projects`, ổ D đã cấp quyền Modify).
+**Cần:** Node 22. Thư mục làm việc phải ghi được (máy Windows của tác giả: dùng `D:\projects`, ổ D đã cấp quyền Modify).
 
-```bash
-cp .env.example .env        # Windows: Copy-Item .env.example .env   (mặc định LLM_PROVIDER=mock)
-npm run setup               # npm ci → build → docker (Postgres :5433, Redis :6379) → migrate
-npm run start               # API :4100 · worker · web :5173
-```
-- Lần sau: mở Docker Desktop → `npm run db:up` → `npm run start`.
-- Web: http://localhost:5173 (Dự án mới → *Điền mẫu web bán hàng*) · Dashboard: http://localhost:5173/dashboard
-- Dev có hot reload: `npm run dev`.
-- CLI không cần DB/Redis: `npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`).
-- Build Agent: biến `BUILD_*` trong `.env` (xem `.env.example`). `BUILDS_DIR` phải không dấu và nằm ngoài repo (máy tác giả: `D:/projects/aipco-builds`). Thử không tốn tiền: `BUILD_AGENT_CMD=node <đường dẫn tuyệt đối>/apps/worker/src/build/__fixtures__/fake-agent.mjs`. Thiết kế: `docs/superpowers/specs/2026-11-24-build-agent-design.md`.
-- **Test Agent tạm tắt** (25/11/2026, theo mentor): `TEST_AGENT_ENABLED=false` (mặc định của worker) → gói không có test nghiệm thu, Build Agent chỉ chấm lint/typecheck/build/test. Bật lại: `TEST_AGENT_ENABLED=true`. CLI/golden không đặt biến thì vẫn chạy Test Agent.
+- Extension: `npm ci` → `npm run package:ext` tạo `apps/extension/dist/aipso.vsix`; chạy thử `npm run dev:ext` rồi F5; test `npm test -w aipso`. Kiến trúc: `docs/architecture/EXTENSION-ARCHITECTURE.md`.
+- CLI không cần AI: `npm run build:packages && npm run golden` (sinh gói mẫu vào `.golden/ecommerce` + `.zip`). Biến môi trường của CLI: `.env.example`.
+- Agent tổng (đội Agent): `packages/core/src/team/` (export `@aipco/core/team`). Cách từng Agent hoạt động: `docs/agents/`, sinh từ `packages/core/src/team/profiles.ts` bằng `npm run agents:doc` (sửa hồ sơ hoặc hằng số điều phối thì chạy lại, test kiểm khớp). Agent thật dùng AI viết bằng `llmTask()` (`packages/core/src/team/llm-task.ts`): chỉ cần `system`, `promptVersion`, `schema`, `pick`. Đội Agent thật bản POC theo SRS (S2-05): `packages/core/src/team/agents/` (`aipsoTasks()`, kiểu dữ liệu ở `packages/contracts/src/extension/artifacts.ts`); người làm Agent theo sheet thay phần ruột của việc mình, giữ kiểu dữ liệu và mã chuẩn.
+- **Nhật ký sửa lỗi:** `docs/NHAT-KY-SUA-LOI.md` (mã L-xx, nguyên nhân gốc, chỗ cùng kiểu cần để ý). Đọc trước khi sửa luồng Agent; sửa lỗi xong thì thêm một mục. Việc mới mà `run()` đọc dữ liệu ngoài `ctx.inputs` phải khai `userInput` (L-01).
+- **Test Agent tạm tắt** (25/11/2026, theo mentor): đội Agent của extension không sinh test nghiệm thu. CLI/golden vẫn chạy Test Agent.
 - Tài liệu nộp mentor (25/11/2026): `docs/SRS-AIPSO-v1.0.docx`, `docs/KE-HOACH-THUC-HIEN-AIPSO.docx`, `docs/PHAN-CONG-AIPSO.xlsx`; mockup chờ duyệt ở `docs/mockups/`. Nguồn ý tưởng chuẩn: `docs/MO-TA-DE-TAI-NHOM4-v9.docx`.
-- AI thật, **không cần API key**: `LLM_PROVIDER=claude-code` (Spec/Design/Test Agent gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập). Muốn tính tiền qua API: `CLAUDE_USE_API_KEY=true` + `ANTHROPIC_API_KEY`, hoặc `LLM_PROVIDER=anthropic`.
-- AI qua API: trong `.env` đặt `LLM_PROVIDER=anthropic|openai`, `LLM_MODEL=<id chính xác>`, API key, `LLM_PRICES` (đơn giá USD/1M token theo tiền tố model, để Dashboard tính chi phí). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
+- AI thật, **không cần API key**: `aipso.ai.mode = subscription` (extension) hoặc `LLM_PROVIDER=claude-code` (CLI) gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập. AI qua API: `aipso.ai.mode = apiKey` (key trong SecretStorage) hoặc `LLM_PROVIDER=anthropic|openai` + `LLM_MODEL` + API key (CLI). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
 
-**Kiểm tra trước khi giao:** `npm run build:packages && npm test && npm run typecheck && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
+**Kiểm tra trước khi giao:** `npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
 
 ---
 
@@ -75,28 +71,24 @@ npm run start               # API :4100 · worker · web :5173
 ```
 aipco-app/
 ├── apps/
-│   ├── api/        NestJS 11 (CJS) :4100 – projects (tạo/phân tích/xác nhận khóa stack), runs (SSE tiến độ, xem file, tải ZIP),
-│   │               metrics (Dashboard: /metrics/summary, /projects/:id/build-reports)
-│   ├── worker/     BullMQ – job analyze / generate; ghi agent_steps, run_events; gắn .aipco/project.json vào gói
-│   └── web/        React 19 + Vite + Tailwind 4 + TanStack Query :5173 – ProjectsPage, NewProjectPage, ProjectPage (RunView,
-│                   BuildReportsCard), DashboardPage (KPI 2 chặng, biểu đồ, bảng theo Agent / lần sinh / build)
+│   └── extension/  Extension VS Code/Antigravity (esbuild 1 file CJS): khung bên aipso.sidebar, tab chính dùng chung + tab riêng M3/M8,
+│                   store/ (.aipso/ ghi an toàn, run.lock), env/ (kiểm tra môi trường), panels/ (router thông điệp kiểm zod),
+│                   runner/ (RunnerHost fork dist/runner.cjs chạy Agent tổng ở tiến trình con)
 ├── packages/
 │   ├── blueprint/  zod schema Blueprint + partials (ProjectInput, RequirementAnalysis, DataDesign, InterfaceApi/Ui, TestPlan)
 │   │               catalog S1–S6, assembleBlueprint (khóa stack), testBatches, fixtures/ecommerce (mẫu 41 chức năng)
-│   ├── contracts/  DTO dùng chung web ↔ api (gồm BuildReportBody, MetricsSummaryDto)
+│   ├── contracts/  kiểu dữ liệu dùng chung (extension/: thông điệp webview, artifact .aipso/, cài đặt)
 │   ├── llm/        Provider Anthropic (streaming) / OpenAI / Mock, structured() (zod + retry + dừng khi bị cắt), cache, TokenMeter
-│   ├── db/         Drizzle + pg: projects, blueprint_versions, runs, agent_steps, run_events, llm_cache, build_reports
 │   └── core/       agents.ts (prompt có phiên bản *.v2), pipeline.ts (analyze/design/build), generate.ts (sinh gói tất định),
 │                   render/ (docs, design, project files), scaffold/s1.ts (code khung), tests/ (Test Compiler + runtime),
-│                   assemble/ (tasks theo làn, PROMPT.md), validate.ts, package.ts (zip), cli.ts
+│                   assemble/ (modules.ts chia nền tảng/module/tích hợp + vùng sở hữu, tasks, PROMPT.md), validate.ts, package.ts (zip), cli.ts
 ├── stack-packs/    core · fe-react · be-nestjs · db-postgres-prisma · combos/react-nestjs-postgres (S1)
 │                   pack.json = phiên bản chốt, quyền Claude Code, forbidden-patterns, lưu ý phiên bản, lệnh chuẩn
 │                   files/ = file copy/eta template vào gói (scripts/, .claude/agents|skills, rules/, frontend/, backend/, .devcontainer/)
-├── examples/       đầu vào mẫu cho luồng AI thật
-└── docker-compose.yml  Postgres 16.4 (:5433) + Redis 7.2.5
+└── examples/       đầu vào mẫu cho luồng AI thật
 ```
 
-**Stack của AIPCO:** TypeScript monorepo npm workspaces · NestJS 11.2 · React 19.2 + Vite 8.3 · Drizzle 0.45 + pg · BullMQ 5.81 · zod 4.6 (locale vi) · tsup 8.5 (ESM+CJS) · vitest 5 · eta 4.6 · yazl 3.3 · @anthropic-ai/sdk · openai.
+**Stack của AIPSO:** TypeScript monorepo npm workspaces · VS Code extension API (esbuild) · zod 4.6 (locale vi) · tsup 8.5 (ESM+CJS) · vitest 5 · eta 4.6 · yazl 3.3 · @anthropic-ai/sdk · openai.
 
 ---
 
@@ -109,7 +101,7 @@ aipco-app/
 ├── PROMPT.md  CLAUDE.md  PROCESS.md  DECISIONS.md  README.md  blueprint.json
 ├── docs/  REQUIREMENTS · ARCHITECTURE · STRUCTURE · STACK · DATABASE · API · FRONTEND · DESIGN · TESTING · TASKS
 ├── rules/  general · security · testing · frontend · backend · database
-├── .claude/  settings.json (quyền + hook đo chỉ số) · agents/{backend-dev,frontend-dev}.md · skills/*
+├── .claude/  settings.json (quyền + hook đo chỉ số) · agents/module-dev.md · skills/*
 ├── scripts/  setup.ps1 · setup.sh · doctor.mjs (--fix) · db-up.mjs · forbidden.mjs · aipco-hook.mjs · aipco-report.mjs
 ├── .devcontainer/   mở bằng VS Code "Reopen in Container"
 ├── frontend/  CODE KHUNG có sẵn: package.json, vite/eslint/tsconfig, main.tsx, router.tsx (đủ route, lazy), trang rỗng, lib/{api,format,query,env}, auth/Guard
@@ -118,7 +110,7 @@ aipco-app/
 └── acceptance/  test nghiệm thu Playwright + .lock (KHÔNG SỬA)
 ```
 
-**Chạy song song:** T01–T03 làn main → subagent `backend-dev` (làn backend) và `frontend-dev` (làn frontend) chạy cùng lúc, mỗi bên chỉ sửa thư mục của mình, không commit/không npm install → task Tích hợp chạy e2e theo nhóm trang → nghiệm thu cuối.
+**Theo module:** T01–T03 nền tảng (cài, dữ liệu + seed, đăng nhập + khung frontend) → mỗi module một task làm cả BE và FE, chỉ sửa vùng sở hữu (`backend/src/modules/<m>/`, file trang của module, `frontend/src/features/_<m>/`) → task Tích hợp (chạy web, e2e, `docs/HDSD.md`, nghiệm thu cuối). Chạy song song: subagent `module-dev` cho các module đã đủ phụ thuộc, agent chính commit.
 
 **Mẫu ShopVN hiện tại (fixture):** 41 chức năng · 23 bảng · 87 endpoint · 36 trang (16 trang admin) · 208 test · 39 task · vai trò GUEST/CUSTOMER/STAFF/ADMIN.
 R01–R09 đăng ký, đăng nhập, xem/tìm/lọc, quản lý sản phẩm, giỏ, đặt hàng + thanh toán mock, đơn của tôi, quản lý đơn, hủy đơn ·
@@ -137,7 +129,7 @@ R21–R41 quên mật khẩu, hộp thư email mô phỏng, banner, nổi bật,
 - **R-ENV-1…9** `.nvmrc` + engines, 1 package manager, image tag cố định, lệnh đa nền tảng, LF; **cài 1 lệnh** (setup.ps1/sh), doctor `--fix`, Dev Container, đường dẫn không dấu (junction `C:\tools\*-bin`), `.ps1` có UTF-8 BOM.
 - **R-CFG** port cố định (FE 3000, BE 4000, DB 5432), tên biến env thống nhất, `npm run doctor -- --fix` trước khi làm, `db:up` chờ DB sẵn sàng, quyền Claude Code chỉ dùng `Edit(...)` (không `Write(...)`).
 - **R-NOTE / forbidden-patterns** mỗi skill có "Lưu ý phiên bản" đúng/sai; lint quét cú pháp cũ.
-- **R-SPEED** code khung tất định; 2 làn subagent; FE code theo docs/API.md, e2e ở task Tích hợp; nhóm trang > 4 tách task ≤ 3 trang.
+- **R-SPEED** code khung tất định; build theo module (nền tảng → từng module BE + FE → tích hợp), mỗi trang thuộc đúng một module (module có nhiều endpoint nhất của trang); song song chỉ giữa các module đã đủ phụ thuộc, vùng sở hữu không chồng nhau; e2e ở task Tích hợp.
 - Agent **không chạy `db:reset`** (Prisma chặn AI agent) – dùng `db:migrate` + `db:reseed`; được tick `docs/TASKS.md`, không sửa docs khác / acceptance / rules.
 
 **Khi sửa mã nguồn AIPCO**
@@ -156,7 +148,7 @@ R21–R41 quên mật khẩu, hộp thư email mô phỏng, banner, nổi bật,
 | Chặng | Chỉ số | Nguồn |
 |---|---|---|
 | 1. AIPCO sinh gói | số lần sinh, % thành công, thời gian TB, token vào/ra (theo lần, theo Agent), cache hit, số lần thử lại, validator sạch, chi phí ước tính | `runs`, `agent_steps`, `LLM_PRICES` |
-| 2. Claude Code build | thời gian tổng / làm việc thực, token vào/ra/cache (agent chính + từng subagent + theo model), lần gọi công cụ, task xong, phút/task, test pass + id test fail, **số lần người nhắn thêm + agent hỏi lại (zero-question rate)**, lint/typecheck/build/test, commit & dòng code, phút và token / chức năng | `build_reports` ← `npm run aipco:report -- --checks --upload http://localhost:4100` trong thư mục gói (hoặc tải `.aipco/build-report.json` ở trang dự án) |
+| 2. Claude Code build | thời gian tổng / làm việc thực, token vào/ra/cache (agent chính + từng subagent + theo model), lần gọi công cụ, task xong, phút/task, test pass + id test fail, **số lần người nhắn thêm + agent hỏi lại (zero-question rate)**, lint/typecheck/build/test, commit & dòng code, phút và token / chức năng | `.metrics/build-report.json` ← `npm run metrics:report -- --checks` trong thư mục khung |
 
 Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, Stop, SessionEnd`) chỉ ghi mốc thời gian + đường dẫn transcript, không lưu nội dung prompt.
 
@@ -166,7 +158,12 @@ Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, S
 
 ## 8. Trạng thái & việc còn mở
 
-**Đã có (giai đoạn 1, chạy được):** form → phân tích → khóa stack → sinh gói (mock + Anthropic/OpenAI) · Stack S1 đầy đủ + code khung đã kiểm (install/lint/typecheck/build/test/health) · 208 test biên dịch + list được · cài 1 lệnh + doctor + Dev Container · 2 làn subagent · Dashboard 2 chặng · 22 unit test AIPCO pass · audit AIPCO chỉ còn 4 moderate (drizzle-kit, chỉ dev).
+**Đã có (giai đoạn 1, chạy được):** form → phân tích → khóa stack → sinh gói (mock + Anthropic/OpenAI) · Stack S1 đầy đủ + code khung đã kiểm (install/lint/typecheck/build/test/health) · 208 test biên dịch + list được · cài 1 lệnh + doctor + Dev Container · build theo module · Dashboard 2 chặng · 22 unit test AIPCO pass · audit AIPCO chỉ còn 4 moderate (drizzle-kit, chỉ dev).
+
+**G3 chạy thật (06/12/2026, S2-16):** sau dựng khung, việc `g3` (`packages/core/src/team/agents/g3.ts`) tự chạy install, lint, typecheck, build, test, health (bật DB, `/api/health` báo `db: ok`); Docker tắt hoặc cổng 4000 bận thì dừng báo người dùng. Lỗi thì Agent sửa khung (Claude Code có công cụ, `runtime/code-agent.ts`) sửa tối đa 2 vòng, Agent tổng kiểm diff bằng code (`runtime/fix-guard.ts`), lưu bản vá `.aipso/design/g3-fixes/`. Kết quả ở M4 và `BAO-CAO-KHUNG.md`. Đề Cà Phê Mộc: 6/6 bước đạt, 117 giây.
+
+**Build Agent (S2-17, 06/12/2026):** bấm "Build đủ chức năng" ở M4 (hoặc "Xong khung thì build luôn" ở M1) thì runner chạy pha 2 tới bước build: `build-preflight` → `build-foundation` (T01–T03) → `build-module:<m>` → `build-integration` (`packages/core/src/team/agents/build-agent.ts`). Mỗi phần: Claude Code có công cụ nạp settings khung, Agent tổng kiểm diff theo vùng sở hữu (`runtime/zones.ts`), G4 (`runtime/g4.ts`), sửa tiếp đúng phiên tối đa 2 vòng, tự tick TASKS.md + ghi DECISIONS.md + commit (`runtime/build-session.ts`). Song song: worktree `.aipso/tmp/wt/<m>`, một hàng ghép, G4 sau mỗi lần ghép, trượt thì reset (`runtime/worktree.ts`). Chạy tiếp từ phần đang dở (`modules/<phần>/progress.json`); phần đã có commit trong lịch sử được bỏ qua. **Tối ưu (S2-19):** bước kiểm trước khi build ghi gói ngữ cảnh `docs/build/<phần>.md` (`runtime/build-context.ts`) và chép trang mẫu M11 vào `docs/mockups/`; quy tắc chung gửi qua `--append-system-prompt` (`BUILD_SYSTEM`); phiên mới chỉ mở ở ranh giới task (nền tảng: mỗi task T01, T02, T03 một phiên, xong task mới sang phiên mới; module và tích hợp vốn một task một phiên); task chưa xong hay G4 lỗi luôn `--resume` đúng phiên. Token cache lưu riêng (`cacheReadTokens`). Quy tắc BR-xx vào REQUIREMENTS.md (khung cũ: gói lấy từ `spec/domain.json`). Agent UX/UI chỉ vẽ; bước build áp giao diện M11 vào DESIGN.md và `index.css` (`applyApprovedTheme`), khung dựng theo preset nên không phải dựng lại. Dựng lại khung khi đã build phải xác nhận ở M4.
+Chạy thật đề Cà Phê Mộc (06/12, 2 module): lần lượt 14 phút, song song 2 worker 14 phút (đề nhỏ, nền tảng chiếm phần lớn), ~4,1M token vào; web chạy, `/menu` đúng seed. Lần chạy này lộ L-11 (Vite thiếu `envDir`).
 
 **Kết quả thật đã ghi nhận:** bản 9 chức năng → Claude Code làm xong 15/15 task, 57/57 test pass, ~30 phút, 1 agent tuần tự.
 
@@ -174,7 +171,7 @@ Hook trong gói (`SessionStart, UserPromptSubmit, SubagentStart, SubagentStop, S
 1. 151 test mới (R10–R41) **chưa chạy với reference app** → pack `verified: false`; khi build thật, test fail cần phân loại "code sai" hay "test sai" (số kỳ vọng tính tay từ seed).
 2. Luồng AI thật (Anthropic/OpenAI) chưa chạy với API key thật trên đề lớn.
 3. Đọc token từ transcript Claude Code mới thử bằng dữ liệu giả; cần 1 lần chạy thật để xác nhận.
-4. Làn backend 24 task là nút cổ chai → cân nhắc tách 2 làn backend (cần đăng ký module tách file thay vì sửa chung `app.module.ts`).
+4. Build song song theo module (worktree) mới thử giả lập; cần số liệu chạy thật so với lần lượt.
 5. Giai đoạn 2–3: pack S2 (Spring + MySQL), S4/S5 (Vue), S3/S6 (ASP.NET); "tạo dự án mới từ yêu cầu này"; benchmark tự động bằng runner Docker.
 
 ---

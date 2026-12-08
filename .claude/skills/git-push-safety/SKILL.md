@@ -15,7 +15,7 @@ Có 2 loại repo, đều **private**:
 ## Quy trình (theo đúng thứ tự, không bỏ bước)
 
 1. **Kiểm tra đăng nhập:** `gh auth status`. Nếu chưa đăng nhập, **dừng lại** và bảo người dùng tự chạy `! C:\tools\gh\bin\gh.exe auth login`. Không bao giờ hỏi token, không ghi token vào file, URL hay lệnh.
-2. **`.gitignore` đủ chặn:** phải có `.env`, `.env.*` (trừ `!.env.example`), `*.pem`, `*.key`, `id_rsa*`, `.npmrc`, `.claude/settings.local.json`, `node_modules/`, `dist/`. Repo AIPSO có thêm `runs/`, `.golden/`. Web sinh ra có thêm `.aipco/metrics/`, `playwright-report/`, `test-results/`.
+2. **`.gitignore` đủ chặn:** phải có `.env`, `.env.*` (trừ `!.env.example`), `*.pem`, `*.key`, `id_rsa*`, `.npmrc`, `.claude/settings.local.json`, `node_modules/`, `dist/`. Repo AIPSO có thêm `runs/`, `.golden/`. Web sinh ra có thêm `.metrics/`, `playwright-report/`, `test-results/`.
 3. **Stage rồi xem danh sách:** `git add -A`, sau đó `git status --porcelain`. Đọc danh sách file sẽ đẩy, file nào lạ thì hỏi.
 4. **Quét bí mật:** `node scripts/secret-scan.mjs <thư mục repo>`. Web sinh ra chưa có script này, nên chạy bản của AIPSO: `node D:\aipco\aipco-app\scripts\secret-scan.mjs <thư mục web>`.
    - Thoát **1** thì **DỪNG, KHÔNG ĐẨY**. Báo người dùng danh sách phát hiện (script chỉ in 4 ký tự đầu, không in giá trị) và cách xử lý.
@@ -56,7 +56,7 @@ history/
 ├── README.md                         cách tổ chức (file này mô tả)
 └── <slug>-aipso/                     1 thư mục / 1 web sinh ra (tên = tên repo)
     ├── HISTORY.md                    nhật ký theo ngày: sinh gói, build, nghiệm thu, đẩy GitHub, sự cố
-    └── build-report.json             bản sao .aipco/build-report.json của lần build gần nhất
+    └── build-report.json             bản sao .metrics/build-report.json của lần build gần nhất
 ```
 
 - `HISTORY.md` gốc của AIPSO chỉ ghi việc của đề tài, kèm **bảng chỉ mục** "Dự án sinh ra" với các cột: Tên · Repo · Thư mục history · Lần build gần nhất · Nghiệm thu.
