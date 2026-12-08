@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 const [mode, arg] = process.argv.slice(2);
 const fail = (msg) => { console.error(`\n✖ ${msg}\n`); process.exit(1); };
 
-export const COMMIT_RE = /^(feat|fix|docs|test|refactor|perf|chore)(\([a-z0-9-]+\))?: .{3,72}( \[(S\d-\d{2}|B\d{2}|issue-\d+)\])?$/u;
+export const COMMIT_RE = /^(feat|fix|docs|test|refactor|perf|chore)(\([a-z0-9-]+\))?: .{3,72}( \[(S\d-\d{2}|B\d{2}|N\d{2}|issue-\d+)\])?$/u;
 export const PROTECTED = ['refs/heads/main', 'refs/heads/develop'];
 
 if (mode === 'commit-msg') {
