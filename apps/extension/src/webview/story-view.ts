@@ -60,12 +60,21 @@ function hero(v: StoryView, you: number): string {
   return `<section class="story-hero"><div><b class="big">${num(big)}</b><span class="unit">phút</span><div class="small muted">từ ý tưởng tới khung và web</div></div><div class="hr">${bar}<div class="nums">${n(`${k.tasksDone}/${k.tasksTotal}`, 'task')}${n(String((v.runs ?? []).length), 'lần chạy')}${n(String(you), 'lần cần bạn', 'you')}${n(String(k.retries), 'lần làm lại')}${n(String(k.interventions), 'can thiệp', k.interventions ? '' : 'ok')}</div></div></section>`;
 }
 
+/** Tên bước trong chi tiết mốc (giống STEP_LABEL): suy ra bước cho dữ liệu cũ chưa ghi step. */
+const STEP_WORDS: [PipelineStep, RegExp][] = [['analyze', /Phân tích yêu cầu/], ['design', /Kiến trúc và giao diện/], ['scaffold', /Dựng khung project/], ['build', /Build đủ chức năng/]];
+function stepOf(e: StoryEvent): PipelineStep | null {
+  if (e.step) return e.step;
+  if (e.kind === 'build') return 'build';
+  const text = `${e.title} ${e.detail}`;
+  return STEP_WORDS.find(([, re]) => re.test(text))?.[0] ?? null;
+}
+
 /** 4 chương: mốc gắn bước; mốc không có bước xếp theo chương của mốc trước nó. Mỗi chương tối đa 3 khoảnh khắc. */
 function chapters(v: StoryView): string {
   const by: Record<PipelineStep, StoryEvent[]> = { analyze: [], design: [], scaffold: [], build: [] };
   let cur: PipelineStep = 'analyze';
   for (const e of [...v.events].sort((a, b) => a.at.localeCompare(b.at))) {
-    cur = e.step ?? cur;
+    cur = stepOf(e) ?? cur;
     by[cur].push(e);
   }
   return `<div class="ch4">${CH.map(([st, name, g], i) => {

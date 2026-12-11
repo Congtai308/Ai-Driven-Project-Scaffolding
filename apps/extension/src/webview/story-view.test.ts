@@ -84,4 +84,14 @@ describe('M6 bản 4: số lớn, thanh thời gian, 4 chương', () => {
   it('không có stepMinutes: không vẽ thanh thời gian', () => {
     expect(renderStory(v, 'all')).not.toContain('class="tbar"');
   });
+
+  it('dữ liệu cũ chưa có step: suy ra từ loại build và tên bước trong chi tiết', () => {
+    const old: StoryView = { ...v, events: [
+      { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'T06', tone: 'pos', runId: 'r2', needsYou: false },
+      { at: '2026-12-06T06:50:00.000Z', kind: 'gate', title: 'Cổng G3 đạt', detail: 'Dựng khung project', tone: 'pos', runId: 'r2', needsYou: false },
+    ] };
+    const html = renderStory(old, 'all');
+    expect(html).toMatch(/data-step="scaffold">(?:(?!<\/article>)[\s\S])*Cổng G3 đạt/);
+    expect(html).toMatch(/data-step="build">(?:(?!<\/article>)[\s\S])*Tích hợp đạt G4/);
+  });
 });
