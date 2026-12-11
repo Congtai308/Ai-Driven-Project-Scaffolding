@@ -1,0 +1,8 @@
+# Mọi file cần TV01 (Congtai308) duyệt; ruleset develop/main bật require_code_owner_review.
+* @Congtai308
+
+# Vùng tài liệu của thành viên (việc N..): không cần chủ code, thành viên duyệt chéo được.
+/docs/research/
+/docs/de-xuat/
+/docs/bao-cao/
+/examples/

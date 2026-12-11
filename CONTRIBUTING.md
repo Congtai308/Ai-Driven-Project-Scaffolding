@@ -7,7 +7,7 @@ Chi tiết đầy đủ ở mục 6 của `docs/KE-HOACH-THUC-HIEN-AIPSO.docx` v
 |---|---|---|
 | `main` | Bản ổn định, luôn cài và chạy được | Chỉ nhận merge từ `develop` qua Pull Request ở buổi review thứ Bảy cuối sprint (merge commit). Gắn tag `v0.2.0`, `v0.3.0`, `v1.0.0`. Không đẩy thẳng. |
 | `develop` | Nhánh tích hợp, nhánh mặc định | Nhận Pull Request từ nhánh việc, CI đạt và có 1 người duyệt mới merge (squash). |
-| `feat/<mã việc>-<mô-tả>` | Việc mới | Tạo từ `develop`. Viết thường, không dấu, nối gạch ngang. Ví dụ `feat/S2-04-kiem-tra-moi-truong`. |
+| `feat/<mã việc>-<mô-tả>` | Việc mới | Tạo từ `develop`. Viết thường, không dấu, nối gạch ngang. Ví dụ `feat/S2-04-kiem-tra-moi-truong`; việc nâng cấp dùng mã N, ví dụ `feat/N14-skill-chuan`. |
 | `fix/…`, `docs/…` | Sửa lỗi, tài liệu | Cùng mẫu. Lỗi không có mã việc: `fix/issue-12-…`. |
 | `release/<phiên bản>` | Chuẩn bị phát hành | Chỉ sửa lỗi. |
 

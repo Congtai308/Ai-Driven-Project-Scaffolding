@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ZipFile } from 'yazl';
 import { chunkSources, toSource } from './index';
 
@@ -42,6 +42,12 @@ function pdf(pages: string[]): Buffer {
 }
 
 describe('chuyển tài liệu yêu cầu sang văn bản có vị trí (UC-20)', () => {
+  // Lần đầu nạp pdf.js (vài MB) có thể mất hàng chục giây trên máy CI Windows đang chạy song song nhiều file test;
+  // nạp sẵn ở đây với hạn riêng để hạn 30 giây của test chỉ tính phần đọc PDF.
+  beforeAll(async () => {
+    await toSource('nap-san.pdf', pdf(['x']));
+  }, 120_000);
+
   it('Word: đề mục, đoạn, bảng; vị trí theo số đoạn; giữ tiếng Việt và ký tự XML', async () => {
     const buf = await docx(
       p('Yêu cầu chức năng 2', 'TOC1') +
