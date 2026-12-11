@@ -1,5 +1,6 @@
 import type { NewProjectState } from '@aipco/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMediaBase } from './art.js';
 import { emptyDraft, renderNewProject, SAMPLE } from './new-project-view.js';
 
 const H = 'claude-haiku-5-5';
@@ -99,6 +100,23 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/name="askLevel" value="basic" checked/);
     expect(html).toContain('Tối đa 5 câu, đúng phạm vi tài liệu');
     expect(html).toMatch(/name="askLevel" value="advanced">[\s\S]*10 khía cạnh/);
+  });
+
+  describe('thẻ gói model có rồng', () => {
+    afterEach(() => setMediaBase(null));
+    it('có data-media: mỗi gói một ảnh rồng, biệt danh, gói đang chọn có lớp on', () => {
+      setMediaBase('vscode-webview://x/media/');
+      const html = renderNewProject(state(), emptyDraft(state()));
+      for (const m of ['haiku', 'sonnet', 'opus']) expect(html).toContain(`src="vscode-webview://x/media/dragons/${m}.webp"`);
+      for (const n of ['Rồng ngố', 'Rồng điềm tĩnh', 'Rồng chúa']) expect(html).toContain(n);
+      expect(html).toMatch(/class="drg-card b on"><input type="radio" name="preset" value="balanced" checked>/);
+      expect(html).toContain('role="radiogroup"');
+    });
+    it('không có data-media: không chèn ảnh, vẫn đủ ba lựa chọn', () => {
+      const html = renderNewProject(state(), emptyDraft(state()));
+      expect(html).not.toContain('dragons/');
+      expect(html.match(/name="preset"/g)).toHaveLength(3);
+    });
   });
 
   it('đề mẫu có tên và mô tả hợp lệ', () => {

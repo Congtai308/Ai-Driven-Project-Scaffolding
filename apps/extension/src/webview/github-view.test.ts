@@ -1,6 +1,6 @@
-import type { GithubView } from '@aipco/contracts';
+import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { renderGithub } from './github-view.js';
+import { renderGithub, renderGithubHome } from './github-view.js';
 
 const now = new Date('2026-12-05T08:10:00.000Z');
 const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false, repoName: null, topics: [], branch: null }, checks: [], scan: null, busy: null, error: null, notice: null };
@@ -89,5 +89,37 @@ describe('renderGithub: khối Kho và Lần đẩy gần nhất (mockup v2)', (
     expect(h).toContain('Lần đẩy gần nhất');
     expect(h).toContain('main · 9f2e1ab');
     expect(h).toContain('0 phát hiện');
+  });
+});
+
+const done = { analyze: 'done', design: 'done', scaffold: 'done', build: 'pending' } as const;
+const proj = (i: number, name: string, github: string | null, steps: ProjectSummary['steps'] = done, status: ProjectSummary['status'] = 'done'): ProjectSummary => ({
+  id: `0000000${i}-0000-4000-8000-00000000000${i}`, name, dir: `D:/projects/p${i}`, status, steps, lastRun: null, next: null, updatedAt: '2026-12-05T07:10:00.000Z', hasBackup: true, detail: null,
+  stats: { createdAt: '2026-12-01T00:00:00.000Z', runs: 1, tokens: 0, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, source: null, runMode: 'auto', github },
+});
+
+describe('renderGithubHome (M5 trang đầu)', () => {
+  const list = [proj(1, 'Cửa hàng hoa', null), proj(2, 'Quán <Mộc>', 'nhom4/quan-moc-aipso'), proj(3, 'Thư viện', null, { ...done, scaffold: 'pending' }, 'paused')];
+
+  it('đếm đã đẩy/chưa đẩy, repo đã đẩy lên đầu, tên được escape, nút mở M5 của đúng dự án', () => {
+    const h = renderGithubHome(list, 'all', now);
+    expect(h).toContain('Đã đẩy <b>1</b>');
+    expect(h).toContain('Chưa đẩy <b>2</b>');
+    expect(h.indexOf('nhom4/quan-moc-aipso')).toBeLessThan(h.indexOf('Cửa hàng hoa'));
+    expect(h).toContain('Quán &lt;Mộc&gt;');
+    expect(h).toContain('data-action="github" data-id="00000002-0000-4000-8000-000000000002"');
+  });
+
+  it('chưa dựng khung: nút đẩy tắt kèm lý do; lọc Đã đẩy chỉ còn repo đã đẩy', () => {
+    expect(renderGithubHome(list, 'all', now)).toMatch(/disabled title="Chưa có khung project[^"]*">.*Chưa có khung/);
+    const h = renderGithubHome(list, 'pushed', now);
+    expect(h).toContain('Quán &lt;Mộc&gt;');
+    expect(h).not.toContain('Cửa hàng hoa');
+    expect(h).toContain('data-ghf="pushed" aria-pressed="true"');
+  });
+
+  it('chưa có dự án: mời tạo dự án mới; trang chi tiết có nút về Tất cả dự án', () => {
+    expect(renderGithubHome([], 'all', now)).toContain('data-screen="M1"');
+    expect(renderGithub(base, now)).toContain('data-gh-home');
   });
 });

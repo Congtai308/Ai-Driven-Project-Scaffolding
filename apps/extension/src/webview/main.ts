@@ -17,7 +17,7 @@ import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, m2Features, renderM2, 
 import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
-import { renderGithub } from './github-view.js';
+import { type GhFilter, renderGithub, renderGithubHome } from './github-view.js';
 import { renderSettings, type SettingsTab } from './settings-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
@@ -248,6 +248,21 @@ function newProjectView(): HTMLElement {
     const t = e.target as HTMLInputElement;
     draft = readDraft(form);
     if (t.name === 'preset') draft.models = { ...m1!.presets[draft.preset] };
+    // Chọn thẻ (gói model, cách chạy, mức hỏi, phong cách): đổi tại chỗ, không vẽ lại cả màn để khung không nhảy
+    // và ảnh rồng không tải lại. Model nào không có trong danh sách chọn thì mới vẽ lại.
+    if (t.type === 'radio' && t.name !== 'sourceKind') {
+      form.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${t.name}"]`).forEach((r) => r.closest('label')?.classList.toggle('on', r.checked));
+      if (t.name !== 'preset') return;
+      let missing = false;
+      for (const [a, m] of Object.entries(draft.models)) {
+        const sel = form.querySelector<HTMLSelectElement>(`select[name="model.${a}"]`);
+        if (!sel) continue;
+        if (Array.from(sel.options).some((o) => o.value === m)) sel.value = m;
+        else missing = true;
+      }
+      if (missing) screen('M1');
+      return;
+    }
     if (t.type === 'radio') screen('M1');
     // Công tắc Agent: vẽ lại để thẻ mờ/sáng và chữ Đang bật/tắt đúng; giữ focus ở công tắc vừa bấm.
     if (t.getAttribute('role') === 'switch') {
@@ -541,12 +556,43 @@ function m11View(): HTMLElement {
 }
 
 /* M5 GitHub */
+/** M5: trang đầu (mọi dự án và repo) khi chưa chọn dự án hoặc người dùng bấm "Tất cả dự án". */
+let ghHome = false;
+let ghFilter: GhFilter = 'all';
 function ghView(): HTMLElement {
   const box = el('section', { class: 'gh-box' });
+  if (gh && !gh.project) ghHome = true;
+  if (ghHome) {
+    if (!projects) return loading('Đang đọc danh sách dự án…');
+    box.innerHTML = renderGithubHome(projects, ghFilter, new Date());
+    box.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const f = t.closest<HTMLButtonElement>('button[data-ghf]');
+      if (f) {
+        ghFilter = f.dataset.ghf as GhFilter;
+        screen('M5');
+        return;
+      }
+      const s = t.closest<HTMLButtonElement>('button[data-screen]');
+      if (s) return go(s.dataset.screen!);
+      const p = t.closest<HTMLButtonElement>('button[data-action="github"]');
+      if (p?.dataset.id) {
+        ghHome = false;
+        gh = null;
+        post({ type: 'projects.action', id: p.dataset.id, action: 'github' });
+      }
+    });
+    return box;
+  }
   if (!gh) return loading('Đang đọc git của khung…');
   box.innerHTML = renderGithub(gh, new Date());
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    if (t.closest('button[data-gh-home]')) {
+      ghHome = true;
+      screen('M5');
+      return;
+    }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
     const o = t.closest<HTMLButtonElement>('button[data-gh-opt]');
@@ -766,6 +812,7 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'projects.list' && 'projects' in m) {
     projects = m.projects;
     if (document.body.dataset.screen === 'M0') screen('M0');
+    else if (document.body.dataset.screen === 'M5' && ghHome) screen('M5');
   } else if (m.type === 'skills.results' && 'results' in m) {
     onSkillResults(m);
   } else if (m.type === 'm1.state' && 'state' in m) {

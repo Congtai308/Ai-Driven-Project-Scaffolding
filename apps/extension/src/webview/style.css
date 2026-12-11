@@ -1160,13 +1160,17 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 .team-cards .row3 { margin-bottom: 10px; }
 .ac-group h3 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--vscode-descriptionForeground); }
 .agent-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-.agent-card { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: var(--vscode-editorWidget-background, transparent); }
+.agent-card { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: stretch; padding: 10px; border: 1px solid var(--vscode-panel-border); border-radius: 8px; background: var(--vscode-editorWidget-background, transparent); }
 .agent-card.off { border-style: dashed; }
 .agent-card.off .ac-head b, .agent-card.off p { opacity: .7; }
-.ac-body { min-width: 0; }
-.ac-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.agent-card p { margin: 2px 0 6px; }
-.ac-model { margin: 0; }
+.agent-card > .av { align-self: start; }
+/* Thẻ cùng hàng cao bằng nhau: trạng thái luôn bên phải tên, mô tả tối đa 2 dòng, ô model luôn nằm đáy thẻ. */
+.ac-body { min-width: 0; display: flex; flex-direction: column; }
+.ac-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 24px; }
+.ac-head b { min-width: 0; padding-top: 3px; line-height: 1.3; }
+.ac-head > .chip, .ac-head > .ac-toggle { flex: none; }
+.agent-card p { margin: 2px 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.ac-model { margin: auto 0 0; }
 .ac-model select { width: 100%; margin: 0; font-family: var(--vscode-editor-font-family); }
 .ac-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; white-space: nowrap; }
 /* Ô tick vẽ thành nút gạt giống .switch (cam khi bật), vẫn là checkbox thật cho bàn phím và trình đọc màn hình */
@@ -1273,3 +1277,46 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 @keyframes sk-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sk-status .spin { animation: none; } }
 .sk-tag .sk-name .small { font-weight: 400; }
+
+/* M1: thẻ chọn gói model, mỗi gói một chú rồng (media/dragons/). */
+.drg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 760px) { .drg-grid { grid-template-columns: minmax(0, 1fr); } }
+.drg-card { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px 12px; border: 1px solid var(--vscode-panel-border); border-radius: 10px; background: var(--vscode-editor-background); cursor: pointer; overflow: hidden; }
+.drg-card:hover { border-color: color-mix(in srgb, var(--c) 55%, var(--vscode-panel-border)); }
+.drg-card.on { border: 2px solid var(--vscode-focusBorder); padding: 9px 11px 11px; }
+.drg-card:focus-within { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.drg-card input { position: absolute; opacity: 0; pointer-events: none; }
+.drg-card > span { display: block; }
+.drg-card .muted { font-size: 12px; }
+.drg-art { width: 100%; aspect-ratio: 16 / 9; margin-bottom: 4px; border-radius: 8px; overflow: hidden; background: var(--vscode-textCodeBlock-background); }
+.drg-art img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease, filter .25s ease; }
+.drg-card:not(.on) .drg-art img { filter: saturate(.7) brightness(.85); }
+.drg-card:hover .drg-art img { filter: none; }
+.drg-card .drg-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.drg-top b { font-size: 14px; }
+.drg-chip { font: 600 11px/1 var(--vscode-editor-font-family); padding: 3px 7px; border-radius: 999px; color: var(--c-tx); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.drg-pick { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--vscode-panel-border); color: var(--vscode-descriptionForeground); }
+.drg-name { font-size: 12px; font-weight: 600; color: var(--c-tx); }
+.drg-joke { font-size: 12px; font-style: italic; }
+.drg-dot { position: absolute; top: 18px; right: 20px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, .3); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 1px 4px rgba(0, 0, 0, .5); }
+.drg-card.on .drg-dot { background: radial-gradient(var(--vscode-focusBorder) 0 4px, #fff 4.5px); }
+.drg-card.g { --c: #2f9e62; --c-tx: var(--pos); }
+.drg-card.b { --c: #3b7fd1; --c-tx: var(--blue); }
+.drg-card.o { --c: #e2661f; --c-tx: var(--orange); }
+@media (prefers-reduced-motion: no-preference) { .drg-card.on .drg-art img { animation: drgZoom 6s ease-in-out infinite; } }
+@keyframes drgZoom { 50% { transform: scale(1.06); } }
+
+/* M1 cột phải (Cách chạy, Mức hỏi): nút chọn một cột, tên một dòng ở trên, mô tả ở dưới, mọi thẻ thẳng hàng. */
+.m1-grid aside .option { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: start; }
+.m1-grid aside .option input { grid-row: 1 / span 2; margin: 2px 0 0; }
+.m1-grid aside .option b { grid-column: 2; }
+.m1-grid aside .option .muted { grid-column: 2; margin: 0; }
+
+/* M5 trang đầu: bảng dự án và repo */
+.gh-repos .proj { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.gh-repos .proj-t { min-width: 0; }
+.gh-repos .path { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.gh-repos td .chip, .gh-repos td button { white-space: nowrap; }
+.gh-repos td .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.gh-st { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.gh-repos th[scope="row"] .muted { font-weight: 400; }

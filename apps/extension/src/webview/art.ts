@@ -69,6 +69,10 @@ let mediaBase: string | null = null;
 export function setMediaBase(base: string | null): void {
   mediaBase = base ? base.replace(/\/+$/, '') : null;
 }
+/** URI webview của một file trong media/ (vd. 'dragons/haiku.webp'); null khi trang không có data-media (test, xem trước). */
+export function mediaUrl(path: string): string | null {
+  return mediaBase ? `${mediaBase}/${path}`.replace(/"/g, '%22') : null;
+}
 
 /** [màu áo, màu nền, tóc] theo mockup. */
 const AV: Record<string, [string, string, string]> = {
