@@ -204,6 +204,9 @@ function skillEvents(box: HTMLElement, form: HTMLFormElement): void {
     draft = { ...readDraft(form), skillWishes: list.join('\n') };
     if (clearQuery) skillSearch = EMPTY_SEARCH;
     redrawSkills(focus);
+    // Bảng tóm tắt bên phải (khối skill vẽ lại riêng nên cập nhật dòng này tại chỗ).
+    const sum = form.querySelector<HTMLElement>('[data-sum-skills] .v');
+    if (sum) sum.textContent = list.length ? list.join(' · ') : 'Chưa chọn';
   };
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
