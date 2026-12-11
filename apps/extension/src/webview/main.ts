@@ -454,9 +454,11 @@ function teamView(): HTMLElement {
 }
 
 /* M2 Chức năng & hỏi lại */
+/** Bộ lọc module của bảng chức năng M2 (chỉ trong webview). */
+let m2Mod = 'all';
 function m2View(): HTMLElement {
   const box = el('section', { class: 'm2-box' });
-  box.innerHTML = renderM2(view, m2d);
+  box.innerHTML = renderM2(view, m2d, m2Mod);
   box.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (!m2d) return;
@@ -478,6 +480,13 @@ function m2View(): HTMLElement {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    const mf = t.closest<HTMLButtonElement>('button[data-mfilter]');
+    if (mf) {
+      m2Mod = mf.dataset.mfilter ?? 'all';
+      box.querySelectorAll<HTMLButtonElement>('button[data-mfilter]').forEach((x) => { x.classList.toggle('on', x === mf); x.setAttribute('aria-pressed', String(x === mf)); });
+      box.querySelectorAll<HTMLTableRowElement>('tr[data-module]').forEach((r) => { r.hidden = m2Mod !== 'all' && r.dataset.module !== m2Mod; });
+      return;
+    }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b || b.disabled || !m2d || !view?.proposal) return;
     const added = box.querySelector<HTMLTextAreaElement>('[data-added]');

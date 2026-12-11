@@ -357,3 +357,16 @@ describe('M4: tab dự án (Tổng quan, File, Cấu hình)', () => {
     expect(html).toContain('data-action="options.save"');
   });
 });
+
+describe('M2 bản 4: hai cột, lọc theo module', () => {
+  it('nút lọc theo module có số đếm; lọc thì ẩn dòng module khác; câu hỏi nằm ở cột phải', () => {
+    const d = m2Draft(view())!;
+    const all = renderM2(view(), d);
+    expect(all).toMatch(/data-mfilter="all" aria-pressed="true">Tất cả <b>2<\/b>/);
+    expect(all).toMatch(/data-mfilter="orders" aria-pressed="false">orders <b>1<\/b>/);
+    expect(all).toMatch(/<aside class="m2-right">[\s\S]*?Có thanh toán online\?[\s\S]*?data-action="m2.confirm"/);
+    const only = renderM2(view(), d, 'orders');
+    expect(only).toMatch(/<tr data-module="auth"[^>]*hidden>/);
+    expect(only).not.toMatch(/<tr data-module="orders"[^>]*hidden>/);
+  });
+});
