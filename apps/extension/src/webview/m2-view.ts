@@ -176,7 +176,7 @@ ${conflicts}
 <div class="scroll"><table><thead><tr><th scope="col">Mã</th><th scope="col">Vai trò</th><th scope="col">Yêu cầu</th><th scope="col">Nguồn</th><th scope="col">Đánh dấu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
-export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
+export function renderM2(v: ProjectView | null, d: M2Draft | null, mod = 'all'): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   if (!v.proposal || !d) {
     return `<p class="muted">Spec Agent chưa đề xuất chức năng cho "${esc(v.name)}". Bấm "Đề xuất chức năng" ở màn Dự án để bắt đầu.</p><button type="button" data-screen="M0">Mở Dự án</button>`;
@@ -188,7 +188,8 @@ export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
       const on = !d.removed.includes(f.id);
       const [cls, label] = PRIORITY[f.priority] ?? ['optional', f.priority];
       const src = f.origin === 'extra' ? ' <span class="chip soft warn">Ngoài SRS</span>' : fromSrs(f) ? ' <span class="chip soft">Từ tài liệu</span>' : '';
-      return `<tr${on ? '' : ' class="off"'}><td><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}></td><th scope="row">${esc(f.id)} ${esc(f.name)}${src}<br><span class="muted">${esc(f.description)}</span></th><td><code>${esc(f.module)}</code></td><td><span class="chip ${cls}">${label}</span></td></tr>`;
+      const hide = mod !== 'all' && f.module !== mod;
+      return `<tr data-module="${esc(f.module)}"${on ? '' : ' class="off"'}${hide ? ' hidden' : ''}><td><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}></td><th scope="row">${esc(f.id)} ${esc(f.name)}${src}<br><span class="muted">${esc(f.description)}</span></th><td><code>${esc(f.module)}</code></td><td><span class="chip ${cls}">${label}</span></td></tr>`;
     })
     .join('');
   // Bỏ chức năng có trong tài liệu yêu cầu: cảnh báo (vẫn cho bỏ, người dùng quyết).
@@ -199,23 +200,34 @@ export function renderM2(v: ProjectView | null, d: M2Draft | null): string {
   const extracted = renderExtracted(v);
   const can = d.locked && kept.length > 0;
   const done = v.confirmed?.by === 'user' && v.answers ? '<p class="note ok" role="status">Bạn đã xác nhận bản này. Sửa rồi xác nhận lại thì đội Agent làm lại từ bước viết requirements.</p>' : '';
-  return `<form class="m2" novalidate>
-<p class="lead"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
+  const mods = [...new Set(p.features.map((f) => f.module))];
+  const pill = (id: string, label: string, n: number) => `<button type="button" class="fp${mod === id ? ' on' : ''}" data-mfilter="${esc(id)}" aria-pressed="${mod === id}">${esc(label)} <b>${n}</b></button>`;
+  const pills = mods.length > 1 ? `<div class="mfilter" role="group" aria-label="Lọc theo module">${pill('all', 'Tất cả', p.features.length)}${mods.map((m) => pill(m, m, p.features.filter((f) => f.module === m).length)).join('')}</div>` : '';
+  const qn = allQuestions(v).length;
+  return `<form class="m2 v4" novalidate>
+<p class="lead" title="${esc(`${p.summary} Mục tiêu: ${p.goal}`)}"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
 ${done}
+<div class="m2-grid"><div class="m2-left">
 ${extracted}
 <div class="actions"><h2>Bộ chức năng đề xuất <span class="muted">(giữ ${kept.length}/${p.features.length + kept.length - p.features.filter((f) => !d.removed.includes(f.id)).length} chức năng)</span></h2>
 <span><button type="button" data-action="m2.all"${d.removed.length ? '' : ' disabled'}>Chọn tất cả</button> <button type="button" data-action="m2.none"${d.removed.length === p.features.length ? ' disabled' : ''}>Bỏ chọn tất cả</button></span></div>
+${pills}
 <div class="scroll"><table><thead><tr><th scope="col"><span class="sr-only">Giữ</span></th><th scope="col">Chức năng</th><th scope="col">Module</th><th scope="col">Mức</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${srsWarn}
 <label>Thêm chức năng <span class="muted">(mỗi dòng một chức năng)</span><textarea name="added" rows="2" data-added>${esc(d.added)}</textarea></label>
 ${roadmap}
 ${renderSkills(v, d)}
+</div>
+<aside class="m2-right">
+<div class="actions q-head"><h2>Câu hỏi làm rõ${qn ? ` <span class="chip">${qn}</span>` : ''}</h2>${qn ? '<button type="button" data-action="m2.suggest">Dùng hết đề xuất</button>' : ''}</div>
 ${renderCoverage(v)}
-<div class="actions"><h2>Câu hỏi làm rõ</h2>${allQuestions(v).length ? '<button type="button" data-action="m2.suggest">Dùng hết đề xuất</button>' : ''}</div>
 ${questions}
 ${renderAssumptions(v)}
+<div class="m2-confirm">
 <label class="inline lock"><input type="checkbox" data-lock${d.locked ? ' checked' : ''}> Khóa stack React · NestJS · Prisma · PostgreSQL <span class="muted">(sau khi khóa không đổi được stack của dự án)</span></label>
 <button type="button" class="primary big" data-action="m2.confirm"${can ? '' : ' disabled'}>Xác nhận và chạy tiếp</button>
 ${can ? '' : `<p class="muted">${kept.length ? 'Tick khóa stack để chạy tiếp.' : 'Giữ ít nhất một chức năng.'}</p>`}
+</div>
+</aside></div>
 </form>`;
 }
