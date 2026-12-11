@@ -15,8 +15,32 @@ export interface KbViewState {
   error: string | null;
 }
 
-const item = (k: KnowledgeSystem, on: boolean, mine: boolean) =>
-  `<li><button type="button" class="kb-item${on ? ' on' : ''}" data-select="${esc(k.id)}" aria-current="${on}"><span class="kb-ic">${icon(mine ? 'edit' : 'box')}</span><span class="kb-t"><b>${esc(k.name)}</b><span class="small muted">${k.features.length} chức năng · ${k.roles.length} vai trò</span></span></button></li>`;
+/** Biểu tượng theo tên loại hệ thống (chọn trong bộ icon có sẵn). */
+function kbIcon(k: KnowledgeSystem): string {
+  const n = k.name.toLowerCase();
+  if (/đồ uống|cà phê|quán/.test(n)) return 'zap';
+  if (/bán|cửa hàng|shop/.test(n)) return 'coin';
+  if (/lịch|khám|hẹn/.test(n)) return 'clock';
+  if (/nội bộ|nhân sự/.test(n)) return 'users';
+  if (/học|khóa/.test(n)) return 'files';
+  if (/tin|nội dung|bài viết/.test(n)) return 'file';
+  return 'box';
+}
+
+/** Thẻ một loại hệ thống trong thư viện (bản 4). */
+const tile = (k: KnowledgeSystem, on: boolean, mine: boolean, i: number) =>
+  `<button type="button" class="kti${on ? ' on' : ''}" data-select="${esc(k.id)}" aria-current="${on}"><span class="ico c${i % 6}">${icon(kbIcon(k))}</span><span class="own${mine ? ' me' : ''}">${mine ? 'Của tôi' : 'Có sẵn'}</span><b>${esc(k.name)}</b><span class="cn"><span><em>${k.features.length}</em> CN</span><span><em>${k.roles.length}</em> vai trò</span><span><em>${k.nfr.length}</em> NFR</span></span></button>`;
+
+const ACCOUNT_RE = /đăng ký|đăng nhập|mật khẩu|phân quyền|nhật ký/i;
+const ADMIN_RE = /quản lý|doanh thu|thống kê|báo cáo|duyệt|xác nhận|nhân viên|báo pha|ca làm|tồn kho|hết món|lên lịch đăng|chấm điểm|bán chạy/i;
+/** Nhóm chức năng (bản 4) theo từ khóa: Người dùng, Quản trị, Tài khoản. Không đổi cấu trúc file bộ tri thức. */
+export function featureGroups(features: string[]): [string, string[]][] {
+  const acc = features.filter((f) => ACCOUNT_RE.test(f));
+  const admin = features.filter((f) => !ACCOUNT_RE.test(f) && ADMIN_RE.test(f));
+  const user = features.filter((f) => !acc.includes(f) && !admin.includes(f));
+  return ([['Người dùng', user], ['Quản trị', admin], ['Tài khoản', acc]] as [string, string[]][]).filter(([, xs]) => xs.length);
+}
+
 
 /** Chức năng bắt buộc: lưới có số thứ tự; loại của tôi có nút bỏ từng chức năng. */
 function featureGrid(k: KnowledgeSystem, mine: boolean): string {
@@ -26,15 +50,13 @@ function featureGrid(k: KnowledgeSystem, mine: boolean): string {
 }
 
 function readOnly(k: KnowledgeSystem): string {
-  const roles = k.roles.length
-    ? `<table class="mt"><thead><tr><th scope="col">Vai trò</th><th scope="col">Làm gì</th></tr></thead><tbody>${k.roles.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td class="small">${esc(r.does)}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted small bb-pad">Chưa có vai trò.</p>';
-  const nfr = k.nfr.length
-    ? `<table class="mt"><thead><tr><th scope="col">Yêu cầu</th><th scope="col">Mặc định</th></tr></thead><tbody>${k.nfr.map((n) => `<tr><td class="small">${esc(n.label)}</td><td><b class="small">${esc(n.value)}</b></td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted small bb-pad">Chưa có yêu cầu.</p>';
-  return `${box('Chức năng bắt buộc', 'check', featureGrid(k, false), { right: `<span class="small muted">Spec Agent luôn đưa vào đề xuất</span>` })}
-<div class="grid-2">${box('Vai trò thường gặp', 'users', roles, { body: 'flush' })}${box('Yêu cầu phi chức năng mặc định', 'shield', nfr, { body: 'flush' })}</div>`;
+  const groups = featureGroups(k.features).map(([g, xs]) => `<div class="kgrp"><h4>${g} <span>${xs.length}</span></h4><div class="chips">${xs.map((f) => `<span class="chip line">${esc(f)}</span>`).join('')}</div></div>`).join('');
+  const roleTiles = k.roles.length ? `<div class="roles">${k.roles.map((r, i) => `<div class="role"><span class="rv c${i % 6}">${esc(r.name.charAt(0).toUpperCase())}</span><span><b>${esc(r.name)}</b><span class="small muted block">${esc(r.does)}</span></span></div>`).join('')}</div>` : '<p class="muted small">Chưa có vai trò.</p>';
+  const nfrTiles = k.nfr.length ? `<div class="nfrs">${k.nfr.map((n) => `<div class="nfrt"><b>${esc(n.value)}</b><span class="small muted">${esc(n.label)}</span></div>`).join('')}</div>` : '<p class="muted small">Chưa có yêu cầu.</p>';
+  return `${box('Chức năng bắt buộc', 'check', `<div class="kgrps">${groups}</div>`, { right: `<span class="small muted">Spec Agent luôn đưa vào đề xuất</span>` })}
+<div class="grid-2">${box('Vai trò thường gặp', 'users', roleTiles)}${box('Yêu cầu phi chức năng mặc định', 'shield', nfrTiles)}</div>`;
 }
+
 
 /** Loại "Của tôi": sửa tại chỗ (tên, chức năng, vai trò, yêu cầu phi chức năng), bấm Lưu để kiểm cấu trúc và ghi. */
 function editable(k: KnowledgeSystem): string {
@@ -55,20 +77,21 @@ export function renderKnowledge(v: KbViewState): string {
   const sel = all.find((k) => k.id === v.selected) ?? v.builtIn[0] ?? null;
   const isMine = !!sel && v.mine.some((k) => k.id === sel.id);
   const k = isMine && v.draft && v.draft.id === sel!.id ? v.draft : sel;
-  const list = box('Loại hệ thống', 'layers', `<p class="kb-group small muted">Có sẵn <span class="chip">${v.builtIn.length}</span></p><ul class="kb-list">${v.builtIn.map((x) => item(x, x.id === sel?.id, false)).join('')}</ul>
-<p class="kb-group small muted">Của tôi <span class="chip">${v.mine.length}</span></p>${v.mine.length ? `<ul class="kb-list">${v.mine.map((x) => item(x, x.id === sel?.id, true)).join('')}</ul>` : '<p class="small muted kb-empty">Chưa có. Bấm Sao chép ở một loại có sẵn, hoặc Thêm loại hệ thống.</p>'}`, { body: 'tight' });
   const how = box('Spec Agent dùng thế nào', 'help', '<p class="small">Chọn loại hệ thống ở Dự án mới (đầu vào "Bộ tri thức"). Spec Agent đưa chức năng bắt buộc vào đề xuất, dùng vai trò và yêu cầu phi chức năng làm mặc định khi đề không nói. Dự án đã tạo giữ bản chép riêng.</p>');
   const head = !k
     ? ''
     : `<section class="box kb-head-box"><div class="kb-head">${isMine ? `<label class="kb-name"><span class="sr-only">Tên loại hệ thống</span><input data-field="name" value="${esc(k.name)}" maxlength="60"></label>` : `<h2>${esc(k.name)}</h2>`}
 ${k.copiedFrom ? `<span class="chip">sao chép từ ${esc(k.copiedFrom)}</span>` : ''}${isMine ? '<span class="chip blue">Của tôi · sửa được</span>' : `<span class="chip lock-c">${icon('lock')}Có sẵn · chỉ đọc</span>`}
-<span class="acts"><button type="button" class="sm" data-kb="copy">${icon('copy')}Sao chép</button>${isMine ? `<button type="button" class="sm danger" data-kb="remove">${icon('trash')}Xóa</button><button type="button" class="cta sm" data-kb="save"${v.dirty ? '' : ' disabled title="Chưa có thay đổi"'}>${icon('check')}Lưu</button>` : ''}</span></div>
+<span class="acts"><button type="button" class="cta sm" data-kb="use">${icon('plus')}Dùng cho dự án mới</button><button type="button" class="sm" data-kb="copy">${icon('copy')}Sao chép</button>${isMine ? `<button type="button" class="sm danger" data-kb="remove">${icon('trash')}Xóa</button><button type="button" class="cta sm" data-kb="save"${v.dirty ? '' : ' disabled title="Chưa có thay đổi"'}>${icon('check')}Lưu</button>` : ''}</span></div>
 ${kband([['Chức năng bắt buộc', String(k.features.length)], ['Vai trò', String(k.roles.length)], ['Yêu cầu phi chức năng', String(k.nfr.length)]])}</section>`;
   return `<section class="kb">
 <div class="hd"><div><h1>Bộ tri thức</h1><p class="sub">Chức năng bắt buộc, vai trò và yêu cầu phi chức năng mặc định theo loại hệ thống. Spec Agent dùng để không bỏ sót chức năng.</p></div>
 <div class="acts"><button type="button" data-kb="import">${icon('down')}Nhập</button><button type="button" data-kb="export"${v.mine.length ? '' : ' disabled title="Chưa có loại của tôi để xuất"'}>${icon('upload')}Xuất</button><button type="button" class="cta" data-kb="add">${icon('plus')}Thêm loại hệ thống</button></div></div>
 ${v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : ''}
-<div class="kb-cols"><div class="stackv">${list}${how}</div><div class="stackv">${head}${k ? (isMine ? editable(k) : readOnly(k)) : ''}
-<p class="small muted">Lưu trên máy (globalStorage), dùng được cho mọi dự án sau. Cấu trúc được kiểm trước khi lưu.</p></div></div>
+<div class="kt">${v.builtIn.map((x, i) => tile(x, x.id === sel?.id, false, i)).join('')}${v.mine.map((x, i) => tile(x, x.id === sel?.id, true, i + v.builtIn.length)).join('')}<button type="button" class="kti add" data-kb="add">${icon('plus')}<b>Thêm loại hệ thống</b><span class="small muted">trống hoặc sao chép từ loại có sẵn</span></button></div>
+${v.mine.length ? '' : '<p class="small muted kb-empty">Chưa có. Bấm Sao chép ở một loại có sẵn, hoặc Thêm loại hệ thống.</p>'}
+<div class="stackv kb-detail">${head}${k ? (isMine ? editable(k) : readOnly(k)) : ''}
+${how}
+<p class="small muted">Lưu trên máy (globalStorage), dùng được cho mọi dự án sau. Cấu trúc được kiểm trước khi lưu.</p></div>
 </section>`;
 }

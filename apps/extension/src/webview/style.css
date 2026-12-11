@@ -1459,6 +1459,37 @@ ul.prepush li.bad .mk { background: color-mix(in srgb, var(--neg) 18%, transpare
 @media (max-width: 1000px) { .ch4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .ch4 { grid-template-columns: 1fr; } .story-hero { grid-template-columns: 1fr; } }
 
+/* M10 bản 4: thư viện thẻ, chức năng theo nhóm */
+.kb .kt { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; margin-bottom: 14px; }
+.kti { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 118px; padding: 14px; text-align: left; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--vscode-foreground); cursor: pointer; }
+.kti:hover { border-color: var(--vscode-focusBorder); }
+.kti.on { border: 2px solid var(--orange); background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 10%, var(--card)), var(--card) 70%); }
+.kti b { font-size: 14px; }
+.kti .ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; }
+.kti .ico svg.i { width: 20px; height: 20px; }
+.kti .c0, .rv.c0 { background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); }
+.kti .c1, .rv.c1 { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.kti .c2, .rv.c2 { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--blue); }
+.kti .c3, .rv.c3 { background: color-mix(in srgb, #8b6fd6 20%, transparent); color: #8b6fd6; }
+.kti .c4, .rv.c4 { background: color-mix(in srgb, var(--pos) 18%, transparent); color: var(--pos); }
+.kti .c5, .rv.c5 { background: color-mix(in srgb, var(--neg) 16%, transparent); color: var(--neg); }
+.kti .own { position: absolute; top: 12px; right: 12px; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); color: var(--vscode-descriptionForeground); }
+.kti .own.me { background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); }
+.kti .cn { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+.kti .cn em { font-style: normal; font-weight: 700; color: var(--vscode-foreground); }
+.kti.add { align-items: center; justify-content: center; text-align: center; border-style: dashed; color: var(--vscode-descriptionForeground); }
+.kti.add svg.i { width: 22px; height: 22px; }
+.kgrps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.kgrp { padding: 10px; border-radius: 10px; border: 1px solid var(--rule); }
+.kgrp h4 { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12.5px; }
+.kgrp h4 span { color: var(--vscode-descriptionForeground); font-weight: 400; }
+.kb .roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.kb .role { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; border: 1px solid var(--rule); min-width: 0; }
+.kb .role .rv { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; }
+.kb .nfrs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 8px; }
+.kb .nfrt { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--rule); min-width: 0; }
+.kb .nfrt b { font-size: 17px; overflow-wrap: anywhere; }
+
 /* fx:start */
 /* Hiệu ứng "đang chạy" dùng chung (giao diện bản 4, fx.ts). Chỉ gắn khi đang chạy. */
 .fxbar { position: relative; display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }
