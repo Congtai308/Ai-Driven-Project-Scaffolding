@@ -2,13 +2,14 @@
 // đội Agent, công cụ, hạn mức tháng, kết nối AI. Chỉ import kiểu để webview không gộp zod.
 import type { SidebarState } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
+import { ringAvatar } from './fx.js';
 import { statusChip } from './projects-view.js';
 import { esc } from './team-view.js';
 
 const millions = (n: number) => (n / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
-function item(screen: string, ic: string, label: string, right = '', tone = ''): string {
-  return `<button type="button" class="nav" data-go="${screen}">${icon(ic)}<span class="t">${label}</span>${right ? `<span class="r${tone ? ` ${tone}` : ''}">${right}</span>` : ''}</button>`;
+function item(screen: string, ic: string, label: string, right = '', tone = '', extra = ''): string {
+  return `<button type="button" class="nav" data-go="${screen}"${extra}>${icon(ic)}<span class="t">${label}</span>${right ? `<span class="r${tone ? ` ${tone}` : ''}">${right}</span>` : ''}</button>`;
 }
 
 export function renderSidebar(s: SidebarState | null, markUri: string | null): string {
@@ -18,10 +19,11 @@ export function renderSidebar(s: SidebarState | null, markUri: string | null): s
   const nav = `<nav aria-label="Màn hình">
 ${item('M8', 'chart', 'Tổng quan')}
 ${item('M0', 'folder', 'Dự án', s ? String(s.projects) : '')}
+${s?.waiting ? item('M0', 'bell', 'Cần bạn', String(s.waiting), 'warn', ' data-filter="waiting"') : ''}
 ${item('M3', 'users', 'Đội Agent', teamRight, s?.team.status === 'running' ? 'g' : '')}
 ${item('M6', 'clock', 'Story')}
 ${item('M5', 'branch', 'GitHub')}
-${item('M7', 'gauge', 'Usage & hạn mức')}
+${item('M7', 'gauge', 'Usage &amp; hạn mức', s && s.usage.limit > 0 ? `${Math.round((s.usage.tokens / s.usage.limit) * 100)}%` : '')}
 ${item('M12', 'cpu', 'Model AI')}
 </nav>`;
   const recent = s?.recent.length
@@ -33,7 +35,7 @@ ${item('M12', 'cpu', 'Model AI')}
         .join('')}</ul>`
     : '';
   const team = s
-    ? `<p class="sl">Đội Agent</p><div class="team-row"><span class="stack">${(s.team.agents.length ? s.team.agents : ['orchestrator', 'spec', 'design', 'build']).slice(0, 4).map((a) => avatar(a, 24, s.team.status === 'running' ? '' : 'off')).join('')}</span><span class="small muted">${s.team.status === 'running' ? `${s.team.active} / ${s.team.workers} worker` : 'Đang nghỉ'}</span></div>`
+    ? `<p class="sl">Đội Agent</p><div class="team-row"><span class="stack">${(s.team.agents.length ? s.team.agents : ['orchestrator', 'spec', 'design', 'build']).slice(0, 4).map((a) => (s.team.status === 'running' ? ringAvatar(a, 24, true) : avatar(a, 24, 'off'))).join('')}</span><span class="small muted">${s.team.status === 'running' ? `${s.team.active} / ${s.team.workers} worker` : 'Đang nghỉ'}</span></div>`
     : '';
   const envRight = s?.env ? (s.env.ok ? 'Đủ' : `Thiếu ${s.env.missing}`) : '';
   const tools = `<nav class="bottom" aria-label="Công cụ">

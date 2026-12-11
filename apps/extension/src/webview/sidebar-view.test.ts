@@ -43,4 +43,17 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     expect(html).toContain('data-cmd="help"');
     expect(html).not.toContain('style=');
   });
+
+  it('mục Cần bạn có số đếm, ẩn khi 0', () => {
+    expect(renderSidebar({ ...state, waiting: 2 }, null)).toMatch(/data-filter="waiting"[^>]*>.*Cần bạn.*<span class="r warn">2<\/span>/s);
+    expect(renderSidebar({ ...state, waiting: 0 }, null)).not.toContain('Cần bạn');
+  });
+  it('Usage hiện % hạn mức khi đã đặt', () => {
+    expect(renderSidebar({ ...state, usage: { tokens: 1_200_000, limit: 5_000_000 } }, null)).toMatch(/Usage &amp; hạn mức<\/span><span class="r">24%<\/span>/);
+    expect(renderSidebar({ ...state, usage: { tokens: 1_200_000, limit: 0 } }, null)).not.toMatch(/Usage &amp; hạn mức<\/span><span class="r">/);
+  });
+  it('đội đang chạy: ảnh có vòng xoay; nghỉ: không', () => {
+    expect(renderSidebar({ ...state, team: { status: 'running', agents: ['build'], active: 1, workers: 3 } }, null)).toContain('ring fx-ring');
+    expect(renderSidebar({ ...state, team: { status: 'idle', agents: [], active: 0, workers: 3 } }, null)).not.toContain('fx-ring');
+  });
 });
