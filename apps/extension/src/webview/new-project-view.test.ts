@@ -124,3 +124,26 @@ describe('renderNewProject', () => {
     expect(SAMPLE.description.length).toBeGreaterThanOrEqual(10);
   });
 });
+
+describe('M1 bản 4: 3 loại Agent và tóm tắt', () => {
+  it('chú thích 3 loại, điều kiện chạy, thẻ tự chọn có lớp opt, dòng Agent chạy bằng code', () => {
+    const html = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true } });
+    expect(html).toMatch(/class="agent-legend"[\s\S]*?Luôn chạy <b>7<\/b>[\s\S]*?Tự chọn thêm <b>2\/3<\/b>[\s\S]*?Chạy bằng code <b>3<\/b>/);
+    expect(html).toMatch(/data-agent="extract">[\s\S]*?Khi có tài liệu/);
+    expect(html).toMatch(/data-agent="fix">[\s\S]*?Khi G3 trượt/);
+    expect(html).toMatch(/data-agent="build">[\s\S]*?Khi bạn bấm/);
+    expect(html).toMatch(/<li class="agent-card opt" data-agent="accept">[\s\S]*?Tự chọn/);
+    expect(html).toContain('<li class="agent-card opt off" data-agent="critic">');
+    expect(html).toMatch(/class="code-agents"[\s\S]*?Agent tổng · Scaffold · Validator/);
+    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false } });
+    expect(none).toContain('Tự chọn thêm <b>0/3</b>');
+  });
+  it('tóm tắt: số Agent AI đang bật, skill đã chọn (thoát HTML) hoặc Chưa chọn', () => {
+    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false } });
+    expect(none).toMatch(/class="sum-team"[\s\S]*?7 \/ 10 Agent AI/);
+    expect(none).toMatch(/data-sum-skills[\s\S]*?Chưa chọn/);
+    const some = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Bảo mật\n<b>x' });
+    expect(some).toMatch(/data-sum-skills[\s\S]*?Bảo mật · &lt;b&gt;x/);
+    expect(some).toMatch(/class="sum-team"[\s\S]*?10 \/ 10 Agent AI/);
+  });
+});
