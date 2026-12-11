@@ -141,7 +141,6 @@ const ORDER: Record<Group, number> = { waiting: 0, paused: 1, running: 2, missin
 const tokensShort = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace('.', ',')} tr` : n >= 10_000 ? `${Math.round(n / 1000)} n` : num(n));
 const ddmm = (iso: string) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 
-/** 4 bước có nhãn: vạch màu theo trạng thái + tên bước. */
 const STEP_STATE: Partial<Record<StepState, string>> = { done: 'Xong', running: 'Đang chạy', failed: 'Lỗi' };
 
 /** 4 bước (bản 4): số/ký hiệu, tên, vạch dày, dòng trạng thái. Hiệu ứng chỉ khi dự án đang chạy. */
@@ -168,7 +167,7 @@ function stepper(p: ProjectSummary): string {
 
 /** 3 số lớn của thẻ: Token, Task build, Đạt G4. */
 function bigNums(st: NonNullable<ProjectSummary['stats']>): string {
-  const kv = (l: string, v: string) => `<div><dd class="num">${v}</dd><dt>${l}</dt></div>`;
+  const kv = (l: string, v: string) => `<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
   return `<dl class="bignums">${kv('Token', tokensShort(st.tokens))}${kv('Task build', st.tasksTotal ? `${st.tasksDone} / ${st.tasksTotal}` : '–')}${kv('Đạt G4', st.g4Total ? `${st.g4Passed} / ${st.g4Total}` : '–')}</dl>`;
 }
 

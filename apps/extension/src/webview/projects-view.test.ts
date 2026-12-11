@@ -133,4 +133,9 @@ describe('M0 thẻ lớn (bản 4)', () => {
     const name = 'Hệ thống quản lý chuỗi cửa hàng đồ uống nhiều chi nhánh toàn quốc phiên bản hai';
     expect(renderProjects([p({ status: 'done', name, stats })], { filter: 'all', query: '' }, now)).toMatch(/class="name ell"[^>]*title="Hệ thống quản lý chuỗi/);
   });
+  it('3 số lớn: nhãn <dt> đứng trước giá trị <dd> (đúng cấu trúc dl cho trình đọc màn hình)', () => {
+    const html = renderProjects([running], { filter: 'all', query: '' }, now);
+    const nums = html.slice(html.indexOf('<dl class="bignums">'), html.indexOf('</dl>', html.indexOf('<dl class="bignums">')));
+    for (const cell of nums.split('<div>').slice(1)) expect(cell.indexOf('<dt>')).toBeLessThan(cell.indexOf('<dd'));
+  });
 });

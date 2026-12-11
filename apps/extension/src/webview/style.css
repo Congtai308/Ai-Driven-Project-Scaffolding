@@ -1388,3 +1388,4 @@ dl.bignums dd { text-align: left; }
 .pcard.big .pc-foot .row-actions > button.link { min-height: 36px; padding: 0 16px; border-radius: 8px; background: var(--orange); color: #fff; font-weight: 600; text-decoration: none; }
 .pcard.big .pc-foot .row-actions > button.link:hover { background: var(--orange-strong); }
 body.vscode-high-contrast .pcard.big .pc-foot .row-actions > button.link { background: transparent; color: var(--vscode-foreground); border: 1px solid var(--vscode-focusBorder); }
+dl.bignums > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
