@@ -1,11 +1,11 @@
-import { parseToExtension, type Feature, type KnowledgeSystem, type ScreenId, type SettingsPatch, type ToExtension, type UsageLimits } from '@aipco/contracts';
+import { parseToExtension, type Feature, type KnowledgeSystem, type NavFilter, type ScreenId, type SettingsPatch, type ToExtension, type UsageLimits } from '@aipco/contracts';
 import { assertTrusted } from '../guards.js';
 
 type ProjectAction = Extract<ToExtension, { type: 'projects.action' }>['action'];
 
 export type RouteDeps = {
   isTrusted: () => boolean;
-  open: (screen: ScreenId) => void;
+  open: (screen: ScreenId, filter?: NavFilter) => void;
   openExternal: (url: string) => void;
   recheck: () => void | Promise<void>;
   sendState: () => void;
@@ -82,7 +82,7 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       d.sendState();
       return;
     case 'navigate':
-      d.open(msg.screen);
+      d.open(msg.screen, msg.filter);
       await d.screenData(msg.screen);
       // Mở màn Kiểm tra môi trường thì kiểm ngay, kể cả khi mở từ khung bên.
       if (msg.screen === 'M9') await d.recheck();
