@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,8 +50,13 @@ describe('gói skill thiết kế trong .vsix (FR-70, NFR-16)', () => {
 });
 
 describe('prompt Agent UX/UI dựng được từ skill đã đóng gói', () => {
-  it('mọi bước tìm thấy file skill thật; bước vẽ màn ứng dụng dưới 60k token (~4 ký tự/token)', async () => {
-    const { uxSystem } = await import('@aipco/core/team');
+  // Nạp @aipco/core/team (gói lớn) với hạn riêng: khi cả bộ test chạy song song, nạp lần đầu có thể quá 5 giây mặc định.
+  let uxSystem: typeof import('@aipco/core/team').uxSystem;
+  beforeAll(async () => {
+    ({ uxSystem } = await import('@aipco/core/team'));
+  }, 120_000);
+
+  it('mọi bước tìm thấy file skill thật; bước vẽ màn ứng dụng dưới 60k token (~4 ký tự/token)', () => {
     const o = { skillsDir: join(root, 'skills'), projectName: 'Quán cà phê Mộc', kb: '' };
     for (const step of ['direction', 'page', 'fix', 'revise'] as const) for (const kind of ['app', 'page'] as const) expect(() => uxSystem(step, { ...o, kind }), `${step}/${kind}`).not.toThrow();
     const page = uxSystem('page', { ...o, kind: 'app' });
