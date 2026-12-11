@@ -1,6 +1,6 @@
 // Màn M1 (Dự án mới, UC-04) theo mockup docs/mockups/extension/M1.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { LlmAgent, ModelPreset, NewProjectState } from '@aipco/contracts';
-import { avatar, mediaUrl } from './art.js';
+import { avatar, icon, mediaUrl } from './art.js';
 import { renderSkillPicker } from './skill-art.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
@@ -59,6 +59,9 @@ const preview = (id: string) =>
 export const wishList = (d: NewProjectDraft) => d.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
 type Optional = 'accept' | 'critic' | 'ux';
 /** Thẻ Agent ở M1, xếp theo bước như M3. opt = Agent tắt được; còn lại luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
+/** Agent luôn chạy nhưng chỉ khi có điều kiện; còn lại ghi "Luôn chạy". */
+const WHEN: Partial<Record<LlmAgent, string>> = { extract: 'Khi có tài liệu', fix: 'Khi G3 trượt', build: 'Khi bạn bấm' };
+const CODE_AGENTS = ['orchestrator', 'scaffold', 'validator'];
 const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
   ['Phân tích', [
     ['extract', 'đọc SRS, PRD, user stories (khi có tài liệu)'],
@@ -123,11 +126,21 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     const on = opt ? d.agents[opt] : true;
     const state = opt
       ? `<label class="ac-toggle"><input type="checkbox" role="switch" name="agent.${opt}" aria-label="Bật Agent ${esc(nm)}"${checked(on)}><span class="small">${on ? 'Đang bật' : 'Đang tắt'}</span></label>`
-      : '<span class="chip ok small">Luôn chạy</span>';
-    return `<li class="agent-card${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b title="${esc(nm)}">${esc(nm)}</b>${state}</div><p class="muted small" title="${esc(what)}">${esc(what)}</p>
+      : `<span class="chip ok small lk">${icon('lock')}${WHEN[a] ?? 'Luôn chạy'}</span>`;
+    return `<li class="agent-card${opt ? ' opt' : ''}${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b title="${esc(nm)}">${esc(nm)}</b>${opt ? '<span class="opt-tag">Tự chọn</span>' : ''}${state}</div><p class="muted small" title="${esc(what)}">${esc(what)}</p>
 <label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</div></li>`;
   };
-  const team = GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('');
+  const all = GROUPS.flatMap(([, list]) => list);
+  const optOn = all.filter(([, , o]) => o && d.agents[o]).length;
+  const optTotal = all.filter(([, , o]) => o).length;
+  const always = all.length - optTotal;
+  const legend = `<div class="agent-legend"><span class="l1">${icon('lock')}Luôn chạy <b>${always}</b></span><span class="l2">Tự chọn thêm <b>${optOn}/${optTotal}</b> đang bật</span><span class="l3">${icon('cpu')}Chạy bằng code <b>${CODE_AGENTS.length}</b> · không tốn token</span></div>`;
+  const codeRow = `<div class="code-agents"><span class="stack">${CODE_AGENTS.map((a) => avatar(a, 24)).join('')}</span><span class="small muted">Agent tổng · Scaffold · Validator chạy bằng code, luôn chạy, không cần model</span></div>`;
+  const team = legend + GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('') + codeRow;
+  const active = all.filter(([, , o]) => !o || d.agents[o]).map(([a]) => a);
+  const skills = wishList(d);
+  const summary = `<div class="sum-team"><span class="l">Đội chạy lần này</span><span class="stack">${active.slice(0, 8).map((a) => avatar(a, 24)).join('')}</span><b>${active.length} / ${all.length} Agent AI</b></div>
+<div class="sum-skills" data-sum-skills><span class="l">Skill thêm</span><span class="v">${skills.length ? skills.map(esc).join(' · ') : 'Chưa chọn'}</span></div>`;
   const styles = STYLES.map(([id, label, hint]) => `<label class="style-card${d.uiStyle === id ? ' on' : ''}">${preview(id)}<span class="st-name"><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> <b>${label}</b></span><span class="muted small">${hint}</span></label>`).join('');
   // Loại hệ thống từ Bộ tri thức (có sẵn + của tôi, M10); extension chưa gửi thì dùng danh sách mặc định.
   const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));
@@ -154,6 +167,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
 </div>
 <aside class="card"><h2>Lần chạy này</h2>
+${summary}
 <fieldset><legend>Cách chạy</legend>
 <label class="option${d.runMode === 'auto' ? ' on' : ''}"><input type="radio" name="runMode" value="auto"${checked(d.runMode === 'auto')}><b>Agent tự quyết</b><span class="muted">Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.</span></label>
 <label class="option${d.runMode === 'review' ? ' on' : ''}"><input type="radio" name="runMode" value="review"${checked(d.runMode === 'review')}><b>Có điểm duyệt</b><span class="muted">Dừng cho bạn chọn mẫu kiến trúc và quyết định khi cần.</span></label></fieldset>

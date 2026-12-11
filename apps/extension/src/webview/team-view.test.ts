@@ -74,10 +74,10 @@ describe('renderTeam theo mockup M3', () => {
   it('gộp việc theo Agent: avatar, @handle, dòng trạng thái, thanh tiến độ; nút chạy lại và log tắt kèm lý do', () => {
     const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'extract-P01': t('extract', 'analyze', 'skipped'), 'extract-P02': t('extract', 'analyze', 'done'), propose: t('spec', 'analyze', 'running', { attempt: 2, startedAt: '2026-12-07T06:00:00.000Z' }) } };
     const html = renderTeam(s);
-    expect(html.match(/<li class="agent(?: live)?"/g)).toHaveLength(2);
+    expect(html.match(/<li class="agent[ "]/g)).toHaveLength(2);
     // Agent đang làm: viền nhấn, chấm "Đang làm", thanh chạy sọc, đồng hồ trực tiếp theo giờ bắt đầu.
-    expect(html).toMatch(/<li class="agent live" data-agent="spec"/);
-    expect(html).toContain('class="pbar live"');
+    expect(html).toMatch(/<li class="agent live[^"]*" data-agent="spec"/);
+    expect(html).toMatch(/<li class="agent live fx-breath" data-agent="spec"[\s\S]*?class="fxbar"/);
     expect(html).toContain('data-since="2026-12-07T06:00:00.000Z"');
     expect(html).toMatch(/data-agent="extract"[\s\S]*Xong · 2 việc · 1 đã có, bỏ qua/);
     expect(html).toMatch(/data-agent="spec"[\s\S]*Đang làm <code>propose<\/code> · lần 2/);
@@ -104,7 +104,7 @@ describe('renderTeam theo mockup M3', () => {
       recent: [{ at: '2026-12-05T07:00:00.000Z', kind: 'done', agent: 'domain', taskId: 'domain', detail: '' }],
     };
     const html = renderTeam(s);
-    expect(html).toMatch(/Phân tích yêu cầu<\/b> · <span class="">G1 đạt/);
+    expect(html).toMatch(/<ol class="ribbon"[\s\S]*?Phân tích yêu cầu[\s\S]*?G1 đạt/);
     expect(html).toContain('@domain xong <code>domain</code>');
     expect(html).toContain('Ngân sách còn');
     expect(html).toContain('chưa có');
@@ -143,5 +143,50 @@ describe('renderTeam: bước build', () => {
     expect(html.match(/>Sẵn sàng</g)).toHaveLength(12);
     for (const a of ['extract', 'critic', 'arch', 'ux', 'scaffold', 'fix', 'orchestrator', 'build']) expect(html).toContain(`data-agent="${a}"`);
     expect(html).toContain('12 Agent · sẵn sàng');
+  });
+});
+
+describe('M3 Dòng chảy (bản 4)', () => {
+  const t = (agent: string, step: string, state: string, over = {}) => ({ agent, step, state, attempt: 1, level: 'normal', durationMs: 60_000, tokensIn: 1000, tokensOut: 200, calls: 1, cacheHits: 0, ...over }) as TeamSnapshot['tasks'][string];
+  const building: TeamSnapshot = {
+    ...emptySnapshot(), status: 'running', gates: { G1: true, G2: true, G3: true }, steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' },
+    tasks: {
+      spec: t('spec', 'analyze', 'done'), arch: t('arch', 'design', 'done'), scaffold: t('scaffold', 'scaffold', 'done', { tokensIn: 0, tokensOut: 0 }),
+      'build-foundation': t('build', 'build', 'done', { durationMs: 120_000 }),
+      'build-module:orders': t('build', 'build', 'running', { note: 'sửa <b>orders</b>.service.ts', startedAt: '2026-12-11T10:00:00.000Z' }),
+      'build-module:reports': t('build', 'build', 'waiting'),
+    },
+  };
+  it('ruy băng: cổng từng trạm, đường chảy khi đang chạy, tạm dừng thì không có hiệu ứng', () => {
+    const html = renderTeam(building);
+    expect(html).toMatch(/<ol class="ribbon"[\s\S]*?G1 đạt[\s\S]*?G3 đạt[\s\S]*?<\/ol>/);
+    expect(html).toContain('fx-flow');
+    const paused = renderTeam({ ...building, status: 'paused', pauseReason: 'user' });
+    expect(paused).not.toContain('fx-');
+  });
+  it('làn: Agent xong gọn có ✓; làn Build là thẻ từng phần', () => {
+    const html = renderTeam(building);
+    expect(html).toMatch(/<section class="lane[^"]*"[\s\S]*?<li class="agent done" data-agent="spec">[\s\S]*?✓/);
+    expect(html).toMatch(/<li class="part live fx-breath[^"]*"[^>]*>[\s\S]*?orders/);
+    expect(html).toMatch(/<li class="part done"[^>]*>[\s\S]*?Nền tảng/);
+    expect(html).toMatch(/<li class="part wait"[^>]*>[\s\S]*?reports/);
+  });
+  it('bảng soi: việc đang chạy, thoát HTML trong ghi chú, con trỏ nhấp nháy', () => {
+    const html = renderTeam(building);
+    expect(html).toMatch(/class="box inspector"[\s\S]*?build-module:orders[\s\S]*?sửa &lt;b&gt;orders&lt;\/b&gt;\.service\.ts/);
+    expect(html).toContain('fx-caret');
+    const idle = renderTeam({ ...building, tasks: { ...building.tasks, 'build-module:orders': t('build', 'build', 'done') } });
+    expect(idle).toMatch(/class="box inspector"[\s\S]*?build-module:orders/);
+  });
+  it('dock: thời gian còn lại chỉ khi có phần build xong; đồ thị cần ≥ 3 điểm', () => {
+    expect(renderTeam(building, null, [10, 20, 30])).toMatch(/class="dock"[\s\S]*?xong sau[\s\S]*?<polyline/);
+    expect(renderTeam(building, null, [10, 20])).not.toContain('<polyline');
+    const noneDone = { ...building, tasks: { 'build-module:orders': building.tasks['build-module:orders']! } };
+    expect(renderTeam(noneDone)).not.toContain('xong sau');
+  });
+  it('chưa chạy: không ruy băng chạy, vẫn danh sách Agent sẵn sàng', () => {
+    const html = renderTeam(emptySnapshot());
+    expect(html).not.toContain('fx-');
+    expect(html).toContain('Sẵn sàng');
   });
 });
