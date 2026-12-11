@@ -49,7 +49,7 @@ function deps(trusted = true) {
     isTrusted: () => trusted,
     kb: (a, id) => { calls.push(`kb:${a}:${id ?? ''}`); },
     github: (a) => { calls.push(`gh:${a}`); },
-    open: (s) => { calls.push(`open:${s}`); },
+    open: (s, f) => { calls.push(`open:${s}${f ? `?${f}` : ''}`); },
     openExternal: (u) => { calls.push(`ext:${u}`); },
     recheck: () => { calls.push('recheck'); },
     sendState: () => { calls.push('state'); },
@@ -97,6 +97,14 @@ describe('routeMessage', () => {
     const { d, calls } = deps();
     await routeMessage({ type: 'navigate', screen: 'M6' }, d);
     expect(calls).toEqual(['open:M6', 'data:M6']);
+  });
+  it('navigate kèm bộ lọc (Cần bạn ở thanh bên): mở M0 với bộ lọc; bộ lọc lạ thì bỏ qua cả thông điệp', async () => {
+    const { d, calls } = deps();
+    await routeMessage({ type: 'navigate', screen: 'M0', filter: 'waiting' }, d);
+    expect(calls).toEqual(['open:M0?waiting', 'data:M0']);
+    const bad = deps();
+    await routeMessage({ type: 'navigate', screen: 'M0', filter: '<script>' }, bad.d);
+    expect(bad.calls).not.toContain('open:M0?<script>');
   });
   it('mở M9 thì chạy kiểm tra môi trường', async () => {
     const { d, calls } = deps();

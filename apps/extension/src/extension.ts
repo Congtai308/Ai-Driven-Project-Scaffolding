@@ -10,7 +10,7 @@ import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -49,11 +49,17 @@ export function activate(context: vscode.ExtensionContext): void {
   let env: EnvReport | null = null;
   let current: ScreenId = 'M0';
 
-  const stateFor = (screen: ScreenId): ToWebview => ({ type: 'state', screen, project: null, env });
+  /** Bộ lọc của lần mở màn gần nhất; gửi một lần kèm trạng thái màn (tab có sẵn: ngay; tab mới: khi webview báo ready). */
+  let navFilter: NavFilter | null = null;
+  const stateFor = (screen: ScreenId): ToWebview => {
+    const f = navFilter;
+    navFilter = null;
+    return { type: 'state', screen, project: null, env, ...(f ? { filter: f } : {}) };
+  };
   const handle = (raw: unknown, screen: ScreenId, reply: (msg: ToWebview) => void) =>
     routeMessage(raw, {
       isTrusted: () => vscode.workspace.isTrusted,
-      open: (s) => open(s),
+      open: (s, f) => open(s, f),
       openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
       recheck: () => checkEnv(),
       sendState: () => {
@@ -807,8 +813,9 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   registerUpdater(context, log);
   void registerWorkspace().then(() => usage()).catch((e: unknown) => log.appendLine(`Lỗi đọc dự án: ${(e as Error).message}`));
-  const open = (screen: ScreenId) => {
+  const open = (screen: ScreenId, filter?: NavFilter) => {
     current = screen;
+    navFilter = filter ?? null;
     panels.open(screen);
   };
   const sidebar = new SidebarProvider(context.extensionUri, (raw, reply) => {

@@ -23,7 +23,7 @@ import { renderSettings, type SettingsTab } from './settings-view.js';
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
 type EnvReport = { checkedAt: string; checks: EnvCheck[] };
 type Incoming =
-  | { type: 'state'; screen: string; env: EnvReport | null }
+  | { type: 'state'; screen: string; env: EnvReport | null; filter?: ProjectFilter }
   | { type: 'env.report'; report: EnvReport }
   | { type: 'error'; message: string }
   | { type: 'run.snapshot'; snapshot: TeamSnapshot }
@@ -55,7 +55,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   n.append(...kids);
   return n;
 };
-const go = (screen: string) => vscode.postMessage({ type: 'navigate', screen });
+const go = (screen: string, filter?: string) => vscode.postMessage({ type: 'navigate', screen, ...(filter ? { filter } : {}) });
 
 let sideState: SidebarState | null = null;
 function sidebar(): void {
@@ -67,7 +67,7 @@ if (document.body.dataset.screen === 'sidebar') {
   app.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const g = t.closest<HTMLButtonElement>('button[data-go]');
-    if (g) return go(g.dataset.go!);
+    if (g) return go(g.dataset.go!, g.dataset.filter);
     const r = t.closest<HTMLButtonElement>('button[data-project]');
     if (r) return post({ type: 'projects.action', id: r.dataset.project, action: r.dataset.done === 'true' ? 'build' : 'review', screen: 'M3' });
     const c = t.closest<HTMLButtonElement>('button[data-cmd]');
@@ -832,6 +832,8 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   if (!m || typeof m !== 'object') return;
   if (m.type === 'state' && 'screen' in m) {
     env = m.env ?? env;
+    // "Cần bạn" ở thanh bên: mở M0 với bộ lọc gửi kèm.
+    if (m.filter && m.screen === 'M0') projView.filter = m.filter;
     if (document.body.dataset.screen !== 'sidebar') screen(m.screen);
   } else if (m.type === 'env.report' && 'report' in m) {
     env = m.report;

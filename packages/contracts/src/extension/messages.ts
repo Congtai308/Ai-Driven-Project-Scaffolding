@@ -12,6 +12,10 @@ import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted,
 import { TeamSnapshot } from './team.js';
 import { SettingsPatch, SettingsView } from './settings.js';
 
+/** Bộ lọc M0 gửi kèm khi mở màn (vd. "Cần bạn" ở thanh bên mở M0 lọc sẵn dự án chờ bạn). */
+export const NavFilter = z.enum(['all', 'web', 'running', 'waiting', 'paused', 'done', 'missing']);
+export type NavFilter = z.infer<typeof NavFilter>;
+
 export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12']);
 export type ScreenId = z.infer<typeof ScreenId>;
 
@@ -40,7 +44,7 @@ const LocalUrl = z.url({ protocol: /^https?$/, hostname: /^(localhost|127\.0\.0\
 /** Webview → extension. Mọi thông điệp đều qua parseToExtension. */
 export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ready') }),
-  z.object({ type: z.literal('navigate'), screen: ScreenId }),
+  z.object({ type: z.literal('navigate'), screen: ScreenId, filter: NavFilter.optional() }),
   z.object({ type: z.literal('openExternal'), url: LocalUrl }),
   z.object({ type: z.literal('env.recheck') }),
   z.object({ type: z.literal('run.demo') }),
@@ -116,7 +120,7 @@ export type ToExtension = z.infer<typeof ToExtension>;
 
 /** Extension → webview. */
 export const ToWebview = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('state'), screen: ScreenId, project: ProjectFile.nullable(), env: EnvReport.nullable() }),
+  z.object({ type: z.literal('state'), screen: ScreenId, project: ProjectFile.nullable(), env: EnvReport.nullable(), filter: NavFilter.optional() }),
   z.object({ type: z.literal('env.report'), report: EnvReport }),
   z.object({ type: z.literal('run.snapshot'), snapshot: TeamSnapshot }),
   z.object({ type: z.literal('ai.status'), status: AiStatus }),
