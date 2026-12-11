@@ -94,6 +94,29 @@ jobs:
         with:
           args: -color
 
+  vung-tai-lieu:
+    # Việc nâng cấp của thành viên (nhánh docs/N..) chỉ được sửa tài liệu: mã nguồn chỉ TV01 sửa.
+    name: vung-tai-lieu
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Nhánh docs/N.. chỉ sửa docs/research, docs/de-xuat, docs/bao-cao, examples
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          case "$HEAD" in docs/N[0-9][0-9]-*) ;; *) echo "Không phải nhánh việc nâng cấp docs/N..: bỏ qua"; exit 0 ;; esac
+          bad=$(git diff --name-only "origin/$BASE"...HEAD | grep -Ev '^(docs/(research|de-xuat|bao-cao)/|examples/)' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Việc nâng cấp chỉ được sửa docs/research/, docs/de-xuat/, docs/bao-cao/, examples/. Mã nguồn do TV01 sửa: ghi đề xuất vào docs/de-xuat/."
+            echo "$bad"
+            exit 1
+          fi
+          echo "Chỉ sửa vùng tài liệu: đạt"
+
   ten-pull-request:
     name: ten-pull-request
     if: github.event_name == 'pull_request'
@@ -109,7 +132,7 @@ jobs:
           if [ "$BASE" = "main" ]; then
             case "$HEAD" in develop|release/*) exit 0 ;; *) echo "::error::Chỉ develop hoặc release/* được merge vào main"; exit 1 ;; esac
           fi
-          echo "$HEAD" | grep -Eq '^(feat|fix|docs)/(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+)-[a-z0-9-]+$' \
+          echo "$HEAD" | grep -Eq '^(feat|fix|docs)/(S[0-9]-[0-9]{2}|B[0-9]{2}|N[0-9]{2}|issue-[0-9]+)-[a-z0-9-]+$' \
             || { echo "::error::Tên nhánh phải theo mẫu feat|fix|docs/<mã việc>-<mô-tả>, ví dụ feat/S2-04-kiem-tra-moi-truong"; exit 1; }
-          echo "$TITLE" | grep -Eq '^(S[0-9]-[0-9]{2}|B[0-9]{2}|issue-[0-9]+) .+' \
+          echo "$TITLE" | grep -Eq '^(S[0-9]-[0-9]{2}|B[0-9]{2}|N[0-9]{2}|issue-[0-9]+) .+' \
             || { echo "::error::Tên Pull Request phải bắt đầu bằng mã việc, ví dụ: S2-04 Kiểm tra môi trường"; exit 1; }
