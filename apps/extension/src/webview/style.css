@@ -1355,14 +1355,14 @@ body.vscode-high-contrast .fx-breath, body.vscode-high-contrast .fx-pulse { box-
 /* fx:end */
 
 /* M0 thẻ lớn (giao diện bản 4) */
-.pcards:has(.pcard.big) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr); }
+.pcards:has(.pcard.big) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .pcard.big { border-radius: 14px; padding: 18px 18px 14px; gap: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--vscode-foreground) 4%, var(--sheet)), var(--sheet)); }
 .pcard.big[data-tone='blue'], .pcard.big[data-tone='warn'] { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
 .pcard.big.fx-breath { border-color: color-mix(in srgb, var(--blue) 55%, var(--border)); }
 .pcard.big .proj-ic { width: 44px; height: 44px; border-radius: 12px; }
 .pcard.big .proj-ic svg.i { width: 22px; height: 22px; }
 .pcard.big .proj-t { min-width: 0; }
-.pcard.big .proj-t .name, .pcard.big .proj-t > b { display: block; max-width: 100%; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.pcard.big .proj-t .name, .pcard.big .proj-t > b { display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .pcard.big .chip.soft { font-size: 12.5px; padding: 5px 11px; }
 ol.pstep.big { gap: 8px; }
 ol.pstep.big .lb { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
@@ -1384,3 +1384,7 @@ dl.bignums dt { font-size: 11.5px; color: var(--vscode-descriptionForeground); }
 .pcard.big .pc-foot .ho-grid button.ic.sm { width: 34px; height: 34px; border-radius: 9px; }
 .pcard.big .pc-foot .row-actions > button:not(.link) { min-height: 36px; padding: 0 16px; font-weight: 600; }
 @media (max-width: 760px) { .pcards:has(.pcard.big) { grid-template-columns: 1fr; } }
+dl.bignums dd { text-align: left; }
+.pcard.big .pc-foot .row-actions > button.link { min-height: 36px; padding: 0 16px; border-radius: 8px; background: var(--orange); color: #fff; font-weight: 600; text-decoration: none; }
+.pcard.big .pc-foot .row-actions > button.link:hover { background: var(--orange-strong); }
+body.vscode-high-contrast .pcard.big .pc-foot .row-actions > button.link { background: transparent; color: var(--vscode-foreground); border: 1px solid var(--vscode-focusBorder); }

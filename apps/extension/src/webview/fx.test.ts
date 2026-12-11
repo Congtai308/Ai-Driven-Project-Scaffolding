@@ -24,4 +24,12 @@ describe('fx', () => {
     const outside = css.replace(block, '');
     expect(outside).not.toMatch(/\.fx-[a-z]+[^{]*\{[^}]*animation:/);
   });
+  it('style.css cân ngoặc: thiếu ")" làm trình duyệt bỏ qua cả quy tắc sau', () => {
+    const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    css.split('}').forEach((rule, i) => {
+      const open = (rule.match(/\(/g) ?? []).length;
+      const close = (rule.match(/\)/g) ?? []).length;
+      expect(close, `khối thứ ${i + 1}: ${rule.trim().slice(0, 80)}`).toBe(open);
+    });
+  });
 });
