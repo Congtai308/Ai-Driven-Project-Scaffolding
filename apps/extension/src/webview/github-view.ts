@@ -1,8 +1,9 @@
 // Màn M5 (GitHub) theo mockup docs/mockups/extension/M5.png. Chỉ import kiểu để webview không phải gộp zod.
-import type { GithubView } from '@aipco/contracts';
+import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { projectTabs } from './project-tabs.js';
+import { statusChip } from './projects-view.js';
 import { esc } from './team-view.js';
 
 function ago(iso: string, now: Date): string {
@@ -36,9 +37,51 @@ function commitAgent(subject: string): string {
   return 'orchestrator';
 }
 
+export type GhFilter = 'all' | 'pushed' | 'local';
+
+/**
+ * Trang đầu của M5: mọi dự án trên máy và repo GitHub của từng dự án (đã đẩy / chưa đẩy).
+ * Bấm Quản lý thì mở M5 của đúng dự án đó (projects.action github).
+ */
+export function renderGithubHome(list: ProjectSummary[], filter: GhFilter, now: Date): string {
+  const pushed = list.filter((p) => p.stats?.github);
+  const nLocal = list.length - pushed.length;
+  const head = `<div class="hd"><div><h1>GitHub <span class="chip lock-c">${icon('lock')}Riêng tư</span></h1><p class="sub">Repo của các dự án AIPSO · đăng nhập bằng tài khoản GitHub của VS Code</p></div></div>`;
+  if (!list.length) {
+    return `<section class="gh gh-home">${head}${box('Dự án trên GitHub', 'cloud', `<p>Chưa có dự án AIPSO nào trên máy. Dựng khung xong thì đẩy lên GitHub ở đây.</p><button type="button" class="cta" data-screen="M1">${icon('plus')}Dự án mới</button>`)}</section>`;
+  }
+  const band = `<dl class="kband" data-n="3"><div class="kb-i"><dt>Dự án</dt><dd class="v2">${list.length}</dd></div><div class="kb-i"><dt>Đã đẩy lên GitHub</dt><dd class="v2 ok">${pushed.length}</dd></div><div class="kb-i"><dt>Chưa đẩy</dt><dd class="v2">${nLocal}</dd></div></dl>`;
+  const pills = ([['all', 'Tất cả', list.length, ''], ['pushed', 'Đã đẩy', pushed.length, ' dot-pos'], ['local', 'Chưa đẩy', nLocal, ' dot-warn']] as const)
+    .map(([id, label, n, cls]) => `<button type="button" class="pill${cls}" data-ghf="${id}" aria-pressed="${filter === id}">${label} <b>${n}</b></button>`).join('');
+  const shown = list
+    .filter((p) => (filter === 'pushed' ? !!p.stats?.github : filter === 'local' ? !p.stats?.github : true))
+    .sort((a, b) => Number(!!b.stats?.github) - Number(!!a.stats?.github) || b.updatedAt.localeCompare(a.updatedAt));
+  const rows = shown.map((p) => {
+    const [tone, label] = statusChip(p);
+    const repo = p.stats?.github;
+    const lost = p.status === 'missing';
+    const noKhung = !repo && p.steps?.scaffold !== 'done';
+    const act = lost
+      ? '<span class="small muted">Mất thư mục</span>'
+      : noKhung
+        ? `<button type="button" class="sm" disabled title="Chưa có khung project: đẩy được sau bước Dựng khung">${icon('upload')}Chưa có khung</button>`
+        : `<button type="button" class="sm${repo ? '' : ' cta'}" data-action="github" data-id="${esc(p.id)}">${repo ? `${icon('sliders')}Quản lý` : `${icon('upload')}Đẩy lên GitHub`}</button>`;
+    return `<tr><th scope="row"><div class="proj"><span class="proj-ic">${icon('folder')}</span><div class="proj-t"><b>${esc(p.name)}</b><div class="small muted"><span class="path" title="${esc(p.dir)}">${esc(p.dir)}</span> · cập nhật ${ago(p.updatedAt, now)} trước</div></div></div></th>
+<td><div class="gh-st">${repo ? `<span class="chip pos" title="${esc(repo)}">${icon('branch')}${esc(repo)}</span>` : '<span class="chip warn">Chưa đẩy</span>'}<span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></td><td class="right">${act}</td></tr>`;
+  }).join('');
+  const table = `<div class="table-wrap"><table class="mt gh-repos"><thead><tr><th scope="col">Dự án</th><th scope="col">Repo · trạng thái dự án</th><th scope="col" class="right"><span class="sr-only">Thao tác</span></th></tr></thead>
+<tbody>${rows || '<tr><td colspan="3" class="muted">Không có dự án khớp bộ lọc.</td></tr>'}</tbody></table></div>`;
+  return `<section class="gh gh-home">${head}
+<section class="box mb">${band}</section>
+<div class="toolbar"><div class="filters" role="group" aria-label="Lọc theo GitHub">${pills}</div></div>
+${box('Dự án trên GitHub', 'cloud', table, { body: 'flush', right: `<span class="small muted">${shown.length} / ${list.length} dự án</span>` })}
+<p class="small muted">${icon('help')} Đẩy lên GitHub được sau bước Dựng khung. Mỗi dự án một repo riêng tư, tên dạng &lt;tên-dự-án&gt;-aipso.</p>
+</section>`;
+}
+
 export function renderGithub(v: GithubView | null, now: Date): string {
   if (!v?.project) return '<p class="card muted">Chưa chọn dự án. Mở "Dự án" và chọn một dự án đã dựng khung.</p>';
-  if (!v.project.khungDir) return `<section class="gh"><div class="hd"><div><h1>${icon('branch')} GitHub</h1><p class="sub">${esc(v.project.name)}</p></div></div><p class="note" role="status">Chưa có khung project. Đẩy GitHub dùng được sau bước Dựng khung (bước 3).</p></section>`;
+  if (!v.project.khungDir) return `<section class="gh"><div class="hd"><div><h1>${icon('branch')} GitHub</h1><p class="sub">${esc(v.project.name)}</p></div><div class="acts"><button type="button" data-gh-home>${icon('list')}Tất cả dự án</button></div></div><p class="note" role="status">Chưa có khung project. Đẩy GitHub dùng được sau bước Dựng khung (bước 3).</p></section>`;
   const r = v.record;
   const title = r ? `${r.owner}/${r.name}` : (v.repoName ?? 'repo-aipso');
   const g = v.git;
@@ -49,7 +92,8 @@ export function renderGithub(v: GithubView | null, now: Date): string {
     'đăng nhập bằng tài khoản GitHub của VS Code',
   ].filter(Boolean).join(' · ');
   const busy = !!v.busy;
-  const acts = `<button type="button" data-gh="refresh"${busy ? ' disabled' : ''}>${icon('refresh')}Đồng bộ</button>
+  const acts = `<button type="button" data-gh-home>${icon('list')}Tất cả dự án</button>
+<button type="button" data-gh="refresh"${busy ? ' disabled' : ''}>${icon('refresh')}Đồng bộ</button>
 <button type="button" data-gh="open"${r ? '' : ' disabled title="Chưa đẩy lên GitHub"'}>${icon('ext')}Mở trên GitHub</button>
 <button type="button" class="cta" data-gh="push"${busy ? ' disabled' : ''}>${icon('upload')}Đẩy lên GitHub</button>`;
   const notes = [

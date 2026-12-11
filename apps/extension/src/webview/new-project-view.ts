@@ -1,6 +1,6 @@
 // Màn M1 (Dự án mới, UC-04) theo mockup docs/mockups/extension/M1.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { LlmAgent, ModelPreset, NewProjectState } from '@aipco/contracts';
-import { avatar } from './art.js';
+import { avatar, mediaUrl } from './art.js';
 import { renderSkillPicker } from './skill-art.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
@@ -34,10 +34,11 @@ export const SAMPLE = {
 /** Loại hệ thống của bộ tri thức (nội dung bộ tri thức làm ở M10). */
 export const KNOWLEDGE_SYSTEMS = ['Bán hàng', 'Bán hàng đồ uống', 'Đặt lịch', 'Quản lý'];
 
-const PRESETS: [ModelPreset, string, string][] = [
-  ['saving', 'Tiết kiệm', 'Haiku cho phân tích, Sonnet để build'],
-  ['balanced', 'Cân bằng', 'Sonnet, Opus cho Kiến trúc và Phản biện'],
-  ['strongest', 'Mạnh nhất', 'Opus cho thiết kế và build'],
+/** Gói model: tên, dòng mô tả, và chú rồng minh họa (ảnh media/dragons/<model>.webp, biệt danh, câu đùa). */
+const PRESETS: { id: ModelPreset; label: string; hint: string; model: string; dragon: string; joke: string; tone: 'g' | 'b' | 'o'; pick?: true }[] = [
+  { id: 'saving', label: 'Tiết kiệm', hint: 'Haiku cho phân tích, Sonnet để build', model: 'Haiku', dragon: 'Rồng ngố', joke: 'Ăn ít token, hơi ngơ, vẫn xong việc.', tone: 'g' },
+  { id: 'balanced', label: 'Cân bằng', hint: 'Sonnet, Opus cho Kiến trúc và Phản biện', model: 'Sonnet', dragon: 'Rồng điềm tĩnh', joke: 'Đủ khôn, đủ nhanh, ít khi cáu.', tone: 'b', pick: true },
+  { id: 'strongest', label: 'Mạnh nhất', hint: 'Opus cho thiết kế và build', model: 'Opus', dragon: 'Rồng chúa', joke: 'Cháy hết mình, cháy luôn hạn mức.', tone: 'o' },
 ];
 /**
  * Phong cách giao diện: tên, một dòng mô tả (màu nhấn · phông · bo góc) theo preset thật của khung
@@ -105,7 +106,15 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     s.dirHasProject ? '<p class="note" role="status">Thư mục này đã có dự án AIPSO. Bấm "Đề xuất chức năng" sẽ mở dự án đó thay vì tạo mới.</p>' : '',
   ].join('');
   const docsList = s.docs.length ? `<ul class="files">${s.docs.map((p) => `<li>${esc(p.split(/[\\/]/).pop() ?? p)}</li>`).join('')}</ul><button type="button" class="link" data-action="m1.clearDocs">Bỏ chọn</button>` : '';
-  const presets = PRESETS.map(([id, label, hint]) => `<label class="option${d.preset === id ? ' on' : ''}"><input type="radio" name="preset" value="${id}"${checked(d.preset === id)}><b>${label}</b><span class="muted">${hint}</span></label>`).join('');
+  const presets = PRESETS.map((p) => {
+    const on = d.preset === p.id;
+    const src = mediaUrl(`dragons/${p.model.toLowerCase()}.webp`);
+    const art = src ? `<span class="drg-art"><img src="${src}" alt="" width="640" height="360"></span>` : '';
+    return `<label class="drg-card ${p.tone}${on ? ' on' : ''}"><input type="radio" name="preset" value="${p.id}"${checked(on)}>${art}`
+      + `<span class="drg-top"><b>${p.label}</b><span class="drg-chip">${p.model}</span>${p.pick ? '<span class="drg-pick">Đề xuất</span>' : ''}</span>`
+      + `<span class="drg-name">${p.dragon}</span><span class="drg-joke">“${p.joke}”</span><span class="muted">${p.hint}</span>`
+      + `${art ? '<span class="drg-dot" aria-hidden="true"></span>' : ''}</label>`;
+  }).join('');
   const card = ([a, what, opt]: [LlmAgent, string, Optional?]) => {
     const f = field(s, `models.${a}`);
     const opts = s.modelIds.map((m) => `<option value="${esc(m)}"${d.models[a] === m ? ' selected' : ''}>${esc(m)}</option>`).join('');
@@ -115,7 +124,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     const state = opt
       ? `<label class="ac-toggle"><input type="checkbox" role="switch" name="agent.${opt}" aria-label="Bật Agent ${esc(nm)}"${checked(on)}><span class="small">${on ? 'Đang bật' : 'Đang tắt'}</span></label>`
       : '<span class="chip ok small">Luôn chạy</span>';
-    return `<li class="agent-card${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b>${esc(nm)}</b>${state}</div><p class="muted small">${esc(what)}</p>
+    return `<li class="agent-card${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b title="${esc(nm)}">${esc(nm)}</b>${state}</div><p class="muted small" title="${esc(what)}">${esc(what)}</p>
 <label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</div></li>`;
   };
   const team = GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('');
@@ -141,7 +150,7 @@ ${warn}
 <p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
 ${renderSkillPicker(wishList(d), wish.msg)}
 <fieldset class="team-cards"><legend>Đội Agent và model AI</legend><p class="muted">Gói nhanh chỉ để điền sẵn model; đổi từng Agent trong thẻ. Lưu vào Settings của workspace khi tạo dự án. Tắt bớt Agent tùy chọn thì nhanh và ít token hơn; khung vẫn chạy được.</p>
-<div class="row3">${presets}</div>${team}</fieldset>
+<div class="drg-grid" role="radiogroup" aria-label="Gói model">${presets}</div>${team}</fieldset>
 <fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
 </div>
 <aside class="card"><h2>Lần chạy này</h2>

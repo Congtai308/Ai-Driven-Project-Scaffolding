@@ -692,7 +692,11 @@ export function activate(context: vscode.ExtensionContext): void {
     if (screen === 'M0') send({ type: 'projects.list', projects: await registry.summaries() });
     else if (screen === 'M1') send({ type: 'm1.state', state: await m1State() });
     else if (screen === 'M10') send({ type: 'kb.state', builtIn: [...BUILTIN_KNOWLEDGE], mine: await knowledge.mine(), select: null, error: null });
-    else if (screen === 'M5') send({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
+    else if (screen === 'M5') {
+      // Trang đầu M5 liệt kê mọi dự án và repo GitHub của từng dự án, nên gửi kèm danh sách dự án.
+      send({ type: 'projects.list', projects: await registry.summaries() });
+      send({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
+    }
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
