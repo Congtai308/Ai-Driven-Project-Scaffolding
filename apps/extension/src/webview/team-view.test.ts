@@ -190,3 +190,22 @@ describe('M3 Dòng chảy (bản 4)', () => {
     expect(html).toContain('Sẵn sàng');
   });
 });
+
+describe('M3 giống bản vẽ v4: chưa chạy đồng bộ Dòng chảy', () => {
+  it('chưa chạy: 4 làn thẻ Sẵn sàng (không còn nhóm gập), bảng soi chờ, không hàng cổng riêng, không hiệu ứng', () => {
+    const html = renderTeam(emptySnapshot());
+    expect(html).toContain('<div class="lanes ready">');
+    expect(html.match(/<section class="lane[^"]*"/g)).toHaveLength(4);
+    expect(html).toMatch(/<li class="agent ready" data-agent="spec">[\s\S]*?Sẵn sàng/);
+    expect(html).not.toContain('class="grpbox"');
+    expect(html).not.toContain('<p class="gates"');
+    expect(html).toMatch(/class="box inspector idle"[\s\S]*?Chưa chạy/);
+    expect(html).not.toContain('fx-');
+  });
+  it('đang chạy: hàng số liệu dưới tiêu đề, làn nằm trong khối flowlanes (không bọc box Đội Agent)', () => {
+    const t1 = { agent: 'spec', step: 'analyze', state: 'running', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 1000, tokensOut: 200, calls: 1, cacheHits: 0, startedAt: '2026-12-11T10:00:00.000Z' } as TeamSnapshot['tasks'][string];
+    const html = renderTeam({ ...emptySnapshot(), status: 'running', startedAt: '2026-12-11T10:00:00.000Z', tokensIn: 1000, tokensOut: 200, tasks: { propose: t1 } });
+    expect(html).toMatch(/<div class="meta4">[\s\S]*?token[\s\S]*?0\/1[\s\S]*?task/);
+    expect(html).toContain('<section class="flowlanes">');
+  });
+});
