@@ -1,6 +1,6 @@
 // Màn M6 Story theo mockup-v2: mỗi lần chạy một thẻ (gập/mở), mốc theo thời gian trong lần chạy, lọc và tìm,
 // cột phải "Agent tự quyết" và "Lần cần bạn". Dữ liệu thật đọc từ .aipso/. Chỉ import kiểu.
-import type { StoryEvent, StoryRun, StoryView } from '@aipco/contracts';
+import type { PipelineStep, StoryEvent, StoryRun, StoryView } from '@aipco/contracts';
 import { icon } from './art.js';
 import { tokensShort } from './dashboard-view.js';
 import { box, kband } from './frame.js';
@@ -45,6 +45,42 @@ function runBox(r: StoryRun | null, events: StoryEvent[], open: boolean, total: 
 <ol class="bb tight se-list">${rows || '<li class="small muted se-empty">Không có mốc nào khớp bộ lọc.</li>'}</ol></details>`;
 }
 
+const CH: [PipelineStep, string, string][] = [['analyze', 'Hiểu đề', 'G1'], ['design', 'Chọn kiến trúc', 'G2'], ['scaffold', 'Dựng khung', 'G3'], ['build', 'Build và chạy web', 'G4']];
+
+/** Đầu Story (bản 4): số phút lớn, thanh thời gian tỉ lệ theo bước (khi có stepMinutes), 5 số. */
+function hero(v: StoryView, you: number): string {
+  const sm = v.stepMinutes ?? {};
+  const total = CH.reduce((a, [st]) => a + (sm[st] ?? 0), 0);
+  const k = v.summary;
+  const big = total > 0 ? total : k.minutes ?? 0;
+  const bar = total > 0
+    ? `<div class="tbar" role="img" aria-label="${CH.map(([st, n]) => `${n} ${num(sm[st] ?? 0)} phút`).join(', ')}">${CH.filter(([st]) => (sm[st] ?? 0) > 0).map(([st, n]) => `<span class="s ${st}" data-w="${Math.round(((sm[st] ?? 0) / total) * 100)}" title="${n}: ${num(sm[st] ?? 0)} phút">${num(sm[st] ?? 0)}′</span>`).join('')}</div><div class="tlg small muted">${CH.map(([, n]) => `<span>${n}</span>`).join('')}</div>`
+    : '';
+  const n = (val: string, label: string, cls = '') => `<span><b class="${cls}">${val}</b> ${label}</span>`;
+  return `<section class="story-hero"><div><b class="big">${num(big)}</b><span class="unit">phút</span><div class="small muted">từ ý tưởng tới khung và web</div></div><div class="hr">${bar}<div class="nums">${n(`${k.tasksDone}/${k.tasksTotal}`, 'task')}${n(String((v.runs ?? []).length), 'lần chạy')}${n(String(you), 'lần cần bạn', 'you')}${n(String(k.retries), 'lần làm lại')}${n(String(k.interventions), 'can thiệp', k.interventions ? '' : 'ok')}</div></div></section>`;
+}
+
+/** 4 chương: mốc gắn bước; mốc không có bước xếp theo chương của mốc trước nó. Mỗi chương tối đa 3 khoảnh khắc. */
+function chapters(v: StoryView): string {
+  const by: Record<PipelineStep, StoryEvent[]> = { analyze: [], design: [], scaffold: [], build: [] };
+  let cur: PipelineStep = 'analyze';
+  for (const e of [...v.events].sort((a, b) => a.at.localeCompare(b.at))) {
+    cur = e.step ?? cur;
+    by[cur].push(e);
+  }
+  return `<div class="ch4">${CH.map(([st, name, g], i) => {
+    const evs = by[st];
+    const you = evs.filter((e) => e.needsYou);
+    const bad = evs.filter((e) => !e.needsYou && (e.tone === 'neg' || e.tone === 'warn'));
+    const pick = [...new Set([...you, ...bad, ...evs.slice().reverse()])].slice(0, 3).sort((a, b) => a.at.localeCompare(b.at));
+    const gate = [...evs].reverse().find((e) => e.kind === 'gate' && e.title.includes(g));
+    const gchip = gate ? `<span class="gt ${gate.tone}">${esc(gate.title.replace(/^Cổng /, ''))}</span>` : '';
+    const mo = pick.map((e) => `<li class="mo${e.needsYou ? ' you' : e.tone === 'neg' ? ' neg' : e.tone === 'warn' ? ' warn' : ''}"><i aria-hidden="true"></i><span>${e.needsYou ? '<b>Bạn</b> · ' : ''}${esc(e.title)}${e.detail ? ` <span class="muted">· ${esc(e.detail)}</span>` : ''}</span></li>`).join('');
+    const time = evs.length ? `${hm(evs[0]!.at)} → ${hm(evs[evs.length - 1]!.at)}` : 'chưa tới';
+    return `<article class="chp${evs.length ? '' : ' empty'}" data-step="${st}"><span class="no">CHƯƠNG ${i + 1}</span>${gchip}<h3>${name}</h3><ul>${mo || '<li class="mo"><i aria-hidden="true"></i><span class="muted">Chưa có mốc</span></li>'}</ul><span class="ft small muted">${time}</span></article>`;
+  }).join('')}</div>`;
+}
+
 export function renderStory(v: StoryView | null, filter: StoryFilter, query = ''): string {
   if (!v) {
     return `<section class="story"><div class="hd"><div><h1>Story</h1><p class="sub">Chọn một dự án để xem dòng thời gian từ ý tưởng tới web chạy.</p></div></div><button type="button" data-screen="M0">${icon('folder')}Mở danh sách dự án</button></section>`;
@@ -82,9 +118,11 @@ export function renderStory(v: StoryView | null, filter: StoryFilter, query = ''
     const waiting = !!latest && e.runId === latest.id && latest.status === 'paused';
     return `<div class="kv small"><span><span class="num muted">${day(e.at)} ${hm(e.at)}</span> ${esc(e.title.replace(/^Tạm dừng: /, ''))}</span><span class="${waiting ? 'warn' : 'ok'}">${waiting ? 'đang chờ' : 'đã tiếp tục'}</span></div>`;
   }).join('');
-  return `<section class="story"><div class="hd"><div><h1>Story của ${esc(v.project)}</h1><p class="sub">Mọi việc đội Agent đã làm, theo từng lần chạy. Lọc hoặc tìm để xem riêng cổng kiểm, build, lần cần bạn.</p></div></div>
+  return `<section class="story"><div class="hd"><div><h1>Story của ${esc(v.project)}</h1><p class="sub">Kể theo 4 chương; chi tiết từng lần chạy ở dưới.</p></div><div class="acts"><button type="button" data-action="story.replay">${icon('play')}Phát lại</button></div></div>
 ${projectTabs('story')}
-<section class="box mb">${band}</section>
+${hero(v, you.length)}
+${chapters(v)}
+<details class="box mb story-kpi"><summary class="bh">${icon('chev', 'chev')}<h2>Số liệu</h2></summary><div class="bb">${band}</div></details>
 <div class="grid-side"><div class="stackv"><div class="story-tools"><div class="filters" role="group" aria-label="Lọc mốc">${pills}</div>${search}</div>
 ${boxes || `<p class="muted" role="status">${v.events.length ? 'Không có mốc nào khớp bộ lọc.' : 'Chưa có lần chạy nào.'}</p>`}</div>
 <div class="stackv">${box('Agent tự quyết', 'list', decisions ? `${decisions}${more}` : '<p class="muted small">Chưa có giả định nào. Agent ghi vào DECISIONS.md khi tự quyết thay vì hỏi bạn.</p>', { body: 'tight', right: '<span class="small muted mono">DECISIONS.md</span>' })}

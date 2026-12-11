@@ -316,7 +316,16 @@ function storyView(): HTMLElement {
       return;
     }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
-    if (s) go(s.dataset.screen!);
+    if (s) return go(s.dataset.screen!);
+    // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
+    if (t.closest('button[data-action="story.replay"]')) {
+      const items = Array.from(box.querySelectorAll<HTMLElement>('.chp .mo'));
+      box.querySelector('.ch4')?.scrollIntoView({ block: 'nearest' });
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      items.forEach((m) => m.classList.remove('lit'));
+      items.forEach((m, i) => setTimeout(() => { items.forEach((x) => x.classList.remove('lit')); m.classList.add('lit'); }, i * 1200));
+      setTimeout(() => items.forEach((x) => x.classList.remove('lit')), items.length * 1200 + 800);
+    }
   });
   // Gõ tìm: vẽ lại danh sách, giữ con trỏ trong ô.
   box.addEventListener('input', (e) => {

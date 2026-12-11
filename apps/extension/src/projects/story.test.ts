@@ -25,6 +25,11 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     await put(join(dir, 'q', 'DECISIONS.md'), '## Giả định\n| ID | Task | Vấn đề | Quyết định | Căn cứ |\n|---|---|---|---|---|\n| D001 | T05 | Tài liệu không nói sắp xếp mặc định danh sách sản phẩm | Mới nhất trước (`createdAt desc`) | Best practice |\n| D002 | T04 | Giờ mở cửa | 07:00–21:00 | Đề không nói |\n');
     await put(join(a, 'runs', 'r1', 'run.json'), { id: 'r1', startedAt: '2026-12-06T01:00:00.000Z', finishedAt: '2026-12-06T01:02:00.000Z', status: 'paused', fromStep: 'analyze', tokensIn: 1, tokensOut: 1, pauseReason: 'review' });
     await put(join(a, 'runs', 'r1', 'steps.jsonl'), JSON.stringify({ at: '2026-12-06T01:01:00.000Z', step: 'analyze', gate: 'G1', passed: true, durationMs: 0, note: '' }));
+    await put(join(a, 'runs', 'r2', 'steps.jsonl'), [
+      { at: '2026-12-06T02:05:00.000Z', step: 'design', gate: 'G2', passed: true, durationMs: 300_000, note: '' },
+      { at: '2026-12-06T02:15:00.000Z', step: 'build', gate: null, passed: true, durationMs: 600_000, note: '' },
+      { at: '2026-12-06T02:19:00.000Z', step: 'build', gate: 'G4', passed: true, durationMs: 240_000, note: '' },
+    ].map((x) => JSON.stringify(x)).join('\n'));
     await put(join(a, 'runs', 'r2', 'run.json'), { id: 'r2', startedAt: '2026-12-06T02:00:00.000Z', finishedAt: '2026-12-06T02:20:00.000Z', status: 'done', fromStep: 'design', tokensIn: 1000, tokensOut: 100 });
     await put(join(a, 'modules', 'orders', 'module.json'), art({ part: 'orders', tasks: ['T04'], commit: 'abcdef123', rounds: 1, g4: { passed: true, steps: [], hdsdMissing: [] }, mode: 'parallel', branch: 'mod/orders', reverted: [], assumptions: [], tokensIn: 1, tokensOut: 1 }, '2026-12-06T02:10:00.000Z'));
 
@@ -45,6 +50,10 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     expect(v.events.find((e) => e.title === 'Module orders đạt G4')!.runId).toBe('r2');
     expect(v.events.find((e) => e.title === 'Cổng G1 đạt')!.runId).toBe('r1');
     expect(v.events.filter((e) => e.needsYou).map((e) => e.title)).toEqual(['Tạm dừng: chờ bạn duyệt']);
+    // Bản 4: mốc gắn bước (cổng theo bước, build → build); phút từng bước cộng durationMs của lần chạy mới nhất có bước đó.
+    expect(v.events.find((e) => e.title === 'Cổng G1 đạt')!.step).toBe('analyze');
+    expect(v.events.find((e) => e.title === 'Module orders đạt G4')!.step).toBe('build');
+    expect(v.stepMinutes).toEqual({ analyze: 0, design: 5, build: 14 });
   });
 
   it('thư mục không có dự án AIPSO: null', async () => {

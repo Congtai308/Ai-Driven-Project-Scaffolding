@@ -38,13 +38,15 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   if (!project) return null;
   const events: StoryEvent[] = [];
   const runs: StoryRun[] = [];
-  const ev = (e: Omit<StoryEvent, 'runId' | 'needsYou'> & Partial<Pick<StoryEvent, 'runId' | 'needsYou'>>) => events.push({ runId: null, needsYou: false, ...e });
+  const ev = (e: Omit<StoryEvent, 'runId' | 'needsYou' | 'step'> & Partial<Pick<StoryEvent, 'runId' | 'needsYou' | 'step'>>) => events.push({ runId: null, needsYou: false, step: null, ...e });
+  /** Phút từng bước: lần chạy mới nhất có bước đó thắng (chạy lại không cộng dồn). */
+  const stepMs: Partial<Record<StepRecord['step'], { at: string; ms: number }>> = {};
   for (const id of await subdirs(join(store.root, 'runs'))) {
     const r = await store.readJson(STORE_PATHS.run(id), RunFile).catch(() => null);
     if (!r) continue;
     const minutes = r.finishedAt ? Math.max(0, (Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 60_000) : null;
     runs.push({ id: r.id, n: 0, startedAt: r.startedAt, finishedAt: r.finishedAt ?? null, status: r.status, pauseReason: r.pauseReason ?? null, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut });
-    ev({ at: r.startedAt, kind: 'run', title: 'Bắt đầu', detail: `Từ bước ${STEP_LABEL[r.fromStep]}`, tone: 'muted', runId: r.id });
+    ev({ at: r.startedAt, kind: 'run', title: 'Bắt đầu', detail: `Từ bước ${STEP_LABEL[r.fromStep]}`, tone: 'muted', runId: r.id, step: r.fromStep });
     if (r.finishedAt && minutes !== null) {
       const spent = `${num(minutes)} phút · ${num(r.tokensIn + r.tokensOut)} token`;
       if (r.status === 'done') ev({ at: r.finishedAt, kind: 'run', title: 'Lần chạy xong', detail: spent, tone: 'pos', runId: r.id });
@@ -52,6 +54,7 @@ export async function readStory(dir: string): Promise<StoryView | null> {
       else if (r.status === 'failed') ev({ at: r.finishedAt, kind: 'pause', title: 'Lần chạy lỗi', detail: spent, tone: 'neg', runId: r.id });
     }
     const steps = await readFile(join(store.root, STORE_PATHS.steps(id)), 'utf8').catch(() => '');
+    const runMs: Partial<Record<StepRecord['step'], number>> = {};
     for (const line of steps.split('\n')) {
       if (!line.trim()) continue;
       const s = (() => {
@@ -61,9 +64,14 @@ export async function readStory(dir: string): Promise<StoryView | null> {
           return null;
         }
       })();
-      if (!s?.success || !s.data.gate) continue;
+      if (!s?.success) continue;
+      runMs[s.data.step] = (runMs[s.data.step] ?? 0) + s.data.durationMs;
+      if (!s.data.gate) continue;
       const g = s.data;
-      ev({ at: g.at, kind: 'gate', title: `Cổng ${g.gate} ${g.passed ? 'đạt' : 'trượt'}`, detail: [STEP_LABEL[g.step], g.note.slice(0, 160)].filter(Boolean).join(' · '), tone: g.passed ? 'pos' : 'neg', runId: r.id });
+      ev({ at: g.at, kind: 'gate', title: `Cổng ${g.gate} ${g.passed ? 'đạt' : 'trượt'}`, detail: [STEP_LABEL[g.step], g.note.slice(0, 160)].filter(Boolean).join(' · '), tone: g.passed ? 'pos' : 'neg', runId: r.id, step: g.step });
+    }
+    for (const [st, ms] of Object.entries(runMs) as [StepRecord['step'], number][]) {
+      if (!stepMs[st] || stepMs[st]!.at < r.startedAt) stepMs[st] = { at: r.startedAt, ms };
     }
   }
   for (const part of await subdirs(join(store.root, 'modules'))) {
@@ -72,7 +80,7 @@ export async function readStory(dir: string): Promise<StoryView | null> {
     const p = a.data;
     const name = PART[p.part] ?? `Module ${p.part}`;
     const detail = [range(p.tasks), `commit ${p.commit.slice(0, 7)}`, p.branch ? `nhánh ${p.branch}` : '', `${p.rounds} vòng sửa`, p.reverted.length ? `hoàn tác ${p.reverted.length} file ngoài vùng` : ''].filter(Boolean).join(' · ');
-    ev({ at: a.meta.producedAt, kind: 'build', title: `${name} ${p.g4.passed ? 'đạt' : 'trượt'} G4`, detail, tone: p.g4.passed ? 'pos' : 'neg' });
+    ev({ at: a.meta.producedAt, kind: 'build', title: `${name} ${p.g4.passed ? 'đạt' : 'trượt'} G4`, detail, tone: p.g4.passed ? 'pos' : 'neg', step: 'build' });
   }
   // Lần chạy theo thứ tự bắt đầu; mốc build (không ghi runId) gắn vào lần chạy có khoảng thời gian chứa nó.
   runs.sort((a, b) => a.startedAt.localeCompare(b.startedAt)).forEach((r, i) => { r.n = i + 1; });
@@ -85,5 +93,6 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   const sc = await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport)).catch(() => null);
   const decisions = sc ? await readFile(join(dir, sc.data.outDir, 'DECISIONS.md'), 'utf8').catch(() => '') : '';
   const dash = await readDashboard([{ id: project.id, name: project.name, dir }], null);
-  return { project: project.name, summary: dash.kpi, events: events.slice(0, STORY_MAX), assumptions: assumptionsOf(decisions), runs: runs.reverse() };
+  const stepMinutes = Object.fromEntries(Object.entries(stepMs).map(([st, v]) => [st, Math.round((v!.ms / 60_000) * 10) / 10]));
+  return { project: project.name, summary: dash.kpi, events: events.slice(0, STORY_MAX), assumptions: assumptionsOf(decisions), runs: runs.reverse(), stepMinutes };
 }
