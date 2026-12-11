@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PipelineStep } from './steps.js';
 
 const Int = z.number().int().nonnegative();
 
@@ -94,6 +95,8 @@ export const StoryEvent = z.object({
   runId: z.string().nullable().default(null),
   /** Mốc đội Agent dừng chờ bạn (duyệt, phiếu còn lại, bạn bấm Tạm dừng). */
   needsYou: z.boolean().default(false),
+  /** Bước của mốc (Story theo 4 chương); không có thì xếp theo chương của mốc trước nó. */
+  step: PipelineStep.nullable().optional(),
 });
 export type StoryEvent = z.infer<typeof StoryEvent>;
 
@@ -120,5 +123,7 @@ export const StoryView = z.object({
   assumptions: z.array(z.string()),
   /** Các lần chạy, mới nhất trước; mốc gắn vào lần chạy qua runId. */
   runs: z.array(StoryRun).default([]),
+  /** Phút của từng bước (cộng durationMs của lần chạy mới nhất có bước đó); vẽ thanh thời gian tỉ lệ. */
+  stepMinutes: z.partialRecord(PipelineStep, z.number().nonnegative()).optional(),
 });
 export type StoryView = z.infer<typeof StoryView>;

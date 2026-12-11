@@ -79,6 +79,41 @@ ${box('Dự án trên GitHub', 'cloud', table, { body: 'flush', right: `<span cl
 </section>`;
 }
 
+/**
+ * Đồ thị nhánh (M5 bản 4): main là đường ngang; mỗi nhánh module một làn, tách ra rồi ghép lại theo thứ tự ghép
+ * (BranchCheck), chưa ghép thì chạy tới cuối. Không theo giờ thật. Tối đa 6 chấm, dư ghi "+n"; có vòng sửa thì chấm cuối rỗng.
+ */
+export function gitGraph(g: NonNullable<GithubView['git']>, checks: GithubView['checks']): string {
+  const lanes: { name: string; commits: number; merged: boolean; rounds: number; g4: boolean | null }[] = [];
+  for (const c of checks) {
+    const b = g.branches.find((x) => x.name === c.branch);
+    lanes.push({ name: c.branch, commits: b?.commits ?? Math.max(1, c.tasks.length), merged: true, rounds: c.rounds, g4: c.g4 });
+  }
+  for (const b of g.branches) if (b.name.startsWith('mod/') && !lanes.some((l) => l.name === b.name)) lanes.push({ name: b.name, commits: b.commits, merged: b.merged, rounds: 0, g4: null });
+  if (!lanes.length) return '';
+  const top = 28;
+  const h = 64 + lanes.length * 42;
+  const body = lanes.map((l, i) => {
+    const y = 70 + i * 42;
+    const f = 40 + i * 28;
+    const m = Math.min(640, 250 + i * 120);
+    const end = l.merged ? m - 40 : 680;
+    const path = `M${f},${top} C${f + 20},${top} ${f + 20},${y} ${f + 40},${y} L${end},${y}${l.merged ? ` C${m - 20},${y} ${m - 20},${top} ${m},${top}` : ''}`;
+    const k = Math.min(l.commits, 6);
+    const x0 = f + 60;
+    const x1 = l.merged ? m - 60 : 640;
+    const dots = Array.from({ length: k }, (_, j) => {
+      const x = Math.round(k === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * j) / (k - 1));
+      const redo = l.rounds > 0 && j === k - 1;
+      return `<circle class="dot${redo ? ' redo' : ''}" cx="${x}" cy="${y}" r="5"><title>${esc(l.name)}${redo ? ' · commit làm lại' : ''}</title></circle>`;
+    }).join('');
+    const more = l.commits > 6 ? `<text class="more" x="${x1 + 12}" y="${y + 4}">+${l.commits - 6}</text>` : '';
+    const note = l.g4 === null ? (l.merged ? 'đã ghép' : 'chưa ghép') : `G4 ${l.g4 ? 'đạt' : 'trượt'}${l.rounds ? ` · ${l.rounds} lần làm lại` : ''}`;
+    return `<g class="lane c${i % 4}"><path d="${path}"/>${dots}${more}<text x="${f + 46}" y="${y - 9}">${esc(l.name)} · ${esc(note)}</text>${l.merged ? `<circle class="merge" cx="${m}" cy="${top}" r="7"><title>Ghép ${esc(l.name)} vào main</title></circle>` : ''}</g>`;
+  }).join('');
+  return `<svg class="ggraph" viewBox="0 0 700 ${h}" role="img" aria-label="Đồ thị nhánh: ${lanes.length} nhánh module"><g class="main"><line x1="20" y1="${top}" x2="690" y2="${top}"/><circle cx="20" cy="${top}" r="6"><title>main</title></circle><text x="20" y="${top - 12}">main</text></g>${body}</svg>`;
+}
+
 export function renderGithub(v: GithubView | null, now: Date): string {
   if (!v?.project) return '<p class="card muted">Chưa chọn dự án. Mở "Dự án" và chọn một dự án đã dựng khung.</p>';
   if (!v.project.khungDir) return `<section class="gh"><div class="hd"><div><h1>${icon('branch')} GitHub</h1><p class="sub">${esc(v.project.name)}</p></div><div class="acts"><button type="button" data-gh-home>${icon('list')}Tất cả dự án</button></div></div><p class="note" role="status">Chưa có khung project. Đẩy GitHub dùng được sau bước Dựng khung (bước 3).</p></section>`;
@@ -137,6 +172,15 @@ export function renderGithub(v: GithubView | null, now: Date): string {
 <label class="field2"><span>Chủ đề (topics)</span><input name="topics" value="${esc(topics.join(', '))}" spellcheck="false" autocomplete="off" aria-describedby="topics-hint"><span id="topics-hint" class="small muted">Cách nhau bằng dấu phẩy; chữ thường, số, "-".</span></label>
 <div class="chips">${topics.map((t) => `<span class="chip blue">${esc(t)}</span>`).join('')}</div>
 <button type="button" class="sm" data-gh="config"${busy ? ' disabled' : ''}>${icon('check')}Lưu cấu hình kho</button></form>`;
+  const graph = g ? gitGraph(g, v.checks) : '';
+  const g4ok = v.checks.filter((c) => c.g4).length;
+  const row = (ok: boolean | null, label: string, val: string) => `<li class="${ok === false ? 'bad' : ok ? 'ok' : ''}"><span class="mk" aria-hidden="true">${ok === false ? '!' : ok ? '✓' : '·'}</span><span>${label}</span><span class="small muted">${val}</span></li>`;
+  const prePush = box('Trước khi đẩy', 'shield', `<ul class="prepush">${[
+    row(v.scan ? v.scan.ok : null, 'Quét bí mật', v.scan ? (v.scan.ok ? 'sạch' : `${v.scan.findings.length} phát hiện`) : 'quét khi bấm đẩy'),
+    row(v.checks.length ? g4ok === v.checks.length : null, 'G4 các phần build', v.checks.length ? `${g4ok}/${v.checks.length}` : 'chưa build'),
+    row(true, 'Repo riêng tư', 'private'),
+    row(true, 'Đăng nhập GitHub của VS Code', 'không cần PAT'),
+  ].join('')}</ul>`, { body: 'tight' });
   const nBranches = g?.branches.length ?? 0;
   const nCommits = g?.branches.find((b) => b.current)?.commits ?? 0;
   const sub2 = `<code>${esc(title)}</code>${g ? ` · ${nCommits} commit · ${nBranches} nhánh` : ''} · ${sub}`;
@@ -145,10 +189,12 @@ export function renderGithub(v: GithubView | null, now: Date): string {
 ${projectTabs('github')}
 ${notes}
 <div class="grid-side"><div class="stackv">
-${box('Nhánh', 'branch', branches, { body: 'flush', right: '<span class="small muted">mỗi module một nhánh, ghép theo thứ tự phụ thuộc</span>' })}
+${graph ? box('Nhánh và lần ghép', 'branch', graph, { body: 'pad', right: '<span class="small muted">mỗi module một nhánh, ghép theo thứ tự phụ thuộc</span>' }) : ''}
+${box(graph ? 'Chi tiết nhánh' : 'Nhánh', 'branch', branches, { body: 'flush', right: '<span class="small muted">mỗi module một nhánh, ghép theo thứ tự phụ thuộc</span>' })}
 ${box('Commit gần đây', 'git', commits, { body: 'tight' })}
 ${box('Lần đẩy gần nhất', 'upload', last, { body: r ? 'flush' : '', right: r ? `<span class="chip pos">${icon('check')}Thành công</span>` : '' })}
 </div><div class="stackv">
+${prePush}
 ${box('Cấu hình đẩy', 'sliders', `${toggle('Tự đẩy sau khi build xong', 'autoPush', o.autoPush, 'Build đủ chức năng xong, mọi phần đạt G4 thì tự đẩy', busy)}
 ${toggle('Đẩy cả nhánh module', 'pushModuleBranches', o.pushModuleBranches, 'Đẩy thêm các nhánh mod/* còn trên máy', busy)}
 ${fixed('Commit sau mỗi task', 'Agent tổng commit, không để Agent tự commit')}

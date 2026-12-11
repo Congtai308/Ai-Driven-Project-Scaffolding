@@ -246,9 +246,15 @@ function skillEvents(box: HTMLElement, form: HTMLFormElement): void {
   });
 }
 
+/** Loại hệ thống chọn từ M10 "Dùng cho dự án mới": điền sẵn vào M1 lần mở tới. */
+let pendingSystem: string | null = null;
 function newProjectView(): HTMLElement {
   if (!m1) return loading('Đang chuẩn bị form…');
   draft ??= emptyDraft(m1);
+  if (pendingSystem) {
+    draft = { ...draft, sourceKind: 'knowledge', system: pendingSystem };
+    pendingSystem = null;
+  }
   const box = el('section', { class: 'm1-box' });
   box.innerHTML = renderNewProject(m1, draft);
   const form = box.querySelector<HTMLFormElement>('form')!;
@@ -316,7 +322,16 @@ function storyView(): HTMLElement {
       return;
     }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
-    if (s) go(s.dataset.screen!);
+    if (s) return go(s.dataset.screen!);
+    // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
+    if (t.closest('button[data-action="story.replay"]')) {
+      const items = Array.from(box.querySelectorAll<HTMLElement>('.chp .mo'));
+      box.querySelector('.ch4')?.scrollIntoView({ block: 'nearest' });
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      items.forEach((m) => m.classList.remove('lit'));
+      items.forEach((m, i) => setTimeout(() => { items.forEach((x) => x.classList.remove('lit')); m.classList.add('lit'); }, i * 1200));
+      setTimeout(() => items.forEach((x) => x.classList.remove('lit')), items.length * 1200 + 800);
+    }
   });
   // Gõ tìm: vẽ lại danh sách, giữ con trỏ trong ô.
   box.addEventListener('input', (e) => {
@@ -660,6 +675,11 @@ function kbView(): HTMLElement {
     const a = t.closest<HTMLButtonElement>('button[data-kb]');
     if (a && !a.disabled) {
       const act = a.dataset.kb!;
+      if (act === 'use') {
+        const k = [...kb!.builtIn, ...kb!.mine].find((x) => x.id === kb!.selected);
+        if (k) pendingSystem = k.name;
+        return go('M1');
+      }
       if (act === 'copy' || act === 'remove') post({ type: `kb.${act}`, id: kb!.selected });
       else if (act === 'save') post({ type: 'kb.save', id: kb!.selected, system: kbDraft() });
       else post({ type: `kb.${act}` });

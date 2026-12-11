@@ -56,3 +56,42 @@ describe('renderStory: thanh tab dự án', () => {
     expect(renderStory(v, 'all')).toMatch(/data-ptab="story" class="on"/);
   });
 });
+
+describe('M6 bản 4: số lớn, thanh thời gian, 4 chương', () => {
+  const v4: StoryView = {
+    ...v,
+    stepMinutes: { analyze: 4, design: 6, scaffold: 2, build: 29 },
+    events: [
+      { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'T06', tone: 'pos', runId: 'r2', needsYou: false, step: 'build' },
+      { at: '2026-12-06T06:58:00.000Z', kind: 'build', title: 'Module <reports> trượt G4', detail: '1 vòng sửa', tone: 'neg', runId: 'r2', needsYou: false, step: 'build' },
+      { at: '2026-12-06T06:50:00.000Z', kind: 'gate', title: 'Cổng G3 đạt', detail: 'Dựng khung', tone: 'pos', runId: 'r2', needsYou: false, step: 'scaffold' },
+      { at: '2026-12-06T06:40:00.000Z', kind: 'pause', title: 'Tạm dừng: chờ bạn duyệt', detail: '2 phút', tone: 'warn', runId: 'r1', needsYou: true, step: null },
+      { at: '2026-12-06T06:39:00.000Z', kind: 'gate', title: 'Cổng G1 đạt', detail: 'Phân tích', tone: 'pos', runId: 'r1', needsYou: false, step: 'analyze' },
+    ],
+  };
+  it('số phút lớn và thanh thời gian tỉ lệ theo bước', () => {
+    const html = renderStory(v4, 'all');
+    expect(html).toMatch(/class="story-hero"[\s\S]*?<b class="big">41<\/b>/);
+    expect(html).toMatch(/class="tbar"[\s\S]*?data-w="10"[\s\S]*?data-w="71"/);
+  });
+  it('4 chương: mốc gắn bước; mốc không có bước theo chương trước nó; việc của bạn tô cam; trượt tô đỏ; thoát HTML', () => {
+    const html = renderStory(v4, 'all');
+    expect(html.match(/<article class="chp/g)).toHaveLength(4);
+    expect(html).toMatch(/data-step="analyze"[\s\S]*?Cổng G1 đạt[\s\S]*?class="mo you"[\s\S]*?chờ bạn duyệt/);
+    expect(html).toMatch(/data-step="build"[\s\S]*?class="mo neg"[\s\S]*?Module &lt;reports&gt; trượt G4/);
+    expect(html).toContain('data-action="story.replay"');
+  });
+  it('không có stepMinutes: không vẽ thanh thời gian', () => {
+    expect(renderStory(v, 'all')).not.toContain('class="tbar"');
+  });
+
+  it('dữ liệu cũ chưa có step: suy ra từ loại build và tên bước trong chi tiết', () => {
+    const old: StoryView = { ...v, events: [
+      { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'T06', tone: 'pos', runId: 'r2', needsYou: false },
+      { at: '2026-12-06T06:50:00.000Z', kind: 'gate', title: 'Cổng G3 đạt', detail: 'Dựng khung project', tone: 'pos', runId: 'r2', needsYou: false },
+    ] };
+    const html = renderStory(old, 'all');
+    expect(html).toMatch(/data-step="scaffold">(?:(?!<\/article>)[\s\S])*Cổng G3 đạt/);
+    expect(html).toMatch(/data-step="build">(?:(?!<\/article>)[\s\S])*Tích hợp đạt G4/);
+  });
+});

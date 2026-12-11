@@ -42,3 +42,21 @@ describe('renderKnowledge (M10)', () => {
     expect(h).toMatch(/data-kb="export" disabled/);
   });
 });
+
+describe('M10 bản 4: thư viện thẻ, chức năng theo nhóm, dùng cho dự án mới', () => {
+  it('mỗi loại một thẻ (biểu tượng, nhãn Có sẵn/Của tôi, 3 số); ô Thêm loại hệ thống', () => {
+    const h = renderKnowledge(st());
+    expect(h).toMatch(/<button type="button" class="kti on" data-select="ban-hang"[^>]*aria-current="true">[\s\S]*?Có sẵn[\s\S]*?<em>16<\/em> CN/);
+    expect(h).toMatch(/data-select="nha-khoa"[\s\S]*?Của tôi/);
+    expect(h).toMatch(/class="kti add" data-kb="add"/);
+  });
+  it('loại có sẵn: chức năng chia nhóm Người dùng / Quản trị / Tài khoản; vai trò dạng ô chữ cái; NFR ô số; nút Dùng cho dự án mới', () => {
+    const h = renderKnowledge(st());
+    expect(h).toMatch(/<h4>Người dùng <span>\d+<\/span><\/h4>[\s\S]*?Giỏ hàng/);
+    expect(h).toMatch(/<h4>Quản trị <span>\d+<\/span><\/h4>[\s\S]*?Quản lý sản phẩm, giá/);
+    expect(h).toMatch(/<h4>Tài khoản <span>4<\/span><\/h4>[\s\S]*?Quên mật khẩu/);
+    expect(h).toMatch(/class="role"><span class="rv[^"]*">K<\/span>/);
+    expect(h).toMatch(/class="nfrt"><b>200<\/b>/);
+    expect(h).toContain('data-kb="use"');
+  });
+});
