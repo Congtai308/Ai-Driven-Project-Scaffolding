@@ -27,7 +27,7 @@ describe('renderProjects', () => {
   it('lọc theo trạng thái và tìm theo tên (không phân biệt dấu, hoa thường)', () => {
     const list = [p({ name: 'Quán Cà Phê Online' }), p({ id: 'b', name: 'Đặt lịch phòng khám', status: 'paused' })];
     // Danh sách chính chỉ còn thẻ khớp lọc (cột phải "Cần bạn", "Hoạt động" vẫn tóm tắt mọi dự án).
-    const cards = (h: string) => [...h.matchAll(/<article class="pcard"[\s\S]*?<\/article>/g)].map((m) => m[0]);
+    const cards = (h: string) => [...h.matchAll(/<article class="pcard big[^"]*"[\s\S]*?<\/article>/g)].map((m) => m[0]);
     const paused = cards(renderProjects(list, { filter: 'paused', query: '' }, now));
     expect(paused).toHaveLength(1);
     expect(paused[0]).toContain('Đặt lịch phòng khám');
@@ -90,8 +90,8 @@ describe('renderProjects', () => {
     const stats = { createdAt: '2026-12-01T00:00:00.000Z', runs: 4, tokens: 1_133_884, tasksDone: 11, tasksTotal: 11, g4Passed: 4, g4Total: 4, source: { kind: 'knowledge' as const, label: 'Bán hàng <đồ uống>' }, runMode: 'auto' as const, github: 'nhom4/quan-aipso' };
     const list = [p({ status: 'done', stats, lastRun: { id: 'r', status: 'done', at: '2026-12-04T01:00:00.000Z', tokens: 5 } }), p({ id: 'b', name: 'Bé', status: 'paused', pauseReason: 'review', pauseScreen: 'M2' })];
     const html = renderProjects(list, { filter: 'all', query: '' }, now);
-    expect(html.match(/<article class="pcard"/g)).toHaveLength(2);
-    expect(html).toContain('<ol class="pstep"');
+    expect(html.match(/<article class="pcard big"/g)).toHaveLength(2);
+    expect(html).toContain('<ol class="pstep big"');
     expect(html).toContain('Bán hàng &lt;đồ uống&gt;');
     expect(html).toContain('Agent tự quyết');
     expect(html).toContain('1,1 tr');
@@ -103,7 +103,34 @@ describe('renderProjects', () => {
     expect(html).toMatch(/data-layout="cards" aria-pressed="true"/);
     // Cần bạn trước: dự án chờ duyệt xếp trên dự án đã xong.
     const byStatus = renderProjects(list, { filter: 'all', query: '', sort: 'status' }, now);
-    expect(byStatus.indexOf('<article class="pcard" data-tone="blue"')).toBeLessThan(byStatus.indexOf('<article class="pcard" data-tone="pos"'));
+    expect(byStatus.indexOf('<article class="pcard big" data-tone="blue"')).toBeLessThan(byStatus.indexOf('<article class="pcard big" data-tone="pos"'));
     expect(html).not.toContain('style=');
+  });
+});
+
+describe('M0 thẻ lớn (bản 4)', () => {
+  const stats = { createdAt: '2026-12-01T00:00:00.000Z', runs: 2, tokens: 3_400_000, tasksDone: 14, tasksTotal: 16, g4Passed: 2, g4Total: 4, source: null, runMode: 'auto' as const, github: null };
+  const running = p({ status: 'running', stats, steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' } });
+  it('thẻ đang chạy có viền nhịp thở và vạch Build sáng theo task', () => {
+    const html = renderProjects([running], { filter: 'all', query: '' }, now);
+    expect(html).toContain('class="pcard big fx-breath"');
+    expect(html).toContain('data-w="88"');
+    expect(html).toContain('14/16 task');
+    expect(html).toMatch(/<span class="n">✓<\/span><b>Phân tích<\/b>/);
+    expect(html).toContain('class="bignums"');
+  });
+  it('không chạy thì không có fx dù bước còn ghi running', () => {
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'user', stats, steps: { analyze: 'done', design: 'running', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '' }, now);
+    expect(html).not.toContain('fx-');
+  });
+  it('steps null: vẫn vẽ thẻ, ghi không đọc được tiến độ', () => {
+    expect(renderProjects([p({ status: 'running', steps: null })], { filter: 'all', query: '' }, now)).toContain('Không đọc được tiến độ.');
+  });
+  it('stats null: không có hàng 3 số', () => {
+    expect(renderProjects([p({ status: 'missing', stats: null })], { filter: 'all', query: '' }, now)).not.toContain('bignums');
+  });
+  it('tên dài cắt một dòng, có title', () => {
+    const name = 'Hệ thống quản lý chuỗi cửa hàng đồ uống nhiều chi nhánh toàn quốc phiên bản hai';
+    expect(renderProjects([p({ status: 'done', name, stats })], { filter: 'all', query: '' }, now)).toMatch(/class="name ell"[^>]*title="Hệ thống quản lý chuỗi/);
   });
 });

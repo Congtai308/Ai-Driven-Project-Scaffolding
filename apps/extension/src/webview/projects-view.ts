@@ -2,6 +2,7 @@
 import type { PipelineStep, ProjectSummary, StepState } from '@aipco/contracts';
 import { icon } from './art.js';
 import { box, kband } from './frame.js';
+import { fxRun, progressBar } from './fx.js';
 import { esc } from './team-view.js';
 
 export type ProjectFilter = 'all' | 'web' | 'running' | 'waiting' | 'paused' | 'done' | 'missing';
@@ -141,16 +142,41 @@ const tokensShort = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(
 const ddmm = (iso: string) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
 
 /** 4 bước có nhãn: vạch màu theo trạng thái + tên bước. */
+const STEP_STATE: Partial<Record<StepState, string>> = { done: 'Xong', running: 'Đang chạy', failed: 'Lỗi' };
+
+/** 4 bước (bản 4): số/ký hiệu, tên, vạch dày, dòng trạng thái. Hiệu ứng chỉ khi dự án đang chạy. */
 function stepper(p: ProjectSummary): string {
   if (!p.steps) return '<p class="small muted">Không đọc được tiến độ.</p>';
-  return `<ol class="pstep" aria-label="Tiến độ 4 bước">${STEPS.map((s) => `<li class="${p.steps![s]}"><span class="bar"></span><span class="small">${STEP_SHORT[s]}</span></li>`).join('')}</ol>`;
+  const live = p.status === 'running';
+  const g = groupOf(p);
+  const cur = stepNo(p);
+  return `<ol class="pstep big" aria-label="Tiến độ 4 bước">${STEPS.map((s, i) => {
+    const st = p.steps![s];
+    const isCur = i + 1 === cur && st !== 'done';
+    const blocked = isCur && (g === 'waiting' || g === 'paused');
+    const mark = st === 'done' ? '✓' : blocked || st === 'failed' ? '!' : String(i + 1);
+    const cls = st === 'done' ? 'done' : st === 'failed' ? 'failed' : blocked ? (g === 'waiting' ? 'wait' : 'failed') : st === 'running' && live ? 'running' : 'pending';
+    const tasks = s === 'build' && p.stats?.tasksTotal ? p.stats : null;
+    const runningHere = live && st === 'running';
+    const bar = runningHere && tasks
+      ? progressBar((tasks.tasksDone / tasks.tasksTotal) * 100, true, `Build ${tasks.tasksDone}/${tasks.tasksTotal} task`)
+      : `<span class="bar"></span>`;
+    const note = runningHere && tasks ? `${tasks.tasksDone}/${tasks.tasksTotal} task` : blocked ? (g === 'waiting' ? 'Chờ bạn' : 'Tạm dừng') : st === 'running' && !live ? '–' : STEP_STATE[st] ?? '–';
+    return `<li class="${cls}"><span class="lb"><span class="n">${mark}</span><b>${STEP_SHORT[s]}</b></span>${bar}<span class="small muted">${note}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+/** 3 số lớn của thẻ: Token, Task build, Đạt G4. */
+function bigNums(st: NonNullable<ProjectSummary['stats']>): string {
+  const kv = (l: string, v: string) => `<div><dd class="num">${v}</dd><dt>${l}</dt></div>`;
+  return `<dl class="bignums">${kv('Token', tokensShort(st.tokens))}${kv('Task build', st.tasksTotal ? `${st.tasksDone} / ${st.tasksTotal}` : '–')}${kv('Đạt G4', st.g4Total ? `${st.g4Passed} / ${st.g4Total}` : '–')}</dl>`;
 }
 
 /** Thẻ một dự án: đầu thẻ (tên, quy mô, trạng thái), nguồn/cách chạy/GitHub, 4 bước, số liệu, chân thẻ (thời gian, bàn giao, việc tiếp). */
 function card(p: ProjectSummary, now: Date): string {
   const [tone, label] = statusChip(p);
   const st = p.stats;
-  const name = p.status === 'missing' ? `<b>${esc(p.name)}</b>` : `<button type="button" class="name" data-action="open" data-id="${esc(p.id)}" title="Mở thư mục ${esc(p.dir)}">${esc(p.name)}</button>`;
+  const name = p.status === 'missing' ? `<b class="ell" title="${esc(p.name)}">${esc(p.name)}</b>` : `<button type="button" class="name ell" data-action="open" data-id="${esc(p.id)}" title="${esc(p.name)} · mở thư mục ${esc(p.dir)}">${esc(p.name)}</button>`;
   const tags = st
     ? [
         st.source ? `<span class="chip">${icon(st.source.kind === 'docs' ? 'file' : 'layers')}${esc(st.source.label)}</span>` : '',
@@ -158,11 +184,9 @@ function card(p: ProjectSummary, now: Date): string {
         st.github ? `<span class="chip pos">${icon('branch')}${esc(st.github)}</span>` : '',
       ].join('')
     : '';
-  const kv = (l: string, v: string) => `<div><dt>${l}</dt><dd class="num">${v}</dd></div>`;
-  const stats = st
-    ? `<dl class="pstats">${kv('Lần chạy', String(st.runs))}${kv('Token', tokensShort(st.tokens))}${kv('Task build', st.tasksTotal ? `${st.tasksDone} / ${st.tasksTotal}` : '–')}${kv('Đạt G4', st.g4Total ? `${st.g4Passed} / ${st.g4Total}` : '–')}</dl>`
-    : '';
-  return `<article class="pcard" data-tone="${tone}"><header class="pc-head"><span class="proj-ic">${icon('folder')}</span><div class="proj-t">${name}<div class="small muted">${esc(p.detail ?? 'Chưa phân tích')}</div></div><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></header>
+  const stats = st ? bigNums(st) : '';
+  const live = p.status === 'running';
+  return `<article class="pcard big${fxRun(live, 'breath')}" data-tone="${tone}"><header class="pc-head"><span class="proj-ic">${icon('folder')}</span><div class="proj-t">${name}<div class="small muted ell" title="${esc(p.detail ?? '')}">${esc(p.detail ?? 'Chưa phân tích')}</div></div><span class="chip soft ${tone}"><i class="dot${fxRun(live, 'pulse')}"></i>${esc(label)}</span></header>
 ${tags ? `<div class="chips pc-tags">${tags}</div>` : ''}
 ${stepper(p)}
 ${stats}

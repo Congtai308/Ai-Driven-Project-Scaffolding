@@ -1353,3 +1353,34 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 body.vscode-high-contrast .fx-shim { background: var(--blue) !important; }
 body.vscode-high-contrast .fx-breath, body.vscode-high-contrast .fx-pulse { box-shadow: none !important; animation: none; }
 /* fx:end */
+
+/* M0 thẻ lớn (giao diện bản 4) */
+.pcards:has(.pcard.big) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr); }
+.pcard.big { border-radius: 14px; padding: 18px 18px 14px; gap: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--vscode-foreground) 4%, var(--sheet)), var(--sheet)); }
+.pcard.big[data-tone='blue'], .pcard.big[data-tone='warn'] { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.pcard.big.fx-breath { border-color: color-mix(in srgb, var(--blue) 55%, var(--border)); }
+.pcard.big .proj-ic { width: 44px; height: 44px; border-radius: 12px; }
+.pcard.big .proj-ic svg.i { width: 22px; height: 22px; }
+.pcard.big .proj-t { min-width: 0; }
+.pcard.big .proj-t .name, .pcard.big .proj-t > b { display: block; max-width: 100%; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.pcard.big .chip.soft { font-size: 12.5px; padding: 5px 11px; }
+ol.pstep.big { gap: 8px; }
+ol.pstep.big .lb { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+ol.pstep.big .lb b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ol.pstep.big .n { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--rule); color: var(--vscode-descriptionForeground); }
+ol.pstep.big li.done .n { background: var(--pos); color: var(--vscode-editor-background); }
+ol.pstep.big li.running .n { background: var(--blue); color: #fff; }
+ol.pstep.big li.wait .n, ol.pstep.big li.paused .n { background: var(--warn); color: var(--vscode-editor-background); }
+ol.pstep.big li.failed .n { background: var(--neg); color: var(--vscode-editor-background); }
+ol.pstep.big .bar, ol.pstep.big .fxbar { height: 8px; border-radius: 4px; }
+ol.pstep.big li.wait .bar { background: linear-gradient(90deg, var(--warn) 60%, var(--rule) 60%); }
+ol.pstep.big li.failed .bar { background: linear-gradient(90deg, var(--neg) 30%, var(--rule) 30%); }
+ol.pstep.big li > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+dl.bignums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+dl.bignums > div { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--rule); background: var(--vscode-editor-background); min-width: 0; }
+dl.bignums dd { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+dl.bignums dt { font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+.pcard.big .pc-foot .ho-grid { grid-template-columns: repeat(4, 34px); }
+.pcard.big .pc-foot .ho-grid button.ic.sm { width: 34px; height: 34px; border-radius: 9px; }
+.pcard.big .pc-foot .row-actions > button:not(.link) { min-height: 36px; padding: 0 16px; font-weight: 600; }
+@media (max-width: 760px) { .pcards:has(.pcard.big) { grid-template-columns: 1fr; } }
