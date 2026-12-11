@@ -77,6 +77,10 @@ if (document.body.dataset.screen === 'sidebar') {
 
 let env: EnvReport | null = null;
 let team: TeamSnapshot | null = null;
+/** Token cộng dồn của lần chạy theo thời gian (tối đa 31 mốc) để vẽ đồ thị ở dock M3; đổi lần chạy thì làm lại. */
+let tokMarks: number[] = [];
+let tokRun: string | null = null;
+const tokSeries = () => tokMarks.slice(1).map((v, i) => Math.max(0, v - tokMarks[i]!));
 let ai: AiStatus | null = null;
 let projects: ProjectSummary[] | null = null;
 const projView: ProjectsViewState = { filter: 'all', query: '' };
@@ -439,7 +443,7 @@ function envView(): HTMLElement {
 function teamView(): HTMLElement {
   const box = el('section', { class: 'team-box' });
   // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
-  box.innerHTML = team ? renderTeam(team, view) : '<p class="muted">Đang tải…</p>';
+  box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -803,6 +807,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     else if (document.body.dataset.screen === 'M12' && sTab === 'env') screen('M12');
   } else if (m.type === 'run.snapshot' && 'snapshot' in m) {
     team = m.snapshot;
+    if (team.runId !== tokRun) { tokRun = team.runId; tokMarks = []; }
+    const tot = team.tokensIn + team.tokensOut;
+    if (tokMarks[tokMarks.length - 1] !== tot) tokMarks = [...tokMarks, tot].slice(-31);
     if (document.body.dataset.screen === 'M3') screen('M3');
   } else if (m.type === 'ai.status' && 'status' in m) {
     ai = m.status;
