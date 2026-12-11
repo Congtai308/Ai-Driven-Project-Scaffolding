@@ -104,6 +104,8 @@ const post = (m: unknown) => vscode.postMessage(m);
 function applySizes(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('[data-h]').forEach((e) => { e.style.height = `${Number(e.dataset.h) || 0}%`; });
   root.querySelectorAll<HTMLElement>('[data-w]').forEach((e) => { e.style.width = `${Number(e.dataset.w) || 0}%`; });
+  root.querySelectorAll<HTMLElement>('[data-l]').forEach((e) => { e.style.left = `${Number(e.dataset.l) || 0}%`; });
+  root.querySelectorAll<HTMLElement>('[data-p]').forEach((e) => { e.style.setProperty('--p', String(Number(e.dataset.p) || 0)); });
 }
 const loading = (text: string) => el('p', { class: 'muted' }, text);
 

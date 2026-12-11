@@ -1320,3 +1320,36 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 .gh-repos td .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .gh-st { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .gh-repos th[scope="row"] .muted { font-weight: 400; }
+
+/* fx:start */
+/* Hiệu ứng "đang chạy" dùng chung (giao diện bản 4, fx.ts). Chỉ gắn khi đang chạy. */
+.fxbar { position: relative; display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }
+.fxbar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px; background: var(--blue); }
+.fxbar > i.fx-shim { background: linear-gradient(90deg, var(--blue) 0%, color-mix(in srgb, var(--blue) 35%, #fff) 45%, var(--blue) 70%); background-size: 220% 100%; }
+.fxbar > .head { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: color-mix(in srgb, var(--blue) 25%, #fff); border: 2px solid var(--blue); box-sizing: border-box; }
+.ring { position: relative; display: inline-grid; place-items: center; flex: none; border-radius: 50%; }
+.ring::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 55%, var(--blue) 80%, color-mix(in srgb, var(--blue) 30%, #fff) 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+.fx-sweep { position: relative; overflow: hidden; }
+.fx-sweep::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--vscode-foreground) 8%, transparent), transparent); transform: translateX(-120%); pointer-events: none; }
+.fx-caret::after { content: '▍'; color: var(--blue); margin-left: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fx-shim { animation: fx-shim 1.6s linear infinite; }
+  .fx-pulse { animation: fx-pulse 1.8s ease-out infinite; }
+  .fx-ring::before { animation: fx-ring 1.4s linear infinite; }
+  .fx-flow { animation: fx-flow 1s linear infinite; }
+  .fx-breath { animation: fx-breath 2.4s ease-in-out infinite; }
+  .fx-spark { animation: fx-spark 1.6s ease-out infinite; }
+  .fx-caret::after { animation: fx-caret 1s steps(1) infinite; }
+  .fx-sweep::after { animation: fx-sweep 2.6s ease-in-out infinite; }
+}
+@keyframes fx-shim { to { background-position: -220% 0; } }
+@keyframes fx-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes fx-ring { to { transform: rotate(360deg); } }
+@keyframes fx-flow { to { stroke-dashoffset: -20; } }
+@keyframes fx-breath { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 55%, transparent), 0 0 18px color-mix(in srgb, var(--blue) 18%, transparent); } 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 55%, transparent), 0 0 34px color-mix(in srgb, var(--blue) 42%, transparent); } }
+@keyframes fx-spark { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+@keyframes fx-caret { 50% { opacity: 0; } }
+@keyframes fx-sweep { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(320%); } }
+body.vscode-high-contrast .fx-shim { background: var(--blue) !important; }
+body.vscode-high-contrast .fx-breath, body.vscode-high-contrast .fx-pulse { box-shadow: none !important; animation: none; }
+/* fx:end */
