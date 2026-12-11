@@ -1,6 +1,6 @@
 import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { renderGithub, renderGithubHome } from './github-view.js';
+import { gitGraph, renderGithub, renderGithubHome } from './github-view.js';
 
 const now = new Date('2026-12-05T08:10:00.000Z');
 const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false, repoName: null, topics: [], branch: null }, checks: [], scan: null, busy: null, error: null, notice: null };
@@ -121,5 +121,27 @@ describe('renderGithubHome (M5 trang đầu)', () => {
   it('chưa có dự án: mời tạo dự án mới; trang chi tiết có nút về Tất cả dự án', () => {
     expect(renderGithubHome([], 'all', now)).toContain('data-screen="M1"');
     expect(renderGithub(base, now)).toContain('data-gh-home');
+  });
+});
+
+describe('M5 bản 4: đồ thị nhánh, trước khi đẩy', () => {
+  const g2 = { ...git, branches: [...git.branches, { name: 'mod/orders', commits: 9, merged: false, current: false }] };
+  const checks = [{ branch: 'mod/menu', part: 'menu', tasks: ['T07'], g4: true, rounds: 0, commit: 'a41c9e2' }, { branch: 'mod/reports', part: 'reports', tasks: ['T11'], g4: true, rounds: 1, commit: 'c71d0e4' }];
+  it('đồ thị: đường main, mỗi nhánh module một làn; đã ghép thì nối về main; làm lại thì chấm rỗng; tối đa 6 chấm + "+n"', () => {
+    const svg = gitGraph(g2, checks);
+    expect(svg).toMatch(/^<svg class="ggraph"/);
+    expect(svg).toContain('<title>main</title>');
+    for (const b of ['mod/menu', 'mod/reports', 'mod/orders']) expect(svg).toContain(`>${b}`);
+    expect(svg.match(/class="merge"/g)).toHaveLength(2);
+    expect(svg).toContain('class="dot redo"');
+    expect(svg).toContain('+3');
+  });
+  it('không có nhánh module: không vẽ đồ thị', () => {
+    expect(gitGraph(git.branches.length ? { ...git, branches: [git.branches[0]!] } : git, [])).toBe('');
+  });
+  it('màn chi tiết có đồ thị và thẻ Trước khi đẩy (quét bí mật, G4, riêng tư, đăng nhập)', () => {
+    const h = renderGithub({ ...base, git: g2, checks, scan: { ok: true, findings: [] } }, now);
+    expect(h).toContain('class="ggraph"');
+    expect(h).toMatch(/Trước khi đẩy[\s\S]*?Quét bí mật[\s\S]*?sạch[\s\S]*?G4[\s\S]*?2\/2[\s\S]*?Repo riêng tư[\s\S]*?Đăng nhập GitHub/);
   });
 });

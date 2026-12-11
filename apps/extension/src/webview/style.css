@@ -1411,6 +1411,25 @@ ol.ribbon .gt.neg { background: color-mix(in srgb, var(--neg) 16%, transparent);
 .box.hero2 .bh { background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent); }
 .box.hero2 .url { font-size: 26px; font-weight: 700; letter-spacing: -.01em; }
 
+/* M5 bản 4: đồ thị nhánh, trước khi đẩy */
+.ggraph { display: block; width: 100%; height: auto; }
+.ggraph text { font-size: 11px; fill: var(--vscode-foreground); }
+.ggraph .more { fill: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family); }
+.ggraph .main line { stroke: var(--pos); stroke-width: 3; }
+.ggraph .main circle, .ggraph .merge { fill: var(--pos); stroke: var(--vscode-editor-background); stroke-width: 2; }
+.ggraph .lane path { fill: none; stroke-width: 2.5; }
+.ggraph .lane .dot { stroke: var(--vscode-editor-background); stroke-width: 1.5; }
+.ggraph .lane .dot.redo { fill: var(--vscode-editor-background) !important; stroke-width: 2.5; }
+.ggraph .c0 path, .ggraph .c0 .dot.redo { stroke: var(--blue); } .ggraph .c0 .dot { fill: var(--blue); }
+.ggraph .c1 path, .ggraph .c1 .dot.redo { stroke: #8b6fd6; } .ggraph .c1 .dot { fill: #8b6fd6; }
+.ggraph .c2 path, .ggraph .c2 .dot.redo { stroke: var(--warn); } .ggraph .c2 .dot { fill: var(--warn); }
+.ggraph .c3 path, .ggraph .c3 .dot.redo { stroke: var(--orange); } .ggraph .c3 .dot { fill: var(--orange); }
+ul.prepush { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.prepush li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; font-size: 12.5px; }
+ul.prepush .mk { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent); }
+ul.prepush li.ok .mk { background: color-mix(in srgb, var(--pos) 18%, transparent); color: var(--pos); }
+ul.prepush li.bad .mk { background: color-mix(in srgb, var(--neg) 18%, transparent); color: var(--neg); }
+
 /* fx:start */
 /* Hiệu ứng "đang chạy" dùng chung (giao diện bản 4, fx.ts). Chỉ gắn khi đang chạy. */
 .fxbar { position: relative; display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent); }
