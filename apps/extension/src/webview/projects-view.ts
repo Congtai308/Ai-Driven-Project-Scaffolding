@@ -215,16 +215,20 @@ export function initials(name: string): string {
   return two.toLocaleUpperCase('vi');
 }
 /** Thân hành tinh vẽ quanh gốc (0,0): màu theo tên, chữ viết tắt, vành sao Thổ khi khung đã chạy được. */
-function planetBody(p: ProjectSummary, r: number): string {
-  const [base, light] = planetHue(p.name);
-  const built = !!p.steps && STEPS.every((s) => p.steps![s] === 'done');
+function planetBody(name: string, built: boolean, r: number): string {
+  const [base, light] = planetHue(name);
   const ring = (front: boolean) => `<ellipse rx="${(r * 1.5).toFixed(1)}" ry="${(r * 0.42).toFixed(1)}" transform="rotate(-18)" class="pl-band${front ? ' f' : ''}" stroke="${light}"${front ? ' pathLength="100" stroke-dasharray="50 50"' : ''}/>`;
-  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><text y="${(r * 0.33).toFixed(1)}" class="pl-ini" font-size="${(r * 0.82).toFixed(1)}">${esc(initials(p.name))}</text>${built ? ring(true) : ''}`;
+  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><text y="${(r * 0.33).toFixed(1)}" class="pl-ini" font-size="${(r * 0.82).toFixed(1)}">${esc(initials(name))}</text>${built ? ring(true) : ''}`;
+}
+const isBuilt = (p: Pick<ProjectSummary, 'steps'>) => !!p.steps && STEPS.every((s) => p.steps![s] === 'done');
+/** Hành tinh của một dự án (không viền trạng thái): dùng ở Dashboard, nơi vòng 4 bước bao ngoài. */
+export function planetMark(name: string, built: boolean, size: number): string {
+  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true">${planetBody(name, built, 18)}</svg>`;
 }
 /** Hành tinh nhỏ cho bảng chi tiết và danh sách. */
 export function planetIcon(p: ProjectSummary, size: number): string {
   const [tone] = statusChip(p);
-  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true"><circle r="21" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p, 17)}</svg>`;
+  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true"><circle r="21" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p.name, isBuilt(p), 17)}</svg>`;
 }
 
 /** Quỹ đạo: hành tinh đặt bằng transform; main.ts quay theo thời gian và kéo chuột (data-a góc gốc, data-ri vòng). */
@@ -245,7 +249,7 @@ function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): str
     const on = sel?.id === p.id;
     const r = on ? 24 : 19;
     if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link"/>`;
-    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p, r - 1)}<text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
+    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p.name, isBuilt(p), r - 1)}<text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
   }
   const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-r r${i}"/><text x="${C}" y="${C + r + 3}" class="orb-l">${RING_LABEL[i]}</text>`).join('');
   return `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng trong là Phân tích, vòng ngoài là Build. Kéo để xoay.">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${planets}</svg>`;

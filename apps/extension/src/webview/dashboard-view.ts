@@ -2,6 +2,7 @@
 import type { DashboardIssue, DashboardView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box, kband } from './frame.js';
+import { planetMark } from './projects-view.js';
 import { AGENT_NAME, esc } from './team-view.js';
 
 const num = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -112,7 +113,7 @@ function projectTiles(v: DashboardView): string {
   return `<div class="ptiles8">${v.perProject.map((p) => {
     const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
     const next = p.lastStatus === 'paused' || p.lastStatus === 'failed' ? `<button type="button" class="sm" data-project="${esc(p.id)}" data-act="resume">${icon('play')}Chạy tiếp</button>` : `<button type="button" class="sm" data-project="${esc(p.id)}" data-act="build">Mở</button>`;
-    return `<div class="pt8"><span class="ring4" role="img" aria-label="${STEP_KEYS.map((k) => `${STEP_TITLE[k]} ${p.steps[k]}`).join(', ')}"><svg viewBox="0 0 56 56" aria-hidden="true">${STEP_KEYS.map((k, i) => arc(i, `a ${p.steps[k]}`)).join('')}</svg>${avatar(STEP_AGENT[curStep(p)], 28)}</span><b class="ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip ${tone}">${label}</span><span class="small muted num">${tokensShort(p.tokens)} token${p.g4Total ? ` · G4 ${p.g4Passed}/${p.g4Total}` : ''}</span>${next}</div>`;
+    return `<div class="pt8"><span class="ring4" role="img" aria-label="${STEP_KEYS.map((k) => `${STEP_TITLE[k]} ${p.steps[k]}`).join(', ')}"><svg viewBox="0 0 56 56" aria-hidden="true">${STEP_KEYS.map((k, i) => arc(i, `a ${p.steps[k]}`)).join('')}</svg>${planetMark(p.name, STEP_KEYS.every((k) => p.steps[k] === 'done'), 40)}</span><span class="pt8-t"><b class="ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="pt8-m"><span class="chip ${tone}">${label}</span><span class="small muted num">${tokensShort(p.tokens)} token${p.g4Total ? ` · G4 ${p.g4Passed}/${p.g4Total}` : ''}</span></span></span>${next}</div>`;
   }).join('')}</div>`;
 }
 

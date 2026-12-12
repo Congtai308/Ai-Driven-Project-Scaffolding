@@ -132,7 +132,27 @@ export function commitHeat(g: NonNullable<GithubView['git']>, now: Date): string
   for (const c of g.commits) { const d = day(new Date(c.at)); if (Number.isFinite(d) && d >= start && d <= today) count.set(d, (count.get(d) ?? 0) + 1); }
   const max = Math.max(1, ...count.values());
   const cells = Array.from({ length: weeks * 7 }, (_, i) => { const n = count.get(start + i) ?? 0; return `<i class="h${n ? Math.min(4, Math.ceil((n / max) * 4)) : 0}"${n ? ` title="${n} commit"` : ''}></i>`; }).join('');
-  return `<div class="heat20" role="img" aria-label="${g.commits.length} commit trong ${weeks} tuần gần nhất">${cells}</div><p class="small muted">${weeks} tuần gần nhất · đậm = nhiều commit trong ngày</p>`;
+  const real = `<div class="heat20" role="img" aria-label="${g.commits.length} commit trong ${weeks} tuần gần nhất">${cells}</div><p class="small muted">${weeks} tuần gần nhất · đậm = nhiều commit trong ngày</p>`;
+  return `<div class="heat-bar"><button type="button" class="sm" data-heatdemo aria-pressed="false">${icon('eye')}Xem mẫu demo</button></div><div data-heat="real">${real}</div><div data-heat="demo" hidden>${heatDemo(weeks)}</div>`;
+}
+
+/** Chữ 3×5 cho mẫu demo của Nhịp. */
+const FONT: Record<string, string[]> = {
+  A: ['.#.', '#.#', '###', '#.#', '#.#'], I: ['###', '.#.', '.#.', '.#.', '###'], P: ['##.', '#.#', '##.', '#..', '#..'],
+  S: ['.##', '#..', '.#.', '..#', '##.'], O: ['.#.', '#.#', '#.#', '#.#', '.#.'],
+};
+/** Mẫu demo (không phải commit thật, ghi rõ): chữ AIPSO vẽ bằng ô commit trên nền lác đác, cho buổi trình bày. */
+export function heatDemo(weeks = 20): string {
+  const word = 'AIPSO';
+  const lit = new Set<number>();
+  const x0 = Math.max(0, Math.floor((weeks - (word.length * 4 - 1)) / 2));
+  [...word].forEach((ch, k) => FONT[ch]!.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') lit.add((x0 + k * 4 + x) * 7 + y + 1); })));
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
+    const n = (i * 37 + 11) % 13;
+    const lv = lit.has(i) ? 4 : n < 2 ? 1 : 0;
+    return `<i class="h${lv}"></i>`;
+  }).join('');
+  return `<div class="heat20 demo" role="img" aria-label="Mẫu demo: chữ AIPSO vẽ bằng ô commit">${cells}</div><p class="small muted"><span class="chip warn">Mẫu demo</span> không phải commit thật · bấm lại để xem nhịp thật</p>`;
 }
 
 /** Thời gian ngắn kiểu bản vẽ: 2′, 3 giờ, 2 ngày. */

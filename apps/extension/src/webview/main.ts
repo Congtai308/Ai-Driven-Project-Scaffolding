@@ -789,6 +789,16 @@ function ghView(): HTMLElement {
       box.querySelectorAll<HTMLElement>('[data-gpanel]').forEach((x) => { x.hidden = x.dataset.gpanel !== gv.dataset.ghview; });
       return;
     }
+    // Nhịp: bật, tắt mẫu demo (chữ AIPSO), dữ liệu thật vẫn giữ nguyên.
+    const hd = t.closest<HTMLButtonElement>('button[data-heatdemo]');
+    if (hd) {
+      const on = hd.getAttribute('aria-pressed') !== 'true';
+      hd.setAttribute('aria-pressed', String(on));
+      hd.classList.toggle('on', on);
+      hd.lastChild!.textContent = on ? 'Xem nhịp thật' : 'Xem mẫu demo';
+      box.querySelectorAll<HTMLElement>('[data-heat]').forEach((x) => { x.hidden = (x.dataset.heat === 'demo') !== on; });
+      return;
+    }
     if (t.closest('button[data-gh-home]')) {
       ghHome = true;
       screen('M5');

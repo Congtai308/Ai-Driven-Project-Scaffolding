@@ -144,16 +144,18 @@ export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab:
   const JUMP: [SettingsTab | 'model', string, string][] = [['ai', 'ai', 'Nguồn AI'], ['model', 'model', 'Model'], ['limits', 'limits', 'Hạn mức'], ['github', 'github', 'GitHub'], ['build', 'build', 'Build'], ['advanced', 'adv', 'Giao diện, nâng cao']];
   const jump = `<nav class="jump12" aria-label="Nhóm cài đặt">${JUMP.map(([t, id, l]) => `<button type="button" class="chip${t === tab ? ' on' : ''}" data-sjump="${id}">${l}</button>`).join('')}</nav>`;
   const errors = ai?.errors.length ? `<p class="error" role="alert">Đội Agent chưa chạy được: ${ai.errors.map(esc).join(' ')}</p>` : '';
-  // Một luồng xếp cột tự cân (CSS columns): nhóm ngắn dài khác nhau vẫn không để trống một bên.
-  const flow = [
+  // Hai cột cao gần bằng nhau (form hạn mức đã gọn); thẻ cuối của cột ngắn giãn ra nên không hở khoảng trống.
+  const left = [
     sg('ai', 'nguồn ai gói claude api key thử kết nối', sourceBox(ai)),
     sg('limits', 'hạn mức token usd tháng lần chạy báo tạm dừng', `${limitsForm(v.limits)}`),
+  ].join('');
+  const right = [
     sg('build', 'build worker song song commit cổng kiểm g3 g4', buildBox(v)),
     sg('github', 'github repo riêng tư quét bí mật tài khoản', githubBox(v)),
-    sg('adv', 'giao diện ngôn ngữ màu sao lưu nâng cao cập nhật', uiAdvBox(v)),
   ].join('');
   const wide = [
+    sg('adv', 'giao diện ngôn ngữ màu sao lưu nâng cao cập nhật', uiAdvBox(v)),
     sg('model', 'model gói nhanh tiết kiệm cân bằng mạnh nhất agent opus sonnet haiku', modelBox(ai, v)),
   ].join('');
-  return `<section class="settings r3">${head}${errors}${quick}${jump}<div class="s2col">${flow}</div><div class="stackv swide">${wide}</div><p class="muted small" data-snone hidden>Không có cài đặt nào khớp.</p></section>`;
+  return `<section class="settings r3">${head}${errors}${quick}${jump}<div class="s2col"><div class="stackv">${left}</div><div class="stackv">${right}</div></div><div class="stackv swide">${wide}</div><p class="muted small" data-snone hidden>Không có cài đặt nào khớp.</p></section>`;
 }

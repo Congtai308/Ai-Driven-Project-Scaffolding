@@ -85,7 +85,7 @@ export function renderUsage(r: UsageReport, range: UsageRange, ai: Pick<AiStatus
   const maxP = Math.max(1, ...r.byProject.map((x) => x.tokens));
   const main = hasData
     ? `${box('Token theo ngày', 'chart', dayChart(r, range), { right: '<span class="small muted">token · hôm nay tô đậm</span>', cls: 'chart-box' })}
-<div class="grid-2">${box('Theo model', 'cpu', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Token</th><th scope="col" class="num">Chi phí</th></tr></thead><tbody>${r.byModel.map((x) => `<tr><td>${esc(x.model)}</td><td>${num(x.tokens)}</td><td>${usd(x.usd)}</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num">${num(total)}</td><td class="num">${usd(m.usd)}</td></tr></tbody></table></div>`, { body: 'flush' })}
+<div class="grid-2 fillcols">${box('Theo model', 'cpu', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Token</th><th scope="col" class="num">Chi phí</th></tr></thead><tbody>${r.byModel.map((x) => `<tr><td>${esc(x.model)}</td><td>${num(x.tokens)}</td><td>${usd(x.usd)}</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num">${num(total)}</td><td class="num">${usd(m.usd)}</td></tr></tbody></table></div>`, { body: 'flush' })}
 ${box('Theo Agent', 'users', `<ul class="hbars">${agentBars(r)}</ul>`, { body: 'tight' })}</div>
 ${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Token</th><th scope="col">Tỉ lệ</th></tr></thead><tbody>${r.byProject.map((x) => `<tr><td><b>${esc(x.project)}</b></td><td class="num">${num(x.tokens)}</td><td class="w34"><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((x.tokens / maxP) * 100))}"></span></span></td></tr>`).join('')}</tbody></table></div>`, { body: 'flush' })}`
     : box('Token theo ngày', 'chart', '<p class="muted">Chưa có lời gọi AI nào trong tháng. Số liệu sẽ hiện sau lần chạy đầu tiên hoặc sau khi bấm "Thử kết nối" ở Cài đặt.</p>');
@@ -97,7 +97,7 @@ ${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><the
 <div class="acts"><span class="seg2" role="group" aria-label="Khoảng thời gian">${tabs}</span></div></div>
 ${limitNote(r)}
 <section class="box mb">${band}</section>
-<div class="grid-side"><div class="stackv">${main}</div>
+<div class="grid-side fillcols"><div class="stackv">${main}</div>
 <div class="stackv">${l.percent === null ? '' : box('Hạn mức tháng', 'gauge', `<div class="rg8"><span class="ring8 ${l.percent >= (l.warnPercent || 101) ? 'warn' : ''}" data-p="${Math.min(100, Math.round(l.percent))}" role="img" aria-label="Đã dùng ${Math.round(l.percent)}% hạn mức tháng"><b>${Math.round(l.percent)}%</b></span><span><b>${l.monthlyTokens ? `${num(Math.max(0, l.monthlyTokens - m.tokens))} token` : "–"}</b><span class="small muted block">còn lại tháng này</span></span></div>`, { body: 'tight' })}
 ${box('Nguồn AI', 'zap', aiCard, { right: '<button type="button" class="link small" data-screen="M12">Cài đặt</button>' })}
 ${limitsForm(l)}</div></div>
