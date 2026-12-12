@@ -2004,7 +2004,7 @@ body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-button-secondaryBackground: #2a2019; --vscode-button-secondaryForeground: #efe3d4; --vscode-textCodeBlock-background: #1a1410; --vscode-charts-blue: #dfa04e; --vscode-progressBar-background: #dfa04e;
   --sheet: #211a15; --card: #211a15; --raised: #271f19; --rule: #2c231c; --border: #362a21; --cin: #1a1410;
   --orange: #dfa04e; --orange-strong: #e8b866; --blue: #e8b866; --blue-soft: rgba(232, 184, 102, .12); --bar: #dfa04e; --brand-orange: #c47a3d;
-  --pos: #a9c27a; --pos-soft: rgba(169, 194, 122, .13); --warn: #dfa04e; --warn-soft: rgba(223, 160, 78, .14); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
+  --pos: #4fd06a; --pos-soft: rgba(79, 208, 106, .14); --warn: #dfa04e; --warn-soft: rgba(223, 160, 78, .14); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
   --a1: #c9976a; --a2: #dfa04e; --a3: #cf6a4f; --tit: linear-gradient(90deg, #d4a77c, #e7b45d 55%, #d98a5a);
   --btn: linear-gradient(180deg, #e2a34f, #c47a3d); --btn-tx: #1c130d; --shadow: 0 6px 18px rgba(0, 0, 0, .22); --dots: rgba(239, 227, 212, .07); --glow: rgba(214, 160, 90, .075);
 }
@@ -2015,7 +2015,7 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-button-secondaryBackground: #f3e7d8; --vscode-button-secondaryForeground: #36271c; --vscode-textCodeBlock-background: #f7eee2; --vscode-charts-blue: #bf7a1e; --vscode-progressBar-background: #bf7a1e;
   --sheet: #fffbf5; --card: #fffbf5; --raised: #f7eee2; --rule: #efe3d3; --border: #e6d6c2; --cin: #ffffff;
   --orange: #bf7a1e; --orange-strong: #a3560f; --blue: #a3560f; --blue-soft: rgba(191, 122, 30, .12); --bar: #bf7a1e; --brand-orange: #b9662c;
-  --pos: #4f7a1f; --pos-soft: rgba(79, 122, 31, .12); --warn: #a8640f; --warn-soft: rgba(191, 122, 30, .13); --neg: #b4372a; --neg-soft: rgba(180, 55, 42, .10);
+  --pos: #1f9a3c; --pos-soft: rgba(31, 154, 60, .12); --warn: #a8640f; --warn-soft: rgba(191, 122, 30, .13); --neg: #b4372a; --neg-soft: rgba(180, 55, 42, .10);
   --a1: #9a5f2e; --a2: #bf7a1e; --a3: #b4492f; --tit: linear-gradient(90deg, #8a5428, #bf7a1e 55%, #ad4a2e);
   --btn: linear-gradient(180deg, #d98f33, #b9662c); --btn-tx: #fff; --shadow: 0 6px 18px rgba(120, 70, 25, .08); --dots: rgba(54, 39, 28, .07); --glow: rgba(226, 170, 90, .14);
 }

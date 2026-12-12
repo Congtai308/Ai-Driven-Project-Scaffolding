@@ -37,14 +37,15 @@ function agentChart(v: DashboardView): string {
 
 function runsTable(v: DashboardView): string {
   if (!v.runs.length) return '<p class="muted small bb-pad">Chưa có lần chạy nào.</p>';
-  const rows = v.runs
+  // Gọn: 5 lần gần nhất, chỉ dự án, lúc chạy và kết quả; thời gian, token, lý do để trong chú thích khi rê chuột.
+  const rows = v.runs.slice(0, 5)
     .map((r) => {
       const [label, tone] = STATUS[r.status] ?? [r.status, ''];
-      const why = r.pauseReason ? ` <span class="muted small">${esc(PAUSE[r.pauseReason] ?? r.pauseReason)}</span>` : '';
-      return `<tr><th scope="row">${esc(r.project)}</th><td class="num">${when(r.startedAt)}</td><td class="num">${r.minutes === null ? '–' : `${num(r.minutes)} phút`}</td><td class="num">${tokensShort(r.tokens)}</td><td><span class="chip ${tone}">${label}</span>${why}</td></tr>`;
+      const tip = [r.minutes === null ? '' : `${num(r.minutes)} phút`, `${tokensShort(r.tokens)} token`, r.pauseReason ? (PAUSE[r.pauseReason] ?? r.pauseReason) : ''].filter(Boolean).join(' · ');
+      return `<tr title="${esc(tip)}"><th scope="row" class="ell">${esc(r.project)}</th><td class="num muted small">${when(r.startedAt)}</td><td><span class="chip ${tone}">${label}</span></td></tr>`;
     })
     .join('');
-  return `<div class="table-wrap"><table class="mt runs"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Bắt đầu</th><th scope="col" class="num">Thời gian</th><th scope="col" class="num">Token</th><th scope="col">Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="mt runs"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Lúc</th><th scope="col">Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 const ACTION: Record<NonNullable<DashboardIssue['action']>, string> = { review: 'Mở để duyệt', resume: 'Chạy tiếp', build: 'Mở Tổng quan', env: 'Kiểm tra môi trường', usage: 'Xem Usage' };
@@ -148,7 +149,7 @@ export function renderDashboard(v: DashboardView): string {
 <section class="glass8">${liveBox(v)}${rings(v)}</section>
 ${box('Cần bạn', 'bell', asks(v), { body: 'tight', right: `<span class="chip ${v.issues.some((i) => i.tone === 'neg') ? 'neg' : v.issues.length ? 'warn' : 'pos'}">${v.issues.length}</span>` })}
 ${box('Dự án', 'folder', projectTiles(v), { right: '<button type="button" class="link small" data-screen="M0">Tất cả dự án</button>' })}
-${box('Các lần chạy', 'clock', runsTable(v), { body: 'flush', right: `<span class="small muted">${v.runs.length} lần gần nhất</span>` })}
+${box('Các lần chạy', 'clock', runsTable(v), { body: 'flush', right: `<span class="small muted">${Math.min(5, v.runs.length)} lần gần nhất</span>` })}
 </div><div class="stackv">
 ${box('Kết quả lần chạy', 'target', runOutcome(v))}
 ${box('Token theo Agent', 'users', agentChart(v), { body: 'tight' })}
