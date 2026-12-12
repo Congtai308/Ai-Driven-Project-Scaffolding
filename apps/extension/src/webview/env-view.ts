@@ -74,7 +74,8 @@ export function renderEnv(env: EnvReport | null, ai: AiStatus | null): string {
   return `<section class="env">${head}
 <section class="box mb">${verdict}${kband([['Đạt', String(n('ok'))], ['Thiếu', String(missing)], ['Cần xử lý', String(n('warn'))], ['Không bắt buộc', String(n('optional'))]])}</section>
 <div class="grid-side">${box('Thành phần', 'shield', `<ul class="env-list">${sorted.map(row).join('')}</ul>`, { body: 'tight', right: '<span class="env-cols small muted"><span>Trên máy</span><span>Kết quả</span></span>' })}
-<div class="stackv">${box('Bước chạy được', 'list', `${steps}<p class="small muted">Phân tích và kiến trúc cần Claude Code + AI; dựng khung cần thêm Docker; build cần đủ RAM.</p>`, { body: 'tight' })}
+<div class="stackv">${box('Tổng kết', 'check', `<div class="rg8"><span class="ring8 ${all ? 'pos' : missing ? '' : 'warn'}" data-p="${Math.round((n('ok') / Math.max(1, env.checks.length - n('optional'))) * 100)}" role="img" aria-label="Đạt ${n('ok')} trên ${env.checks.length - n('optional')} mục bắt buộc"><b>${n('ok')}/${env.checks.length - n('optional')}</b></span><span><b>${all ? 'Chạy được cả 4 bước' : `Chưa chạy được ${ready.filter(([, , ok]) => !ok).length} bước`}</b><span class="small muted block">mục bắt buộc đạt</span></span></div>`, { body: 'tight' })}
+${box('Bước chạy được', 'list', `${steps}<p class="small muted">Phân tích và kiến trúc cần Claude Code + AI; dựng khung cần thêm Docker; build cần đủ RAM.</p>`, { body: 'tight' })}
 ${aiBox(ai)}
 ${box('Hỗ trợ', 'monitor', '<p class="small">Windows 10/11, VS Code hoặc Antigravity 1.107 trở lên. Docker chỉ kiểm và báo, không tự cài.</p>')}</div></div>
 </section>`;

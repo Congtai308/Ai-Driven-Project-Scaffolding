@@ -2213,3 +2213,43 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .story4.r3 .story-side .cta.wide { width: 100%; justify-content: center; }
 .story4.r3 .dchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .story4.r3 .dchip { display: block; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); white-space: normal; }
+
+/* M8 R3 "trạm điều khiển" (duyệt 12/12/2026) */
+.dash.r3 .glass8 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: radial-gradient(600px 220px at 12% 0%, color-mix(in srgb, var(--a2, var(--orange)) 10%, transparent), transparent 70%), var(--sheet, var(--card)); box-shadow: var(--shadow, none); }
+.dash.r3 .live8 { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.dash.r3 .live8 .lh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dash.r3 .live8 .lh b { font-size: 16px; }
+.dash.r3 .eyebrow { font: 10.5px var(--vscode-editor-font-family, monospace); letter-spacing: .12em; text-transform: uppercase; color: var(--vscode-descriptionForeground); }
+.dash.r3 .lane8 { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; position: relative; }
+.dash.r3 .lane8::before { content: ''; position: absolute; left: 12%; right: 12%; top: 14px; height: 2px; background: var(--border); }
+.dash.r3 .lane8 li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dash.r3 .lane8 li.done .av { opacity: .65; }
+.dash.r3 .lane8 li.pending .av { opacity: .35; filter: grayscale(1); }
+.dash.r3 .live8 .pbar { height: 6px; border-radius: 6px; background: var(--rule, var(--border)); overflow: hidden; }
+.dash.r3 .live8 .pbar b { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--a1, var(--orange)), var(--a2, var(--orange))); }
+.dash.r3 .dock8 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dash.r3 .rings8 { display: flex; flex-direction: column; gap: 10px; }
+.rg8 { display: flex; align-items: center; gap: 10px; }
+.ring8 { --p: 0; --c: var(--a2, var(--orange)); width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--rule, var(--border)) 0); }
+.ring8.pos { --c: var(--pos); }
+.ring8.warn { --c: var(--warn); }
+.ring8 b { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--sheet, var(--card)); font-size: 12px; }
+.dash.r3 .asks8 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dash.r3 .asks8 li { display: flex; gap: 10px; align-items: flex-start; }
+.dash.r3 .bub8 { flex: 1; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--border); }
+.dash.r3 .bub8 .mt6 { margin-top: 6px; }
+.dash.r3 .ptiles8 { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.dash.r3 .pt8 { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); min-width: 0; }
+.dash.r3 .pt8 b { max-width: 100%; }
+.dash.r3 .ring4 { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
+.dash.r3 .ring4 svg { position: absolute; inset: 0; }
+.dash.r3 .ring4 path { fill: none; stroke-width: 4.5; stroke-linecap: round; stroke: var(--rule, var(--border)); }
+.dash.r3 .ring4 path.done { stroke: var(--pos); }
+.dash.r3 .ring4 path.running { stroke: var(--a2, var(--orange)); }
+.dash.r3 .ring4 path.paused, .dash.r3 .ring4 path.failed { stroke: var(--neg); }
+.dash.r3 .lights8 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dash.r3 .light8 { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); font-size: 12px; }
+.dash.r3 .light8 i { width: 8px; height: 8px; border-radius: 50%; background: var(--vscode-descriptionForeground); }
+.dash.r3 .light8.pos i { background: var(--pos); box-shadow: 0 0 8px var(--pos); }
+.dash.r3 .light8.warn i { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+@media (max-width: 620px) { .dash.r3 .glass8 { grid-template-columns: 1fr; } .dash.r3 .rings8 { flex-direction: row; flex-wrap: wrap; } }

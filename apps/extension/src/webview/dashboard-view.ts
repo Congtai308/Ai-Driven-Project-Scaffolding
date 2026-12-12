@@ -46,37 +46,12 @@ function runsTable(v: DashboardView): string {
   return `<div class="table-wrap"><table class="mt runs"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Bắt đầu</th><th scope="col" class="num">Thời gian</th><th scope="col" class="num">Token</th><th scope="col">Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-const ISSUE_ICON: Record<DashboardIssue['tone'], string> = { neg: 'alert', warn: 'alert', blue: 'bell' };
 const ACTION: Record<NonNullable<DashboardIssue['action']>, string> = { review: 'Mở để duyệt', resume: 'Chạy tiếp', build: 'Mở Tổng quan', env: 'Kiểm tra môi trường', usage: 'Xem Usage' };
 
-/** Việc cần xử lý, nặng trước; mỗi việc có nút đi tới chỗ sửa. */
-function issueList(v: DashboardView): string {
-  if (!v.issues.length) return `<p class="ok small issue-none">${icon('check')}Không có việc nào cần bạn xử lý.</p>`;
-  return `<ul class="issues">${v.issues
-    .map((i) => {
-      const btn = !i.action ? ''
-        : i.action === 'env' ? `<button type="button" class="sm" data-screen="M9">${ACTION.env}</button>`
-          : i.action === 'usage' ? `<button type="button" class="sm" data-screen="M7">${ACTION.usage}</button>`
-            : i.projectId ? `<button type="button" class="sm" data-project="${esc(i.projectId)}" data-act="${i.action}">${ACTION[i.action]}</button>` : '';
-      return `<li class="issue" data-tone="${i.tone}"><span class="sic ${i.tone}">${icon(ISSUE_ICON[i.tone])}</span><div><b class="small">${esc(i.title)}</b>${i.project ? ` <span class="small muted">· ${esc(i.project)}</span>` : ''}<div class="small muted">${esc(i.detail)}</div></div>${btn}</li>`;
-    })
-    .join('')}</ul>`;
-}
 
 const STEP_KEYS = ['analyze', 'design', 'scaffold', 'build'] as const;
 const STEP_TITLE: Record<(typeof STEP_KEYS)[number], string> = { analyze: 'Phân tích', design: 'Kiến trúc', scaffold: 'Dựng khung', build: 'Build' };
 
-function projectTable(v: DashboardView): string {
-  if (!v.perProject.length) return '<p class="muted small bb-pad">Chưa có dự án.</p>';
-  const rows = v.perProject
-    .map((p) => {
-      const segs = STEP_KEYS.map((k) => `<span class="seg ${p.steps[k]}" title="${STEP_TITLE[k]}: ${p.steps[k]}"></span>`).join('');
-      const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
-      return `<tr><th scope="row"><b>${esc(p.name)}</b></th><td><span class="segs" role="img" aria-label="${STEP_KEYS.map((k) => `${STEP_TITLE[k]} ${p.steps[k]}`).join(', ')}">${segs}</span></td><td class="num">${p.runs}</td><td class="num">${p.tasksTotal ? `${p.tasksDone} / ${p.tasksTotal}` : '–'}</td><td class="num">${p.g4Total ? `${p.g4Passed} / ${p.g4Total}` : '–'}</td><td class="num">${tokensShort(p.tokens)}</td><td class="num">${p.lastRunAt ? when(p.lastRunAt) : '–'}</td><td><span class="chip ${tone}">${label}</span></td></tr>`;
-    })
-    .join('');
-  return `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Dự án</th><th scope="col">4 bước</th><th scope="col" class="num">Lần chạy</th><th scope="col" class="num">Task</th><th scope="col" class="num">G4</th><th scope="col" class="num">Token</th><th scope="col" class="num">Lần cuối</th><th scope="col">Kết quả</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
 
 /** Kết quả các lần chạy: thanh xếp chồng Xong / Tạm dừng / Lỗi / Đang chạy + lý do dừng. */
 function runOutcome(v: DashboardView): string {
@@ -90,12 +65,63 @@ function runOutcome(v: DashboardView): string {
   return `<div class="stacked" role="img" aria-label="${parts.map(([, l, n]) => `${l} ${n}`).join(', ')}">${bar}</div>${legend}${reasons ? `<p class="small muted mt8">Lý do tạm dừng</p><div class="chips">${reasons}</div>` : ''}`;
 }
 
-function healthBox(v: DashboardView): string {
+
+/* ===== M8 R3 "trạm điều khiển" (duyệt 12/12/2026): chỉ dữ liệu thật của DashboardView ===== */
+const STEP_AGENT: Record<(typeof STEP_KEYS)[number], string> = { analyze: 'spec', design: 'arch', scaffold: 'scaffold', build: 'build' };
+const curStep = (p: DashboardView['perProject'][number]) => STEP_KEYS.find((k) => p.steps[k] !== 'done') ?? 'build';
+
+/** Khối "Đang chạy": dự án đang chạy (4 bước, tiến độ task, mở Đội Agent để tạm dừng/dừng); không có thì lần chạy gần nhất. */
+function liveBox(v: DashboardView): string {
+  const live = v.perProject.find((p) => p.lastStatus === 'running');
+  const lane = (p: DashboardView['perProject'][number]) => `<ol class="lane8" aria-label="4 bước">${STEP_KEYS.map((k) => { const st = p.steps[k]; return `<li class="${st}">${avatar(STEP_AGENT[k], 28, st === 'running' ? 'work' : st === 'done' ? 'done' : 'off')}<span class="small">${STEP_TITLE[k]}</span></li>`; }).join('')}</ol>`;
+  if (!live) {
+    const last = v.runs[0];
+    return `<section class="live8 idle"><div class="lh"><span class="eyebrow">Đang chạy</span><b>Không có lần chạy nào</b></div>${last ? `<p class="small muted">Lần gần nhất: <b>${esc(last.project)}</b> · ${when(last.startedAt)} · ${esc(STATUS[last.status]?.[0] ?? last.status)}${last.pauseReason ? ` (${esc(PAUSE[last.pauseReason] ?? last.pauseReason)})` : ''}</p>` : ''}</section>`;
+  }
+  const pctTask = live.tasksTotal ? Math.round((live.tasksDone / live.tasksTotal) * 100) : null;
+  return `<section class="live8"><div class="lh"><span class="eyebrow">Đang chạy</span><b>${esc(live.name)}</b><span class="chip blue">${STEP_TITLE[curStep(live)]}</span></div>${lane(live)}
+${pctTask === null ? '' : `<div class="pbar" role="img" aria-label="Build ${live.tasksDone}/${live.tasksTotal} task"><b data-w="${pctTask}"></b></div><p class="small muted">${live.tasksDone}/${live.tasksTotal} task · ${tokensShort(live.tokens)} token</p>`}
+<div class="dock8"><button type="button" class="cta" data-screen="M3">${icon('users')}Mở Đội Agent</button><span class="small muted">Tạm dừng, dừng, xem từng Agent ở màn Đội Agent</span></div></section>`;
+}
+
+/** Ba vòng: task, G4, hạn mức tháng. */
+function rings(v: DashboardView): string {
+  const k = v.kpi;
+  const q = v.health?.quotaPercent ?? null;
+  const ring = (p: number | null, val: string, label: string, tone: string) => `<div class="rg8"><span class="ring8 ${tone}" data-p="${p ?? 0}" role="img" aria-label="${label}: ${val}"><b>${val}</b></span><span class="small muted">${label}</span></div>`;
+  return `<div class="rings8">${ring(k.tasksTotal ? Math.round((k.tasksDone / k.tasksTotal) * 100) : null, k.tasksTotal ? `${k.tasksDone}/${k.tasksTotal}` : '–', 'Task', 'pos')}${ring(k.g4Total ? Math.round((k.g4Passed / k.g4Total) * 100) : null, k.g4Total ? `${k.g4Passed}/${k.g4Total}` : '–', 'Đạt G4', 'pos')}${ring(q === null ? null : Math.min(100, Math.round(q)), q === null ? '–' : `${Math.round(q)}%`, 'Hạn mức', q !== null && q >= 80 ? 'warn' : 'acc')}</div>`;
+}
+
+/** Việc cần bạn: Agent "nói" từng việc, nút đi tới chỗ sửa (như danh sách cũ). */
+function asks(v: DashboardView): string {
+  if (!v.issues.length) return `<p class="ok small issue-none">${icon('check')}Không có việc nào cần bạn xử lý.</p>`;
+  const who: Record<string, string> = { review: 'arch', resume: 'orchestrator', build: 'build', env: 'validator', usage: 'orchestrator' };
+  return `<ul class="asks8">${v.issues.map((i) => {
+    const btn = !i.action ? ''
+      : i.action === 'env' ? `<button type="button" class="sm" data-screen="M9">${ACTION.env}</button>`
+        : i.action === 'usage' ? `<button type="button" class="sm" data-screen="M7">${ACTION.usage}</button>`
+          : i.projectId ? `<button type="button" class="sm${i.action === 'review' ? ' cta' : ''}" data-project="${esc(i.projectId)}" data-act="${i.action}">${ACTION[i.action]}</button>` : '';
+    return `<li class="issue" data-tone="${i.tone}">${avatar(who[i.action ?? ''] ?? 'orchestrator', 28)}<div class="bub8"><b class="small">${esc(i.title)}</b>${i.project ? ` <span class="small muted">· ${esc(i.project)}</span>` : ''}<div class="small muted">${esc(i.detail)}</div>${btn ? `<div class="mt6">${btn}</div>` : ''}</div></li>`;
+  }).join('')}</ul>`;
+}
+
+/** Ô dự án: vòng 4 cung theo bước, tên, kết quả, việc tiếp. */
+function projectTiles(v: DashboardView): string {
+  if (!v.perProject.length) return '<p class="muted small">Chưa có dự án.</p>';
+  const arc = (i: number, cls: string) => { const r = 24; const c = 28; const a0 = (i * 90 + 4) * Math.PI / 180; const a1 = (i * 90 + 86) * Math.PI / 180; const pt = (a: number) => `${(c + r * Math.sin(a)).toFixed(1)} ${(c - r * Math.cos(a)).toFixed(1)}`; return `<path class="${cls}" d="M${pt(a0)} A${r} ${r} 0 0 1 ${pt(a1)}"/>`; };
+  return `<div class="ptiles8">${v.perProject.map((p) => {
+    const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
+    const next = p.lastStatus === 'paused' || p.lastStatus === 'failed' ? `<button type="button" class="sm" data-project="${esc(p.id)}" data-act="resume">${icon('play')}Chạy tiếp</button>` : `<button type="button" class="sm" data-project="${esc(p.id)}" data-act="build">Mở</button>`;
+    return `<div class="pt8"><span class="ring4" role="img" aria-label="${STEP_KEYS.map((k) => `${STEP_TITLE[k]} ${p.steps[k]}`).join(', ')}"><svg viewBox="0 0 56 56" aria-hidden="true">${STEP_KEYS.map((k, i) => arc(i, `a ${p.steps[k]}`)).join('')}</svg>${avatar(STEP_AGENT[curStep(p)], 28)}</span><b class="ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip ${tone}">${label}</span><span class="small muted num">${tokensShort(p.tokens)} token${p.g4Total ? ` · G4 ${p.g4Passed}/${p.g4Total}` : ''}</span>${next}</div>`;
+  }).join('')}</div>`;
+}
+
+/** Máy: đèn trạng thái môi trường và hạn mức. */
+function lights(v: DashboardView): string {
   const h = v.health;
   if (!h) return '';
-  const env = h.envOk === null ? '<span class="muted">chưa kiểm</span>' : h.envOk ? '<span class="ok">Đủ</span>' : `<span class="neg">Thiếu ${h.envMissing.length}</span>`;
-  const quota = h.quotaPercent === null ? '<span class="muted">chưa đặt</span>' : `<span class="${h.quotaLevel === 'over' ? 'neg' : h.quotaLevel === 'warn' ? 'warn' : 'ok'}">${Math.round(h.quotaPercent)}%</span>`;
-  return box('Máy và hạn mức', 'monitor', `<div class="kv small"><span>Môi trường</span><b>${env}</b></div><div class="kv small"><span>Hạn mức tháng</span><b>${quota}</b></div>${h.quotaPercent !== null ? `<div class="qbar"><b data-w="${Math.min(100, Math.round(h.quotaPercent))}"></b></div>` : ''}`, { body: 'tight', right: '<button type="button" class="link small" data-screen="M9">Kiểm tra</button>' });
+  const l = (ok: boolean | null, t: string) => `<span class="light8 ${ok === null ? 'idle' : ok ? 'pos' : 'warn'}"><i></i>${t}</span>`;
+  return box('Máy', 'monitor', `<div class="lights8">${l(h.envOk, h.envOk === false ? `Thiếu ${h.envMissing.length}` : 'Môi trường')}${l(h.quotaPercent === null ? null : h.quotaLevel !== 'over', h.quotaPercent === null ? 'Hạn mức chưa đặt' : `Hạn mức ${Math.round(h.quotaPercent)}%`)}</div>${h.envMissing.length ? `<p class="small muted">${h.envMissing.map(esc).join(', ')}</p>` : ''}`, { body: 'tight', right: '<button type="button" class="link small" data-screen="M9">Kiểm tra</button>' });
 }
 
 export function renderDashboard(v: DashboardView): string {
@@ -115,16 +141,17 @@ export function renderDashboard(v: DashboardView): string {
     ['Token', tokensShort(k.tokens), k.usd === null ? 'Gói Claude' : `≈ $${k.usd.toFixed(2)}`],
     ['Cần bạn', String(k.interventions), `${k.retries} vòng tự sửa`],
   ]);
-  return `<section class="dash">${head}
+  return `<section class="dash r3">${head}
 <section class="box mb">${band}</section>
 <div class="grid-side"><div class="stackv">
-${box('Cần xử lý', 'alert', issueList(v), { body: 'tight', right: `<span class="chip ${v.issues.some((i) => i.tone === 'neg') ? 'neg' : v.issues.length ? 'warn' : 'pos'}">${v.issues.length}</span>` })}
-${box('Theo dự án', 'folder', projectTable(v), { body: 'flush' })}
+<section class="glass8">${liveBox(v)}${rings(v)}</section>
+${box('Cần bạn', 'bell', asks(v), { body: 'tight', right: `<span class="chip ${v.issues.some((i) => i.tone === 'neg') ? 'neg' : v.issues.length ? 'warn' : 'pos'}">${v.issues.length}</span>` })}
+${box('Dự án', 'folder', projectTiles(v), { right: '<button type="button" class="link small" data-screen="M0">Tất cả dự án</button>' })}
 ${box('Các lần chạy', 'clock', runsTable(v), { body: 'flush', right: `<span class="small muted">${v.runs.length} lần gần nhất</span>` })}
 </div><div class="stackv">
 ${box('Kết quả lần chạy', 'target', runOutcome(v))}
 ${box('Token theo Agent', 'users', agentChart(v), { body: 'tight' })}
-${healthBox(v)}
+${lights(v)}
 </div></div>
 </section>`;
 }
