@@ -2253,3 +2253,40 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .dash.r3 .light8.pos i { background: var(--pos); box-shadow: 0 0 8px var(--pos); }
 .dash.r3 .light8.warn i { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
 @media (max-width: 620px) { .dash.r3 .glass8 { grid-template-columns: 1fr; } .dash.r3 .rings8 { flex-direction: row; flex-wrap: wrap; } }
+
+/* M12 R3 (duyệt 12/12/2026): một trang, Việc hay làm, chip nhảy, 2 cột nhóm, chỉnh tại chỗ */
+.settings.r3 .saved { color: var(--pos); display: inline-flex; align-items: center; gap: 4px; }
+.settings.r3 .sfind { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--cin, var(--vscode-input-background)); }
+.settings.r3 .sfind input { border: 0; background: none; min-width: 210px; padding: 7px 0; outline: none; }
+.settings.r3 .quick12 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 16px; background: radial-gradient(600px 200px at 10% 0%, color-mix(in srgb, var(--a2, var(--orange)) 10%, transparent), transparent 70%), var(--sheet, var(--card)); }
+.settings.r3 .eyebrow { font: 10.5px var(--vscode-editor-font-family, monospace); letter-spacing: .12em; text-transform: uppercase; color: var(--vscode-descriptionForeground); margin-right: 4px; }
+.settings.r3 .q12 { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
+.settings.r3 .q12:hover { border-color: color-mix(in srgb, var(--a2, var(--orange)) 50%, var(--border)); }
+.settings.r3 .jump12 { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; margin-bottom: 8px; background: linear-gradient(180deg, var(--vscode-editor-background) 75%, transparent); }
+.settings.r3 .jump12 .chip { cursor: pointer; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
+.settings.r3 .jump12 .chip.on { border-color: var(--a2, var(--orange)); color: var(--vscode-foreground); background: color-mix(in srgb, var(--a2, var(--orange)) 14%, var(--cin, var(--vscode-input-background))); }
+.settings.r3 .s2col { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.settings.r3 .sgroup { scroll-margin-top: 52px; display: flex; flex-direction: column; gap: 16px; }
+.settings.r3 .presets3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.settings.r3 .env-chips { margin-bottom: 8px; }
+.settings.r3 .nums2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 0 8px; }
+.settings.r3 .nums2 input { width: 90px; }
+@media (max-width: 620px) { .settings.r3 .presets3 { grid-template-columns: 1fr; } .settings.r3 .sfind input { min-width: 0; } }
+.settings.r3 .jump12 .chip { display: inline-flex; width: auto; flex: none; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 500; justify-content: center; }
+.settings.r3 .swide { margin-top: 16px; }
+.settings.r3 .hd .acts { flex-wrap: nowrap; }
+.settings.r3 .sfind input { min-width: 180px; }
+.settings.r3 nav.jump12 { flex-direction: row; align-items: center; }
+.settings.r3 .hd .acts button { white-space: nowrap; }
+
+/* M11 R3 (duyệt 12/12/2026): giao diện chiếm phần lớn màn, phong cách ở dưới, rồi yêu cầu sửa + tự kiểm */
+.m11.r3 .stage11 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 22%); gap: 20px; align-items: start; padding: 20px; border-radius: 18px; border: 1px solid var(--border); background: radial-gradient(700px 260px at 40% 0%, color-mix(in srgb, var(--a2, var(--orange)) 13%, transparent), transparent 70%), var(--raised); }
+.m11.r3 .stage11 .desk img { width: 100%; height: auto; border-radius: 12px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); display: block; }
+.m11.r3 .stage11 .phone { padding: 7px; border-radius: 28px; background: #0c0907; box-shadow: 0 20px 44px rgba(0, 0, 0, .4); }
+.m11.r3 .stage11 .phone img { width: 100%; height: auto; border-radius: 22px; display: block; }
+.m11.r3 .m11-dirs { margin-top: 16px; }
+.m11.r3 .m11-dirs .dirs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.m11.r3 .m11-grid2 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+.m11.r3 .m11-request textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 720px) { .m11.r3 .stage11, .m11.r3 .m11-grid2 { grid-template-columns: 1fr; } .m11.r3 .stage11 .phone { max-width: 240px; } }
+.m11.r3 .tabs .tab.on { background: color-mix(in srgb, var(--a2, var(--orange)) 85%, transparent); border-color: transparent; color: #1c130d; }

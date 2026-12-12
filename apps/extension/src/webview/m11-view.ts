@@ -75,16 +75,18 @@ export function renderM11(v: ProjectView | null, tab: string | null, preview: st
   const chosenName = ui.directions.find((d) => d.id === chosen)?.name ?? chosen;
   const redrawNote = redrawing ? `<p class="note" role="status">Agent UX/UI vẽ các trang theo hướng ${esc(chosenName ?? '')}. Xong thì màn này tự cập nhật để bạn duyệt; trong lúc chờ vẫn xem thử được các hướng.</p>` : '';
   const tabs = pages.map((p) => `<button type="button" class="tab${p === cur ? ' on' : ''}" data-tab="${esc(p.id)}" aria-pressed="${p === cur}">${esc(p.name || p.id)}</button>`).join('');
-  return `<div class="m11">
+  // R3 (duyệt 12/12/2026): giao diện chiếm phần lớn màn (máy tính + điện thoại xem trọn), phong cách ở dưới, rồi yêu cầu sửa và tự kiểm.
+  return `<div class="m11 r3">
 <div class="m11-head"><h2>${esc(v.name)} · Duyệt giao diện ${status}</h2>
 <div class="actions"><button type="button" data-action="ui.openBrowser">Mở bằng trình duyệt</button>${ui.chosen && !redrawing && !v.uiApproved ? '<button type="button" class="primary" data-action="ui.approve">Duyệt giao diện</button>' : ''}</div></div>
 ${redrawNote}
-<div class="m11-grid"><div class="m11-main">
 <div class="tabs" role="group" aria-label="Các trang">${tabs}</div>
-<div class="m11-shots"><div class="desk">${shot(1440)}</div><div class="phone">${shot(390)}</div></div>
-<p class="muted">Máy tính 1440 px và điện thoại 390 px. Dữ liệu mẫu theo mô hình nghiệp vụ của đề.</p>
+<div class="m11-shots stage11"><div class="desk">${shot(1440)}</div><div class="phone">${shot(390)}</div></div>
+<p class="muted small">Máy tính 1440 px và điện thoại 390 px. Dữ liệu mẫu theo mô hình nghiệp vụ của đề.</p>
+<section class="m11-dirs"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul></section>
+<div class="m11-grid2"><div class="m11-main">
 <div class="note">${esc(ui.reason)}</div>
-${confirm ? confirmBox(confirm) : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="2" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
+${confirm ? confirmBox(confirm) : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
-<aside class="m11-side"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul>${selfCheck(cur?.check)}</aside></div></div>`;
+<aside class="m11-side">${selfCheck(cur?.check)}</aside></div></div>`;
 }

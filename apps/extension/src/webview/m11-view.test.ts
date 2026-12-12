@@ -103,4 +103,12 @@ describe('Đội Agent dừng chờ M11 và khối giao diện ở M4', () => {
     expect(h).toContain('data-screen="M11"');
     expect(h).toContain('src="data:image/jpeg;base64,QQ=="');
   });
+  it('R3: ảnh máy tính và điện thoại đứng đầu, phong cách ở dưới ảnh, rồi ô yêu cầu sửa giao diện và tự kiểm', () => {
+    const h = renderM11(choosing, 'menu');
+    expect(h.indexOf('class="m11-shots stage11"')).toBeLessThan(h.indexOf('class="m11-dirs"'));
+    expect(h.indexOf('class="m11-dirs"')).toBeLessThan(h.indexOf('data-form="ui.request"'));
+    expect(h).toContain('Yêu cầu sửa giao diện<textarea name="ui-request"');
+    expect(h).not.toContain('style=');
+  });
 });
+
