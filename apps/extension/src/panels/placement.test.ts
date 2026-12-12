@@ -48,6 +48,7 @@ function deps(trusted = true) {
   const d: RouteDeps = {
     isTrusted: () => trusted,
     kb: (a, id) => { calls.push(`kb:${a}:${id ?? ''}`); },
+    exportStory: () => { calls.push('story.export'); },
     github: (a) => { calls.push(`gh:${a}`); },
     open: (s, f) => { calls.push(`open:${s}${f ? `?${f}` : ''}`); },
     openExternal: (u) => { calls.push(`ext:${u}`); },

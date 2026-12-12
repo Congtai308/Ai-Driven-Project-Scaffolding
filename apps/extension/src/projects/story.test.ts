@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readStory } from './story.js';
+import { readStory, storyReport } from './story.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -53,10 +53,41 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     // Bản 4: mốc gắn bước (cổng theo bước, build → build); phút từng bước cộng durationMs của lần chạy mới nhất có bước đó.
     expect(v.events.find((e) => e.title === 'Cổng G1 đạt')!.step).toBe('analyze');
     expect(v.events.find((e) => e.title === 'Module orders đạt G4')!.step).toBe('build');
-    expect(v.stepMinutes).toEqual({ analyze: 0, design: 5, build: 14 });
+    // Bước 0 ms (lần chạy bỏ qua bước đã xong) không ghi đè thời gian thật.
+    expect(v.stepMinutes).toEqual({ design: 5, build: 14 });
   });
 
   it('thư mục không có dự án AIPSO: null', async () => {
     expect(await readStory(dir)).toBeNull();
+  });
+});
+
+describe('storyReport (M6 Xuất báo cáo)', () => {
+  it('Markdown có số liệu, thời gian từng bước đã đo, lần chạy theo thứ tự, mốc (thoát dấu |), giả định; kết thúc bằng LF', () => {
+    const md = storyReport({
+      project: 'Cà Phê Mộc',
+      summary: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_118_785, usd: null, retries: 1, interventions: 0 },
+      events: [
+        { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'a | b\nc', tone: 'pos', runId: 'r2', needsYou: false },
+        { at: '2026-12-06T06:40:00.000Z', kind: 'pause', title: 'Tạm dừng: chờ bạn duyệt', detail: '', tone: 'warn', runId: 'r1', needsYou: true },
+      ],
+      assumptions: ['Giá: hiển thị 35.000 đ'],
+      runs: [
+        { id: 'r2', n: 2, startedAt: '2026-12-06T06:45:00.000Z', finishedAt: null, status: 'done', pauseReason: null, minutes: 16, tokens: 4_000_000 },
+        { id: 'r1', n: 1, startedAt: '2026-12-06T06:38:00.000Z', finishedAt: null, status: 'paused', pauseReason: 'review', minutes: null, tokens: 100_000 },
+      ],
+      stepMinutes: { analyze: 0, build: 14 },
+    });
+    expect(md.startsWith('# Story · Cà Phê Mộc\n')).toBe(true);
+    expect(md).toContain('- Task xong: 6/6 · 4/4 phần đạt G4');
+    expect(md).toContain('- Token: 4.118.785');
+    expect(md).toContain('- Build và chạy web: 14 phút');
+    expect(md).not.toContain('Hiểu đề (Phân tích): 0');
+    expect(md.indexOf('| 1 |')).toBeLessThan(md.indexOf('| 2 |'));
+    expect(md).toContain('| a \\| b c |');
+    expect(md).toContain('Tạm dừng: chờ bạn duyệt |  | có |');
+    expect(md).toContain('- Giá: hiển thị 35.000 đ');
+    expect(md.endsWith('\n')).toBe(true);
+    expect(md).not.toContain('\r');
   });
 });

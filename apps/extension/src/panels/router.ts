@@ -36,6 +36,8 @@ export type RouteDeps = {
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
+  /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
+  exportStory: () => void | Promise<void>;
   /** M8: xem Dashboard của một dự án (null = tất cả); chỉ đọc, không cần Workspace Trust. */
   dashboard: (id: string | null) => void | Promise<void>;
   /** M5: bật/tắt công tắc Cấu hình GitHub (ghi .aipso/input/github-options.json, cần Workspace Trust). */
@@ -145,6 +147,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'kb.import':
     case 'kb.export':
       await d.kb(msg.type.slice(3) as 'add' | 'import' | 'export');
+      return;
+    case 'story.export':
+      await d.exportStory();
       return;
     case 'kb.copy':
     case 'kb.remove':

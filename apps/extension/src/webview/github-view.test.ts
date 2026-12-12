@@ -25,14 +25,13 @@ describe('renderGithub (M5)', () => {
   it('đã đẩy: owner/tên, "Đã đẩy 10 phút trước", nhánh và commit (escape), lệnh clone; cấu hình chưa có thì tắt kèm lý do', () => {
     const h = renderGithub({ ...base, git, record: { owner: 'nhom4', name: 'quan-ca-phe-aipso', url: 'https://github.com/nhom4/quan-ca-phe-aipso', pushedAt: '2026-12-05T08:00:00.000Z', commit: '9f2e1ab', branch: 'main' }, scan: { ok: true, findings: [] } }, now);
     expect(h).toContain('nhom4/quan-ca-phe-aipso');
-    expect(h).toContain('Đã đẩy 10 phút trước');
+    expect(h).toContain('đã đẩy 10 phút trước');
     expect(h).toContain('quét bí mật sạch');
-    expect(h).toContain('Đã ghép vào main');
+    // Commit duy nhất đã đẩy rồi: nút đẩy ghi rõ không còn commit mới.
+    expect(h).toContain('Đã đẩy hết, đẩy lại');
     expect(h).toContain('chore: khung &lt;project&gt;');
     expect(h).toContain('gh repo clone nhom4/quan-ca-phe-aipso');
     expect(h).toMatch(/Repo riêng tư[\s\S]*?Luôn bật/);
-    expect(h).toContain('Story');
-    expect(h).not.toMatch(/data-ptab="story"[^>]*disabled/);
     expect(h).not.toContain('style=');
   });
 
@@ -54,18 +53,16 @@ describe('renderGithub: công tắc thật, kiểm theo nhánh, khung rõ', () =
     expect(h).not.toContain('title="Chưa có');
   });
 
-  it('bảng Nhánh: worker và kết quả G4 thật; nhánh đã ghép rồi xóa vẫn hiện; các khối có khung', () => {
+  it('đồ thị ghi kết quả G4 thật của từng nhánh (kể cả nhánh đã ghép rồi xóa); commit có kiểm tra thì kèm chip G4; các khối có khung', () => {
     const checks = [
-      { branch: 'mod/menu', part: 'menu', tasks: ['T04'], g4: true, rounds: 1, commit: 'abc1234' },
+      { branch: 'mod/menu', part: 'menu', tasks: ['T04'], g4: true, rounds: 1, commit: '9f2e1ab' },
       { branch: 'mod/orders', part: 'orders', tasks: ['T05'], g4: false, rounds: 2, commit: 'def5678' },
     ];
     const h = renderGithub({ ...base, git, checks }, now);
-    expect(h).toContain('@build');
-    expect(h).toContain('G4 đạt');
-    expect(h).toContain('G4 trượt');
-    expect(h).toContain('mod/orders');
-    expect(h).toContain('Đã ghép, đã xóa nhánh');
-    expect(h.match(/<section class="box/g)!.length).toBeGreaterThanOrEqual(5);
+    expect(h).toContain('mod/menu · G4 đạt · 1 lần làm lại');
+    expect(h).toContain('mod/orders · G4 trượt · 2 lần làm lại');
+    expect(h).toMatch(/<code class="h">9f2e1ab<\/code><span class="br5">mod\/menu<\/span>[\s\S]*?✓ G4 đạt/);
+    expect(h.match(/<section class="box/g)!.length).toBeGreaterThanOrEqual(4);
   });
 });
 
@@ -78,7 +75,7 @@ describe('renderGithub: khối Kho và Lần đẩy gần nhất (mockup v2)', (
     expect(h).toContain('name="topics"');
     expect(h).toContain('aipso-generated');
     expect(h).toContain('data-gh="config"');
-    expect(h).toContain('Chưa đẩy lần nào');
+    expect(h).toContain('Đẩy lên GitHub lần đầu');
   });
   it('đã đẩy: tên repo khóa kèm lý do; topics đã lưu hiện thành chip (escape); khối Lần đẩy gần nhất có lúc, nhánh, commit, quét', () => {
     const h = renderGithub({ ...base, git, record, options: { ...base.options, topics: ['cafe', 'react'] }, scan: { ok: true, findings: [] } }, now);
@@ -86,9 +83,7 @@ describe('renderGithub: khối Kho và Lần đẩy gần nhất (mockup v2)', (
     expect(h).toContain('Đã tạo repo, đổi tên trên GitHub');
     expect(h).toContain('value="cafe, react"');
     expect(h).toContain('<span class="chip blue">cafe</span>');
-    expect(h).toContain('Lần đẩy gần nhất');
-    expect(h).toContain('main · 9f2e1ab');
-    expect(h).toContain('0 phát hiện');
+    expect(h).toContain('<details class="kho4" open>');
   });
 });
 
@@ -136,12 +131,37 @@ describe('M5 bản 4: đồ thị nhánh, trước khi đẩy', () => {
     expect(svg).toContain('class="dot redo"');
     expect(svg).toContain('+3');
   });
-  it('không có nhánh module: không vẽ đồ thị', () => {
-    expect(gitGraph(git.branches.length ? { ...git, branches: [git.branches[0]!] } : git, [])).toBe('');
+  it('không có nhánh module: vẫn vẽ main với mỗi commit một chấm, ghi build lần lượt', () => {
+    const svg = gitGraph({ ...git, branches: [git.branches[0]!] }, []);
+    expect(svg).toMatch(/^<svg class="ggraph"/);
+    expect(svg.match(/<circle /g)).toHaveLength(3);
+    expect(svg).toContain('3 commit · build lần lượt');
+    expect(svg).not.toContain('class="lane');
   });
   it('màn chi tiết có đồ thị và thẻ Trước khi đẩy (quét bí mật, G4, riêng tư, đăng nhập)', () => {
     const h = renderGithub({ ...base, git: g2, checks, scan: { ok: true, findings: [] } }, now);
     expect(h).toContain('class="ggraph"');
     expect(h).toMatch(/Trước khi đẩy[\s\S]*?Quét bí mật[\s\S]*?sạch[\s\S]*?G4[\s\S]*?2\/2[\s\S]*?Repo riêng tư[\s\S]*?Đăng nhập GitHub/);
+  });
+});
+
+describe('M5 giống bản vẽ v4', () => {
+  const list: ProjectSummary[] = [proj(1, 'Cửa hàng hoa', null), proj(2, 'Quán Cà Phê', 'nhom4/quan-ca-phe-aipso'), proj(3, 'Thư viện', null, { ...done, scaffold: 'pending' })];
+  it('hàng nút tròn: dự án đang xem đứng đầu, đã dựng khung mới hiện, chưa đẩy ghi rõ; Tất cả dự án →', () => {
+    const h = renderGithub({ ...base, git }, now, list);
+    expect(h).toMatch(/<nav class="rsw"[^>]*><button type="button" class="rs on" aria-current="true"><i class="dot pos"[^>]*><\/i>quan-ca-phe<\/button>/);
+    expect(h).toContain('data-action="github" data-id="00000001-0000-4000-8000-000000000001"><i class="dot idle" aria-hidden="true"></i>Cửa hàng hoa · chưa đẩy');
+    expect(h).not.toContain('Thư viện');
+    expect(h).toContain('class="rs more" data-gh-home>Tất cả dự án →');
+  });
+  it('đếm commit mới so với lần đẩy: commit đã đẩy nằm sau 2 commit thì nút ghi Đẩy 2 commit mới', () => {
+    const g3 = { ...git, commits: [{ hash: 'c3', subject: 'feat: c', at: '2026-12-05T08:05:00.000Z' }, { hash: 'c2', subject: 'feat: b', at: '2026-12-05T08:04:00.000Z' }, { hash: 'c1', subject: 'chore: khung', at: '2026-12-05T08:00:00.000Z' }] };
+    const record = { owner: 'nhom4', name: 'quan-ca-phe-aipso', url: 'https://github.com/nhom4/quan-ca-phe-aipso', pushedAt: '2026-12-05T08:00:00.000Z', commit: 'c1', branch: 'main' };
+    expect(renderGithub({ ...base, git: g3, record }, now)).toContain('Đẩy 2 commit mới');
+  });
+  it('Tự động: 3 công tắc, Commit sau mỗi task luôn bật (không bấm được), liên kết Cài đặt', () => {
+    const h = renderGithub({ ...base, git }, now);
+    expect(h).toMatch(/Tự động[\s\S]*?Đẩy khi build xong[\s\S]*?Commit sau mỗi task<\/span><span class="switch on locked" role="img"[\s\S]*?Đẩy cả nhánh module/);
+    expect(h).toContain('data-screen="M12">Cài đặt › GitHub');
   });
 });

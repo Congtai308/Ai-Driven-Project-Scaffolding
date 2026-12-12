@@ -87,13 +87,11 @@ describe('renderTeam theo mockup M3', () => {
     expect(html).not.toContain('style=');
   });
 
-  it('token cả dự án theo Agent: tổng và thanh mỗi Agent ở khung chi phí, dòng Agent ghi token cả dự án', () => {
+  it('token cả dự án: chân làn Build ghi token cả dự án; bỏ khung Chi phí lần chạy (bản vẽ v4 không có)', () => {
     const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'build-module:orders': t('build', 'build', 'running') } };
     const usage = { tokensIn: 1_500_000, tokensOut: 200_000, byAgent: [{ agent: 'build', tokensIn: 1_200_000, tokensOut: 150_000, calls: 5 }, { agent: 'ux', tokensIn: 300_000, tokensOut: 50_000, calls: 3 }] };
     const html = renderTeam(s, { name: 'Quán', runMode: 'auto', usage } as unknown as Parameters<typeof renderTeam>[1]);
-    expect(html).toContain('Cả dự án (mọi lần chạy)');
-    expect(html).toContain('1,7 triệu token');
-    expect(html).toMatch(/class="agent-usage"><li>[\s\S]*Build[\s\S]*UX\/UI/);
+    expect(html).not.toContain('Chi phí lần chạy');
     expect(html).toContain('1,4 triệu token cả dự án');
     expect(html).not.toContain('style=');
   });
@@ -104,10 +102,10 @@ describe('renderTeam theo mockup M3', () => {
       recent: [{ at: '2026-12-05T07:00:00.000Z', kind: 'done', agent: 'domain', taskId: 'domain', detail: '' }],
     };
     const html = renderTeam(s);
-    expect(html).toMatch(/<ol class="ribbon"[\s\S]*?Phân tích yêu cầu[\s\S]*?G1 đạt/);
-    expect(html).toContain('@domain xong <code>domain</code>');
-    expect(html).toContain('Ngân sách còn');
-    expect(html).toContain('chưa có');
+    // Tên ngắn như bản vẽ, tên đầy đủ ở title.
+    expect(html).toMatch(/<ol class="ribbon"[\s\S]*?title="Phân tích yêu cầu">Phân tích<\/b>[\s\S]*?G1 đạt/);
+    expect(html).toContain('G4 chưa');
+    expect(html).not.toContain('Vừa xong');
     expect(html).toContain('data-action="run.pause"');
   });
 
@@ -166,17 +164,20 @@ describe('M3 Dòng chảy (bản 4)', () => {
   });
   it('làn: Agent xong gọn có ✓; làn Build là thẻ từng phần', () => {
     const html = renderTeam(building);
-    expect(html).toMatch(/<section class="lane[^"]*"[\s\S]*?<li class="agent done" data-agent="spec">[\s\S]*?✓/);
+    expect(html).toMatch(/<section class="lane[^"]*"[\s\S]*?<li class="agent done" data-agent="spec"[^>]*>[\s\S]*?✓/);
     expect(html).toMatch(/<li class="part live fx-breath[^"]*"[^>]*>[\s\S]*?orders/);
     expect(html).toMatch(/<li class="part done"[^>]*>[\s\S]*?Nền tảng/);
     expect(html).toMatch(/<li class="part wait"[^>]*>[\s\S]*?reports/);
   });
   it('bảng soi: việc đang chạy, thoát HTML trong ghi chú, con trỏ nhấp nháy', () => {
     const html = renderTeam(building);
-    expect(html).toMatch(/class="box inspector"[\s\S]*?build-module:orders[\s\S]*?sửa &lt;b&gt;orders&lt;\/b&gt;\.service\.ts/);
+    // Phần build: bảng soi ghi tên module và @build (bản vẽ v4), không ghi mã việc.
+    expect(html).toMatch(/class="box inspector"[\s\S]*?<b>orders<\/b>[\s\S]*?@build[\s\S]*?sửa &lt;b&gt;orders&lt;\/b&gt;\.service\.ts/);
     expect(html).toContain('fx-caret');
+    expect(html).toContain('class="glow fx-ring"');
     const idle = renderTeam({ ...building, tasks: { ...building.tasks, 'build-module:orders': t('build', 'build', 'done') } });
-    expect(idle).toMatch(/class="box inspector"[\s\S]*?build-module:orders/);
+    expect(idle).toMatch(/class="box inspector"[\s\S]*?<b>orders<\/b>/);
+    expect(idle).not.toContain('class="glow');
   });
   it('dock: thời gian còn lại chỉ khi có phần build xong; đồ thị cần ≥ 3 điểm', () => {
     expect(renderTeam(building, null, [10, 20, 30])).toMatch(/class="dock"[\s\S]*?xong sau[\s\S]*?<polyline/);
@@ -207,5 +208,34 @@ describe('M3 giống bản vẽ v4: chưa chạy đồng bộ Dòng chảy', () 
     const html = renderTeam({ ...emptySnapshot(), status: 'running', startedAt: '2026-12-11T10:00:00.000Z', tokensIn: 1000, tokensOut: 200, tasks: { propose: t1 } });
     expect(html).toMatch(/<div class="meta4">[\s\S]*?token[\s\S]*?0\/1[\s\S]*?task/);
     expect(html).toContain('<section class="flowlanes">');
+  });
+});
+
+describe('M3 giống bản vẽ v4', () => {
+  const t = (agent: string, step: string, state: string, more: Record<string, unknown> = {}) => ({ agent, step, state, attempt: 1, level: 'L0', durationMs: 60_000, tokensIn: 100, tokensOut: 10, calls: 1, cacheHits: 0, ...more }) as never;
+  const s: TeamSnapshot = {
+    ...emptySnapshot(), status: 'running', gates: { G1: true, G2: true, G3: true }, steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' },
+    tasks: { 'build-foundation': t('build', 'build', 'done'), 'build-module:orders': t('build', 'build', 'running'), 'build-module:reports': t('build', 'build', 'waiting'), 'build-integration': t('build', 'build', 'waiting') },
+  };
+  const part = (p: string, tasks: string[], commit: string) => ({ part: p, tasks, commit, rounds: 0, g4: { passed: true }, mode: 'parallel', branch: null, reverted: [], assumptions: [], tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, freshSessions: 0 });
+  const view = { name: 'Quán', runMode: 'auto', scaffold: {}, review: { score: 94.4, byCriterion: {}, findings: [], issues: [], ticketsOpened: 0 }, options: { runMode: 'auto', workers: 3, buildAfterScaffold: false }, build: { request: { mode: 'parallel' }, workers: 3, parts: [part('_foundation', ['T01', 'T02', 'T03'], 'b1d276c9'), part('orders', ['T05'], '89356b4a')] } } as unknown as Parameters<typeof renderTeam>[1];
+  it('nhãn Đang build · 3 worker có chấm nhịp; G1 ghi điểm, G4 ghi số phần xong; nút thư mục; không còn Chạy thử khi đã có lần chạy', () => {
+    const html = renderTeam(s, view);
+    expect(html).toContain('<span class="livep"><i class="fx-pulse" aria-hidden="true"></i>Đang build · 3 worker</span>');
+    expect(html).toContain('>G1 94<');
+    expect(html).toContain('>G4 1/4<');
+    expect(html).toContain('data-action="result.folder"');
+    expect(html).not.toContain('data-action="run.demo"');
+  });
+  it('thẻ phần build ghi mã task, phần xong ghi G4 đạt và commit; bảng soi ghi @build · mã task · worktree riêng', () => {
+    const html = renderTeam(s, view);
+    expect(html).toMatch(/data-part="build-foundation">[\s\S]*?T01–T03[\s\S]*?✓ G4 đạt · b1d276c</);
+    expect(html).toMatch(/class="box inspector"[\s\S]*?<b>orders<\/b><div class="small muted">@build · T05 · worktree riêng/);
+  });
+  it('dock: phím Space khi đang chạy; Mở web sáng khi build xong, tắt kèm lý do khi chưa', () => {
+    expect(renderTeam(s, view)).toMatch(/<kbd>Space<\/kbd>[\s\S]*?disabled title="Sáng lên khi build xong"[^>]*>[\s\S]*?Mở web/);
+    const done = renderTeam({ ...s, status: 'done', steps: { ...s.steps, build: 'done' } }, view);
+    expect(done).toContain('data-action="build.openWebsite"');
+    expect(done).not.toContain('<kbd>Space</kbd>');
   });
 });

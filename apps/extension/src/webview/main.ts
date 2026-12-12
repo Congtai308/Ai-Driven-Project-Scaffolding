@@ -286,6 +286,13 @@ function newProjectView(): HTMLElement {
     }
   });
   skillEvents(box, form);
+  // Ctrl+Enter (Cmd+Enter trên mac) ở bất kỳ ô nào = bấm "Đề xuất chức năng".
+  form.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      form.querySelector<HTMLButtonElement>('button[data-action="m1.create"]')?.click();
+    }
+  });
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -297,6 +304,13 @@ function newProjectView(): HTMLElement {
     if (a === 'm1.sample') {
       draft = { ...draft, ...SAMPLE };
       screen('M1');
+    } else if (a === 'm1.workers') {
+      // Nút −/+ cạnh số worker: đổi tại chỗ trong khoảng 1–6, không vẽ lại cả màn.
+      const input = form.querySelector<HTMLInputElement>('input[name="workers"]')!;
+      const n = Math.min(6, Math.max(1, (Number(input.value) || 3) + Number(b.dataset.step ?? 0)));
+      input.value = String(n);
+      draft = { ...draft, workers: String(n) };
+      form.querySelectorAll<HTMLButtonElement>('button[data-action="m1.workers"]').forEach((x) => { x.disabled = Number(x.dataset.step) < 0 ? n <= 1 : n >= 6; });
     } else if (a === 'm1.create') {
       // Chữ đang gõ dở trong ô skill (chưa Enter) cũng tính là một ý.
       const pending = box.querySelector<HTMLInputElement>('[data-skill-input]')?.value ?? '';
@@ -313,6 +327,7 @@ function storyView(): HTMLElement {
   if (!story) return loading('Đang dựng dòng thời gian…');
   const box = el('section', { class: 'm6-box' });
   box.innerHTML = renderStory(story.view, storyFilter, storyQuery);
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLButtonElement>('button[data-filter]');
@@ -323,6 +338,14 @@ function storyView(): HTMLElement {
     }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    if (t.closest('button[data-action="story.export"]')) return post({ type: 'story.export' });
+    // "+n xem tất cả": hiện mọi giả định tại chỗ (không vẽ lại màn).
+    const more = t.closest<HTMLButtonElement>('button[data-action="story.decisions"]');
+    if (more) {
+      more.closest('.dchips')?.classList.add('all');
+      more.remove();
+      return;
+    }
     // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
     if (t.closest('button[data-action="story.replay"]')) {
       const items = Array.from(box.querySelectorAll<HTMLElement>('.chp .mo'));
@@ -462,6 +485,7 @@ function teamView(): HTMLElement {
   const box = el('section', { class: 'team-box' });
   // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
   box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -469,11 +493,22 @@ function teamView(): HTMLElement {
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (!b || b.disabled) return;
     if (b.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
+    else if (b.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else vscode.postMessage({ type: b.dataset.action });
   });
   return box;
 }
+
+/** M3: phím Space (khi không gõ trong ô nhập) = Tạm dừng lúc đội Agent đang chạy (bản vẽ v4: dock ghi "Space tạm dừng"). */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running') return;
+  const t = e.target as HTMLElement;
+  if (t.closest('input, textarea, select, button, [contenteditable="true"], summary, a')) return;
+  e.preventDefault();
+  post({ type: 'run.pause' });
+});
 
 /* M2 Chức năng & hỏi lại */
 /** Bộ lọc module của bảng chức năng M2 (chỉ trong webview). */
@@ -618,12 +653,19 @@ function ghView(): HTMLElement {
     return box;
   }
   if (!gh) return loading('Đang đọc git của khung…');
-  box.innerHTML = renderGithub(gh, new Date());
+  box.innerHTML = renderGithub(gh, new Date(), projects ?? []);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('button[data-gh-home]')) {
       ghHome = true;
       screen('M5');
+      return;
+    }
+    // Nút tròn chọn repo: mở M5 của dự án khác.
+    const p = t.closest<HTMLButtonElement>('button[data-action="github"]');
+    if (p?.dataset.id) {
+      gh = null;
+      post({ type: 'projects.action', id: p.dataset.id, action: 'github' });
       return;
     }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
@@ -785,7 +827,7 @@ function screen(id: string): void {
     return;
   }
   if (id === 'M1') {
-    app.replaceChildren(head, newProjectView());
+    app.replaceChildren(newProjectView());
     return;
   }
   if (id === 'M2') {

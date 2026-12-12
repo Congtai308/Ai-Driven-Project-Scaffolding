@@ -1,5 +1,6 @@
 // Thẻ skill ở M1 (S2-24): mỗi skill một biểu tượng vẽ sẵn trên ô màu, cùng kiểu avatar Agent.
 // Ý người dùng gõ tự do được khớp theo từ khóa; không khớp thì dùng biểu tượng mảnh ghép.
+import { mediaUrl } from './art.js';
 import { esc } from './team-view.js';
 
 type Art = { hue: string; tint: string; path: string };
@@ -32,9 +33,15 @@ const MATCH: [RegExp, string][] = [
 ];
 export const artOf = (name: string) => MATCH.find(([re]) => re.test(name))?.[1] ?? 'puzzle';
 
-/** Ô biểu tượng của skill (20 hoặc 28 px), như avatar Agent. */
-export function skillIcon(name: string, size: 20 | 28 = 28): string {
-  const a = ART[artOf(name)]!;
+/** Biểu tượng có ảnh pixel-art vẽ sẵn (media/skills/<loại>.webp, 128px); loại khác vẽ bằng SVG. */
+const PIXEL = new Set(['db', 'shield', 'test', 'palette', 'gauge', 'card', 'mail', 'search']);
+
+/** Ô biểu tượng của skill (20, 28 hoặc 36 px), như avatar Agent. Có data-media thì dùng ảnh pixel-art. */
+export function skillIcon(name: string, size: 20 | 28 | 36 = 28): string {
+  const kind = artOf(name);
+  const src = PIXEL.has(kind) ? mediaUrl(`skills/${kind}.webp`) : null;
+  if (src) return `<span class="sk-ic sk-${size} px" aria-hidden="true"><img src="${src}" alt="" width="${size}" height="${size}" loading="lazy" decoding="async"></span>`;
+  const a = ART[kind]!;
   const inner = Math.round(size * 0.64);
   return `<span class="sk-ic sk-${size}" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="${size / 2 - 2}" fill="${a.tint}"/><g transform="translate(${(size - inner) / 2} ${(size - inner) / 2}) scale(${inner / 24})" fill="none" stroke="${a.hue}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${a.path}</g></svg></span>`;
 }
@@ -58,7 +65,7 @@ const ID = /^([\w.-]+\/[\w.-]+)@([\w.-]+)$/;
 export const skillTag = (wish: string) => {
   const m = ID.exec(wish);
   const name = m ? m[2]! : wish;
-  return `<span class="sk-tag"${m ? ` title="${esc(wish)}"` : ''}>${skillIcon(name, 20)}<span class="sk-name">${esc(name)}${m ? ` <span class="muted small">${esc(m[1]!)}</span>` : ''}</span><button type="button" class="sk-del" data-skill-del="${esc(wish)}" aria-label="Bỏ skill ${esc(name)}">×</button></span>`;
+  return `<span class="sk-tag"${m ? ` title="${esc(wish)}"` : ''}>${skillIcon(name, 28)}<span class="sk-name">${esc(name)}${m ? ` <span class="muted small">${esc(m[1]!)}</span>` : ''}</span><button type="button" class="sk-del" data-skill-del="${esc(wish)}" aria-label="Bỏ skill ${esc(name)}">×</button></span>`;
 };
 
 /** Trạng thái ô tìm: chữ đang gõ, kết quả skills.sh (null = chưa có), đang tìm, lỗi. Kiểu khớp SkillCandidate của contracts. */
@@ -105,9 +112,9 @@ export function renderSkillPicker(wishes: string[], err = '', search: SkillSearc
   const shown = SKILL_PRESETS.filter(([name, sub]) => !f || fold(`${name} ${sub}`).includes(f));
   const presets = shown.map(([name, sub]) => {
     const on = chosen.has(name);
-    return `<button type="button" class="sk-card${on ? ' on' : ''}" data-skill-add="${esc(name)}" aria-pressed="${on}">${skillIcon(name)}<span class="sk-txt"><b>${esc(name)}</b><span class="small muted">${on ? 'Đã thêm' : esc(sub)}</span></span></button>`;
+    return `<button type="button" class="sk-card${on ? ' on' : ''}" data-skill-add="${esc(name)}" aria-pressed="${on}">${skillIcon(name, 36)}<span class="sk-txt"><b>${esc(name)}</b><span class="small muted">${on ? 'Đã thêm' : esc(sub)}</span></span></button>`;
   }).join('');
-  return `<fieldset class="skill-pick" data-skill-pick><legend>Skill thêm cho khung <span class="muted">· không bắt buộc</span> <span class="info" tabindex="0" role="note" title="Gõ để tìm trên skills.sh hoặc bấm thẻ có sẵn. Skill cài vào .claude/skills/ của khung khi dựng khung. Không có mạng thì khung vẫn dùng bộ skill có sẵn.">i</span></legend>
+  return `<fieldset class="skill-pick" data-skill-pick><legend>Skill thêm cho khung <span class="opt-chip">Tùy chọn</span> <span class="info" tabindex="0" role="note" title="Không bắt buộc. Gõ để tìm trên skills.sh hoặc bấm thẻ có sẵn. Skill cài vào .claude/skills/ của khung khi dựng khung. Không có mạng thì khung vẫn dùng bộ skill có sẵn.">i</span></legend>
 <div class="sk-box">${wishes.map(skillTag).join('')}<input class="sk-input" data-skill-input maxlength="80" value="${esc(search.query)}" aria-label="Tìm hoặc thêm skill" placeholder="${wishes.length ? 'Tìm thêm…' : 'Gõ để tìm skill trên skills.sh'}" autocomplete="off"></div>${err}
 ${renderResults(wishes, search)}
 ${presets ? `<div class="sk-presets">${presets}</div>` : ''}</fieldset>`;

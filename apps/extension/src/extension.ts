@@ -1,11 +1,11 @@
 import { fork, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, statfs } from 'node:fs/promises';
+import { readdir, readFile, statfs, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
 import { resolveInside } from './projects/files.js';
-import { readStory } from './projects/story.js';
+import { readStory, storyReport } from './projects/story.js';
 import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
@@ -138,6 +138,7 @@ export function activate(context: vscode.ExtensionContext): void {
         } else await runProject(dir, { stay: true });
       }),
       kb: (action, id, system) => kbAction(action, id, system),
+      exportStory: () => exportStory(),
       github: (action) => githubAction(action),
       openResult: (target) => withActive(async (dir) => {
         // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
@@ -402,6 +403,19 @@ export function activate(context: vscode.ExtensionContext): void {
       if (e instanceof KnowledgeError) await kbState(id ?? null, e.message);
       else throw e;
     }
+  };
+  /** M6 Xuất báo cáo: Story của dự án đang xem thành file Markdown, người dùng chọn chỗ lưu (mặc định thư mục dự án). */
+  const exportStory = async () => {
+    const dir = activeDir;
+    const v = dir ? await readStory(dir) : null;
+    if (!dir || !v) {
+      void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án nào để xuất Story.');
+      return;
+    }
+    const f = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(join(dir, 'STORY.md')), filters: { Markdown: ['md'] }, saveLabel: 'Xuất báo cáo' });
+    if (!f) return;
+    await writeFile(f.fsPath, storyReport(v), 'utf8');
+    void vscode.window.showInformationMessage(`AIPSO: đã xuất Story ra ${f.fsPath}.`);
   };
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;

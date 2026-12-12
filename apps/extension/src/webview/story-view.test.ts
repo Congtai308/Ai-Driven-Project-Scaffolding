@@ -1,6 +1,6 @@
 import type { StoryView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { renderStory } from './story-view.js';
+import { renderStory, stepSpans } from './story-view.js';
 
 const kpi = { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_100_000, usd: null, retries: 1, interventions: 0 };
 const v: StoryView = {
@@ -25,18 +25,19 @@ describe('renderStory (M6)', () => {
 
   it('dòng thời gian, bộ lọc, tóm tắt, giả định (5 dòng + còn lại); thoát HTML; không style inline', () => {
     const html = renderStory(v, 'all');
-    expect(html).toContain('Story của Cà Phê &lt;Mộc&gt;');
+    expect(html).toContain('Story · Cà Phê &lt;Mộc&gt;');
     expect(html).toContain('Tích hợp đạt G4');
     expect(html.match(/class="se"/g)).toHaveLength(3);
     // Mỗi lần chạy một thẻ, mới nhất trước; tạm dừng chờ duyệt có nhãn "Cần bạn" và vào danh sách Lần cần bạn.
     expect(html.indexOf('Lần chạy 2')).toBeLessThan(html.indexOf('Lần chạy 1'));
     expect(html).toContain('Chờ bạn duyệt');
     expect(html).toContain('<span class="chip warn">Cần bạn</span>');
-    expect(html).toContain('D-01');
     expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain('Giả định &lt;1&gt;');
-    expect(html).not.toContain('Giả định &lt;6&gt;');
-    expect(html).toContain('và 2 giả định khác');
+    // Agent tự quyết thành chip: 5 chip hiện, 2 chip ẩn sau nút "+2 xem tất cả".
+    expect(html).toContain('<span class="dchip" title="Giả định &lt;1&gt;">Giả định &lt;1&gt;</span>');
+    expect(html).toContain('<span class="dchip x" title="Giả định &lt;6&gt;">');
+    expect(html).toContain('data-action="story.decisions">+2 xem tất cả</button>');
+    expect(html).toContain('DECISIONS.md · 7 giả định');
     expect(html).not.toContain('style=');
   });
 
@@ -51,9 +52,31 @@ describe('renderStory (M6)', () => {
   });
 });
 
-describe('renderStory: thanh tab dự án', () => {
-  it('có tab Story đang mở', () => {
-    expect(renderStory(v, 'all')).toMatch(/data-ptab="story" class="on"/);
+describe('M6 giống bản vẽ v4', () => {
+  it('nút Phát lại và Xuất báo cáo; chi tiết lần chạy gập lại, đang lọc thì mở', () => {
+    const html = renderStory(v, 'all');
+    expect(html).toContain('data-action="story.export"');
+    expect(html).toMatch(/<details class="story-more">[\s\S]*?Chi tiết từng lần chạy/);
+    expect(renderStory(v, 'build')).toContain('<details class="story-more" open>');
+  });
+  it('chương cuối có mốc nổi viền; chân chương có ảnh Agent; mốc trùng chỉ hiện một lần', () => {
+    const dup: StoryView = { ...v, events: [...v.events, { ...v.events[1]!, at: '2026-12-06T06:51:00.000Z' }] };
+    const html = renderStory(dup, 'all');
+    expect(html).toMatch(/<article class="chp cur" data-step="build">/);
+    const chaps = html.slice(html.indexOf('<div class="ch4">'), html.indexOf('Agent tự quyết thay bạn'));
+    expect(chaps.match(/Cổng G3 đạt/g)).toHaveLength(1);
+    expect(html).toMatch(/data-step="build">[\s\S]*?class="stack">[\s\S]*?av av-20/);
+  });
+  it('chưa đo thời gian từng bước: ước theo mốc của lần chạy gần nhất có từ 2 bước, ghi rõ là ước', () => {
+    const ev: StoryView = { ...v, stepMinutes: { analyze: 0, design: 0 }, events: [
+      { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'T06', tone: 'pos', runId: 'r2', needsYou: false, step: 'build' },
+      { at: '2026-12-06T06:50:00.000Z', kind: 'gate', title: 'Cổng G3 đạt', detail: 'Dựng khung project', tone: 'pos', runId: 'r2', needsYou: false, step: 'scaffold' },
+    ] };
+    expect(stepSpans(ev)).toEqual({ minutes: { scaffold: 10, build: 1 }, from: 'events' });
+    const html = renderStory(ev, 'all');
+    expect(html).toContain('ước theo mốc của lần chạy gần nhất');
+    expect(html).toMatch(/<b class="big">16<\/b>/);
+    expect(html).toContain('web chạy');
   });
 });
 

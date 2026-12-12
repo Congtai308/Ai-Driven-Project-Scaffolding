@@ -51,16 +51,16 @@ const STYLES: [NewProjectDraft['uiStyle'], string, string][] = [
   ['toi-gian', 'Tối giản', 'Nền tối, xanh ngọc · Inter'],
 ];
 
-/** Khung xem thu nhỏ của website: thanh đầu trang, tiêu đề, 2 dòng chữ, thẻ và nút chính theo màu preset. */
-const preview = (id: string) =>
-  `<span class="pv pv-${id}" aria-hidden="true"><span class="pv-bar"><i></i><i></i><i></i></span><span class="pv-body"><span class="pv-h"></span><span class="pv-l"></span><span class="pv-l s"></span><span class="pv-row"><span class="pv-card"></span><span class="pv-card"></span></span><span class="pv-btn"></span></span></span>`;
-
 /** Ý skill trong bản nháp (mỗi dòng một ý). */
 export const wishList = (d: NewProjectDraft) => d.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
 type Optional = 'accept' | 'critic' | 'ux';
 /** Thẻ Agent ở M1, xếp theo bước như M3. opt = Agent tắt được; còn lại luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
 /** Agent luôn chạy nhưng chỉ khi có điều kiện; còn lại ghi "Luôn chạy". */
 const WHEN: Partial<Record<LlmAgent, string>> = { extract: 'Khi có tài liệu', fix: 'Khi G3 trượt', build: 'Khi bạn bấm' };
+/** Chữ ngắn trên khóa xanh của thẻ (bản vẽ v4). */
+const WHEN_SHORT: Partial<Record<LlmAgent, string>> = { extract: 'có tài liệu', fix: 'G3 trượt', build: 'khi bấm' };
+/** Tên ngắn trên thẻ Agent ở M1 (bản vẽ v4); tên đầy đủ ở M3. */
+const SHORT_NAME: Partial<Record<LlmAgent, string>> = { domain: 'Nghiệp vụ', accept: 'Tiêu chí', design: 'Thiết kế' };
 const CODE_AGENTS = ['orchestrator', 'scaffold', 'validator'];
 const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
   ['Phân tích', [
@@ -87,6 +87,28 @@ export function emptyDraft(s: NewProjectState): NewProjectDraft {
   };
 }
 
+/**
+ * Ước lượng thô thời gian và token tới khung project chạy được (phút, nghìn token) cho đề cỡ nhỏ.
+ * Spec, Nghiệp vụ, Thiết kế, UX/UI và Build lấy từ lần chạy thật đề Cà Phê Mộc (06/12/2026, .aipso/runs/*\/calls.jsonl);
+ * các Agent còn lại cùng cỡ với Agent gần nhất. Sửa khung chỉ chạy khi G3 trượt nên không tính.
+ */
+const EST: Partial<Record<LlmAgent, [number, number]>> = {
+  extract: [1, 40], spec: [2, 51], domain: [0.5, 32], accept: [1.5, 60], critic: [1.5, 60], arch: [2, 80], design: [4, 134], ux: [20, 982], build: [14, 4100],
+};
+/** Dựng khung + G3 (chạy bằng code, không tốn token AI). */
+const SCAFFOLD_MIN = 2;
+export function estimate(d: NewProjectDraft): { minutes: number; tokens: number; uxMinutes: number; uxTokens: number } {
+  const on = (a: LlmAgent) => (a === 'accept' || a === 'critic' || a === 'ux' ? d.agents[a] : a === 'extract' ? d.sourceKind === 'docs' : a === 'build' ? d.buildAfterScaffold : a !== 'fix');
+  let minutes = SCAFFOLD_MIN;
+  let tokens = 0;
+  for (const [a, [m, t]] of Object.entries(EST) as [LlmAgent, [number, number]][]) if (on(a)) { minutes += m; tokens += t * 1000; }
+  return { minutes: Math.round(minutes), tokens, uxMinutes: EST.ux![0], uxTokens: EST.ux![1] * 1000 };
+}
+/** 982000 → "1"; 900000 → "0,9" (triệu, một chữ số lẻ). */
+const mil = (n: number) => (Math.round(n / 100_000) / 10).toLocaleString('vi-VN');
+
+/** Tên model ngắn trong ô chọn (bản vẽ: haiku-5-5); giá trị gửi đi vẫn là model ID đầy đủ. */
+const short = (m: string) => m.replace(/^claude-/, '');
 const checked = (b: boolean) => (b ? ' checked' : '');
 function field(s: NewProjectState, key: string): { attrs: string; msg: string } {
   const err = s.errors[key];
@@ -94,6 +116,11 @@ function field(s: NewProjectState, key: string): { attrs: string; msg: string } 
     ? { attrs: ` aria-invalid="true" aria-describedby="err-${key.replace('.', '-')}"`, msg: `<span class="field-error" id="err-${key.replace('.', '-')}">${esc(err)}</span>` }
     : { attrs: '', msg: '' };
 }
+/** Nhóm nút chọn một (radio thật, vẽ thành thanh phân đoạn như bản vẽ). */
+const seg = (name: string, label: string, cur: string, items: [string, string][]) =>
+  `<div class="seg4" role="radiogroup" aria-label="${esc(label)}">${items.map(([v, t]) => `<label class="${cur === v ? 'on' : ''}"><input type="radio" name="${name}" value="${v}"${checked(cur === v)}><span>${t}</span></label>`).join('')}</div>`;
+/** Công tắc: checkbox thật, vẽ thành nút gạt. */
+const toggle = (name: string, label: string, on: boolean) => `<span class="ac-toggle"><input type="checkbox" role="switch" name="${name}" aria-label="${esc(label)}"${checked(on)}></span>`;
 
 export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string {
   const name = field(s, 'name');
@@ -109,77 +136,94 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     s.dirHasProject ? '<p class="note" role="status">Thư mục này đã có dự án AIPSO. Bấm "Đề xuất chức năng" sẽ mở dự án đó thay vì tạo mới.</p>' : '',
   ].join('');
   const docsList = s.docs.length ? `<ul class="files">${s.docs.map((p) => `<li>${esc(p.split(/[\\/]/).pop() ?? p)}</li>`).join('')}</ul><button type="button" class="link" data-action="m1.clearDocs">Bỏ chọn</button>` : '';
+
+  // Thẻ 2: gói model (rồng), chú thích 3 loại Agent, lưới Agent theo bước, dòng Agent chạy bằng code.
   const presets = PRESETS.map((p) => {
     const on = d.preset === p.id;
     const src = mediaUrl(`dragons/${p.model.toLowerCase()}.webp`);
     const art = src ? `<span class="drg-art"><img src="${src}" alt="" width="640" height="360"></span>` : '';
-    return `<label class="drg-card ${p.tone}${on ? ' on' : ''}"><input type="radio" name="preset" value="${p.id}"${checked(on)}>${art}`
-      + `<span class="drg-top"><b>${p.label}</b><span class="drg-chip">${p.model}</span>${p.pick ? '<span class="drg-pick">Đề xuất</span>' : ''}</span>`
-      + `<span class="drg-name">${p.dragon}</span><span class="drg-joke">“${p.joke}”</span><span class="muted">${p.hint}</span>`
-      + `${art ? '<span class="drg-dot" aria-hidden="true"></span>' : ''}</label>`;
+    const models = p.id === 'balanced' ? 'Sonnet · Opus' : p.model;
+    return `<label class="drg-card ${p.tone}${on ? ' on' : ''}" title="${esc(`${p.dragon}: “${p.joke}” ${p.hint}`)}"><input type="radio" name="preset" value="${p.id}"${checked(on)}>${art}`
+      + `<span class="drg-top"><b>${p.label}</b><span class="drg-chip">${models}</span></span><span class="sr-only">${p.dragon}. ${p.hint}</span></label>`;
   }).join('');
   const card = ([a, what, opt]: [LlmAgent, string, Optional?]) => {
     const f = field(s, `models.${a}`);
-    const opts = s.modelIds.map((m) => `<option value="${esc(m)}"${d.models[a] === m ? ' selected' : ''}>${esc(m)}</option>`).join('');
-    const unknown = s.modelIds.includes(d.models[a]) ? '' : `<option value="${esc(d.models[a])}" selected>${esc(d.models[a])}</option>`;
-    const nm = AGENT_NAME[a] ?? a;
+    const opts = s.modelIds.map((m) => `<option value="${esc(m)}"${d.models[a] === m ? ' selected' : ''}>${esc(short(m))}</option>`).join('');
+    const unknown = s.modelIds.includes(d.models[a]) ? '' : `<option value="${esc(d.models[a])}" selected>${esc(short(d.models[a]))}</option>`;
+    const nm = SHORT_NAME[a] ?? AGENT_NAME[a] ?? a;
     const on = opt ? d.agents[opt] : true;
     const state = opt
-      ? `<label class="ac-toggle"><input type="checkbox" role="switch" name="agent.${opt}" aria-label="Bật Agent ${esc(nm)}"${checked(on)}><span class="small">${on ? 'Đang bật' : 'Đang tắt'}</span></label>`
-      : `<span class="chip ok small lk">${icon('lock')}${WHEN[a] ?? 'Luôn chạy'}</span>`;
-    return `<li class="agent-card${opt ? ' opt' : ''}${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-body"><div class="ac-head"><b title="${esc(nm)}">${esc(nm)}</b>${opt ? '<span class="opt-tag">Tự chọn</span>' : ''}${state}</div><p class="muted small" title="${esc(what)}">${esc(what)}</p>
-<label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</div></li>`;
+      ? `<span class="opt-tag">Tự chọn</span><span class="sp"></span>${toggle(`agent.${opt}`, `Bật Agent ${nm}`, on)}<span class="sr-only">${on ? 'Đang bật' : 'Đang tắt'}</span>`
+      : `<span class="sp"></span><span class="lk" title="${esc(WHEN[a] ?? 'Luôn chạy')}">${icon('lock')}${esc(WHEN_SHORT[a] ?? 'Luôn')}</span><span class="sr-only">${esc(WHEN[a] ?? 'Luôn chạy')}</span>`;
+    return `<li class="agent-card${opt ? ' opt' : ''}${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-head"><b title="${esc(what)}">${esc(nm)}</b>${state}</div>`
+      + `<label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</li>`;
   };
   const all = GROUPS.flatMap(([, list]) => list);
   const optOn = all.filter(([, , o]) => o && d.agents[o]).length;
   const optTotal = all.filter(([, , o]) => o).length;
   const always = all.length - optTotal;
-  const legend = `<div class="agent-legend"><span class="l1">${icon('lock')}Luôn chạy <b>${always}</b></span><span class="l2">Tự chọn thêm <b>${optOn}/${optTotal}</b> đang bật</span><span class="l3">${icon('cpu')}Chạy bằng code <b>${CODE_AGENTS.length}</b> · không tốn token</span></div>`;
-  const codeRow = `<div class="code-agents"><span class="stack">${CODE_AGENTS.map((a) => avatar(a, 24)).join('')}</span><span class="small muted">Agent tổng · Scaffold · Validator chạy bằng code, luôn chạy, không cần model</span></div>`;
-  const team = legend + GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}</h3><ul class="agent-cards">${list.map(card).join('')}</ul></div>`).join('') + codeRow;
-  const active = all.filter(([, , o]) => !o || d.agents[o]).map(([a]) => a);
-  const skills = wishList(d);
-  const summary = `<div class="sum-team"><span class="l">Đội chạy lần này</span><span class="stack">${active.slice(0, 8).map((a) => avatar(a, 24)).join('')}</span><b>${active.length} / ${all.length} Agent AI</b></div>
-<div class="sum-skills" data-sum-skills><span class="l">Skill thêm</span><span class="v">${skills.length ? skills.map(esc).join(' · ') : 'Chưa chọn'}</span></div>`;
-  const styles = STYLES.map(([id, label, hint]) => `<label class="style-card${d.uiStyle === id ? ' on' : ''}">${preview(id)}<span class="st-name"><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}> <b>${label}</b></span><span class="muted small">${hint}</span></label>`).join('');
-  // Loại hệ thống từ Bộ tri thức (có sẵn + của tôi, M10); extension chưa gửi thì dùng danh sách mặc định.
+  const legend = `<div class="agent-legend"><span class="l1">${icon('lock')}Luôn chạy <b>${always}</b></span><span class="l2"><span class="mini-tgl${optOn ? '' : ' off'}" aria-hidden="true"></span>Tự chọn thêm <b>${optOn}/${optTotal}</b> đang bật</span></div>`;
+  const codeRow = `<div class="code-agents"><span class="stack">${CODE_AGENTS.map((a) => avatar(a, 24)).join('')}</span><span>Agent tổng · Scaffold · Validator chạy bằng code, luôn chạy, không cần model</span></div>`;
+  const uxOff = d.agents.ux ? '' : '<p class="ac-note">Tắt UX/UI: khung dùng phong cách đã chọn, bỏ bước duyệt M11.</p>';
+  const team = legend + `<div class="ac-groups">${GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}<span>${list.length}</span></h3><ul class="agent-cards">${list.map(card).join('')}</ul>${g === 'Thiết kế' ? uxOff : ''}</div>`).join('')}</div>` + codeRow;
+
+  // Thẻ 1: đề tài, nguồn, mô tả, skill.
   const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));
-  const opt = (x: { name: string; features: number }) => `<option value="${esc(x.name)}"${d.system === x.name ? ' selected' : ''}>${esc(x.name)}${x.features ? ` (${x.features} chức năng)` : ''}</option>`;
+  const opt = (x: { name: string; features: number }) => `<option value="${esc(x.name)}"${d.system === x.name ? ' selected' : ''}>${esc(x.name)}${x.features ? ` · ${x.features} CN` : ''}</option>`;
   const mineList = list.filter((x) => x.mine);
   const systems = `<optgroup label="Có sẵn">${list.filter((x) => !x.mine).map(opt).join('')}</optgroup>${mineList.length ? `<optgroup label="Của tôi">${mineList.map(opt).join('')}</optgroup>` : ''}`;
+  const source = d.sourceKind === 'docs'
+    ? `<button type="button" data-action="m1.pickDocs">${icon('file')}Chọn tài liệu…</button><span class="muted small">SRS, PRD, user stories (Word, PDF, Markdown)</span>${docsList}${docsErr.msg}<select name="system" hidden>${systems}</select>`
+    : `<label class="sel4"><span class="sr-only">Loại hệ thống</span><select name="system">${systems}</select></label><button type="button" class="link" data-screen="M10">Quản lý bộ tri thức</button>`;
+  const card1 = `<section class="card4"><h2 class="ch4"><span class="n">1</span>Đề tài</h2>
+<div class="r2"><label><span class="sr-only">Tên đề tài</span><input name="name" value="${esc(d.name)}" placeholder="Tên đề tài, ví dụ Quán Cà Phê Mộc" minlength="2" maxlength="80" required${name.attrs}>${name.msg}</label>
+<div class="dir4"><code${dir.attrs} title="Thư mục dự án">${esc(s.dir ?? 'Chưa chọn thư mục')}</code><button type="button" class="ic" data-action="m1.pickDir" aria-label="Chọn thư mục dự án">${icon('folder')}</button>${dir.msg}</div></div>
+<div class="src4">${seg('sourceKind', 'Bắt đầu từ', d.sourceKind, [['docs', 'Tài liệu'], ['knowledge', 'Bộ tri thức']])}${source}</div>
+<label><span class="sr-only">Mô tả ngắn</span><textarea name="description" rows="2" minlength="10" maxlength="4000" placeholder="Mô tả ngắn: ai dùng, làm được gì…" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
+${renderSkillPicker(wishList(d), wish.msg)}</section>`;
+  const card2 = `<section class="card4 team-cards"><h2 class="ch4"><span class="n">2</span>Đội Agent và model<span class="sub">gói chỉ điền sẵn model</span></h2>
+<div class="drg-grid" role="radiogroup" aria-label="Gói model">${presets}</div>${team}</section>`;
 
-  return `<form class="m1" data-form="m1" novalidate>
-<p class="lead">Nhập đề tài, đội Agent phân tích yêu cầu, thiết kế kiến trúc và dựng khung project chạy được theo best practice.</p>
+  // Thẻ 3: cách chạy (từng dòng: nhãn trái, lựa chọn phải).
+  const styles = STYLES.map(([id, label, hint]) => `<label class="style-card${d.uiStyle === id ? ' on' : ''}" title="${esc(hint)}"><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}><span class="pv pv-${id}" aria-hidden="true"><i></i><i></i></span><b>${label}</b><span class="sr-only">${hint}</span></label>`).join('');
+  const workers = Math.min(6, Math.max(1, Number(d.workers) || 3));
+  // Mỗi dòng: ô icon màu + tên + câu giải thích (đổi theo lựa chọn bằng :has, không vẽ lại màn) bên trái, nút chọn bên phải.
+  // Icon pixel-art media/run/<tên>.webp; không có data-media thì vẽ icon SVG.
+  const lt = (ic: string, img: string, name: string, descs: string) => {
+    const src = mediaUrl(`run/${img}.webp`);
+    const face = src ? `<span class="ic4 px" aria-hidden="true"><img src="${src}" alt="" width="40" height="40"></span>` : `<span class="ic4" aria-hidden="true">${icon(ic)}</span>`;
+    return `<div class="lt4">${face}<span class="tx4"><b class="k">${name}</b>${descs}</span></div>`;
+  };
+  const dd = (key: string, text: string) => `<span class="d4 d-${key}">${text}</span>`;
+  const unit = (name: string, value: string, u: string, label: string, f: { attrs: string; msg: string }) =>
+    `<label class="unit4"><span class="sr-only">${label}</span><input name="${name}" value="${esc(value)}" inputmode="numeric" placeholder="Không giới hạn"${f.attrs}><span class="u">${u}</span>${f.msg}</label>`;
+  const card3 = `<section class="card4 run4"><h2 class="ch4"><span class="n">3</span>Cách chạy</h2>
+<div class="rw4">${lt('eye', 'review', 'Duyệt', dd('auto', 'Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.') + dd('review', 'Dừng cho bạn chọn mẫu kiến trúc và duyệt giao diện rồi chạy tiếp.'))}${seg('runMode', 'Cách chạy', d.runMode, [['auto', 'Agent tự quyết'], ['review', 'Có điểm duyệt']])}</div>
+<div class="rw4">${lt('chat', 'questions', 'Mức hỏi', dd('basic', 'Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.') + dd('advanced', 'Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng.'))}${seg('askLevel', 'Mức hỏi', d.askLevel, [['basic', 'Cơ bản · ≤5 câu'], ['advanced', 'Nâng cao · 10 khía cạnh']])}</div>
+<div class="rw4 top">${lt('monitor', 'web-style', 'Phong cách web', STYLES.map(([id, , hint]) => dd(id, `Giao diện khởi đầu: ${hint}.`)).join(''))}<div class="sty4"><div class="sty-grid" role="radiogroup" aria-label="Phong cách giao diện">${styles}</div>
+<label class="tg-line">${toggle('autoUi', 'Tự dùng giao diện đề xuất', d.autoUi)}<span>Tự dùng giao diện @ux đề xuất, bỏ qua bước duyệt</span></label></div></div>
+<div class="rw4">${lt('cpu', 'workers', 'Worker song song', '<span class="d4 on">Số module build cùng lúc khi bấm Build đủ chức năng (1–6).</span>')}<div class="stp4"><button type="button" data-action="m1.workers" data-step="-1" aria-label="Bớt worker"${workers <= 1 ? ' disabled' : ''}>−</button><input type="number" name="workers" min="1" max="6" value="${workers}" aria-label="Worker build song song"><button type="button" data-action="m1.workers" data-step="1" aria-label="Thêm worker"${workers >= 6 ? ' disabled' : ''}>+</button></div></div>
+<div class="rw4">${lt('coin', 'budget', 'Ngân sách', '<span class="d4 on">Để trống = không giới hạn. Chạm ngân sách thì tạm dừng, chạy tiếp được.</span>')}<div class="bud4">${unit('budgetTokens', d.budgetTokens, 'token', 'Ngân sách token', tb)}${unit('budgetMinutes', d.budgetMinutes, 'phút', 'Thời gian tối đa (phút)', tm)}</div></div></section>`;
+
+  // Cột phải: ước lượng, đội, skill, máy, build luôn, nút chính.
+  const active = all.filter(([, , o]) => !o || d.agents[o]).map(([a]) => a);
+  const skills = wishList(d);
+  const est = estimate(d);
+  const missing = (k: string) => s.envMissing.some((m) => m.toLowerCase().includes(k));
+  const machine = [['claude', 'Claude Code · đã đăng nhập', 'Claude Code · chưa sẵn sàng'], ['docker', 'Docker đang chạy', 'Docker chưa chạy']]
+    .map(([k, ok, bad]) => `<div class="chk"><i class="dot ${missing(k!) ? 'warn' : 'pos'}" aria-hidden="true"></i>${missing(k!) ? bad : ok}</div>`).join('');
+  const aside = `<aside class="sum4" aria-label="Tóm tắt lần chạy">
+<span class="l first">Ước lượng</span><div class="big4">~${est.minutes}<small>phút</small></div><div class="big4 sm">~${mil(est.tokens)}<small>tr token</small></div>
+<p class="note4">${d.agents.ux ? `tắt UX/UI: −${est.uxMinutes} phút, −${mil(est.uxTokens)} tr` : 'đã tắt UX/UI'} · ước lượng thô theo đề cỡ nhỏ</p>
+<div class="sum-team"><span class="l">Đội chạy lần này</span><span class="row"><span class="stack">${active.slice(0, 7).map((a) => avatar(a, 24)).join('')}</span><b>${active.length} / ${all.length} Agent AI</b></span></div>
+<div class="sum-skills" data-sum-skills><span class="l">Skill thêm</span><span class="v">${skills.length ? skills.map(esc).join(' · ') : 'Chưa chọn'}</span></div>
+<span class="l">Máy</span>${machine}
+<span class="l">Sau khi dựng khung</span><label class="tg-line">${toggle('buildAfterScaffold', 'Xong khung thì build luôn đủ chức năng', d.buildAfterScaffold)}<span>Build luôn đủ chức năng</span></label>
+<button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng <kbd>Ctrl ⏎</kbd></button>
+<p class="note4">${d.buildAfterScaffold ? 'Xong khung thì build tiếp đủ chức năng.' : 'Dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.'}</p></aside>`;
+
+  return `<form class="m1 m1v4" data-form="m1" novalidate>
+<header class="hd4"><h1>Dự án mới</h1><button type="button" data-action="m1.sample">Dùng đề mẫu</button></header>
 ${warn}
-<div class="m1-grid"><div class="m1-main">
-<div class="row2"><label>Tên đề tài<input name="name" value="${esc(d.name)}" minlength="2" maxlength="80" required${name.attrs}>${name.msg}</label>
-<div class="label">Thư mục dự án<div class="picker"><code${dir.attrs}>${esc(s.dir ?? 'Chưa chọn')}</code><button type="button" data-action="m1.pickDir">Chọn…</button></div>${dir.msg}</div></div>
-<fieldset><legend>Bắt đầu từ</legend><div class="row2">
-<label class="option${d.sourceKind === 'docs' ? ' on' : ''}"><input type="radio" name="sourceKind" value="docs"${checked(d.sourceKind === 'docs')}><b>Tài liệu yêu cầu</b><span class="muted">SRS, PRD, user stories (Word, PDF, Markdown)</span>
-<button type="button" data-action="m1.pickDocs">Chọn tài liệu…</button>${docsList}${docsErr.msg}</label>
-<label class="option${d.sourceKind === 'knowledge' ? ' on' : ''}"><input type="radio" name="sourceKind" value="knowledge"${checked(d.sourceKind === 'knowledge')}><b>Bộ tri thức</b><span class="muted">Loại hệ thống</span><select name="system">${systems}</select><button type="button" class="link" data-screen="M10">Quản lý bộ tri thức</button></label>
-</div></fieldset>
-<label>Mô tả ngắn <button type="button" class="link right" data-action="m1.sample">Dùng đề mẫu</button><textarea name="description" rows="3" minlength="10" maxlength="4000" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
-<p class="muted">Không cần liệt kê chức năng. Đội Agent phân tích sẽ hỏi thêm chỗ còn thiếu và đề xuất chức năng, bạn sửa ở bước sau.</p>
-${renderSkillPicker(wishList(d), wish.msg)}
-<fieldset class="team-cards"><legend>Đội Agent và model AI</legend><p class="muted">Gói nhanh chỉ để điền sẵn model; đổi từng Agent trong thẻ. Lưu vào Settings của workspace khi tạo dự án. Tắt bớt Agent tùy chọn thì nhanh và ít token hơn; khung vẫn chạy được.</p>
-<div class="drg-grid" role="radiogroup" aria-label="Gói model">${presets}</div>${team}</fieldset>
-<fieldset><legend>Phong cách giao diện của website</legend><label class="inline"><input type="checkbox" name="autoUi"${checked(d.autoUi)}> Tự dùng giao diện đề xuất (không dừng để duyệt)</label><div class="row4">${styles}</div></fieldset>
-</div>
-<aside class="card"><h2>Lần chạy này</h2>
-${summary}
-<fieldset><legend>Cách chạy</legend>
-<label class="option${d.runMode === 'auto' ? ' on' : ''}"><input type="radio" name="runMode" value="auto"${checked(d.runMode === 'auto')}><b>Agent tự quyết</b><span class="muted">Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.</span></label>
-<label class="option${d.runMode === 'review' ? ' on' : ''}"><input type="radio" name="runMode" value="review"${checked(d.runMode === 'review')}><b>Có điểm duyệt</b><span class="muted">Dừng cho bạn chọn mẫu kiến trúc và quyết định khi cần.</span></label></fieldset>
-<fieldset><legend>Mức hỏi</legend>
-<label class="option${d.askLevel === 'basic' ? ' on' : ''}"><input type="radio" name="askLevel" value="basic"${checked(d.askLevel === 'basic')}><b>Cơ bản</b><span class="muted">Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.</span></label>
-<label class="option${d.askLevel === 'advanced' ? ' on' : ''}"><input type="radio" name="askLevel" value="advanced"${checked(d.askLevel === 'advanced')}><b>Nâng cao</b><span class="muted">Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng. Lâu hơn, nhiều token hơn.</span></label></fieldset>
-<label>Ngân sách token<input name="budgetTokens" value="${esc(d.budgetTokens)}" inputmode="numeric" placeholder="Không giới hạn"${tb.attrs}>${tb.msg}</label>
-<label>Thời gian tối đa (phút)<input name="budgetMinutes" value="${esc(d.budgetMinutes)}" inputmode="numeric" placeholder="Không giới hạn"${tm.attrs}>${tm.msg}</label>
-<p class="muted">Để trống = không giới hạn. Chạm ngân sách thì tạm dừng, chạy tiếp được.</p>
-<label>Worker build song song<input type="number" name="workers" min="1" max="6" value="${esc(d.workers)}"></label>
-<label class="inline"><input type="checkbox" name="buildAfterScaffold"${checked(d.buildAfterScaffold)}> Xong khung thì build luôn đủ chức năng</label>
-<p class="muted">Tắt: dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.</p>
-<button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng</button>
-</aside></div></form>`;
+<div class="m1-grid"><div class="m1-main">${card1}${card2}${card3}</div>${aside}</div></form>`;
 }
