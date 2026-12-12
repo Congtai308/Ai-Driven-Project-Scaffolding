@@ -1,7 +1,8 @@
 // Màn M4 (Kết quả, UC-08) và khối duyệt thiết kế trên M3. Chỉ import kiểu để webview không phải gộp zod.
-import type { ProjectView } from '@aipco/contracts';
+import type { ProjectSummary, ProjectView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
-import { box, kband } from './frame.js';
+import { box } from './frame.js';
+import { px } from './pixel-icons.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
 import { esc } from './team-view.js';
 
@@ -109,7 +110,7 @@ export function renderG3(v: ProjectView): string {
 <ul class="g3-steps">${steps}</ul>${patches}${design}${fixes}`, { cls: 'g3', right: `<span class="chip ${ok ? 'ok' : 'missing'}">G3 chạy thật ${ok ? 'đạt' : 'chưa đạt'}</span>` });
 }
 
-export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview'): string {
+export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview', others: ProjectSummary[] = []): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
   if (!s) {
@@ -127,21 +128,71 @@ export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview'
 <button type="button" data-action="result.folder">${icon('folder')}Mở thư mục</button>
 <button type="button" data-action="result.prompt">${icon('file')}PROMPT.md</button>
 <button type="button" data-action="result.report">${icon('files')}Báo cáo khung</button></div>`;
-  const skills = s.skills?.length ? box('Skill thêm từ skills.sh', 'files', `<ul>${s.skills.map((x) => `<li><code>${esc(x.id)}</code> · ${x.ok ? `đã cài ${x.files} file` : `không cài: ${esc(x.problem ?? '')}`}</li>`).join('')}</ul>`) : '';
-  const issues = (s.validator.issues.length ? box('Ghi chú của Validator', 'alert', `<details${ok ? '' : ' open'}><summary>${s.validator.issues.length} ghi chú</summary><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></details>`) : '') + skills;
   const head = `<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div>${toolbar}</div>
 ${projectTabs(tab)}`;
   if (tab === 'files') return `<div class="result">${head}${renderFiles(v)}</div>`;
   if (tab === 'config') return `<div class="result">${head}${renderConfig(v)}</div>`;
-  const lower = [renderUi(v), renderDocs(v)].filter(Boolean);
-  return `<div class="result">
-${head}
-<div class="m4-top">${renderHero(v, built, ok)}${renderBuild(v)}</div>
-<div class="grid-3 mb">${renderSteps(v, ok)}${renderModules(v)}${renderG3(v)}</div>
-${renderParts(v)}
-${lower.length ? `<div class="m4-lower mb">${lower.join('')}</div>` : ''}
-<div class="stackv">${issues}${renderQuality(v)}${renderArchitecture(v)}</div>
-</div>`;
+  return `<div class="result r3">${head}${overview(v, built, ok, others)}</div>`;
+}
+
+/* ===== M4 Tổng quan R3 (duyệt 12/12/2026): quản lý dự án và thông số ===== */
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** Dải chuyển dự án ở đầu trang: bấm để mở Tổng quan của dự án khác. */
+function switcher(v: ProjectView, others: ProjectSummary[]): string {
+  const rest = others.filter((p) => p.dir !== v.dir && p.status !== 'missing').slice(0, 4);
+  if (!rest.length) return '';
+  return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pp on" aria-current="page"><i class="dot pos"></i>${esc(v.name)}</span>${rest.map((p) => `<button type="button" class="pp" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}"><i class="dot ${p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : 'pos'}"></i>${esc(p.name)}</button>`).join('')}</nav>`;
+}
+
+function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {
+  const s = v.scaffold!;
+  const parts = v.build?.parts ?? [];
+  const passed = parts.filter((p) => p.g4.passed).length;
+  const tokens = sum(parts.map((p) => p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut));
+  const rounds = sum(parts.map((p) => p.rounds)) + (v.g3?.rounds ?? 0);
+  const tasks = new Set(parts.flatMap((p) => p.tasks)).size;
+  const dir = khungDir(v.dir, s.outDir);
+  const act = `<div class="actbar">${built ? `<span class="url mono">http://localhost:3000</span>` : ''}${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
+<span class="spacer"></span><code class="path ell" title="${esc(dir)}">${esc(dir)}</code></div>`;
+  const tile = (ic: string, val: string, label: string) => `<div>${px(ic, 30)}<div><div class="v num">${val}</div><div class="k">${label}</div></div></div>`;
+  const metrics = box('Thông số dự án', 'chart', `<div class="metrics">${[
+    tile('doc', num(s.counts.requirements), 'Requirement'), tile('puzzle', num(s.counts.modules), 'Module'), tile('db', num(s.counts.entities), 'Bảng dữ liệu'),
+    tile('bolt', num(s.counts.endpoints), 'API'), tile('monitor', num(s.counts.pages), 'Trang'), tile('folder', num(s.files), 'File khung'),
+    tile('budget', parts.length ? num(tokens) : '–', 'Token mới (build)'), tile('list', tasks ? String(tasks) : '–', 'Task đã build'), tile('shield', parts.length ? `${passed}/${parts.length}` : '–', 'Đạt G4'),
+    tile('gear', String(rounds), 'Vòng sửa'), tile('test', `${s.validator.errors} · ${s.validator.warnings}`, 'Validator lỗi · cảnh báo'), tile('book', String(s.skills?.length ?? 0), 'Skill thêm'),
+  ].join('')}</div>`, { body: 'flush' });
+  const gate = (g: string, label: string, state: boolean | null, val: string, sub: string, target: string) =>
+    `<div class="gtile"><div class="top"><span class="chip ${state ? 'pos' : state === false ? 'neg' : ''}">${state ? icon('check') : ''}${g} ${state ? 'đạt' : state === false ? 'chưa đạt' : 'chưa'}</span><span class="small muted">${label}</span></div><b>${val}</b><span class="small muted">${sub}</span><a class="go small" href="#${target}">Xem ›</a></div>`;
+  const r = v.review;
+  const a = v.architecture;
+  const g3 = v.g3;
+  const gates = box('Bốn cổng', 'shield', `<div class="gtiles">${[
+    gate('G1', 'Yêu cầu', r ? r.score >= G1 : null, r ? `${score(r.score)}/100` : '–', `ngưỡng ${G1}`, 'acc-quality'),
+    gate('G2', 'Thiết kế', a ? true : null, a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '–', a ? `${a.modules.length} module` : '', 'acc-arch'),
+    gate('G3', 'Khung chạy', ok, g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} bước` : `Validator ${s.validator.errors} lỗi`, g3 ? `${g3.rounds} vòng sửa` : 'chưa chạy thật', 'acc-g3'),
+    gate('G4', 'Build', parts.length ? parts.every((p) => p.g4.passed) && built : null, parts.length ? `${passed}/${parts.length} phần` : 'chưa build', parts.length ? `${sum(parts.map((p) => p.rounds))} vòng sửa` : '', 'acc-parts'),
+  ].join('')}</div>`);
+  const acc = (id: string, ic: string, title: string, val: string, body: string, open = false) => body ? `<details class="acc" id="${id}"${open ? ' open' : ''}><summary>${px(ic, 26)}<b>${title}</b><span class="small muted">${val}</span></summary><div class="in">${body}</div></details>` : '';
+  const issues = s.validator.issues.length ? `<ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+  const skills = s.skills?.length ? `<ul>${s.skills.map((x) => `<li><code>${esc(x.id)}</code> · ${x.ok ? `đã cài ${x.files} file` : `không cài: ${esc(x.problem ?? '')}`}</li>`).join('')}</ul>` : '';
+  const details = box('Chi tiết', 'list', [
+    acc('acc-quality', 'shield', 'Chất lượng requirement', r ? `${score(r.score)}/100` : '', renderQuality(v)),
+    acc('acc-arch', 'puzzle', 'Kiến trúc', a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '', renderArchitecture(v)),
+    acc('acc-g3', 'test', 'Chạy thử khung (G3)', g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} · ${g3.rounds} vòng sửa` : '', renderG3(v), !!g3 && g3.status !== 'passed'),
+    acc('acc-mod', 'list', 'Module', a ? a.modules.map((m) => esc(m.id)).join(' · ') : '', renderModules(v)),
+    acc('acc-val', 'doc', 'Ghi chú của Validator', String(s.validator.issues.length), issues, s.validator.errors > 0),
+    acc('acc-skill', 'book', 'Skill thêm từ skills.sh', String(s.skills?.length ?? 0), skills),
+  ].join('') || '<p class="muted">Chưa có chi tiết.</p>', { body: 'flush acc-list' });
+  const side = [
+    renderUi(v),
+    built || parts.length ? renderBuild(v) : '',
+    renderDocs(v),
+    box('Cách chạy', 'gear', `<div class="kv small"><span>Kiểu chạy</span><b>${v.options?.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</b></div><div class="kv small"><span>Số worker</span><b>${v.options?.workers ?? 3}</b></div><div class="kv small"><span>Xong khung thì build luôn</span><b>${v.options?.buildAfterScaffold ? 'Bật' : 'Tắt'}</b></div>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="config">Sửa</button>' }),
+    others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '',
+  ].filter(Boolean).join('');
+  const buildBlock = built || parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : renderBuild(v);
+  return `${switcher(v, others)}${act}<div class="grid-side"><div class="stackv">${metrics}${gates}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */
@@ -178,38 +229,6 @@ function renderConfig(v: ProjectView): string {
 </form></section>`;
 }
 
-/** Khối chính trên M4: web đã build thì địa chỉ + Mở website; chưa build thì số liệu khung (dải KPI) và cổng. */
-function renderHero(v: ProjectView, built: boolean, ok: boolean): string {
-  const s = v.scaffold!;
-  const parts = v.build?.parts ?? [];
-  const chip = (g: string, st: boolean | null) => `<span class="chip ${st ? 'pos' : st === false ? 'neg' : ''}">${st ? icon('check') : ''}${g} ${st ? 'đạt' : st === false ? 'chưa đạt' : 'chưa'}</span>`;
-  const gates = [
-    chip('G1', v.review ? v.review.score >= G1 : null),
-    chip('G2', v.architecture ? true : null),
-    chip('G3', ok),
-    chip('G4', parts.length ? parts.every((p) => p.g4.passed) && built : null),
-  ].join('');
-  if (built) {
-    return box('Web đã build xong', 'rocket', `<p class="url mono">http://localhost:3000</p>
-<p class="small muted">"Mở website" bật database, chạy backend và frontend trong terminal của editor, chờ health check rồi mở trình duyệt.</p>
-<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button>
-${kband([['Hướng dẫn sử dụng', 'docs/HDSD.md'], ['Database', 'PostgreSQL 16'], ['Cổng', 'web 3000 · API 4000']])}`, { cls: 'hero2', right: gates });
-  }
-  const tiles = kband([
-    ['Requirement', num(s.counts.requirements)],
-    ['Module', num(s.counts.modules)],
-    ['Bảng dữ liệu', num(s.counts.entities)],
-    ['API', num(s.counts.endpoints)],
-    ['Trang', num(s.counts.pages)],
-    ['File khung', num(s.files)],
-  ]);
-  return box('Khung project chạy được', 'box', tiles, {
-    cls: 'hero2',
-    body: 'flush',
-    right: gates,
-    foot: `${icon('alert')}${v.g3?.status === 'passed' ? 'Đã chạy thử đạt G3. ' : 'Chưa chạy thử G3. '}Bước tiếp theo: build đủ chức năng ở khối bên cạnh, hoặc mở PROMPT.md để build bằng Claude Code.`,
-  });
-}
 
 /** Thẻ "Module": module của kiến trúc theo thứ tự, số requirement và bảng. */
 function renderModules(v: ProjectView): string {
@@ -228,17 +247,6 @@ function renderDocs(v: ProjectView): string {
   return box('Tài liệu khung', 'files', `<ul class="file-list compact">${files.map((f) => `<li><button type="button" class="file" data-file="${esc(f)}">${icon('file')}<code>${esc(f)}</code></button></li>`).join('')}</ul>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="files">Tab File</button>' });
 }
 
-/** Thẻ "Kết quả các bước": phân tích, kiến trúc, dựng khung, build. */
-function renderSteps(v: ProjectView, ok: boolean): string {
-  const s = v.scaffold!;
-  const parts = v.build?.parts ?? [];
-  const passed = parts.filter((p) => p.g4.passed).length;
-  const row = (k: string, val: string, tone = '') => `<div class="kv"><span>${k}</span><b class="${tone}">${val}</b></div>`;
-  return box('Kết quả các bước', 'check', `${row('Phân tích · requirements', `${num(s.counts.requirements)} yêu cầu`)}
-${row('Kiến trúc · module', `${num(s.counts.modules)} module`)}
-${row('Dựng khung · G3', ok ? 'Đạt' : 'Chưa đạt', ok ? 'ok' : 'neg')}
-${row('Build · G4', parts.length ? `${passed} / ${parts.length} phần đạt` : 'Chưa build', parts.length && passed === parts.length ? 'ok' : 'muted')}`, { body: 'tight' });
-}
 
 const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
 const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));

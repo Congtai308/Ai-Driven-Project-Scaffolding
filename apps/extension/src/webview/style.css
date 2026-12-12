@@ -2129,3 +2129,87 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .m2.r3 .ask-q .option input { margin: 0 8px 0 0; vertical-align: -2px; }
 .m2.r3 .fadd { display: block; }
 .m2.r3 .fadd textarea { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
+
+/* M4 R3 (duyệt 12/12/2026): chuyển dự án, thanh thao tác, 12 thông số, 4 cổng, chi tiết gập mở */
+.result.r3 .pswitch { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
+.result.r3 .pp { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); font-size: 12px; color: var(--vscode-descriptionForeground); }
+.result.r3 .pp.on { border-color: var(--a2, var(--orange)); color: var(--vscode-foreground); font-weight: 600; background: color-mix(in srgb, var(--a2, var(--orange)) 12%, var(--cin, var(--vscode-input-background))); }
+.result.r3 .pp .dot { width: 7px; height: 7px; border-radius: 50%; }
+.result.r3 .actbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--sheet, var(--card)); }
+.result.r3 .actbar .url { font-weight: 700; color: var(--vscode-textLink-foreground); margin-right: 4px; }
+.result.r3 .actbar .spacer { flex: 1; }
+.result.r3 .actbar .path { max-width: 260px; font-size: 11px; color: var(--vscode-descriptionForeground); }
+.result.r3 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.result.r3 .metrics > div { display: flex; gap: 10px; align-items: center; padding: 14px; border-right: 1px solid var(--rule, var(--border)); border-bottom: 1px solid var(--rule, var(--border)); min-width: 0; }
+.result.r3 .metrics .v { font-size: 19px; font-weight: 750; line-height: 1.1; }
+.result.r3 .metrics .k { font-size: 11.5px; color: var(--vscode-descriptionForeground); }
+.result.r3 .gtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.result.r3 .gtile { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
+.result.r3 .gtile .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.result.r3 .gtile b { font-size: 15px; }
+.result.r3 .gtile .go { margin-top: auto; color: var(--vscode-textLink-foreground); text-decoration: none; }
+.result.r3 .acc-list .acc { border-top: 1px solid var(--rule, var(--border)); }
+.result.r3 .acc-list .acc:first-child { border-top: 0; }
+.result.r3 .acc-list summary { display: grid; grid-template-columns: 26px 1fr auto 14px; gap: 10px; align-items: center; padding: 12px 16px; cursor: pointer; list-style: none; }
+.result.r3 .acc-list summary::-webkit-details-marker { display: none; }
+.result.r3 .acc-list summary::after { content: '›'; color: var(--a2, var(--orange)); font-weight: 800; transition: transform .2s; }
+.result.r3 .acc-list .acc[open] > summary::after { transform: rotate(90deg); }
+.result.r3 .acc-list .in { padding: 0 16px 14px; }
+.result.r3 .acc-list .in > .box { box-shadow: none; }
+.result.r3 .orow2 { width: 100%; border: 0; background: none; padding: 6px 0; text-align: left; cursor: pointer; }
+.result.r3 .orow2:hover { color: var(--vscode-textLink-foreground); }
+.box > .bh > img.px, .box > .bh > svg.px { width: 24px; height: 24px; max-width: none; flex: none; border: 0; border-radius: 0; box-shadow: none; }
+.result.r3 .metrics > div > div { text-align: left; min-width: 0; }
+.result.r3 .metrics .v, .result.r3 .metrics .k { text-align: left; }
+
+/* M5 R3 (duyệt 12/12/2026): tháp phóng quanh nút đẩy, 3 cách xem đồ thị (Nhánh, Tuyến commit, Nhịp) */
+.gh4 .tower { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 4px; }
+.gh4 .tower .rk { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--a2, var(--orange)) 50%, transparent)); animation: bob 3s ease-in-out infinite; margin-bottom: 6px; }
+.gh4 .tower::before { content: ''; position: absolute; top: 56px; bottom: 8px; left: 50%; width: 3px; transform: translateX(-50%); border-radius: 3px; background: linear-gradient(180deg, var(--pos), color-mix(in srgb, var(--pos) 30%, var(--border))); opacity: .6; }
+.gh4 .tower .prepush { position: relative; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.gh4 .tower .prepush li { background: var(--cin, var(--vscode-input-background)); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
+.gh4 .tower .prepush li.ok .mk { color: var(--pos); text-shadow: 0 0 8px var(--pos); }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .gh4 .tower .rk { animation: none; } }
+.gh4 .gview button { font-size: 11.5px; }
+.gh4 ol.metro { list-style: none; margin: 4px 0; padding: 8px 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: relative; }
+.gh4 ol.metro::before { content: ''; position: absolute; left: 6%; right: 6%; top: 22px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--a1, var(--orange)), var(--a2, var(--orange))); opacity: .75; }
+.gh4 ol.metro li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; padding: 0 4px; }
+.gh4 ol.metro li .av { box-shadow: 0 0 0 3px var(--sheet, var(--card)), 0 0 0 5px color-mix(in srgb, var(--a2, var(--orange)) 70%, transparent); border-radius: 50%; }
+.gh4 ol.metro li code { font-size: 11px; color: var(--a1, var(--vscode-textLink-foreground)); }
+.gh4 ol.metro li .ell { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh4 .heat20 { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; margin: 6px 0; }
+.gh4 .heat20 i { aspect-ratio: 1; border-radius: 3px; background: var(--rule, var(--border)); }
+.gh4 .heat20 i.h1 { background: color-mix(in srgb, var(--a2, var(--orange)) 30%, var(--rule, var(--border))); }
+.gh4 .heat20 i.h2 { background: color-mix(in srgb, var(--a2, var(--orange)) 55%, var(--rule, var(--border))); }
+.gh4 .heat20 i.h3 { background: color-mix(in srgb, var(--a2, var(--orange)) 78%, var(--rule, var(--border))); }
+.gh4 .heat20 i.h4 { background: var(--a2, var(--orange)); }
+
+/* M6 R3 (duyệt 12/12/2026): dòng sông thời gian có cờ lần cần bạn, thanh phát, chương có số lớn chìm + icon pixel, tóm tắt ở cột phải */
+.story4.r3 .riverbox { border: 1px solid var(--border); border-radius: 18px; padding: 14px 18px 6px; background: radial-gradient(600px 220px at 12% 0%, color-mix(in srgb, var(--a2, var(--orange)) 10%, transparent), transparent 70%), var(--sheet, var(--card)); box-shadow: var(--shadow, none); }
+.story4.r3 .river { width: 100%; height: auto; display: block; overflow: visible; }
+.story4.r3 .river .bed { fill: none; stroke: url(#none); stroke: var(--a2, var(--orange)); stroke-width: 7; stroke-linecap: round; opacity: .75; }
+.story4.r3 .river .flag line { stroke: var(--a2, var(--orange)); stroke-width: 1.5; }
+.story4.r3 .river .flag path { fill: var(--a2, var(--orange)); }
+.story4.r3 .river .flag circle { fill: var(--sheet, var(--card)); stroke: var(--a2, var(--orange)); stroke-width: 2; }
+.story4.r3 .river .flag text { font-size: 10.5px; fill: var(--vscode-foreground); }
+.story4.r3 .player { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rule, var(--border)); margin-top: 4px; }
+.story4.r3 .player .play { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--btn, var(--vscode-button-background)); color: var(--btn-tx, var(--vscode-button-foreground)); border: 0; flex: none; }
+.story4.r3 .scrub { flex: 1; position: relative; height: 6px; border-radius: 6px; background: var(--rule, var(--border)); }
+.story4.r3 .scrub i { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(90deg, var(--a1, var(--orange)), var(--a2, var(--orange))); }
+.story4.r3 .scrub u { position: absolute; top: -4px; width: 2px; height: 14px; border-radius: 2px; background: var(--a3, var(--neg)); }
+.story4.r3 .scrub b { position: absolute; left: 100%; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: #fff4e2; transform: translate(-50%, -50%); box-shadow: 0 0 0 4px color-mix(in srgb, var(--a2, var(--orange)) 35%, transparent); }
+.story4.r3 .player.playing .scrub b { animation: scrub var(--dur, 6s) linear forwards; }
+@keyframes scrub { from { left: 0; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .story4.r3 .player.playing .scrub b { animation: none; } }
+.story4.r3 .chp { position: relative; overflow: hidden; }
+.story4.r3 .chp .wm { position: absolute; right: -4px; bottom: -26px; font-size: 104px; font-weight: 900; line-height: 1; color: color-mix(in srgb, var(--a2, var(--orange)) 12%, transparent); pointer-events: none; }
+.story4.r3 .chp .chpx { display: block; margin-bottom: 6px; }
+.story4.r3 .story-side .story-hero { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.story4.r3 .story-side .story-hero .big { font-size: 34px; background: var(--tit, none); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.story4.r3 .story-side .story-hero .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.story4.r3 .story-side .you-chips { display: flex; flex-direction: column; gap: 6px; }
+.story4.r3 .story-side .eyebrow { font: 10.5px var(--vscode-editor-font-family, monospace); letter-spacing: .12em; text-transform: uppercase; color: var(--vscode-descriptionForeground); }
+.story4.r3 .story-side .cta.wide { width: 100%; justify-content: center; }
+.story4.r3 .dchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.story4.r3 .dchip { display: block; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); white-space: normal; }

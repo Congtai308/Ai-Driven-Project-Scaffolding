@@ -381,3 +381,40 @@ describe('M2 giao diện R3: Spec hỏi bạn, chức năng theo module, cột S
     expect(all).not.toContain('style=');
   });
 });
+
+describe('M4 giao diện R3: quản lý dự án và thông số', () => {
+  const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
+  const g3 = { status: 'passed' as const, rounds: 0, patchesApplied: [], designIssue: null, fixes: [], steps: [{ id: 'lint' as const, ok: true, ms: 1, tail: '' }] };
+  const g4 = { passed: true, steps: [{ id: 'lint' as const, ok: true, ms: 1, tail: '' }], hdsdMissing: [] };
+  const part = (p: string, tasks: string[]) => ({ part: p, tasks, commit: 'abcdef1234567890', rounds: 1, g4, mode: 'sequential' as const, branch: null, reverted: [], assumptions: [], tokensIn: 1200, tokensOut: 300, cacheReadTokens: 1000, freshSessions: 0 });
+  const built = view({ scaffold, g3, build: { request: null, parts: [part('_foundation', ['T01', 'T02']), part('_integration', ['T03'])], workers: 3 } });
+  const other = { id: '7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61', name: 'Thư viện <sách>', dir: 'D:/khac', status: 'paused' as const, steps: null, lastRun: null, next: null, updatedAt: '2026-12-04T01:00:00.000Z', hasBackup: false };
+
+  it('12 ô thông số có icon, 4 cổng có đường tới mục chi tiết, chi tiết gập mở', () => {
+    const h = renderResult(built);
+    expect(h.match(/<div class="metrics">[\s\S]*?<\/div><\/div><\/div>/)).not.toBeNull();
+    expect(h).toContain('<div class="v num">1.000</div><div class="k">Token mới (build)</div>');
+    expect(h).toContain('<div class="v num">2/2</div><div class="k">Đạt G4</div>');
+    expect(h.match(/<div class="gtile">/g)).toHaveLength(4);
+    expect(h).toContain('href="#acc-g3"');
+    expect(h).toContain('<details class="acc" id="acc-g3">');
+    expect(h).toContain('id="acc-parts"');
+    expect(h).not.toContain('style=');
+  });
+
+  it('dải chuyển dự án và danh sách Dự án khác bấm được (thoát HTML); không có dự án khác thì không hiện', () => {
+    const h = renderResult(built, 'overview', [other]);
+    expect(h).toContain('data-pswitch="7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61"');
+    expect(h).toContain('Thư viện &lt;sách&gt;');
+    expect(renderResult(built)).not.toContain('data-pswitch');
+  });
+
+  it('đã build: thanh thao tác có địa chỉ, Mở website, Đẩy GitHub; chưa build: Build đủ chức năng ở cột chính', () => {
+    const h = renderResult(built);
+    expect(h).toMatch(/<div class="actbar"><span class="url mono">http:\/\/localhost:3000<\/span><button type="button" class="cta" data-action="build.openWebsite">/);
+    expect(h).toContain('data-screen="M5"');
+    const fresh = renderResult(view({ scaffold, g3 }));
+    expect(fresh).toContain('data-action="build.start"');
+    expect(fresh).not.toContain('build.openWebsite');
+  });
+});
