@@ -2450,3 +2450,13 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 @media (max-width: 620px) { .dash.r3 .bento8 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'asks' 'r1' 'r2' 'r3' 'projs' 'agents' 'runs'; } }
 
 .bento8 .plan8 { font-size: 13px; padding: 4px 12px; }
+/* Dashboard: thư mục dự án thay hành tinh; hàng dự án đủ số liệu; dải chỉ số tổng */
+.fmark { flex: none; display: block; overflow: visible; }
+.fmark .pl-ini { fill: #fff; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .3); stroke-width: 2px; }
+.bento8 .prow8 { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: auto auto auto; gap: 5px 12px; padding: 10px; border-bottom: 1px solid var(--rule, var(--border)); border-radius: 12px; }
+.bento8 .prow8 > svg { grid-row: 1 / 4; align-self: start; margin-top: 2px; }
+.bento8 .prow8 .pname8 { font-weight: 600; }
+.bento8 .prow8 .facts8 { grid-column: 2 / -1; }
+.bento8 ul.plist8 { gap: 4px; }
+.dash.r3 .kpi8 dl.kband { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dash.r3 .kpi8 { margin-bottom: 14px; }

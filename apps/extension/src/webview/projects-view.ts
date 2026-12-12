@@ -227,6 +227,11 @@ const isBuilt = (p: Pick<ProjectSummary, 'steps'>) => !!p.steps && STEPS.every((
 export function planetMark(name: string, built: boolean, size: number): string {
   return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true">${planetBody(name, built, 18)}</svg>`;
 }
+/** Thư mục của một dự án (Dashboard): màu theo tên như hành tinh, chữ viết tắt trên mặt thư mục. */
+export function folderMark(name: string, size: number): string {
+  const [base, light] = planetHue(name);
+  return `<svg class="fmark" width="${size}" height="${Math.round(size * 0.85)}" viewBox="0 0 40 34" aria-hidden="true"><path d="M2 8 Q2 4 6 4 H15 L19 8 H34 Q38 8 38 12 V28 Q38 32 34 32 H6 Q2 32 2 28 Z" fill="${base}"/><path d="M2 13 Q2 11 4 11 H36 Q38 11 38 13 V28 Q38 32 34 32 H6 Q2 32 2 28 Z" fill="${light}" opacity=".35"/><text x="20" y="27" class="pl-ini" font-size="11">${esc(initials(name))}</text></svg>`;
+}
 /** Hành tinh nhỏ cho bảng chi tiết và danh sách. */
 export function planetIcon(p: ProjectSummary, size: number): string {
   const [tone] = statusChip(p);

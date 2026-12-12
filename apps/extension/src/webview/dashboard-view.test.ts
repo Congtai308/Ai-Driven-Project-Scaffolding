@@ -51,14 +51,20 @@ describe('renderDashboard (M8 bento)', () => {
     expect(html).toContain('Đặt hạn mức');
   });
 
-  it('ba vòng, dự án (hành tinh, 4 bước, bấm để mở), token theo Agent, các lần chạy; chọn dự án; thoát HTML', () => {
+  it('dải chỉ số tổng; ba vòng; dự án (thư mục, 4 bước, số liệu, bấm để mở), token theo Agent, các lần chạy; chọn dự án; thoát HTML', () => {
     const html = renderDashboard(full);
     expect(html.match(/<span class="ring8 big /g)).toHaveLength(3);
     expect(html).toContain('6 / 6');
     expect(html).toContain('4 / 4 phần build');
     expect(html).toContain('1 / 2 · 1 vòng tự sửa');
     expect(html).toMatch(/<button type="button" class="prow8" data-project="a" data-act="build"/);
-    expect(html).toContain('<svg class="pmini"');
+    expect(html).toContain('<svg class="fmark"');
+    expect(html).not.toContain('class="pmini"');
+    expect(html).toContain('6/6 task · 4,2 tr token · G4 4/4 · 2 lần chạy');
+    // Dải chỉ số tổng: lần chạy, chi phí, cần bạn.
+    expect(html).toContain('<section class="box mb kpi8">');
+    expect(html).toContain('1 xong · 1 tạm dừng · 0 lỗi');
+    expect(html).toContain('<dd class="v num">$4,20</dd>');
     expect(html).toContain('class="seg48"');
     expect(html).toContain('Thiết kế module');
     expect(html).toMatch(/<i class="c0" data-w="98"/);
