@@ -182,7 +182,15 @@ describe('M5 giao diện R3: tháp phóng, 3 cách xem đồ thị', () => {
     expect(line.indexOf('bbb2222')).toBeLessThan(line.indexOf('aaa1111'));
     expect(line).toContain('>T04 Module order<');
     const heat = commitHeat(g2, now);
-    expect(heat.match(/<i class="h4"/g)).toHaveLength(2);
+    const real = heat.slice(heat.indexOf('data-heat="real"'), heat.indexOf('data-heat="demo"'));
+    expect(real.match(/<i class="h4"/g)).toHaveLength(2);
+    // Mẫu demo: ẩn sẵn, ghi rõ không phải commit thật, đủ 20 tuần × 7 ngày, chữ AIPSO sáng.
+    expect(heat).toContain('<button type="button" class="sm" data-heatdemo aria-pressed="false">');
+    expect(heat).toContain('<div data-heat="demo" hidden>');
+    expect(heat).toContain('không phải commit thật');
+    const demo = heat.slice(heat.indexOf('data-heat="demo"'));
+    expect(demo.match(/<i class="h/g)).toHaveLength(140);
+    expect(demo.match(/<i class="h[34]"/g)!.length).toBeGreaterThan(40);
     expect(heat).toContain('2 commit trong 20 tuần gần nhất');
   });
   it('trước khi đẩy nằm trong tháp phóng có tên lửa, nút đẩy vẫn ở dưới', () => {

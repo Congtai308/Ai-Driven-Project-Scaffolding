@@ -115,5 +115,6 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     issues: issues.sort((a, b) => TONE_ORDER[a.tone] - TONE_ORDER[b.tone]),
     runStats,
     health: null,
+    money: null,
   };
 }

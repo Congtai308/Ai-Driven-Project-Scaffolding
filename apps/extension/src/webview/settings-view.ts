@@ -45,7 +45,6 @@ const PRESETS: ['saving' | 'balanced' | 'strongest', string, string][] = [
 
 const short = (label: string) => label.replace(/^Claude /, '');
 const price = (n: number) => String(n).replace('.', ',');
-const STATUS: Record<EnvLine['status'], [string, string]> = { ok: ['pos', 'Đạt'], missing: ['neg', 'Thiếu'], warn: ['warn', 'Cần xử lý'], optional: ['', 'Không bắt buộc'] };
 const LEVEL: Record<AiStatus['agents'][number]['level'], [string, string]> = { ok: ['pos', 'Đạt'], warning: ['warn', 'Lưu ý'], error: ['neg', 'Lỗi'] };
 
 const toggle = (key: string, on: boolean, label: string) =>
@@ -106,15 +105,6 @@ function modelBox(ai: AiStatus | null, v: SettingsView): string {
   return `${box('Gói nhanh', 'layers', presets, { body: 'stack' })}${modelTable(ai, v)}${code}`;
 }
 
-function teamBox(ai: AiStatus | null): string {
-  const model = (a: string) => ai?.agents.find((x) => x.agent === a)?.model;
-  const rows = [...GROUPS.flatMap(([, l]) => l), ...CODE_AGENTS]
-    .map(([a, n, d]) => `<tr><td><div class="who2">${avatar(a, 24)}<b>${n}</b> <span class="small muted">@${a === 'orchestrator' ? 'lead' : a}</span></div></td><td class="small">${d}</td><td>${model(a) ? `<code>${esc(model(a)!)}</code>` : '<span class="chip">code</span>'}</td></tr>`)
-    .join('');
-  return box('Đội Agent', 'users', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Model</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="small muted bb-pad">Tiêu chí chấp nhận, Phản biện và UX/UI bật hay tắt theo từng dự án ở Dự án mới. Test Agent đang tạm tắt.</p>`, { body: 'flush', right: '<button type="button" class="sm" data-screen="M3">Mở Đội Agent</button>' });
-}
-
 function buildBox(v: SettingsView): string {
   const stepper = `<span class="stepper2" role="group" aria-label="Số worker"><button type="button" data-step="workers" data-d="-1" aria-label="Bớt worker"${v.workers <= 1 ? ' disabled' : ''}>−</button><b aria-live="polite">${v.workers}</b><button type="button" data-step="workers" data-d="1" aria-label="Thêm worker"${v.workers >= 6 ? ' disabled' : ''}>+</button></span>`;
   return box('Build và worker', 'rocket', `${opt('Worker song song mặc định', 'Dự án mới lấy số này khi chọn Song song (worktree)', stepper)}
@@ -128,13 +118,6 @@ function githubBox(v: SettingsView): string {
 ${opt('Repo riêng tư', 'Repo AIPSO tạo ra luôn là private', always)}
 ${opt('Quét bí mật trước khi đẩy', 'Có phát hiện thì dừng, không đẩy', always)}
 ${opt('Tên repo', 'Mặc định <code>&lt;slug&gt;-aipso</code>; đổi ở GitHub của từng dự án trước lần đẩy đầu', '<button type="button" class="sm" data-screen="M5">Mở GitHub</button>')}`, { body: 'tight' });
-}
-
-function envBox(env: EnvLine[] | null): string {
-  const body = env
-    ? `<div class="chips env-chips">${env.map((c) => { const [cls, t] = STATUS[c.status]; return `<span class="chip ${cls}" title="${t}"><i class="dot ${cls}"></i>${esc(c.label)} · ${t}</span>`; }).join('')}</div>`
-    : '<p class="small muted">Chưa kiểm môi trường trong phiên này.</p>';
-  return box('Môi trường', 'shield', `${body}<p class="small muted">Windows 10/11, VS Code hoặc Antigravity 1.107 trở lên. Thiếu Claude Code, Git, Node thì màn Kiểm tra môi trường có nút "Cài giúp tôi"; Docker chỉ kiểm và báo.</p>`, { body: 'tight', right: `<button type="button" class="sm" data-action="env.recheck">${icon('refresh')}Kiểm tra</button><button type="button" class="sm" data-screen="M9">Chi tiết</button>` });
 }
 
 function uiAdvBox(v: SettingsView): string {
@@ -151,29 +134,28 @@ ${opt('Tự kiểm bản AIPSO mới', 'Khi mở editor, đọc GitHub Releases'
 const sg = (id: string, words: string, body: string) => `<div class="sgroup" id="s-${id}" data-sg="${esc(words)}">${body}</div>`;
 
 /** M12: tab cũ giữ trong chữ ký (main.ts gửi vào) nhưng mọi nhóm hiện cùng lúc; tab chỉ chọn chip nhảy đang sáng. */
-export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab: SettingsTab, env: EnvLine[] | null): string {
+export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab: SettingsTab, _env?: EnvLine[] | null): string {
   const head = `<div class="hd"><div><h1>Cài đặt</h1><p class="sub"><span class="saved">${icon('check')}Đổi là lưu ngay vào Settings (<code>aipso.*</code>)</span> · mọi dự án · không ghi bí mật vào dự án</p></div>
 <div class="acts"><label class="search sfind">${icon('search')}<span class="sr-only">Tìm cài đặt</span><input type="search" data-sfind placeholder="Tìm: model, hạn mức, worker…" autocomplete="off"></label><button type="button" data-set-act="openJson">${icon('file')}Mở settings.json</button></div></div>`;
   if (!v) return `<section class="settings r3">${head}<p class="muted" role="status">Đang đọc cài đặt…</p></section>`;
   const quick = `<div class="quick12"><span class="eyebrow">Việc hay làm</span>${[
-    ['ai.probe', 'bolt', 'Thử kết nối AI', 'data-action'], ['model', 'workers', 'Đổi gói model', 'data-sjump'], ['limits', 'budget', 'Sửa hạn mức', 'data-sjump'],
-    ['env.recheck', 'monitor', 'Kiểm tra môi trường', 'data-action'], ['ai.setKey', 'doc', ai?.apiKeySet ? 'Đổi API key' : 'Đặt API key', 'data-action'],
+    ['ai.probe', 'bolt', 'Thử kết nối AI', 'data-action'], ['model', 'workers', 'Đổi gói model', 'data-sjump'], ['limits', 'budget', 'Sửa hạn mức', 'data-sjump'], ['ai.setKey', 'doc', ai?.apiKeySet ? 'Đổi API key' : 'Đặt API key', 'data-action'],
   ].map(([val, ic, t, attr]) => `<button type="button" class="q12" ${attr}="${val}">${px(ic!, 22)}${t}</button>`).join('')}</div>`;
-  const JUMP: [SettingsTab | 'model', string, string][] = [['ai', 'ai', 'Nguồn AI'], ['model', 'model', 'Model'], ['limits', 'limits', 'Hạn mức'], ['github', 'github', 'GitHub'], ['build', 'build', 'Build'], ['team', 'team', 'Đội Agent'], ['env', 'env', 'Môi trường'], ['advanced', 'adv', 'Giao diện, nâng cao']];
+  const JUMP: [SettingsTab | 'model', string, string][] = [['ai', 'ai', 'Nguồn AI'], ['model', 'model', 'Model'], ['limits', 'limits', 'Hạn mức'], ['github', 'github', 'GitHub'], ['build', 'build', 'Build'], ['advanced', 'adv', 'Giao diện, nâng cao']];
   const jump = `<nav class="jump12" aria-label="Nhóm cài đặt">${JUMP.map(([t, id, l]) => `<button type="button" class="chip${t === tab ? ' on' : ''}" data-sjump="${id}">${l}</button>`).join('')}</nav>`;
   const errors = ai?.errors.length ? `<p class="error" role="alert">Đội Agent chưa chạy được: ${ai.errors.map(esc).join(' ')}</p>` : '';
-  // Một luồng xếp cột tự cân (CSS columns): nhóm ngắn dài khác nhau vẫn không để trống một bên.
-  const flow = [
+  // Hai cột cao gần bằng nhau (form hạn mức đã gọn); thẻ cuối của cột ngắn giãn ra nên không hở khoảng trống.
+  const left = [
     sg('ai', 'nguồn ai gói claude api key thử kết nối', sourceBox(ai)),
     sg('limits', 'hạn mức token usd tháng lần chạy báo tạm dừng', `${limitsForm(v.limits)}`),
-    sg('env', 'môi trường node git docker claude code kiểm tra', envBox(env)),
+  ].join('');
+  const right = [
     sg('build', 'build worker song song commit cổng kiểm g3 g4', buildBox(v)),
     sg('github', 'github repo riêng tư quét bí mật tài khoản', githubBox(v)),
-    sg('adv', 'giao diện ngôn ngữ màu sao lưu nâng cao cập nhật', uiAdvBox(v)),
   ].join('');
   const wide = [
+    sg('adv', 'giao diện ngôn ngữ màu sao lưu nâng cao cập nhật', uiAdvBox(v)),
     sg('model', 'model gói nhanh tiết kiệm cân bằng mạnh nhất agent opus sonnet haiku', modelBox(ai, v)),
-    sg('team', 'đội agent việc', teamBox(ai)),
   ].join('');
-  return `<section class="settings r3">${head}${errors}${quick}${jump}<div class="s2col">${flow}</div><div class="stackv swide">${wide}</div><p class="muted small" data-snone hidden>Không có cài đặt nào khớp.</p></section>`;
+  return `<section class="settings r3">${head}${errors}${quick}${jump}<div class="s2col"><div class="stackv">${left}</div><div class="stackv">${right}</div></div><div class="stackv swide">${wide}</div><p class="muted small" data-snone hidden>Không có cài đặt nào khớp.</p></section>`;
 }

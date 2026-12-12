@@ -2,7 +2,8 @@ import type { DashboardView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { renderDashboard } from './dashboard-view.js';
 
-const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null };
+const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null, money: null };
+const days = Array.from({ length: 31 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, tokens: i === 30 ? 900_000 : i % 5 ? 0 : 120_000 }));
 const full: DashboardView = {
   projects: [{ id: 'a', name: 'Cà Phê <Mộc>' }, { id: 'b', name: 'Thư viện' }],
   selected: 'a',
@@ -16,9 +17,10 @@ const full: DashboardView = {
   ],
   runStats: { done: 1, paused: 1, failed: 0, running: 0, byReason: { review: 1 } },
   health: { envOk: false, envMissing: ['Docker'], quotaPercent: 36, quotaLevel: 'ok' },
+  money: { label: '12/2026', tokens: 2_400_000, tokensIn: 1_900_000, tokensOut: 500_000, calls: 74, cacheHits: 26, usd: 4.2, days, byModel: [{ model: 'claude-sonnet-5-5', tokens: 2_000_000, usd: 3.1 }, { model: 'claude-haiku-5-5', tokens: 400_000, usd: null }], limitPercent: 48, limitTokens: 5_000_000 },
 };
 
-describe('renderDashboard (M8)', () => {
+describe('renderDashboard (M8 bento)', () => {
   it('chưa có dự án nào chạy: lời nhắc tạo dự án, không có ô số giả', () => {
     const html = renderDashboard(empty);
     expect(html).toContain('Chưa có số liệu');
@@ -26,43 +28,60 @@ describe('renderDashboard (M8)', () => {
     expect(html).not.toMatch(/\d+%/);
   });
 
-  it('ô chỉ số, token theo Agent, bảng các lần chạy; chọn dự án; thoát HTML; không style inline', () => {
+  it('ô chi phí: tiền, token tháng, 31 cột ngày (hôm nay tô đậm), hạn mức, tiền theo model; không style inline', () => {
     const html = renderDashboard(full);
+    expect(html).toContain('Chi phí và token tháng 12/2026');
+    expect(html).toContain('$4,20');
+    expect(html).toContain('2,4 tr token');
+    expect(html).toContain('cache trúng 35%');
+    const bars = html.slice(html.indexOf('class="days8"'));
+    expect(bars.match(/<i class="[t]?" data-h="/g)).toHaveLength(31);
+    expect(bars).toContain('<i class="t" data-h="100"');
+    expect(html).toContain('data-w="48"');
+    expect(html).toContain('còn 2,6 tr');
+    expect(html).toContain('<td class="num usd">$3,10</td>');
+    expect(html).toContain('<td class="num usd">—</td>');
+    expect(html).not.toContain('style=');
+  });
+
+  it('gói Claude, chưa đặt hạn mức: tiền hiện —, có nút Đặt hạn mức', () => {
+    const html = renderDashboard({ ...full, money: { ...full.money!, usd: null, limitPercent: null } });
+    expect(html).toContain('Gói Claude · không tính tiền');
+    expect(html).not.toContain('class="usd"');
+    expect(html).toContain('Đặt hạn mức');
+  });
+
+  it('ba vòng, dự án (hành tinh, 4 bước, bấm để mở), token theo Agent, các lần chạy; chọn dự án; thoát HTML', () => {
+    const html = renderDashboard(full);
+    expect(html.match(/<span class="ring8 big /g)).toHaveLength(3);
     expect(html).toContain('6 / 6');
-    expect(html).toContain('100%');
-    expect(html).toContain('4 / 4');
-    expect(html).toContain('16 phút');
-    expect(html).toContain('4,2 tr');
-    expect(html).toContain('Gói Claude');
-    expect(html).toContain('Build');
+    expect(html).toContain('4 / 4 phần build');
+    expect(html).toContain('1 / 2 · 1 vòng tự sửa');
+    expect(html).toMatch(/<button type="button" class="prow8" data-project="a" data-act="build"/);
+    expect(html).toContain('<svg class="pmini"');
+    expect(html).toContain('class="seg48"');
     expect(html).toContain('Thiết kế module');
+    expect(html).toMatch(/<i class="c0" data-w="98"/);
     expect(html).toMatch(/<option value="a" selected>Cà Phê &lt;Mộc&gt;<\/option>/);
-    expect(html).toContain('<option value="">Tất cả dự án</option>');
-    expect(html).toContain('Cà Phê &lt;Mộc&gt;');
-    expect(html).toContain('Xong');
     expect(html).not.toContain('<Mộc>');
-    // Cần xử lý: nặng trước, mỗi việc có nút tới chỗ sửa; theo dự án; kết quả lần chạy; máy và hạn mức.
+    expect(html).toContain('Hạn mức 36%');
+  });
+
+  it('cần bạn: nặng trước, nút tới chỗ sửa; không có việc thì báo ổn', () => {
+    const html = renderDashboard(full);
     expect(html.indexOf('Thiếu 1 thành phần')).toBeLessThan(html.indexOf('Chờ bạn duyệt'));
     expect(html).toContain('data-screen="M9"');
     expect(html).toContain('data-project="b" data-act="review"');
     expect(html).toContain('Thư &lt;viện&gt;');
-    expect(html).toContain('<h2>Dự án</h2>');
-    expect(html).toContain('chờ bạn duyệt · 1');
-    expect(html).toContain('36%');
-    expect(html).not.toContain('style=');
+    expect(renderDashboard({ ...full, issues: [] })).toContain('Không có việc nào cần bạn.');
   });
-  it('không có việc cần xử lý: báo rõ là ổn', () => {
-    expect(renderDashboard({ ...full, issues: [] })).toContain('Không có việc nào cần bạn xử lý');
-  });
-  it('trạm điều khiển: khối Đang chạy (hoặc lần gần nhất), 3 vòng, ô dự án có nút đi tiếp; Agent nói việc cần bạn', () => {
-    const html = renderDashboard(full);
-    expect(html).toContain('<section class="glass8">');
-    expect(html.match(/<span class="ring8 /g)).toHaveLength(3);
-    expect(html).toMatch(/<div class="ptiles8">[\s\S]*data-act="(build|resume)"/);
-    expect(html).toContain('<ul class="asks8">');
-    const live = renderDashboard({ ...full, perProject: full.perProject.map((p, i) => (i === 0 ? { ...p, lastStatus: 'running' as const } : p)) });
-    expect(live).toContain('<section class="live8">');
+
+  it('đang chạy: viền sáng, mở Đội Agent; không chạy: đang nghỉ, mở dự án gần nhất', () => {
+    const live = renderDashboard({ ...full, perProject: full.perProject.map((p) => ({ ...p, lastStatus: 'running' as const })) });
+    expect(live).toContain('<div class="tl8 b-live on">');
     expect(live).toContain('data-screen="M3"');
-    expect(live).not.toContain('style=');
+    const idle = renderDashboard(full);
+    expect(idle).toContain('Đang nghỉ');
+    expect(idle).toMatch(/class="cta" data-project="a" data-act="build">Mở dự án/);
   });
 });

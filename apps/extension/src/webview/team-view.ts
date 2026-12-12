@@ -86,7 +86,7 @@ function ribbon(s: TeamSnapshot, eta = '', g1Score: number | null = null): strin
   while (done < STEPS.length && s.steps[STEPS[done]!] === 'done') done++;
   const solid = Math.max(0, Math.min(done, 4) - 1) * 100;
   const flow = live && done > 0 && done < 4 ? `<line class="fl fx-flow" x1="${(done - 1) * 100}" y1="2" x2="${done * 100}" y2="2"/>` : '';
-  const line = `<svg class="rib-ln" viewBox="0 0 300 4" preserveAspectRatio="none" aria-hidden="true"><line class="bg" x1="0" y1="2" x2="300" y2="2"/>${solid ? `<line class="ok" x1="0" y1="2" x2="${solid}" y2="2"/>` : ''}${flow}</svg>`;
+  const line = `<svg class="rib-ln" viewBox="0 0 300 4" preserveAspectRatio="none" aria-hidden="true"><line class="bg" x1="0" y1="2" x2="300" y2="2"/>${solid ? `<line class="ok" x1="0" y1="2" x2="${solid}" y2="2"/><line class="shine" x1="0" y1="2" x2="${solid}" y2="2"/>` : ''}${flow}</svg>`;
   const gates = GATES.map((g) => {
     const v = s.gates[g];
     const [cls, text] = v === true ? ['ok', 'đạt'] : v === false ? ['missing', 'trượt'] : ['optional', 'chưa'];

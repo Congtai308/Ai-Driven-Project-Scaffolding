@@ -7,7 +7,7 @@ import { renderEnv } from './env-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, wishList, type NewProjectDraft } from './new-project-view.js';
 import { EMPTY_SEARCH, renderSkillPicker, toggleWish, type SkillSearch } from './skill-art.js';
 import { px } from './pixel-icons.js';
-import { renderProjects, type ProjectFilter, type ProjectsLayout, type ProjectsSort, type ProjectsViewState } from './projects-view.js';
+import { ORBIT, renderProjects, type ProjectFilter, type ProjectsLayout, type ProjectsSort, type ProjectsViewState } from './projects-view.js';
 import { renderDashboard } from './dashboard-view.js';
 import { renderSidebar } from './sidebar-view.js';
 import type { ProjectTab } from './project-tabs.js';
@@ -116,12 +116,75 @@ function applySizes(root: HTMLElement): void {
 }
 const loading = (text: string) => el('p', { class: 'muted' }, text);
 
+/* Quỹ đạo M0 tự quay (vòng trong nhanh hơn) và kéo chuột để xoay. Góc giữ qua các lần vẽ lại;
+   chuột đặt lên hành tinh thì dừng cho dễ bấm; giảm chuyển động thì chỉ quay khi kéo. */
+const ORB_SPEED = [1.7, 1.2, 0.85, 0.6];
+const orb = { t: 0, drag: 0, raf: 0, moved: false, off: () => {} };
+function startOrbit(root: HTMLElement): void {
+  cancelAnimationFrame(orb.raf);
+  orb.off();
+  const svg = root.querySelector<SVGSVGElement>('svg.orbit');
+  if (!svg) return;
+  const planets = Array.from(svg.querySelectorAll<SVGGElement>('g.planet')).map((g) => ({ g, a: Number(g.dataset.a) || 0, ri: Number(g.dataset.ri) || 0 }));
+  const link = svg.querySelector<SVGLineElement>('.pl-link');
+  const place = () => {
+    for (const p of planets) {
+      const ang = p.a + orb.t * ORB_SPEED[p.ri]! + orb.drag;
+      const x = ORBIT.C + ORBIT.R[p.ri]! * Math.cos(ang);
+      const y = ORBIT.C + ORBIT.R[p.ri]! * Math.sin(ang);
+      p.g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      if (link && p.g.classList.contains('sel')) { link.setAttribute('x2', x.toFixed(1)); link.setAttribute('y2', y.toFixed(1)); }
+    }
+  };
+  place();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let hover = false;
+  let drag: { a0: number; d0: number; x: number; y: number } | null = null;
+  const angleAt = (e: PointerEvent) => {
+    const m = svg.getScreenCTM();
+    if (!m) return 0;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return Math.atan2(pt.y - ORBIT.C, pt.x - ORBIT.C);
+  };
+  svg.addEventListener('pointerover', (e) => { hover = !!(e.target as Element).closest('g.planet'); });
+  svg.addEventListener('pointerleave', () => { hover = false; });
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    drag = { a0: angleAt(e), d0: orb.drag, x: e.clientX, y: e.clientY };
+    orb.moved = false;
+  });
+  const move = (e: PointerEvent) => {
+    if (!drag) return;
+    if (!orb.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+    orb.moved = true;
+    svg.classList.add('dragging');
+    orb.drag = drag.d0 + angleAt(e) - drag.a0;
+    place();
+  };
+  const up = () => { drag = null; svg.classList.remove('dragging'); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  orb.off = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); orb.off = () => {}; };
+  // Kéo xong thì không tính là bấm chọn hành tinh.
+  svg.addEventListener('click', (e) => { if (orb.moved) { e.stopPropagation(); orb.moved = false; } }, true);
+  let last = performance.now();
+  const tick = (now: number) => {
+    if (!svg.isConnected) { orb.off(); return; }
+    const dt = Math.min(64, now - last);
+    last = now;
+    if (!still && !hover && !drag) { orb.t += dt * 0.00009; place(); }
+    orb.raf = requestAnimationFrame(tick);
+  };
+  orb.raf = requestAnimationFrame(tick);
+}
+
 /* M0 Tất cả dự án */
 function projectsView(): HTMLElement {
   const box = el('section', { class: 'm0-box' });
   if (!projects) return loading('Đang đọc danh sách dự án…');
   box.innerHTML = renderProjects(projects, projView, new Date());
   applySizes(box);
+  startOrbit(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const f = t.closest<HTMLButtonElement>('button[data-filter]');
@@ -724,6 +787,16 @@ function ghView(): HTMLElement {
     if (gv) {
       box.querySelectorAll<HTMLButtonElement>('button[data-ghview]').forEach((x) => { x.classList.toggle('on', x === gv); x.setAttribute('aria-pressed', String(x === gv)); });
       box.querySelectorAll<HTMLElement>('[data-gpanel]').forEach((x) => { x.hidden = x.dataset.gpanel !== gv.dataset.ghview; });
+      return;
+    }
+    // Nhịp: bật, tắt mẫu demo (chữ AIPSO), dữ liệu thật vẫn giữ nguyên.
+    const hd = t.closest<HTMLButtonElement>('button[data-heatdemo]');
+    if (hd) {
+      const on = hd.getAttribute('aria-pressed') !== 'true';
+      hd.setAttribute('aria-pressed', String(on));
+      hd.classList.toggle('on', on);
+      hd.lastChild!.textContent = on ? 'Xem nhịp thật' : 'Xem mẫu demo';
+      box.querySelectorAll<HTMLElement>('[data-heat]').forEach((x) => { x.hidden = (x.dataset.heat === 'demo') !== on; });
       return;
     }
     if (t.closest('button[data-gh-home]')) {

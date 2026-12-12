@@ -73,7 +73,7 @@ export function renderEnv(env: EnvReport | null, ai: AiStatus | null): string {
   const steps = ready.map(([, t, ok], i) => `<div class="kv small"><span><span class="num muted">${i + 1}</span> ${t}</span><span class="chip ${ok ? 'pos' : 'neg'}">${ok ? 'Chạy được' : 'Chưa'}</span></div>`).join('');
   return `<section class="env">${head}
 <section class="box mb">${verdict}${kband([['Đạt', String(n('ok'))], ['Thiếu', String(missing)], ['Cần xử lý', String(n('warn'))], ['Không bắt buộc', String(n('optional'))]])}</section>
-<div class="grid-side">${box('Thành phần', 'shield', `<ul class="env-list">${sorted.map(row).join('')}</ul>`, { body: 'tight', right: '<span class="env-cols small muted"><span>Trên máy</span><span>Kết quả</span></span>' })}
+<div class="grid-side fillcols">${box('Thành phần', 'shield', `<ul class="env-list">${sorted.map(row).join('')}</ul>`, { body: 'tight', right: '<span class="env-cols small muted"><span>Trên máy</span><span>Kết quả</span></span>' })}
 <div class="stackv">${box('Tổng kết', 'check', `<div class="rg8"><span class="ring8 ${all ? 'pos' : missing ? '' : 'warn'}" data-p="${Math.round((n('ok') / Math.max(1, env.checks.length - n('optional'))) * 100)}" role="img" aria-label="Đạt ${n('ok')} trên ${env.checks.length - n('optional')} mục bắt buộc"><b>${n('ok')}/${env.checks.length - n('optional')}</b></span><span><b>${all ? 'Chạy được cả 4 bước' : `Chưa chạy được ${ready.filter(([, , ok]) => !ok).length} bước`}</b><span class="small muted block">mục bắt buộc đạt</span></span></div>`, { body: 'tight' })}
 ${box('Bước chạy được', 'list', `${steps}<p class="small muted">Phân tích và kiến trúc cần Claude Code + AI; dựng khung cần thêm Docker; build cần đủ RAM.</p>`, { body: 'tight' })}
 ${aiBox(ai)}
