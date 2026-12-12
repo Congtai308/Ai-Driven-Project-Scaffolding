@@ -1,6 +1,6 @@
 import type { ProjectSummary } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { initials, renderProjects } from './projects-view.js';
+import { domainGlyph, folderMark, renderProjects } from './projects-view.js';
 
 const p = (over: Partial<ProjectSummary>): ProjectSummary => ({
   id: '7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61', name: 'Quán Cà Phê Online', dir: 'D:\\projects\\quan-ca-phe', status: 'new',
@@ -154,15 +154,17 @@ describe('M0 thẻ lớn (bản 4)', () => {
     });
 
     it('hành tinh là của dự án (chữ viết tắt, màu theo tên), không dùng avatar Agent; có góc gốc và vòng để quay, kéo', () => {
-      expect(initials('Quán Cà Phê Mộc')).toBe('QC');
-      expect(initials('shopvn')).toBe('SH');
-      expect(initials('phòng-khám')).toBe('PK');
+      // Biểu tượng lĩnh vực đoán từ tên (bỏ dấu); không đoán được thì là hộp. Không còn chữ viết tắt.
+      expect(domainGlyph('Quán Cà Phê Mộc')).toBe(domainGlyph('quancafe'));
+      expect(domainGlyph('Thư viện sách')).not.toBe(domainGlyph('Quán Cà Phê Mộc'));
+      expect(domainGlyph('Phòng khám nha khoa')).toContain('M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z');
+      expect(domainGlyph('xyz')).toContain('M4 8l8-4 8 4v8l-8 4-8-4z');
+      expect(folderMark('Cửa hàng hoa', 40)).toMatch(/<svg class="fmark" width="40" height="34" viewBox="0 0 120 100"/);
       const html = orbit();
       expect(html).toMatch(/data-pselect="b"[^>]*data-a="-?\d+\.\d{4}" data-ri="1" transform="translate\(/);
-      expect(html).toContain('class="pl-ini" font-size=');
-      expect(html).toContain('>TV</text>');
+      expect(html).not.toContain('class="pl-ini"');
       expect(html).not.toContain('agents/');
-      expect(html).toContain('class="pmini"');
+      expect(html).toContain('class="fmark"');
       const done = renderProjects([p({ id: 'd', name: 'Xong', status: 'done', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } })], { filter: 'all', query: '', layout: 'orbit' }, now);
       expect(done).toContain('class="pl-band f"');
       expect(html).not.toContain('class="pl-band');
@@ -171,6 +173,10 @@ describe('M0 thẻ lớn (bản 4)', () => {
       expect(html).toContain('>2 · KIẾN TRÚC</text>');
       expect(html).toMatch(/<li class="k1">[\s\S]*?Thư viện sách[\s\S]*?<b class="num">1<\/b><\/li>/);
       expect(html).toMatch(/data-pselect="b"[^>]*data-ri="1"/);
+      // Xong khung, chưa build: ở vòng Khung, chưa lên vòng Build.
+      expect(html).toMatch(/data-pselect="a"[^>]*data-ri="2"/);
+      const building = renderProjects([p({ id: 'z', name: 'Z', status: 'running', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' } })], { filter: 'all', query: '', layout: 'orbit' }, now);
+      expect(building).toMatch(/data-pselect="z"[^>]*data-ri="3"/);
     });
 
     it('mặc định chọn dự án đang chờ bạn; chọn dự án khác thì bảng chi tiết đổi theo', () => {
