@@ -138,4 +138,37 @@ describe('M0 thẻ lớn (bản 4)', () => {
     const nums = html.slice(html.indexOf('<dl class="bignums">'), html.indexOf('</dl>', html.indexOf('<dl class="bignums">')));
     for (const cell of nums.split('<div>').slice(1)) expect(cell.indexOf('<dt>')).toBeLessThan(cell.indexOf('<dd'));
   });
+  describe('dạng quỹ đạo (R3)', () => {
+    const a = p({ id: 'a', name: 'Quán Cà Phê Mộc', status: 'done', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'pending' } });
+    const b = p({ id: 'b', name: 'Thư viện sách', status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } });
+    const c = p({ id: 'c', name: 'Phòng khám', status: 'running', steps: { analyze: 'running', design: 'pending', scaffold: 'pending', build: 'pending' } });
+    const orbit = (sel?: string) => renderProjects([a, b, c], { filter: 'all', query: '', layout: 'orbit', selected: sel }, now);
+
+    it('mỗi dự án một hành tinh bấm được bằng bàn phím, đúng vòng của bước đang ở; không dùng style (CSP)', () => {
+      const html = orbit();
+      expect(html.match(/<g class="planet[^"]*" role="button" tabindex="0" data-pselect=/g)).toHaveLength(3);
+      expect(html).toContain('aria-label="Thư viện sách: Chờ bạn duyệt kiến trúc"');
+      expect(html).toMatch(/data-layout="orbit" aria-pressed="true"/);
+      expect(html).not.toContain('style=');
+      expect(html).not.toContain('class="kband"');
+    });
+
+    it('mặc định chọn dự án đang chờ bạn; chọn dự án khác thì bảng chi tiết đổi theo', () => {
+      expect(orbit()).toMatch(/<g class="planet sel"[^>]*data-pselect="b"/);
+      const html = orbit('a');
+      expect(html).toMatch(/<g class="planet sel"[^>]*data-pselect="a"/);
+      expect(html).toMatch(/class="od-name ell" title="Quán Cà Phê Mộc"/);
+      expect(html).toContain('Khung chạy được. Bấm Build đủ chức năng để ra web.');
+    });
+
+    it('danh sách gọn dưới quỹ đạo: tên bấm để chọn, việc tiếp theo; cột phải có tổng và số dự án theo vòng', () => {
+      const html = orbit();
+      expect(html.match(/<div class="orow/g)).toHaveLength(3);
+      expect(html).toContain('<button type="button" class="name ell" data-pselect="c"');
+      expect(html).toContain('data-review="M3"');
+      expect(html).toContain('<h2>Trên máy này</h2>');
+      expect(html).toMatch(/<i class="r0"><\/i><span class="small">Phân tích<\/span><b class="num small">1<\/b>/);
+    });
+  });
 });
+

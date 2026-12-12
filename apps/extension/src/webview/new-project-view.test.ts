@@ -1,7 +1,7 @@
 import type { NewProjectState } from '@aipco/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setMediaBase } from './art.js';
-import { emptyDraft, renderNewProject, SAMPLE } from './new-project-view.js';
+import { emptyDraft, estimate, renderNewProject, SAMPLE } from './new-project-view.js';
 
 const H = 'claude-haiku-5-5';
 const S = 'claude-sonnet-5-5';
@@ -70,7 +70,7 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/data-agent="critic">[\s\S]*?av-28[^"]*off[\s\S]*?Đang tắt/);
     expect(html).toMatch(/name="agent\.ux" aria-label="Bật Agent UX\/UI" checked/);
     expect(html).toMatch(/data-agent="spec">[\s\S]*?Luôn chạy/);
-    for (const g of ['Phân tích', 'Thiết kế', 'Dựng và build']) expect(html).toContain(`<h3>${g}</h3>`);
+    for (const [g, n] of [['Phân tích', 5], ['Thiết kế', 3], ['Dựng và build', 2]]) expect(html).toContain(`<h3>${g}<span>${n}</span></h3>`);
     // Không còn khối model rời và khối chip riêng.
     expect(html).not.toContain('class="models"');
     expect(html).not.toContain('team-pick');
@@ -91,7 +91,7 @@ describe('renderNewProject', () => {
   it('phong cách giao diện: thẻ có khung xem trước theo preset và dòng mô tả màu, phông', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
     for (const id of ['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']) expect(html).toContain(`class="pv pv-${id}"`);
-    expect(html).toMatch(/<label class="style-card on"><span class="pv pv-am-cung"[\s\S]*?value="am-cung" checked>/);
+    expect(html).toMatch(/<label class="style-card on"[^>]*><input type="radio" name="uiStyle" value="am-cung" checked><span class="pv pv-am-cung"/);
     expect(html).toContain('Hồng ấm · Nunito · bo tròn');
   });
 
@@ -109,7 +109,7 @@ describe('renderNewProject', () => {
       const html = renderNewProject(state(), emptyDraft(state()));
       for (const m of ['haiku', 'sonnet', 'opus']) expect(html).toContain(`src="vscode-webview://x/media/dragons/${m}.webp"`);
       for (const n of ['Rồng ngố', 'Rồng điềm tĩnh', 'Rồng chúa']) expect(html).toContain(n);
-      expect(html).toMatch(/class="drg-card b on"><input type="radio" name="preset" value="balanced" checked>/);
+      expect(html).toMatch(/class="drg-card b on"[^>]*><input type="radio" name="preset" value="balanced" checked>/);
       expect(html).toContain('role="radiogroup"');
     });
     it('không có data-media: không chèn ảnh, vẫn đủ ba lựa chọn', () => {
@@ -128,7 +128,9 @@ describe('renderNewProject', () => {
 describe('M1 bản 4: 3 loại Agent và tóm tắt', () => {
   it('chú thích 3 loại, điều kiện chạy, thẻ tự chọn có lớp opt, dòng Agent chạy bằng code', () => {
     const html = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true } });
-    expect(html).toMatch(/class="agent-legend"[\s\S]*?Luôn chạy <b>7<\/b>[\s\S]*?Tự chọn thêm <b>2\/3<\/b>[\s\S]*?Chạy bằng code <b>3<\/b>/);
+    expect(html).toMatch(/class="agent-legend"[\s\S]*?Luôn chạy <b>7<\/b>[\s\S]*?Tự chọn thêm <b>2\/3<\/b>/);
+    expect(html).not.toContain('không tốn token');
+    expect(html).not.toContain('Không cần liệt kê chức năng');
     expect(html).toMatch(/data-agent="extract">[\s\S]*?Khi có tài liệu/);
     expect(html).toMatch(/data-agent="fix">[\s\S]*?Khi G3 trượt/);
     expect(html).toMatch(/data-agent="build">[\s\S]*?Khi bạn bấm/);
@@ -145,5 +147,64 @@ describe('M1 bản 4: 3 loại Agent và tóm tắt', () => {
     const some = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Bảo mật\n<b>x' });
     expect(some).toMatch(/data-sum-skills[\s\S]*?Bảo mật · &lt;b&gt;x/);
     expect(some).toMatch(/class="sum-team"[\s\S]*?10 \/ 10 Agent AI/);
+  });
+});
+
+describe('M1 giống bản vẽ v4', () => {
+  it('3 thẻ đánh số, tiêu đề riêng có Dùng đề mẫu, nguồn là thanh phân đoạn, model hiện tên ngắn nhưng gửi ID đầy đủ', () => {
+    const html = renderNewProject(state(), emptyDraft(state()));
+    expect(html).toMatch(/<header class="hd4"><h1>Dự án mới<\/h1><button type="button" data-action="m1.sample">/);
+    for (const [n, t] of [['1', 'Đề tài'], ['2', 'Đội Agent và model'], ['3', 'Cách chạy']]) expect(html).toContain(`<span class="n">${n}</span>${t}`);
+    expect(html).toMatch(/class="seg4" role="radiogroup" aria-label="Bắt đầu từ"><label class=""><input type="radio" name="sourceKind" value="docs">[\s\S]*?<label class="on"><input type="radio" name="sourceKind" value="knowledge" checked>/);
+    expect(html).toContain('<option value="claude-haiku-5-5" selected>haiku-5-5</option>');
+    expect(html).toMatch(/data-agent="domain">[\s\S]*?<b[^>]*>Nghiệp vụ<\/b>/);
+    expect(html).toContain('Đề xuất chức năng <kbd>Ctrl ⏎</kbd>');
+  });
+  it('worker là ô số có nút −/+ (tắt nút ở biên 1 và 6); ngân sách hai ô cạnh nhau', () => {
+    const one = renderNewProject(state(), { ...emptyDraft(state()), workers: '1' });
+    expect(one).toMatch(/data-step="-1" aria-label="Bớt worker" disabled>/);
+    expect(one).toContain('name="workers" min="1" max="6" value="1"');
+    const six = renderNewProject(state(), { ...emptyDraft(state()), workers: '9' });
+    expect(six).toContain('value="6"');
+    expect(six).toMatch(/data-step="1" aria-label="Thêm worker" disabled>/);
+  });
+  it('ước lượng đổi theo Agent bật, tài liệu và build luôn; tắt UX/UI thì giảm đúng phần UX/UI', () => {
+    const base = emptyDraft(state());
+    const full = estimate(base);
+    const noUx = estimate({ ...base, agents: { ...base.agents, ux: false } });
+    expect(full.minutes - noUx.minutes).toBe(full.uxMinutes);
+    expect(full.tokens - noUx.tokens).toBe(full.uxTokens);
+    expect(estimate({ ...base, sourceKind: 'docs' }).tokens).toBeGreaterThan(full.tokens);
+    expect(estimate({ ...base, buildAfterScaffold: true }).minutes).toBeGreaterThan(full.minutes);
+    const html = renderNewProject(state(), base);
+    expect(html).toContain(`~${full.minutes}<small>phút</small>`);
+    expect(html).toMatch(/tắt UX\/UI: −\d+ phút/);
+    expect(renderNewProject(state(), { ...base, agents: { ...base.agents, ux: false } })).toContain('Tắt UX/UI: khung dùng phong cách đã chọn, bỏ bước duyệt M11.');
+  });
+  it('mục Máy: chấm vàng khi thiếu Docker', () => {
+    const html = renderNewProject(state({ envMissing: ['Docker'] }), emptyDraft(state()));
+    expect(html).toMatch(/dot warn[^>]*><\/i>Docker chưa chạy/);
+    expect(html).toMatch(/dot pos[^>]*><\/i>Claude Code · đã đăng nhập/);
+  });
+});
+
+describe('M1 Cách chạy đỡ trống', () => {
+  it('mỗi dòng có icon, tên, câu giải thích theo từng lựa chọn; ngân sách có nhãn đơn vị, để trống là không giới hạn', () => {
+    const html = renderNewProject(state(), emptyDraft(state()));
+    expect(html.match(/class="lt4"/g)).toHaveLength(5);
+    for (const k of ['auto', 'review', 'basic', 'advanced', 'ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']) expect(html).toContain(`class="d4 d-${k}"`);
+    expect(html).toMatch(/name="budgetTokens" value="" inputmode="numeric" placeholder="Không giới hạn"><span class="u">token<\/span>/);
+    expect(html).toMatch(/name="budgetMinutes"[^>]*><span class="u">phút<\/span>/);
+  });
+});
+
+describe('icon pixel-art của Cách chạy', () => {
+  afterEach(() => setMediaBase(null));
+  it('có data-media: 5 dòng dùng ảnh media/run; không có thì icon SVG', () => {
+    setMediaBase('vscode-webview://x/media/');
+    const html = renderNewProject(state(), emptyDraft(state()));
+    for (const k of ['review', 'questions', 'web-style', 'workers', 'budget']) expect(html).toContain(`src="vscode-webview://x/media/run/${k}.webp"`);
+    setMediaBase(null);
+    expect(renderNewProject(state(), emptyDraft(state()))).not.toContain('media/run/');
   });
 });

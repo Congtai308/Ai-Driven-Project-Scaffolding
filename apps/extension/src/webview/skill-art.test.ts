@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMediaBase } from './art.js';
 import { artOf, renderSkillPicker, SKILL_PRESETS, skillIcon, toggleWish } from './skill-art.js';
 
 describe('thẻ skill ở M1', () => {
@@ -43,5 +44,26 @@ describe('thẻ skill ở M1', () => {
   it('ô trống có gợi ý cách gõ; có thẻ thì gợi ý ngắn', () => {
     expect(renderSkillPicker([])).toContain('placeholder="Gõ để tìm skill trên skills.sh"');
     expect(renderSkillPicker(['SEO'])).toContain('placeholder="Tìm thêm…"');
+  });
+});
+
+describe('skill pixel-art (media/skills)', () => {
+  afterEach(() => setMediaBase(null));
+  it('có data-media: 8 loại có ảnh dùng webp, loại khác vẫn vẽ SVG; thẻ vẽ sẵn dùng cỡ 36', () => {
+    setMediaBase('vscode-webview://x/media/');
+    expect(skillIcon('Bảo mật', 20)).toContain('<img src="vscode-webview://x/media/skills/shield.webp" alt="" width="20" height="20"');
+    expect(skillIcon('Docker')).toContain('<svg');
+    expect(renderSkillPicker([])).toContain('skills/db.webp" alt="" width="36"');
+  });
+  it('không có data-media: vẫn vẽ SVG', () => {
+    expect(skillIcon('SEO')).toContain('<svg');
+  });
+});
+
+describe('icon skill không bung khi thêm thẻ', () => {
+  it('style.css đặt kích thước cố định cho cả 3 cỡ icon', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+    for (const n of [20, 28, 36]) expect(css).toContain(`.sk-ic.sk-${n} { width: ${n}px; height: ${n}px; }`);
   });
 });

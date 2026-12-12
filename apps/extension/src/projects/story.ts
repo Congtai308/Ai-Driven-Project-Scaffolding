@@ -71,7 +71,8 @@ export async function readStory(dir: string): Promise<StoryView | null> {
       ev({ at: g.at, kind: 'gate', title: `Cổng ${g.gate} ${g.passed ? 'đạt' : 'trượt'}`, detail: [STEP_LABEL[g.step], g.note.slice(0, 160)].filter(Boolean).join(' · '), tone: g.passed ? 'pos' : 'neg', runId: r.id, step: g.step });
     }
     for (const [st, ms] of Object.entries(runMs) as [StepRecord['step'], number][]) {
-      if (!stepMs[st] || stepMs[st]!.at < r.startedAt) stepMs[st] = { at: r.startedAt, ms };
+      // Lần chạy sau bỏ qua bước đã xong (0 ms) thì giữ thời gian thật của lần trước.
+      if (ms > 0 && (!stepMs[st] || stepMs[st]!.at < r.startedAt)) stepMs[st] = { at: r.startedAt, ms };
     }
   }
   for (const part of await subdirs(join(store.root, 'modules'))) {
@@ -95,4 +96,41 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   const dash = await readDashboard([{ id: project.id, name: project.name, dir }], null);
   const stepMinutes = Object.fromEntries(Object.entries(stepMs).map(([st, v]) => [st, Math.round((v!.ms / 60_000) * 10) / 10]));
   return { project: project.name, summary: dash.kpi, events: events.slice(0, STORY_MAX), assumptions: assumptionsOf(decisions), runs: runs.reverse(), stepMinutes };
+}
+
+const STEP_NAME: Record<string, string> = { analyze: 'Hiểu đề (Phân tích)', design: 'Chọn kiến trúc', scaffold: 'Dựng khung', build: 'Build và chạy web' };
+const p2 = (n: number) => String(n).padStart(2, '0');
+const at = (iso: string) => {
+  const d = new Date(iso);
+  return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+};
+/** Ô bảng Markdown: thoát dấu "|", gộp xuống dòng thành dấu cách. */
+const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+
+/** M6 "Xuất báo cáo": Story thành Markdown (số liệu, thời gian từng bước, các lần chạy, mốc theo thời gian, giả định của Agent). */
+export function storyReport(v: StoryView): string {
+  const k = v.summary;
+  const runs = [...(v.runs ?? [])].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const lines = [
+    `# Story · ${v.project}`,
+    '',
+    '## Số liệu',
+    '',
+    `- Thời gian chạy: ${k.minutes === null ? 'chưa có' : `${num(k.minutes)} phút`}`,
+    `- Task xong: ${k.tasksDone}/${k.tasksTotal}${k.g4Total ? ` · ${k.g4Passed}/${k.g4Total} phần đạt G4` : ''}`,
+    `- Lần chạy: ${runs.length} · lần làm lại: ${k.retries} · can thiệp: ${k.interventions}`,
+    `- Token: ${num(k.tokens)}`,
+  ];
+  const sm = Object.entries(v.stepMinutes ?? {}).filter(([, m]) => (m ?? 0) > 0);
+  if (sm.length) lines.push('', '## Thời gian từng bước', '', ...sm.map(([st, m]) => `- ${STEP_NAME[st] ?? st}: ${m} phút`));
+  if (runs.length) {
+    lines.push('', '## Các lần chạy', '', '| Lần | Bắt đầu | Trạng thái | Phút | Token |', '|---|---|---|---|---|');
+    for (const r of runs) lines.push(`| ${r.n} | ${at(r.startedAt)} | ${r.status} | ${r.minutes === null ? '–' : num(r.minutes)} | ${num(r.tokens)} |`);
+  }
+  if (v.events.length) {
+    lines.push('', '## Mốc theo thời gian', '', '| Lúc | Mốc | Chi tiết | Cần bạn |', '|---|---|---|---|');
+    for (const e of [...v.events].sort((a, b) => a.at.localeCompare(b.at))) lines.push(`| ${at(e.at)} | ${cell(e.title)} | ${cell(e.detail)} | ${e.needsYou ? 'có' : ''} |`);
+  }
+  if (v.assumptions.length) lines.push('', '## Agent tự quyết (DECISIONS.md)', '', ...v.assumptions.map((a) => `- ${a}`));
+  return `${lines.join('\n')}\n`;
 }

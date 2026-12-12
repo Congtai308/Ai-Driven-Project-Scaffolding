@@ -1,6 +1,6 @@
 import { ARCH_LABEL, ASPECTS, ASPECT_LABEL, CRITIC_KIND_LABEL, G3_STEP_LABEL, QUALITY_LABEL, STRESS_LABEL, type G3StepId, type ProjectView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { ASPECT_IDS, ASPECT_NAMES, m2Draft, m2Features, renderM2 } from './m2-view.js';
+import { ASPECT_IDS, ASPECT_NAMES, m2Draft, m2Features, questionOrder, renderM2 } from './m2-view.js';
 import { ARCH_NAMES, CRITERIA_NAMES, G3_STEP_NAMES, ISSUE_KIND_NAMES, STRESS_NAMES, renderResult } from './result-view.js';
 import { renderTeam } from './team-view.js';
 import { emptySnapshot } from '@aipco/contracts';
@@ -50,7 +50,7 @@ describe('M2 Chức năng & hỏi lại', () => {
     expect(m2Features(v, d).map((f) => `${f.id} ${f.name}`)).toEqual(['F01 Đăng nhập', 'F03 Xuất hóa đơn', 'F04 Đặt bàn trước']);
     const html = renderM2(v, d);
     expect(html).not.toMatch(/data-action="m2.confirm" disabled/);
-    expect(html).toContain('class="off"');
+    expect(html).toContain('class="ftile off"');
   });
 
   it('có nút chọn tất cả và bỏ chọn tất cả; đang giữ hết thì nút chọn tất cả bị khóa', () => {
@@ -63,35 +63,44 @@ describe('M2 Chức năng & hỏi lại', () => {
     expect(none).not.toMatch(/data-action="m2.all" disabled/);
   });
 
-  it('câu hỏi theo dạng: chọn một có Ý khác, chọn nhiều, số có đơn vị, viết ngắn; luôn có Để Agent quyết; mức Vừa/Thấp gập lại', () => {
+  it('câu hỏi theo dạng: chọn một có Ý khác, chọn nhiều, số có đơn vị, viết ngắn; luôn có Để Agent quyết; hỏi từng câu, Cao trước Vừa trước Thấp', () => {
     const q = (id: string, over: object) => ({ id, question: `Câu ${id}`, why: '', kind: 'single' as const, impact: 'medium' as const, sources: [], round: 1, options: [], unit: '', suggested: 'A', ...over });
     const v = view();
     v.proposal!.data.questions = [
       q('Q1', { impact: 'high', options: ['A', 'B'], sources: ['X03'] }),
-      q('Q2', { kind: 'multi', options: ['A', 'B', 'C'], suggested: 'A; C' }),
       q('Q3', { kind: 'number', suggested: '12', unit: 'ly', impact: 'low' }),
+      q('Q2', { kind: 'multi', options: ['A', 'B', 'C'], suggested: 'A; C' }),
       q('Q4', { kind: 'text', suggested: 'Theo giờ quán' }),
     ];
-    const html = renderM2(v, { ...m2Draft(v)!, answers: { Q1: 'Thanh toán tại quầy', Q2: 'A; C', Q3: '12', Q4: 'Để Agent quyết' } });
-    expect(html).toMatch(/<input type="text" data-q="Q1" data-other value="Thanh toán tại quầy"/);
-    expect(html).toContain('Căn cứ: X03');
-    expect(html).toContain('Ảnh hưởng cao');
-    expect(html).toMatch(/data-qm="Q2" value="A" checked[\s\S]*data-qm="Q2" value="B">[\s\S]*data-qm="Q2" value="C" checked/);
-    expect(html).toMatch(/type="number" data-q="Q3" value="12"[^>]*> ly/);
-    expect(html).toMatch(/name="q-Q4" data-q="Q4" value="Để Agent quyết" checked/);
-    expect(html.match(/value="Để Agent quyết"/g)).toHaveLength(4);
-    // Câu mức Cao ở ngoài, Vừa/Thấp trong khối gập.
-    expect(html.indexOf('Câu Q1')).toBeLessThan(html.indexOf('<details class="q-more"'));
-    expect(html).toMatch(/<details class="q-more">[\s\S]*Câu Q2[\s\S]*Câu Q3/);
+    expect(questionOrder(v).map((x) => x.id)).toEqual(['Q1', 'Q2', 'Q4', 'Q3']);
+    const d = { ...m2Draft(v)!, answers: { Q1: 'Thanh toán tại quầy', Q2: 'A; C', Q3: '12', Q4: 'Để Agent quyết' } };
+    const at = (i: number) => renderM2(v, d, 'all', i);
+    expect(at(0)).toMatch(/<input type="text" data-q="Q1" data-other value="Thanh toán tại quầy"/);
+    expect(at(0)).toContain('Căn cứ: X03');
+    expect(at(0)).toContain('Ảnh hưởng cao');
+    expect(at(0)).not.toContain('<legend>Q2.');
+    expect(at(0)).toContain('data-qnav="-1" disabled>‹ Câu trước');
+    expect(at(1)).toMatch(/data-qm="Q2" value="A" checked[\s\S]*data-qm="Q2" value="B">[\s\S]*data-qm="Q2" value="C" checked/);
+    expect(at(2)).toMatch(/name="q-Q4" data-q="Q4" value="Để Agent quyết" checked/);
+    expect(at(3)).toMatch(/type="number" data-q="Q3" value="12"[^>]*> ly/);
+    expect(at(3)).not.toContain('Câu tiếp');
+    for (const i of [0, 1, 2, 3]) expect(at(i).match(/value="Để Agent quyết"/g)).toHaveLength(1);
+    // Chấm tiến độ: câu đã qua có dấu tích, câu đang hỏi đánh dấu; số câu ở đầu khối.
+    expect(at(2)).toMatch(/class="qdot ok" data-qnav="0"/);
+    expect(at(2)).toMatch(/class="qdot on" data-qnav="2"[^>]*aria-current="step"/);
+    expect(at(2)).toContain('Câu 3/4');
+    // Vượt giới hạn thì giữ câu cuối.
+    expect(renderM2(v, d, 'all', 99)).toContain('Câu 4/4');
   });
 
-  it('câu hỏi vòng 2 nổi lên đầu kèm thông báo; bản nháp điền sẵn đáp án đề xuất của câu vòng 2', () => {
+  it('câu hỏi vòng 2 hỏi trước kèm thông báo; bản nháp điền sẵn đáp án đề xuất của câu vòng 2', () => {
     const v = view({ followups: { questions: [{ id: 'Q101', question: 'Cổng thanh toán nào?', why: 'Bạn chọn có thanh toán', kind: 'single', impact: 'high', sources: [], round: 2, options: ['Ví', 'Thẻ'], unit: '', suggested: 'Ví' }] } });
     const d = m2Draft(v)!;
     expect(d.answers.Q101).toBe('Ví');
     const html = renderM2(v, d);
     expect(html).toContain('Spec Agent hỏi thêm 1 câu');
-    expect(html.indexOf('Cổng thanh toán nào?')).toBeLessThan(html.indexOf('Có thanh toán online?'));
+    expect(html).toContain('Cổng thanh toán nào?');
+    expect(renderM2(v, d, 'all', 1)).toContain('Có thanh toán online?');
   });
 
   it('không có câu hỏi nào: báo tài liệu đã đủ rõ', () => {
@@ -142,11 +151,11 @@ describe('M2 Chức năng & hỏi lại', () => {
     const html = renderM2(v, m2Draft(v)!);
     expect(html).toContain('Độ bao phủ <span class="muted">4/10');
     expect(html).toContain('class="w40"');
-    expect(html).toMatch(/<li class="asp ask" title="Chưa nói trang 404"><a href="#asp-K4">/);
+    expect(html).toMatch(/<li class="asp ask" title="Chưa nói trang 404"><button type="button" class="link" data-qaspect="K4">/);
     expect(html).toMatch(/<li class="asp srs"><b>K2<\/b>/);
     expect(html).toMatch(/<li class="asp agent"><b>K3<\/b>/);
-    // Nhóm theo khía cạnh, đúng thứ tự K1 trước K4.
-    expect(html.indexOf('id="asp-K1"')).toBeLessThan(html.indexOf('id="asp-K4"'));
+    // Hỏi theo khía cạnh, đúng thứ tự K1 trước K4.
+    expect(questionOrder(v).map((x) => x.id)).toEqual(['Q2', 'Q1']);
     expect(ASPECT_IDS).toEqual([...ASPECTS]);
     expect(ASPECT_NAMES).toEqual(ASPECT_LABEL);
   });
@@ -358,15 +367,17 @@ describe('M4: tab dự án (Tổng quan, File, Cấu hình)', () => {
   });
 });
 
-describe('M2 bản 4: hai cột, lọc theo module', () => {
-  it('nút lọc theo module có số đếm; lọc thì ẩn dòng module khác; câu hỏi nằm ở cột phải', () => {
+describe('M2 giao diện R3: Spec hỏi bạn, chức năng theo module, cột Sau khi chốt', () => {
+  it('nút lọc theo module có số đếm; lọc thì ẩn khối module khác; câu hỏi ở cột chính, nút xác nhận ở cột phải', () => {
     const d = m2Draft(view())!;
     const all = renderM2(view(), d);
     expect(all).toMatch(/data-mfilter="all" aria-pressed="true">Tất cả <b>2<\/b>/);
     expect(all).toMatch(/data-mfilter="orders" aria-pressed="false">orders <b>1<\/b>/);
-    expect(all).toMatch(/<aside class="m2-right">[\s\S]*?Có thanh toán online\?[\s\S]*?data-action="m2.confirm"/);
+    expect(all).toMatch(/<h2>Spec hỏi bạn<\/h2>[\s\S]*?Có thanh toán online\?[\s\S]*?<aside class="m2-right stackv">[\s\S]*?data-action="m2.confirm"/);
+    expect(all).toMatch(/<b class="big">2<\/b><span class="small muted">chức năng · 2 module/);
     const only = renderM2(view(), d, 'orders');
-    expect(only).toMatch(/<tr data-module="auth"[^>]*hidden>/);
-    expect(only).not.toMatch(/<tr data-module="orders"[^>]*hidden>/);
+    expect(only).toMatch(/<div class="fmod" data-module="auth" hidden>/);
+    expect(only).not.toMatch(/<div class="fmod" data-module="orders" hidden>/);
+    expect(all).not.toContain('style=');
   });
 });

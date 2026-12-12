@@ -1,12 +1,13 @@
 // Màn M0 (Tất cả dự án, UC-03) theo mockup docs/mockups/extension/M0.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { PipelineStep, ProjectSummary, StepState } from '@aipco/contracts';
-import { icon } from './art.js';
+import { avatar, icon, mediaUrl } from './art.js';
 import { box, kband } from './frame.js';
 import { fxRun, progressBar } from './fx.js';
 import { esc } from './team-view.js';
 
 export type ProjectFilter = 'all' | 'web' | 'running' | 'waiting' | 'paused' | 'done' | 'missing';
-export type ProjectsLayout = 'cards' | 'table';
+/** Quỹ đạo (mặc định trên màn thật, giao diện R3), thẻ hoặc bảng. */
+export type ProjectsLayout = 'orbit' | 'cards' | 'table';
 export type ProjectsSort = 'updated' | 'name' | 'status';
 export interface ProjectsViewState {
   filter: ProjectFilter;
@@ -14,6 +15,8 @@ export interface ProjectsViewState {
   /** Dạng thẻ (mặc định) hoặc bảng. */
   layout?: ProjectsLayout;
   sort?: ProjectsSort;
+  /** Dự án đang chọn trên quỹ đạo. */
+  selected?: string;
 }
 
 type Tone = 'pos' | 'warn' | 'blue' | 'neg';
@@ -193,6 +196,71 @@ ${stats}
 <footer class="pc-foot">${handover(p)}<span class="row-actions">${nextAction(p)}${more(p)}</span></footer></article>`;
 }
 
+/* ===== Quỹ đạo (giao diện R3, duyệt 12/12/2026): mỗi vòng là một bước, dự án là hành tinh mang avatar Agent của bước đó ===== */
+const RING_R = [70, 112, 154, 196];
+const RING_LABEL = ['Phân tích', 'Kiến trúc', 'Khung', 'Build'];
+const RING_AGENT = ['spec', 'arch', 'scaffold', 'build'];
+const C = 220;
+/** Vòng của dự án: bước đang ở (0–3); xong cả 4 bước nằm ở vòng Build. */
+const ringOf = (p: ProjectSummary) => Math.min(3, stepNo(p) - 1);
+const TONE_COLOR: Record<Tone, string> = { pos: 'var(--pos)', warn: 'var(--a2, var(--warn))', blue: 'var(--a3, var(--blue))', neg: 'var(--neg)' };
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): string {
+  const onRing = RING_R.map(() => 0);
+  const total = RING_R.map((_, i) => shown.filter((p) => p.steps && ringOf(p) === i).length);
+  const sun = mediaUrl('aipso-mark.png');
+  let planets = '';
+  let link = '';
+  for (const p of shown) {
+    if (!p.steps) continue;
+    const ri = ringOf(p);
+    const k = onRing[ri]!++;
+    const a = -Math.PI / 2 + ri * 0.9 + (2 * Math.PI * k) / Math.max(1, total[ri]!);
+    const x = C + RING_R[ri]! * Math.cos(a);
+    const y = C + RING_R[ri]! * Math.sin(a);
+    const [tone] = statusChip(p);
+    const on = sel?.id === p.id;
+    const r = on ? 24 : 19;
+    const img = mediaUrl(`agents/${RING_AGENT[ri]}.png`);
+    const face = img
+      ? `<clipPath id="pc-${esc(p.id)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - 3}"/></clipPath><image href="${img}" x="${(x - r + 3).toFixed(1)}" y="${(y - r + 3).toFixed(1)}" width="${2 * r - 6}" height="${2 * r - 6}" clip-path="url(#pc-${esc(p.id)})"/>`
+      : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - 3}" class="pl-face"/>`;
+    if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link"/>`;
+    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${face}<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
+  }
+  const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-r r${i}"/><text x="${C}" y="${C + r + 3}" class="orb-l">${RING_LABEL[i]}</text>`).join('');
+  return `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng trong là Phân tích, vòng ngoài là Build">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${planets}</svg>`;
+}
+
+/** Bảng bên phải quỹ đạo: dự án đang chọn, Agent nói gì, 4 bước, số liệu, việc tiếp. */
+function orbitDetail(p: ProjectSummary | undefined, now: Date): string {
+  if (!p) return '<div class="orb-detail"><p class="muted">Bấm một hành tinh để xem dự án.</p></div>';
+  const [tone, label] = statusChip(p);
+  const g = groupOf(p);
+  const ri = p.steps ? ringOf(p) : 0;
+  const say = g === 'waiting' ? `${label}. Bạn xem rồi bấm ${REVIEW[p.pauseScreen ?? '']?.[1] ?? 'tiếp tục'} nhé.`
+    : g === 'running' ? `Đội Agent đang làm ${label.replace('Đang chạy · ', '').toLowerCase()}.`
+      : g === 'done' ? 'Khung chạy được. Bấm Build đủ chức năng để ra web.'
+        : g === 'missing' ? 'Không thấy thư mục dự án trên máy.' : `${label}.`;
+  return `<div class="orb-detail"><div class="od-head">${avatar(RING_AGENT[ri]!, 44, g === 'running' ? 'work' : '')}<div class="od-t"><span class="eyebrow">Đang chọn</span><b class="od-name ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></div>
+<p class="bubble small">${esc(say)}</p>
+${stepper(p)}
+${p.stats ? bigNums(p.stats) : ''}
+<p class="small muted od-meta">${icon('folder')}<span class="ell" title="${esc(p.dir)}">${esc(p.dir)}</span> · ${ago(p.updatedAt, now)}</p>
+<div class="od-act">${nextAction(p)}${p.status === 'missing' ? '' : btn('open', p.id, `${icon('folder')}Thư mục`, 'sm')}${more(p)}</div></div>`;
+}
+
+/** Danh sách gọn dưới quỹ đạo: bấm tên để chọn trên quỹ đạo. */
+function orbitList(shown: ProjectSummary[], sel: ProjectSummary | undefined): string {
+  const rows = shown.map((p) => {
+    const [tone, label] = statusChip(p);
+    const segs = p.steps ? `<span class="segs" role="img" aria-label="${STEPS.filter((s) => p.steps![s] === 'done').length}/4 bước">${STEPS.map((s) => seg(p.steps![s])).join('')}</span>` : '<span class="muted">–</span>';
+    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${avatar(RING_AGENT[p.steps ? ringOf(p) : 0]!, 28)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
+  }).join('');
+  return box('Tất cả dự án', 'list', rows || '<p class="muted">Không có dự án khớp bộ lọc.</p>', { body: 'flush olist', right: `<span class="small muted">${shown.length} dự án</span>` });
+}
+
 function tableView(shown: ProjectSummary[], now: Date): string {
   const rows = shown
     .map((p) => {
@@ -242,8 +310,11 @@ export function renderProjects(list: ProjectSummary[], v: ProjectsViewState, now
     .filter((p) => pass(groups.get(p.id)!) && (!q || fold(p.name).includes(q) || fold(p.dir).includes(q) || fold(p.detail ?? '').includes(q)))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'vi') : sort === 'status' ? ORDER[groups.get(a.id)!] - ORDER[groups.get(b.id)!] || b.updatedAt.localeCompare(a.updatedAt) : b.updatedAt.localeCompare(a.updatedAt)));
   const sortSel = `<label class="psort"><span class="sr-only">Sắp xếp</span><select data-psort>${([['updated', 'Mới cập nhật'], ['status', 'Cần bạn trước'], ['name', 'Tên A–Z']] as const).map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  const layoutSeg = `<span class="seg2" role="group" aria-label="Kiểu xem"><button type="button" data-layout="cards" aria-pressed="${layout === 'cards'}"${layout === 'cards' ? ' class="on"' : ''}>${icon('layers')}Thẻ</button><button type="button" data-layout="table" aria-pressed="${layout === 'table'}"${layout === 'table' ? ' class="on"' : ''}>${icon('list')}Bảng</button></span>`;
-  const main = layout === 'table'
+  const layoutSeg = `<span class="seg2" role="group" aria-label="Kiểu xem"><button type="button" data-layout="orbit" aria-pressed="${layout === 'orbit'}"${layout === 'orbit' ? ' class="on"' : ''}>${icon('target')}Quỹ đạo</button><button type="button" data-layout="cards" aria-pressed="${layout === 'cards'}"${layout === 'cards' ? ' class="on"' : ''}>${icon('layers')}Thẻ</button><button type="button" data-layout="table" aria-pressed="${layout === 'table'}"${layout === 'table' ? ' class="on"' : ''}>${icon('list')}Bảng</button></span>`;
+  const sel = shown.find((p) => p.id === v.selected) ?? shown.find((p) => groups.get(p.id) === 'waiting') ?? shown[0];
+  const main = layout === 'orbit'
+    ? `<section class="orbit-glass">${orbitSvg(shown, sel)}${orbitDetail(sel, now)}</section>${orbitList(shown, sel)}`
+    : layout === 'table'
     ? box('Danh sách dự án', 'folder', tableView(shown, now), { body: 'flush', right: `<span class="small muted">${shown.length} / ${list.length} dự án</span>` })
     : shown.length ? `<div class="pcards">${shown.map((p) => card(p, now)).join('')}</div>` : box('Danh sách dự án', 'folder', '<p class="muted">Không có dự án khớp bộ lọc.</p>');
   // Cột phải: việc cần bạn, hoạt động gần đây, dự án đang ở bước nào.
@@ -260,12 +331,16 @@ export function renderProjects(list: ProjectSummary[], v: ProjectsViewState, now
   const stepRows = [...STEPS.map((s, i) => [STEP_SHORT[s], atStep[i]!] as const), ['Xong khung', n.done] as const];
   const max = Math.max(1, ...stepRows.map(([, c]) => c));
   const stepBox = box('Dự án theo bước', 'chart', `<ul class="hbars">${stepRows.map(([l, c]) => `<li><span class="small">${l}</span><span class="track"><span class="fill" data-w="${c ? Math.max(4, Math.round((c / max) * 100)) : 0}"></span></span><span class="num small">${c}</span></li>`).join('')}</ul>`, { body: 'tight' });
-  return `<section class="projects">
+  const ringCount = RING_R.map((_, i) => list.filter((p) => p.steps && p.status !== 'missing' && ringOf(p) === i).length);
+  const sumBox = box('Trên máy này', 'chart', `<div class="osum"><b class="big">${list.length}</b><span class="small muted">dự án · ${tokensShort(tokens)} token · ${pushed} đã đẩy GitHub</span></div>
+<ul class="olegend">${RING_LABEL.map((l, i) => `<li><i class="r${i}"></i><span class="small">${l}</span><b class="num small">${ringCount[i]}</b></li>`).join('')}</ul>`, { body: 'tight' });
+  const side = layout === 'orbit' ? `${sumBox}${needBox}${recentBox}` : `${needBox}${recentBox}${stepBox}`;
+  return `<section class="projects${layout === 'orbit' ? ' orbit-mode' : ''}">
 ${head(sub, layoutSeg)}
-<section class="box mb">${band}</section>
+${layout === 'orbit' ? '' : `<section class="box mb">${band}</section>`}
 <div class="toolbar"><div class="filters" role="group" aria-label="Lọc theo trạng thái">${pills}</div>
 <div class="tools-r"><label class="search">${icon('search')}<span class="sr-only">Tìm dự án</span><input type="search" data-search placeholder="Tìm theo tên, chức năng…" value="${esc(v.query)}"></label>${sortSel}</div></div>
-<div class="grid-side"><div class="stackv">${main}<p class="small muted">${icon('help')} Bấm tên dự án để mở thư mục. Mỗi dự án lưu lịch sử trong .aipso/ của chính nó và có bản sao lưu trên máy.</p></div>
-<div class="stackv">${needBox}${recentBox}${stepBox}</div></div>
+<div class="grid-side"><div class="stackv">${main}<p class="small muted">${icon('help')} ${layout === 'orbit' ? 'Bấm hành tinh hoặc tên dự án để xem chi tiết.' : 'Bấm tên dự án để mở thư mục.'} Mỗi dự án lưu lịch sử trong .aipso/ của chính nó và có bản sao lưu trên máy.</p></div>
+<div class="stackv">${side}</div></div>
 </section>`;
 }

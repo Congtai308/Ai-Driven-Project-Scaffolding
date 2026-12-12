@@ -1,6 +1,8 @@
 // Màn M2 (Chức năng & hỏi lại, UC-05, UC-06): xem bộ chức năng Spec Agent đề xuất, bỏ hoặc thêm chức năng,
 // trả lời câu hỏi định hướng, khóa stack rồi chạy tiếp. Chỉ import kiểu để webview không phải gộp zod.
 import type { Feature, ProjectView, Question } from '@aipco/contracts';
+import { avatar } from './art.js';
+import { box } from './frame.js';
 import { esc } from './team-view.js';
 
 /** Lựa chọn đang sửa trên M2 (giữ trong webview đến khi bấm xác nhận). */
@@ -106,7 +108,7 @@ export function renderCoverage(v: ProjectView): string {
   const tiles = c.aspects.map((a) => {
     const s = state(a);
     const inner = `<b>${a.id}</b> ${esc(ASPECT_NAMES[a.id])}<span class="small">${LABEL[s]}</span>`;
-    return `<li class="asp ${s}"${a.note ? ` title="${esc(a.note)}"` : ''}>${s === 'ask' ? `<a href="#asp-${a.id}">${inner}</a>` : inner}</li>`;
+    return `<li class="asp ${s}"${a.note ? ` title="${esc(a.note)}"` : ''}>${s === 'ask' ? `<button type="button" class="link" data-qaspect="${a.id}">${inner}</button>` : inner}</li>`;
   }).join('');
   const covered = c.aspects.filter((a) => state(a) !== 'agent').length;
   return `<section class="coverage"><h2>Độ bao phủ <span class="muted">${covered}/10 khía cạnh có tài liệu hoặc câu hỏi</span></h2>
@@ -120,22 +122,30 @@ export function renderAssumptions(v: ProjectView): string {
   return a.length ? `<details class="assumptions"><summary>Agent đã tự chọn ${a.length} mặc định (muốn khác thì ghi vào "Thêm chức năng" hoặc ô "Ý khác" của câu liên quan)</summary><ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '';
 }
 
-/** Câu hỏi M2: mức Cao hiện trước; Vừa và Thấp gập lại (đã có đáp án đề xuất); câu hỏi vòng 2 nổi lên đầu. */
-export function renderQuestions(v: ProjectView, answers: Record<string, string>): string {
+/**
+ * Thứ tự hỏi (giao diện R3: Spec hỏi từng câu): câu vòng 2 trước; mức Nâng cao theo khía cạnh K1–K10 rồi câu không có khía cạnh;
+ * mức Cơ bản theo ảnh hưởng Cao → Vừa → Thấp.
+ */
+export function questionOrder(v: ProjectView): Question[] {
   const first = v.proposal?.data.questions ?? [];
   const more = v.followups?.questions ?? [];
-  const block = (qs: Question[]) => qs.map((q) => renderQuestion(q, answers[q.id])).join('');
-  const followups = more.length ? `<div class="note followups" role="status"><p><b>Spec Agent hỏi thêm ${more.length} câu</b> sau câu trả lời của bạn.</p></div>${block(more)}` : '';
-  if (!first.length && !more.length) return '<p class="muted">Tài liệu và đề tài đã đủ rõ, Spec Agent không cần hỏi thêm.</p>';
-  // Mức Nâng cao: câu hỏi nhóm theo khía cạnh K1–K10 (ô bao phủ trỏ tới đây); câu không có khía cạnh để cuối.
-  if (v.coverage) {
-    const groups = ASPECT_IDS.map((k) => [k, first.filter((q) => q.aspect === k)] as const).filter(([, qs]) => qs.length);
-    const loose = first.filter((q) => !q.aspect);
-    return `${followups}${groups.map(([k, qs]) => `<h3 class="asp-h" id="asp-${k}">${k} · ${esc(ASPECT_NAMES[k])}</h3>${block(qs)}`).join('')}${loose.length ? `<h3 class="asp-h">Câu hỏi khác</h3>${block(loose)}` : ''}`;
-  }
-  const high = first.filter((q) => q.impact === 'high');
-  const rest = first.filter((q) => q.impact !== 'high');
-  return `${followups}${block(high)}${rest.length ? `<details class="q-more"${high.length ? '' : ' open'}><summary>Câu hỏi ảnh hưởng vừa và thấp (${rest.length}) · đã điền đáp án đề xuất</summary>${block(rest)}</details>` : ''}`;
+  if (v.coverage) return [...more, ...ASPECT_IDS.flatMap((k) => first.filter((q) => q.aspect === k)), ...first.filter((q) => !q.aspect)];
+  const rank = { high: 0, medium: 1, low: 2 } as Record<string, number>;
+  return [...more, ...[...first].sort((a, b) => (rank[a.impact] ?? 1) - (rank[b.impact] ?? 1))];
+}
+
+/** Khối "Spec hỏi bạn": một câu mỗi lúc, chấm tiến độ bấm được, câu trước / câu tiếp; đáp án giữ trong bản nháp. */
+export function renderAsk(v: ProjectView, answers: Record<string, string>, qi: number): string {
+  const qs = questionOrder(v);
+  if (!qs.length) return box('Spec hỏi bạn', 'help', '<p class="muted">Tài liệu và đề tài đã đủ rõ, Spec Agent không cần hỏi thêm.</p>', { cls: 'm2-ask' });
+  const i = Math.max(0, Math.min(qs.length - 1, qi));
+  const q = qs[i]!;
+  const more = v.followups?.questions ?? [];
+  const dots = qs.map((x, k) => `<button type="button" class="qdot${k === i ? ' on' : k < i ? ' ok' : ''}" data-qnav="${k}" aria-label="Câu ${esc(x.id)}"${k === i ? ' aria-current="step"' : ''}>${k < i ? '✓' : k + 1}</button>`).join('<i></i>');
+  const follow = more.length ? `<p class="note followups" role="status"><b>Spec Agent hỏi thêm ${more.length} câu</b> sau câu trả lời của bạn.</p>` : '';
+  const nav = `<div class="ask-nav"><button type="button" data-qnav="${i - 1}"${i === 0 ? ' disabled' : ''}>‹ Câu trước</button><span class="spacer"></span><button type="button" data-action="m2.suggest">Dùng đề xuất cho tất cả</button>${i < qs.length - 1 ? `<button type="button" class="primary" data-qnav="${i + 1}">Câu tiếp ›</button>` : ''}</div>`;
+  return box('Spec hỏi bạn', 'help', `${follow}<div class="qdots" role="group" aria-label="Các câu hỏi">${dots}</div>
+<div class="ask-body">${avatar('spec', 44, 'work')}<div class="ask-q">${renderQuestion(q, answers[q.id])}</div></div>${nav}${renderCoverage(v)}`, { cls: 'm2-ask', right: `<span class="small muted num">Câu ${i + 1}/${qs.length}</span>` });
 }
 
 /** Bộ chức năng gửi lên: đề xuất trừ phần bỏ, cộng chức năng thêm (mỗi dòng một chức năng). */
@@ -176,58 +186,50 @@ ${conflicts}
 <div class="scroll"><table><thead><tr><th scope="col">Mã</th><th scope="col">Vai trò</th><th scope="col">Yêu cầu</th><th scope="col">Nguồn</th><th scope="col">Đánh dấu</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
 }
 
-export function renderM2(v: ProjectView | null, d: M2Draft | null, mod = 'all'): string {
+export function renderM2(v: ProjectView | null, d: M2Draft | null, mod = 'all', qi = 0): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   if (!v.proposal || !d) {
     return `<p class="muted">Spec Agent chưa đề xuất chức năng cho "${esc(v.name)}". Bấm "Đề xuất chức năng" ở màn Dự án để bắt đầu.</p><button type="button" data-screen="M0">Mở Dự án</button>`;
   }
   const p = v.proposal.data;
   const kept = m2Features(v, d);
-  const rows = p.features
-    .map((f) => {
-      const on = !d.removed.includes(f.id);
-      const [cls, label] = PRIORITY[f.priority] ?? ['optional', f.priority];
-      const src = f.origin === 'extra' ? ' <span class="chip soft warn">Ngoài SRS</span>' : fromSrs(f) ? ' <span class="chip soft">Từ tài liệu</span>' : '';
-      const hide = mod !== 'all' && f.module !== mod;
-      return `<tr data-module="${esc(f.module)}"${on ? '' : ' class="off"'}${hide ? ' hidden' : ''}><td><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}></td><th scope="row">${esc(f.id)} ${esc(f.name)}${src}<br><span class="muted">${esc(f.description)}</span></th><td><code>${esc(f.module)}</code></td><td><span class="chip ${cls}">${label}</span></td></tr>`;
-    })
-    .join('');
+  const mods = [...new Set(p.features.map((f) => f.module))];
+  const tile = (f: Feature) => {
+    const on = !d.removed.includes(f.id);
+    const [cls, label] = PRIORITY[f.priority] ?? ['optional', f.priority];
+    const src = f.origin === 'extra' ? ' <span class="chip soft warn">Ngoài SRS</span>' : fromSrs(f) ? ' <span class="chip soft">Từ tài liệu</span>' : '';
+    return `<label class="ftile${on ? '' : ' off'}"><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}><span class="ft-b"><span class="ft-name">${esc(f.id)} ${esc(f.name)}${src}</span><span class="chip ${cls}">${label}</span>${f.description ? `<span class="small muted ft-d">${esc(f.description)}</span>` : ''}</span></label>`;
+  };
+  const groups = mods.map((m) => `<div class="fmod" data-module="${esc(m)}"${mod !== 'all' && m !== mod ? ' hidden' : ''}><h3><code>${esc(m)}</code> <span class="small muted">${p.features.filter((f) => f.module === m).length}</span></h3>${p.features.filter((f) => f.module === m).map(tile).join('')}</div>`).join('');
   // Bỏ chức năng có trong tài liệu yêu cầu: cảnh báo (vẫn cho bỏ, người dùng quyết).
   const droppedSrs = p.features.filter((f) => fromSrs(f) && d.removed.includes(f.id));
   const srsWarn = droppedSrs.length ? `<p class="note bad" role="alert">Bạn đang bỏ ${droppedSrs.length} chức năng có trong tài liệu yêu cầu: ${droppedSrs.map((f) => esc(f.name)).join(', ')}. Web sẽ thiếu phần tài liệu yêu cầu.</p>` : '';
-  const questions = renderQuestions(v, d.answers);
-  const roadmap = p.roadmap.length ? `<h2>Lộ trình giai đoạn sau</h2><ul>${p.roadmap.map((r) => `<li>${esc(r.name)}${r.description ? ` <span class="muted">· ${esc(r.description)}</span>` : ''}</li>`).join('')}</ul>` : '';
-  const extracted = renderExtracted(v);
-  const can = d.locked && kept.length > 0;
-  const done = v.confirmed?.by === 'user' && v.answers ? '<p class="note ok" role="status">Bạn đã xác nhận bản này. Sửa rồi xác nhận lại thì đội Agent làm lại từ bước viết requirements.</p>' : '';
-  const mods = [...new Set(p.features.map((f) => f.module))];
   const pill = (id: string, label: string, n: number) => `<button type="button" class="fp${mod === id ? ' on' : ''}" data-mfilter="${esc(id)}" aria-pressed="${mod === id}">${esc(label)} <b>${n}</b></button>`;
   const pills = mods.length > 1 ? `<div class="mfilter" role="group" aria-label="Lọc theo module">${pill('all', 'Tất cả', p.features.length)}${mods.map((m) => pill(m, m, p.features.filter((f) => f.module === m).length)).join('')}</div>` : '';
-  const qn = allQuestions(v).length;
-  return `<form class="m2 v4" novalidate>
-<p class="lead" title="${esc(`${p.summary} Mục tiêu: ${p.goal}`)}"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
-${done}
-<div class="m2-grid"><div class="m2-left">
-${extracted}
-<div class="actions"><h2>Bộ chức năng đề xuất <span class="muted">(giữ ${kept.length}/${p.features.length + kept.length - p.features.filter((f) => !d.removed.includes(f.id)).length} chức năng)</span></h2>
-<span><button type="button" data-action="m2.all"${d.removed.length ? '' : ' disabled'}>Chọn tất cả</button> <button type="button" data-action="m2.none"${d.removed.length === p.features.length ? ' disabled' : ''}>Bỏ chọn tất cả</button></span></div>
-${pills}
-<div class="scroll"><table><thead><tr><th scope="col"><span class="sr-only">Giữ</span></th><th scope="col">Chức năng</th><th scope="col">Module</th><th scope="col">Mức</th></tr></thead><tbody>${rows}</tbody></table></div>
-${srsWarn}
-<label>Thêm chức năng <span class="muted">(mỗi dòng một chức năng)</span><textarea name="added" rows="2" data-added>${esc(d.added)}</textarea></label>
-${roadmap}
-${renderSkills(v, d)}
-</div>
-<aside class="m2-right">
-<div class="actions q-head"><h2>Câu hỏi làm rõ${qn ? ` <span class="chip">${qn}</span>` : ''}</h2>${qn ? '<button type="button" data-action="m2.suggest">Dùng hết đề xuất</button>' : ''}</div>
-${renderCoverage(v)}
-${questions}
-${renderAssumptions(v)}
-<div class="m2-confirm">
+  const roadmap = p.roadmap.length ? `<div class="chips roadmap"><span class="eyebrow">Để sau</span>${p.roadmap.map((r) => `<span class="chip" title="${esc(r.description)}">${esc(r.name)}</span>`).join('')}</div>` : '';
+  const feats = box('Chức năng', 'layers', `${pills}<div class="fgrid">${groups}</div>${srsWarn}
+<label class="fadd">Thêm chức năng <span class="muted">(mỗi dòng một chức năng)</span><textarea name="added" rows="2" data-added>${esc(d.added)}</textarea></label>${roadmap}`, {
+    right: `<span class="small muted">giữ ${kept.length}</span><button type="button" class="sm" data-action="m2.all"${d.removed.length ? '' : ' disabled'}>Chọn tất cả</button><button type="button" class="sm" data-action="m2.none"${d.removed.length === p.features.length ? ' disabled' : ''}>Bỏ chọn tất cả</button>`,
+  });
+  const can = d.locked && kept.length > 0;
+  const done = v.confirmed?.by === 'user' && v.answers ? '<p class="note ok" role="status">Bạn đã xác nhận bản này. Sửa rồi xác nhận lại thì đội Agent làm lại từ bước viết requirements.</p>' : '';
+  const qs = questionOrder(v);
+  const keptMods = new Set(kept.map((f) => f.module)).size;
+  const sum = box('Sau khi chốt', 'check', `<div class="osum"><b class="big">${kept.length}</b><span class="small muted">chức năng · ${keptMods} module</span></div>
+<p class="small muted">${qs.length ? `${qs.length} câu hỏi, đã điền sẵn đáp án đề xuất` : 'Không có câu hỏi'}</p>
 <label class="inline lock"><input type="checkbox" data-lock${d.locked ? ' checked' : ''}> Khóa stack React · NestJS · Prisma · PostgreSQL <span class="muted">(sau khi khóa không đổi được stack của dự án)</span></label>
 <button type="button" class="primary big" data-action="m2.confirm"${can ? '' : ' disabled'}>Xác nhận và chạy tiếp</button>
-${can ? '' : `<p class="muted">${kept.length ? 'Tick khóa stack để chạy tiếp.' : 'Giữ ít nhất một chức năng.'}</p>`}
+${can ? '' : `<p class="muted small">${kept.length ? 'Tick khóa stack để chạy tiếp.' : 'Giữ ít nhất một chức năng.'}</p>`}`, { cls: 'm2-sum', body: 'stack' });
+  return `<form class="m2 r3" novalidate>
+<p class="lead" title="${esc(`${p.summary} Mục tiêu: ${p.goal}`)}"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
+${done}
+<div class="grid-side"><div class="stackv">
+${renderAsk(v, d.answers, qi)}
+${renderAssumptions(v)}
+${feats}
+${renderExtracted(v)}
+${renderSkills(v, d)}
 </div>
-</aside></div>
+<aside class="m2-right stackv">${sum}</aside></div>
 </form>`;
 }
