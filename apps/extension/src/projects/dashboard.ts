@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, ProjectFile, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
+import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { costOf, readCalls } from '../usage/usage.js';
 
@@ -32,13 +32,21 @@ function runIssue(p: { id: string; name: string }, r: RunFile): DashboardIssue |
   }
 }
 
+/** Số ngày lùi từ hôm nay (giờ máy) tới ngày của mốc iso; 0 = hôm nay. */
+const daysAgo = (iso: string, now: Date) => {
+  const d = new Date(iso);
+  return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000);
+};
+const partOfDay = (iso: string) => { const h = new Date(iso).getHours(); return h >= 5 && h < 12 ? 0 : h >= 12 && h < 18 ? 1 : 2; };
+const SPAN = 14;
+
 const subdirs = (dir: string) => readdir(dir, { withFileTypes: true }).then((es) => es.filter((e) => e.isDirectory()).map((e) => e.name).sort(), () => [] as string[]);
 
 /**
  * Dashboard (M8): đọc .aipso/ của các dự án (run.json, calls.jsonl, kết quả build từng phần) và docs/TASKS.md của khung.
  * Chỉ số thật, không có số minh họa; chưa đo được thì để null.
  */
-export async function readDashboard(projects: DashboardProject[], selected: string | null): Promise<DashboardView> {
+export async function readDashboard(projects: DashboardProject[], selected: string | null, now = new Date()): Promise<DashboardView> {
   const pick = selected ? projects.filter((p) => p.id === selected) : projects;
   const kpi = { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null as number | null, tokens: 0, usd: null as number | null, retries: 0, interventions: 0 };
   const byAgent = new Map<string, number>();
@@ -47,11 +55,14 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
   const perProject: DashboardProjectRow[] = [];
   const issues: DashboardIssue[] = [];
   const runStats = { done: 0, paused: 0, failed: 0, running: 0, byReason: {} as Record<string, number> };
+  const rhythm = [0, 1, 2].map(() => Array<number>(SPAN).fill(0));
+  const g1: number[] = [];
+  const quality = { g1Avg: null as number | null, g3FirstPass: 0, g3Total: 0 };
 
   for (const p of pick) {
     const store = new AipsoStore(p.dir);
     const pf = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
-    const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null };
+    const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null, spark: Array<number>(SPAN).fill(0) };
     let last: RunFile | null = null;
     for (const id of await subdirs(join(store.root, 'runs'))) {
       const r = await store.readJson(STORE_PATHS.run(id), RunFile).catch(() => null);
@@ -66,6 +77,11 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
       runStats[r.status]++;
       if (r.status === 'paused' && r.pauseReason) runStats.byReason[r.pauseReason] = (runStats.byReason[r.pauseReason] ?? 0) + 1;
       if (!last || r.startedAt > last.startedAt) last = r;
+      const ago = daysAgo(r.startedAt, now);
+      if (ago >= 0 && ago < SPAN) {
+        row.spark[SPAN - 1 - ago]! += r.tokensIn + r.tokensOut;
+        rhythm[partOfDay(r.startedAt)]![SPAN - 1 - ago]! += r.tokensIn + r.tokensOut;
+      }
       runs.push({ project: p.name, runId: r.id, startedAt: r.startedAt, status: r.status, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut, pauseReason: r.pauseReason ?? null });
     }
     for (const part of await subdirs(join(store.root, 'modules'))) {
@@ -80,6 +96,13 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
       kpi.retries += a.data.rounds;
       // Token mới (không tính phần đọc lại từ cache, giá khoảng 1/10), cùng cách đếm với các Agent khác (ngân sách).
       add('build', a.data.tokensIn - (a.data.cacheReadTokens ?? 0) + a.data.tokensOut);
+    }
+    const rv = await store.readJson(ARTIFACT_PATHS.review, artifactOf(QualityReview)).catch(() => null);
+    if (rv) g1.push(rv.data.score);
+    const g3 = await store.readJson(ARTIFACT_PATHS.g3, artifactOf(G3Report)).catch(() => null);
+    if (g3) {
+      quality.g3Total++;
+      if (g3.data.status === 'passed' && g3.data.rounds === 0) quality.g3FirstPass++;
     }
     const sc = await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport)).catch(() => null);
     if (sc) {
@@ -104,6 +127,7 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     if (usd !== null) kpi.usd = (kpi.usd ?? 0) + usd;
   }
   if (kpi.minutes !== null) kpi.minutes = Math.round(kpi.minutes * 10) / 10;
+  if (g1.length) quality.g1Avg = Math.round((g1.reduce((a, b) => a + b, 0) / g1.length) * 10) / 10;
 
   return {
     projects: projects.map((p) => ({ id: p.id, name: p.name })),
@@ -116,5 +140,7 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     runStats,
     health: null,
     money: null,
+    quality,
+    rhythm,
   };
 }

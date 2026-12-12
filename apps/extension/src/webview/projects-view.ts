@@ -73,7 +73,6 @@ const FILTERS: [ProjectFilter, string, Tone | null, (g: Group) => boolean][] = [
 const ALWAYS = new Set<ProjectFilter>(['all', 'web', 'running', 'waiting', 'paused']);
 
 /** Bỏ dấu tiếng Việt để tìm "dat lich" ra "Đặt lịch". */
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 function ago(iso: string, now: Date): string {
@@ -183,13 +182,13 @@ function card(p: ProjectSummary, now: Date): string {
     ? [
         st.source ? `<span class="chip">${icon(st.source.kind === 'docs' ? 'file' : 'layers')}${esc(st.source.label)}</span>` : '',
         st.runMode ? `<span class="chip">${st.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</span>` : '',
-        st.github ? `<span class="chip pos">${icon('branch')}${esc(st.github)}</span>` : '',
       ].join('')
     : '';
   const stats = st ? bigNums(st) : '';
   const live = p.status === 'running';
-  return `<article class="pcard big${fxRun(live, 'breath')}" data-tone="${tone}"><header class="pc-head"><span class="proj-ic">${icon('folder')}</span><div class="proj-t">${name}<div class="small muted ell" title="${esc(p.detail ?? '')}">${esc(p.detail ?? 'Chưa phân tích')}</div></div><span class="chip soft ${tone}"><i class="dot${fxRun(live, 'pulse')}"></i>${esc(label)}</span></header>
+  return `<article class="pcard big${fxRun(live, 'breath')}" data-tone="${tone}"><header class="pc-head"><span class="proj-ic">${folderMark(p.name, 34)}</span><div class="proj-t">${name}<div class="small muted ell" title="${esc(p.detail ?? '')}">${esc(p.detail ?? 'Chưa phân tích')}</div></div><span class="chip soft ${tone}"><i class="dot${fxRun(live, 'pulse')}"></i>${esc(label)}</span></header>
 ${tags ? `<div class="chips pc-tags">${tags}</div>` : ''}
+${st ? `<div class="pc-repo small">${st.github ? `<span class="chip pos ell" title="${esc(st.github)}">${icon('branch')}${esc(st.github)}</span>` : `<span class="chip muted">${icon('branch')}Chưa đẩy lên GitHub</span>`}</div>` : ''}
 ${stepper(p)}
 ${stats}
 <div class="pc-meta small muted"><span class="path" title="${esc(p.dir)}">${icon('folder')}${esc(p.dir)}</span><span class="when">${icon('clock')}Cập nhật ${ago(p.updatedAt, now)}${st ? ` · tạo ${ddmm(st.createdAt)}` : ''}</span></div>
@@ -217,32 +216,37 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 /** Màu hành tinh theo tên dự án (cố định giữa các lần mở): cặp nền và vệt sáng. */
 const PLANET = [['#e39a3b', '#ffd892'], ['#d06a45', '#f6b08f'], ['#3f9f98', '#97e0d8'], ['#7f9f4f', '#cfe59c'], ['#8a6cc4', '#cfbaf2'], ['#4b86c9', '#a9cdf5'], ['#c0506c', '#f2a3b6'], ['#b08a4a', '#ecd39c']];
 const planetHue = (s: string) => PLANET[[...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % PLANET.length]!;
-/** Hai chữ đầu của tên dự án: "Quán Cà Phê Online" → QC; một từ → hai chữ đầu. */
-export function initials(name: string): string {
-  const w = name.trim().split(/[\s_-]+/).filter(Boolean);
-  const two = w.length > 1 ? (w[0]![0] ?? '') + (w[1]![0] ?? '') : (w[0] ?? '?').slice(0, 2);
-  return two.toLocaleUpperCase('vi');
-}
 /** Thân hành tinh vẽ quanh gốc (0,0): màu theo tên, chữ viết tắt, vành sao Thổ khi khung đã chạy được. */
 function planetBody(name: string, built: boolean, r: number): string {
   const [base, light] = planetHue(name);
   const ring = (front: boolean) => `<ellipse rx="${(r * 1.5).toFixed(1)}" ry="${(r * 0.42).toFixed(1)}" transform="rotate(-18)" class="pl-band${front ? ' f' : ''}" stroke="${light}"${front ? ' pathLength="100" stroke-dasharray="50 50"' : ''}/>`;
-  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><text y="${(r * 0.33).toFixed(1)}" class="pl-ini" font-size="${(r * 0.82).toFixed(1)}">${esc(initials(name))}</text>${built ? ring(true) : ''}`;
+  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><g transform="translate(${(-r * 0.55).toFixed(1)} ${(-r * 0.55).toFixed(1)}) scale(${(r * 0.0458).toFixed(3)})" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${domainGlyph(name)}</g>${built ? ring(true) : ''}`;
 }
 const isBuilt = (p: Pick<ProjectSummary, 'steps'>) => !!p.steps && STEPS.every((s) => p.steps![s] === 'done');
 /** Hành tinh của một dự án (không viền trạng thái): dùng ở Dashboard, nơi vòng 4 bước bao ngoài. */
 export function planetMark(name: string, built: boolean, size: number): string {
   return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true">${planetBody(name, built, 18)}</svg>`;
 }
-/** Thư mục của một dự án (Dashboard): màu theo tên như hành tinh, chữ viết tắt trên mặt thư mục. */
+/** Bộ 6 màu thư mục (bộ icon người dùng chọn 12/12): cam, vàng, xanh lá, xanh ngọc, xanh dương, hồng. */
+const FOLDER_COLORS = ['#F5AD55', '#EBCD69', '#9DBF77', '#70C2BA', '#79A9DE', '#DA839C'];
+const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
+/** Biểu tượng lĩnh vực đoán từ tên dự án (bỏ dấu, chữ thường); không đoán được thì là hộp. Nét 24×24, màu trắng. */
+const DOMAIN: [RegExp, string][] = [
+  [/ca ?phe|cafe|coffee|tra sua|quan an|nha hang|banh|do an|food/, '<path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z M16 10h2a2 2 0 0 1 0 4h-2 M8 3v2 M12 3v2"/>'],
+  [/sach|thu vien|book|truong|hoc|lop|edu|khoa hoc/, '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z M4 19V5 M8 7h6"/>'],
+  [/kham|y te|benh|thuoc|clinic|health|nha khoa|spa/, '<path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/>'],
+  [/hoa|flower|cay|garden/, '<circle cx="12" cy="12" r="3"/><path d="M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l3 3 M15 15l3 3 M18 6l-3 3 M9 15l-3 3"/>'],
+  [/shop|cua hang|ban|store|mua|thoi trang|dien thoai|ecommerce/, '<path d="M5 8h14l-1 12H6z M9 8V6a3 3 0 0 1 6 0v2"/>'],
+  [/khach san|hotel|phong|dat ve|du lich|tour|travel/, '<path d="M3 18V8 M3 13h18v5 M21 18v-3a3 3 0 0 0-3-3h-7v1 M7 11a1.5 1.5 0 1 0 0-.1"/>'],
+  [/gym|the thao|sport|bong/, '<path d="M4 9v6 M8 7v10 M16 7v10 M20 9v6 M8 12h8"/>'],
+];
+const BOX = '<path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/>';
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+export const domainGlyph = (name: string) => DOMAIN.find(([re]) => re.test(fold(name)))?.[1] ?? BOX;
+/** Thư mục của một dự án: hình và màu theo bộ icon đã chọn, biểu tượng lĩnh vực trên mặt thư mục. */
 export function folderMark(name: string, size: number): string {
-  const [base, light] = planetHue(name);
-  return `<svg class="fmark" width="${size}" height="${Math.round(size * 0.85)}" viewBox="0 0 40 34" aria-hidden="true"><path d="M2 8 Q2 4 6 4 H15 L19 8 H34 Q38 8 38 12 V28 Q38 32 34 32 H6 Q2 32 2 28 Z" fill="${base}"/><path d="M2 13 Q2 11 4 11 H36 Q38 11 38 13 V28 Q38 32 34 32 H6 Q2 32 2 28 Z" fill="${light}" opacity=".35"/><text x="20" y="27" class="pl-ini" font-size="11">${esc(initials(name))}</text></svg>`;
-}
-/** Hành tinh nhỏ cho bảng chi tiết và danh sách. */
-export function planetIcon(p: ProjectSummary, size: number): string {
-  const [tone] = statusChip(p);
-  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true"><circle r="21" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p.name, isBuilt(p), 17)}</svg>`;
+  const c = FOLDER_COLORS[hashOf(name) % FOLDER_COLORS.length];
+  return `<svg class="fmark" width="${size}" height="${Math.round(size * 0.84)}" viewBox="0 0 120 100" aria-hidden="true"><path fill="${c}" d="M8 24c0-6 4-10 10-10h25c3 0 5.5 1.1 7.7 3.3l5.8 5.8c1.2 1.2 2.4 1.8 4.2 1.8H101c6 0 11 4.5 11 10.5v38.5c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><path fill="#fff" fill-opacity=".16" d="M8 46c0-6 4.5-10 10.5-10h83c6 0 10.5 4 10.5 10v28c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><g class="fglyph" transform="translate(41 42) scale(1.6)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${domainGlyph(name)}</g></svg>`;
 }
 
 /** Quỹ đạo: hành tinh đặt bằng transform; main.ts quay theo thời gian và kéo chuột (data-a góc gốc, data-ri vòng). */
@@ -285,7 +289,7 @@ function orbitDetail(p: ProjectSummary | undefined, now: Date): string {
     : g === 'running' ? `Đội Agent đang làm ${label.replace('Đang chạy · ', '').toLowerCase()}.`
       : g === 'done' ? 'Khung chạy được. Bấm Build đủ chức năng để ra web.'
         : g === 'missing' ? 'Không thấy thư mục dự án trên máy.' : `${label}.`;
-  return `<div class="orb-detail"><div class="od-head">${planetIcon(p, 48)}<div class="od-t"><span class="eyebrow">Đang chọn</span><b class="od-name ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></div>
+  return `<div class="orb-detail"><div class="od-head">${folderMark(p.name, 52)}<div class="od-t"><span class="eyebrow">Đang chọn</span><b class="od-name ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></div>
 <p class="bubble small">${esc(say)}</p>
 ${stepper(p)}
 ${p.stats ? bigNums(p.stats) : ''}
@@ -298,7 +302,7 @@ function orbitList(shown: ProjectSummary[], sel: ProjectSummary | undefined): st
   const rows = shown.map((p) => {
     const [tone, label] = statusChip(p);
     const segs = p.steps ? `<span class="segs" role="img" aria-label="${STEPS.filter((s) => p.steps![s] === 'done').length}/4 bước">${STEPS.map((s) => seg(p.steps![s])).join('')}</span>` : '<span class="muted">–</span>';
-    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${planetIcon(p, 28)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
+    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${folderMark(p.name, 30)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
   }).join('');
   return box('Tất cả dự án', 'list', rows || '<p class="muted">Không có dự án khớp bộ lọc.</p>', { body: 'flush olist', right: `<span class="small muted">${shown.length} dự án</span>` });
 }
@@ -309,7 +313,7 @@ function tableView(shown: ProjectSummary[], now: Date): string {
       const [tone, label] = statusChip(p);
       const name = p.status === 'missing' ? `<b>${esc(p.name)}</b>` : `<button type="button" class="name" data-action="open" data-id="${esc(p.id)}" title="Mở thư mục ${esc(p.dir)}">${esc(p.name)}</button>`;
       const run = p.lastRun ? `<span class="small muted block">${num(p.lastRun.tokens)} token</span>` : '';
-      return `<tr><th scope="row"><div class="proj"><span class="proj-ic">${icon('folder')}</span><div class="proj-t">${name}<div class="small muted">${esc(p.detail ?? 'Chưa phân tích')}</div><div class="small muted path">${esc(p.dir)}</div></div></div></th>
+      return `<tr><th scope="row"><div class="proj"><span class="proj-ic">${folderMark(p.name, 34)}</span><div class="proj-t">${name}<div class="small muted">${esc(p.detail ?? 'Chưa phân tích')}</div><div class="small muted path">${esc(p.dir)}</div></div></div></th>
 <td><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></td><td>${progress(p)}</td>
 <td class="small">${ago(p.updatedAt, now)}${run}</td><td class="ho-cell">${handover(p)}</td><td class="next-cell"><div class="row-actions">${nextAction(p)}${more(p)}</div></td></tr>`;
     })
