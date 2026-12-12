@@ -459,6 +459,13 @@ function settingsView(): HTMLElement {
   const set = (patch: Record<string, unknown>) => post({ type: 'settings.set', patch });
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // Chip nhảy và "Việc hay làm" (Đổi gói, Sửa hạn mức): cuộn tới nhóm, không vẽ lại.
+    const j = t.closest<HTMLButtonElement>('button[data-sjump]');
+    if (j) {
+      box.querySelectorAll<HTMLButtonElement>('.jump12 button').forEach((x) => x.classList.toggle('on', x.dataset.sjump === j.dataset.sjump));
+      box.querySelector<HTMLElement>(`#s-${j.dataset.sjump}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      return;
+    }
     const tab = t.closest<HTMLButtonElement>('button[data-stab]');
     if (tab) {
       sTab = tab.dataset.stab as SettingsTab;
@@ -477,6 +484,21 @@ function settingsView(): HTMLElement {
     else if (b.dataset.setBool) set({ key: b.dataset.setBool, value: b.getAttribute('aria-checked') !== 'true' });
     else if (b.dataset.action === 'limits.save') saveLimits(box);
     else if (b.dataset.action) post({ type: b.dataset.action });
+  });
+  // Ô tìm: ẩn nhóm không khớp (theo tiêu đề, nhãn, từ khóa của nhóm), bỏ dấu khi so.
+  box.addEventListener('input', (e) => {
+    const i = e.target as HTMLInputElement;
+    if (!i.matches('[data-sfind]')) return;
+    const fold = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
+    const q = fold(i.value.trim());
+    let shown = 0;
+    box.querySelectorAll<HTMLElement>('.sgroup').forEach((g) => {
+      const hit = !q || fold(`${g.dataset.sg ?? ''} ${g.textContent ?? ''}`).includes(q);
+      g.hidden = !hit;
+      if (hit) shown++;
+    });
+    const none = box.querySelector<HTMLElement>('[data-snone]');
+    if (none) none.hidden = shown > 0;
   });
   box.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement;

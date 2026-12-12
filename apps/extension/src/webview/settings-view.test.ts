@@ -73,13 +73,20 @@ describe('renderSettings (M12)', () => {
     expect(h).toContain('<option value="claude-x&lt;1&gt;" selected>claude-x&lt;1&gt; (không có trong bảng)</option>');
   });
 
-  it('8 tab; tab Build có số worker, tab Hạn mức có form lưu, tab Nâng cao có công tắc kiểm bản mới', () => {
+  it('một trang: 8 chip nhảy tới 8 nhóm, mọi nhóm hiện cùng lúc (worker, form hạn mức, công tắc bản mới, model); Việc hay làm gọi đúng thao tác', () => {
     const h = renderSettings(ai, view, 'build', null);
-    expect(h.match(/data-stab=/g)).toHaveLength(8);
+    expect(h.match(/data-sjump="/g)!.length).toBeGreaterThanOrEqual(8 + 2);
+    expect(h.match(/<div class="sgroup" id="s-/g)).toHaveLength(8);
+    expect(h).toContain('class="chip on" data-sjump="build"');
     expect(h).toContain('data-step="workers"');
     expect(h).toMatch(/<b[^>]*>3<\/b>/);
-    expect(renderSettings(ai, view, 'limits', null)).toContain('data-action="limits.save"');
-    expect(renderSettings(ai, view, 'advanced', null)).toMatch(/role="switch" aria-checked="true" data-set-bool="update.check"/);
+    expect(h).toContain('data-action="limits.save"');
+    expect(h).toMatch(/role="switch" aria-checked="true" data-set-bool="update.check"/);
+    expect(h).toContain('select class="model"');
+    expect(h).toMatch(/class="q12" data-action="ai.probe"/);
+    expect(h).toMatch(/class="q12" data-sjump="model"/);
+    expect(h).toContain('data-sfind');
+    expect(h).not.toContain('style=');
   });
 
   it('tab Môi trường dùng kết quả kiểm có sẵn; chưa kiểm thì có nút Kiểm tra', () => {
