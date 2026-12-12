@@ -2398,3 +2398,55 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 .orbit .orb-pt { font-size: 11.5px; }
 .orbit-glass { grid-template-columns: minmax(280px, 470px) minmax(240px, 1fr); }
 .orb-wrap .orbit { max-width: 470px; }
+
+/* ===== M8 Dashboard bản C · Bento chi phí (duyệt 12/12/2026) ===== */
+.dash.r3 .bento8 { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-areas: 'money money live asks' 'r1 r2 r3 projs' 'agents agents runs projs'; }
+.bento8 .tl8 { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--sheet, var(--card)); box-shadow: var(--shadow, none); }
+.bento8 .b-money { grid-area: money; background: radial-gradient(520px 220px at 0% 0%, color-mix(in srgb, var(--a2, var(--orange)) 14%, transparent), transparent 70%), var(--sheet, var(--card)); }
+.bento8 .b-live { grid-area: live; } .bento8 .b-asks { grid-area: asks; } .bento8 .b-projs { grid-area: projs; } .bento8 .b-agents { grid-area: agents; } .bento8 .b-runs { grid-area: runs; }
+.bento8 .b-ring:nth-of-type(4) { grid-area: r1; } .bento8 .b-ring:nth-of-type(5) { grid-area: r2; } .bento8 .b-ring:nth-of-type(6) { grid-area: r3; }
+.bento8 .lab8 { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--vscode-descriptionForeground); }
+.bento8 .lab8.run { color: var(--a2, var(--orange)); }
+.bento8 .big8 { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.bento8 .big8 b { font-size: 22px; } .bento8 .big8 b.usd { font-size: 38px; color: var(--a2, var(--orange)); }
+.bento8 .days8 { display: flex; align-items: flex-end; gap: 3px; height: 110px; border-bottom: 1px solid var(--rule, var(--border)); }
+.bento8 .days8 i { flex: 1; min-width: 2px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--a2, var(--orange)) 42%, var(--rule, var(--border))); }
+.bento8 .days8 i.t { background: var(--a2, var(--orange)); }
+.bento8 .limrow8 { display: flex; align-items: center; gap: 10px; }
+.bento8 .limrow8 .lim8 { flex: 1; }
+.bento8 .lim8 .fill { background: linear-gradient(90deg, #f6c453, #e8592b); }
+.bento8 .b-live.on { border: 1.5px solid var(--a2, var(--orange)); box-shadow: 0 0 16px color-mix(in srgb, var(--a2, var(--orange)) 25%, transparent); }
+.bento8 .who8 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bento8 .who8 > span { min-width: 0; } .bento8 .who8 b { font-size: 15px; display: block; }
+.bento8 .b-live > button, .bento8 .b-asks > button { margin-top: auto; align-self: stretch; justify-content: center; }
+.seg48 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; min-width: 64px; }
+.seg48 i { height: 6px; border-radius: 9px; background: var(--rule, var(--border)); }
+.seg48 i.done { background: var(--pos); } .seg48 i.running { background: var(--a2, var(--orange)); } .seg48 i.paused { background: var(--warn); } .seg48 i.failed { background: var(--neg); }
+.bento8 .cnt8 { font-size: 34px; line-height: 1; } .bento8 .cnt8.warn { color: var(--a2, var(--orange)); } .bento8 .cnt8.pos { color: var(--pos); }
+.bento8 ul.asks8 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bento8 ul.asks8 li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bento8 ul.asks8 li > span { flex: 1; min-width: 0; }
+.bento8 .b-ring { align-items: center; justify-content: center; text-align: center; gap: 4px; }
+.bento8 .ring8.big { width: 84px; height: 84px; }
+.bento8 .ring8.big b { font-size: 17px; }
+.bento8 ul.plist8, .bento8 ul.rlist8, .bento8 ul.leg8 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bento8 .prow8 { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 4px 10px; align-items: center; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; height: auto; }
+.bento8 .prow8:hover { background: color-mix(in srgb, var(--a2, var(--orange)) 8%, transparent); border-color: var(--border); }
+.bento8 .prow8 > svg { grid-row: span 2; }
+.bento8 .prow8 .seg48 { grid-column: 2 / -1; }
+.bento8 .b-projs > button.link { margin-top: auto; align-self: flex-start; }
+.bento8 .stack8 { display: flex; height: 24px; border-radius: 9px; overflow: hidden; }
+.bento8 .stack8 i, .bento8 .leg8 li i { background: var(--k); }
+.bento8 .c0 { --k: #f0a53a; } .bento8 .c1 { --k: #c79bff; } .bento8 .c2 { --k: #ff8a5c; } .bento8 .c3 { --k: #4b86c9; } .bento8 .c4 { --k: var(--pos); }
+.bento8 ul.leg8 { flex-direction: row; flex-wrap: wrap; gap: 6px 16px; }
+.bento8 ul.leg8 li { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.bento8 ul.leg8 li i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.bento8 table.models8 { margin-top: auto; }
+.bento8 table.models8 td { padding: 4px 0; border: 0; } .bento8 table.models8 td.usd { color: var(--a2, var(--orange)); font-weight: 700; padding-left: 14px; }
+.bento8 ul.rlist8 li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; min-width: 0; }
+.bento8 .b-runs .lights8 { margin-top: auto; }
+@media (max-width: 1100px) { .dash.r3 .bento8 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'money money' 'live asks' 'r1 r2' 'r3 runs' 'projs projs' 'agents agents'; } }
+@media (max-width: 620px) { .dash.r3 .bento8 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'asks' 'r1' 'r2' 'r3' 'projs' 'agents' 'runs'; } }
+
+.bento8 .plan8 { font-size: 13px; padding: 4px 12px; }

@@ -80,6 +80,16 @@ export const DashboardView = z.object({
   /** Kết quả các lần chạy (mọi lần, không chỉ 12 lần gần nhất) và lý do dừng. */
   runStats: z.object({ done: Int, paused: Int, failed: Int, running: Int, byReason: z.record(z.string(), Int) }).default({ done: 0, paused: 0, failed: 0, running: 0, byReason: {} }),
   /** Môi trường và hạn mức tháng (extension điền); null khi chưa kiểm. */
+  /** Chi phí và token tháng này cho ô lớn của Dashboard (extension lấy từ báo cáo Usage, mọi dự án); null khi chưa đọc. */
+  money: z.object({
+    label: z.string(),
+    tokens: Int, tokensIn: Int, tokensOut: Int, calls: Int, cacheHits: Int,
+    usd: z.number().nonnegative().nullable(),
+    days: z.array(z.object({ date: z.string(), tokens: Int })),
+    byModel: z.array(z.object({ model: z.string(), tokens: Int, usd: z.number().nonnegative().nullable() })),
+    limitPercent: z.number().nonnegative().nullable(),
+    limitTokens: Int,
+  }).nullable().default(null),
   health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;

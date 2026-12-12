@@ -724,7 +724,9 @@ export function activate(context: vscode.ExtensionContext): void {
     else if (screen === 'M8') {
       const view = await readDashboard(await registry.list(), dashSelected);
       // Môi trường và hạn mức tháng: thêm vào việc cần xử lý (nặng trước) để Dashboard bao quát mọi vấn đề.
-      const lim = (await usage()).limit;
+      const rep = await usage();
+      const lim = rep.limit;
+      view.money = { label: rep.month.label, tokens: rep.month.tokens, tokensIn: rep.month.tokensIn, tokensOut: rep.month.tokensOut, calls: rep.month.calls, cacheHits: rep.month.cacheHits, usd: rep.month.usd, days: rep.days, byModel: rep.byModel, limitPercent: lim.percent, limitTokens: lim.monthlyTokens };
       const missing = env ? env.checks.filter((c) => c.status === 'missing').map((c) => c.label) : [];
       view.health = { envOk: env ? !missing.length : null, envMissing: missing, quotaPercent: lim.percent, quotaLevel: lim.level };
       const extra: typeof view.issues = [];
