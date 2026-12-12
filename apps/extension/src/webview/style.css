@@ -2265,7 +2265,8 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .settings.r3 .jump12 { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; margin-bottom: 8px; background: linear-gradient(180deg, var(--vscode-editor-background) 75%, transparent); }
 .settings.r3 .jump12 .chip { cursor: pointer; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
 .settings.r3 .jump12 .chip.on { border-color: var(--a2, var(--orange)); color: var(--vscode-foreground); background: color-mix(in srgb, var(--a2, var(--orange)) 14%, var(--cin, var(--vscode-input-background))); }
-.settings.r3 .s2col { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.settings.r3 .s2col { display: block; columns: 2 380px; column-gap: 16px; }
+.settings.r3 .s2col > .sgroup { break-inside: avoid; margin-bottom: 16px; }
 .settings.r3 .sgroup { scroll-margin-top: 52px; display: flex; flex-direction: column; gap: 16px; }
 .settings.r3 .presets3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .settings.r3 .env-chips { margin-bottom: 8px; }
