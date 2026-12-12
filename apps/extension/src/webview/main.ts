@@ -370,6 +370,15 @@ function storyView(): HTMLElement {
       box.querySelector('.ch4')?.scrollIntoView({ block: 'nearest' });
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       items.forEach((m) => m.classList.remove('lit'));
+      // Đầu phát chạy dọc thanh tua cùng nhịp với các khoảnh khắc.
+      const pl = box.querySelector<HTMLElement>('.player');
+      if (pl) {
+        pl.style.setProperty('--dur', `${Math.max(2, items.length * 1.2)}s`);
+        pl.classList.remove('playing');
+        void pl.offsetWidth;
+        pl.classList.add('playing');
+        setTimeout(() => pl.classList.remove('playing'), items.length * 1200 + 800);
+      }
       items.forEach((m, i) => setTimeout(() => { items.forEach((x) => x.classList.remove('lit')); m.classList.add('lit'); }, i * 1200));
       setTimeout(() => items.forEach((x) => x.classList.remove('lit')), items.length * 1200 + 800);
     }
@@ -687,6 +696,13 @@ function ghView(): HTMLElement {
   box.innerHTML = renderGithub(gh, new Date(), projects ?? []);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // Cách xem đồ thị (Nhánh / Tuyến commit / Nhịp): đổi ngay trong webview, không gửi đi.
+    const gv = t.closest<HTMLButtonElement>('button[data-ghview]');
+    if (gv) {
+      box.querySelectorAll<HTMLButtonElement>('button[data-ghview]').forEach((x) => { x.classList.toggle('on', x === gv); x.setAttribute('aria-pressed', String(x === gv)); });
+      box.querySelectorAll<HTMLElement>('[data-gpanel]').forEach((x) => { x.hidden = x.dataset.gpanel !== gv.dataset.ghview; });
+      return;
+    }
     if (t.closest('button[data-gh-home]')) {
       ghHome = true;
       screen('M5');
@@ -803,11 +819,20 @@ function kbView(): HTMLElement {
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
-  box.innerHTML = renderResult(view, m4Tab);
+  box.innerHTML = renderResult(view, m4Tab, projects ?? []);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    // Dải chuyển dự án và danh sách Dự án khác: mở Tổng quan của dự án đó.
+    const sw = t.closest<HTMLButtonElement>('button[data-pswitch]');
+    if (sw) return post({ type: 'projects.action', id: sw.dataset.pswitch, action: 'build' });
+    // "Xem ›" ở ô cổng: mở mục chi tiết tương ứng.
+    const go2 = t.closest<HTMLAnchorElement>('a.go[href^="#"]');
+    if (go2) {
+      const d = box.querySelector<HTMLElement>(go2.getAttribute('href')!);
+      if (d instanceof HTMLDetailsElement) d.open = true;
+    }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });

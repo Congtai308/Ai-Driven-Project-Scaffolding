@@ -165,3 +165,28 @@ describe('M5 giống bản vẽ v4', () => {
     expect(h).toContain('data-screen="M12">Cài đặt › GitHub');
   });
 });
+
+describe('M5 giao diện R3: tháp phóng, 3 cách xem đồ thị', () => {
+  const g2 = { ...git, commits: [{ hash: 'aaa1111', subject: 'feat(order): T04 Module order', at: '2026-12-05T07:00:00.000Z' }, { hash: 'bbb2222', subject: 'chore: khung project', at: '2026-12-01T07:00:00.000Z' }] };
+  it('nút đổi cách xem Nhánh / Tuyến commit / Nhịp; Nhánh hiện sẵn, 2 cách còn lại ẩn', () => {
+    const h = renderGithub({ ...base, git: g2 }, now);
+    expect(h).toContain('data-ghview="branch" aria-pressed="true"');
+    expect(h).toContain('<div data-gpanel="line" hidden>');
+    expect(h).toContain('<div data-gpanel="heat" hidden>');
+    expect(h).toContain('<div data-gpanel="branch">');
+    expect(h).not.toContain('style=');
+  });
+  it('tuyến commit: cũ bên trái, mới bên phải, bỏ tiền tố loại commit; nhịp: đếm commit theo ngày', async () => {
+    const { commitLine, commitHeat } = await import('./github-view.js');
+    const line = commitLine(g2);
+    expect(line.indexOf('bbb2222')).toBeLessThan(line.indexOf('aaa1111'));
+    expect(line).toContain('>T04 Module order<');
+    const heat = commitHeat(g2, now);
+    expect(heat.match(/<i class="h4"/g)).toHaveLength(2);
+    expect(heat).toContain('2 commit trong 20 tuần gần nhất');
+  });
+  it('trước khi đẩy nằm trong tháp phóng có tên lửa, nút đẩy vẫn ở dưới', () => {
+    const h = renderGithub({ ...base, git: g2 }, now);
+    expect(h).toMatch(/<div class="tower"><svg class="px rk"[\s\S]*?<ul class="prepush">[\s\S]*?<\/ul><\/div><button type="button" class="cta wide" data-gh="push"/);
+  });
+});

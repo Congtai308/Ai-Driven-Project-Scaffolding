@@ -3,6 +3,7 @@
 import type { PipelineStep, StoryEvent, StoryRun, StoryView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
+import { px } from './pixel-icons.js';
 import { esc } from './team-view.js';
 
 export type StoryFilter = 'all' | 'gate' | 'build' | 'you' | 'pause';
@@ -47,6 +48,7 @@ const CH: [PipelineStep, string, string][] = [['analyze', 'Hiểu đề', 'G1'],
 /** Tên ngắn dưới thanh thời gian (bản vẽ v4). */
 const BAR_NAME: Record<PipelineStep, string> = { analyze: 'Phân tích', design: 'Kiến trúc', scaffold: 'Khung', build: 'Build' };
 /** Agent tham gia từng chương (ảnh ở chân thẻ). */
+const CH_PX: Record<PipelineStep, string> = { analyze: 'doc', design: 'puzzle', scaffold: 'test', build: 'rocket' };
 const CH_AGENTS: Record<PipelineStep, string[]> = { analyze: ['spec', 'domain', 'accept', 'critic'], design: ['arch', 'design', 'ux'], scaffold: ['scaffold', 'validator'], build: ['build', 'orchestrator'] };
 
 /**
@@ -92,6 +94,30 @@ function hero(v: StoryView, you: number): string {
   return `<section class="story-hero"><div><b class="big">${num(big)}</b><span class="unit">phút</span><div class="small muted">${built ? 'từ ý tưởng tới web chạy' : 'từ ý tưởng tới khung chạy được'}</div></div><div class="hr">${bar}<div class="nums">${n(`${k.tasksDone}/${k.tasksTotal}`, 'task')}${n(String((v.runs ?? []).length), 'lần chạy')}${n(String(you), 'lần cần bạn', 'you')}${n(String(k.retries), 'lần làm lại')}${n(String(k.interventions), 'can thiệp', k.interventions ? '' : 'ok')}</div></div></section>`;
 }
 
+/**
+ * Dòng sông thời gian (R3, duyệt 12/12/2026): từ mốc đầu tới mốc cuối, cắm cờ ở những lần cần bạn (tối đa 6),
+ * dưới là thanh phát: nút Phát lại, giờ đầu, thanh tua có vạch ở các lần cần bạn, giờ cuối.
+ */
+function river(v: StoryView): string {
+  const evs = [...v.events].sort((a, b) => a.at.localeCompare(b.at));
+  if (evs.length < 2) return '';
+  const t0 = Date.parse(evs[0]!.at);
+  const t1 = Date.parse(evs[evs.length - 1]!.at);
+  const span = Math.max(1, t1 - t0);
+  const seen = new Set<string>();
+  const you = evs.filter((e) => e.needsYou && !seen.has(e.title) && seen.add(e.title)).slice(0, 6);
+  const fx = (e: StoryEvent) => Math.round(((Date.parse(e.at) - t0) / span) * 1000) / 10;
+  const flags = you.map((e, i) => {
+    const x = 20 + fx(e) * 7.6;
+    const label = e.title.replace(/^Tạm dừng: /, '');
+    return `<g class="flag"><line x1="${x}" y1="${i % 2 ? 24 : 6}" x2="${x}" y2="44"/><path d="M${x} ${i % 2 ? 24 : 6}h12l-3.5 3.5 3.5 3.5H${x}z"/><text x="${x + 15}" y="${(i % 2 ? 24 : 6) + 6}">${esc(label.length > 22 ? `${label.slice(0, 21)}…` : label)}</text><circle cx="${x}" cy="44" r="4"/><title>${esc(`${hm(e.at)} · ${label}`)}</title></g>`;
+  }).join('');
+  const marks = you.map((e) => `<u data-l="${fx(e)}" title="${esc(e.title)}"></u>`).join('');
+  return `<section class="riverbox"><svg class="river" viewBox="0 0 800 64" role="img" aria-label="Dòng thời gian ${hm(evs[0]!.at)} tới ${hm(evs[evs.length - 1]!.at)}, ${you.length} lần cần bạn">
+<path class="bed" d="M20 44 C 140 30, 220 58, 320 44 S 500 30, 580 44 S 720 58, 780 44"/>${flags}</svg>
+<div class="player"><button type="button" class="play" data-action="story.replay" aria-label="Phát lại">${icon('play')}</button><span class="num small">${hm(evs[0]!.at)}</span><div class="scrub" aria-hidden="true"><i></i>${marks}<b></b></div><span class="num small muted">${hm(evs[evs.length - 1]!.at)}</span></div></section>`;
+}
+
 /** Tên bước trong chi tiết mốc (giống STEP_LABEL): suy ra bước cho dữ liệu cũ chưa ghi step. */
 const STEP_WORDS: [PipelineStep, RegExp][] = [['analyze', /Phân tích yêu cầu/], ['design', /Kiến trúc và giao diện/], ['scaffold', /Dựng khung project/], ['build', /Build đủ chức năng/]];
 function stepOf(e: StoryEvent): PipelineStep | null {
@@ -122,7 +148,7 @@ function chapters(v: StoryView): string {
     const mo = pick.map((e) => `<li class="mo${e.needsYou ? ' you' : e.tone === 'neg' ? ' neg' : e.tone === 'warn' ? ' warn' : ''}"><i aria-hidden="true"></i><span>${e.needsYou ? '<b>Bạn</b> · ' : ''}${esc(e.title.replace(/^Tạm dừng: /, e.needsYou ? '' : 'Tạm dừng: '))}${e.detail ? ` <span class="muted">· ${esc(e.detail)}</span>` : ''}</span></li>`).join('');
     const time = evs.length ? `${hm(evs[0]!.at)} → ${hm(evs[evs.length - 1]!.at)}` : 'chưa tới';
     const who = evs.length ? `<span class="stack">${CH_AGENTS[st].map((a) => avatar(a, 20)).join('')}</span>` : '';
-    return `<article class="chp${evs.length ? '' : ' empty'}${st === last ? ' cur' : ''}" data-step="${st}"><span class="no">CHƯƠNG ${i + 1}</span>${gchip}<h3>${name}</h3><ul>${mo || '<li class="mo"><i aria-hidden="true"></i><span class="muted">Chưa có mốc</span></li>'}</ul><span class="ft small muted">${who}${time}</span></article>`;
+    return `<article class="chp${evs.length ? '' : ' empty'}${st === last ? ' cur' : ''}" data-step="${st}"><span class="wm" aria-hidden="true">${i + 1}</span>${px(CH_PX[st], 28, 'chpx')}<span class="no">CHƯƠNG ${i + 1}</span>${gchip}<h3>${name}</h3><ul>${mo || '<li class="mo"><i aria-hidden="true"></i><span class="muted">Chưa có mốc</span></li>'}</ul><span class="ft small muted">${who}${time}</span></article>`;
   }).join('')}</div>`;
 }
 
@@ -160,9 +186,11 @@ export function renderStory(v: StoryView | null, filter: StoryFilter, query = ''
 <div class="grid-side"><div class="stackv"><div class="story-tools"><div class="filters" role="group" aria-label="Lọc mốc">${pills}</div>${search}</div>
 ${boxes || `<p class="muted" role="status">${v.events.length ? 'Không có mốc nào khớp bộ lọc.' : 'Chưa có lần chạy nào.'}</p>`}</div>
 <div class="stackv">${box('Lần cần bạn', 'bell', youList || '<p class="muted small">Đội Agent chưa phải dừng chờ bạn lần nào.</p>', { body: 'tight', right: `<span class="chip">${you.length}</span>` })}</div></div></details>`;
-  return `<section class="story story4"><div class="hd"><div><h1>Story · ${esc(v.project)}</h1></div><div class="acts"><button type="button" data-action="story.replay">${icon('play')}Phát lại</button><button type="button" data-action="story.export">${icon('down')}Xuất báo cáo</button></div></div>
-${hero(v, you.length)}
+  const youChips = [...new Set(you.map((e) => e.title.replace(/^Tạm dừng: /, '')))].slice(0, 6).map((t) => `<span class="chip">${esc(t)}</span>`).join('');
+  const side = `${hero(v, you.length)}${youChips ? `<div class="you-chips"><span class="eyebrow">Lần cần bạn</span><div class="chips">${youChips}</div></div>` : ''}<button type="button" class="cta wide" data-action="story.export">${icon('down')}Xuất báo cáo</button>`;
+  return `<section class="story story4 r3"><div class="hd"><div><h1>Story · ${esc(v.project)}</h1></div><div class="acts"><button type="button" data-action="story.replay">${icon('play')}Phát lại</button></div></div>
+<div class="grid-side"><div class="stackv">${river(v)}
 ${chapters(v)}
 ${box('Agent tự quyết thay bạn', 'list', decisions ? `<div class="dchips">${decisions}${more}</div>` : '<p class="muted small">Chưa có giả định nào. Agent ghi vào DECISIONS.md khi tự quyết thay vì hỏi bạn.</p>', { body: 'tight', right: `<span class="small muted">DECISIONS.md · ${v.assumptions.length} giả định</span>` })}
-${detail}</section>`;
+${detail}</div><aside class="story-side stackv">${side}</aside></div></section>`;
 }

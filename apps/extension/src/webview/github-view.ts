@@ -2,6 +2,7 @@
 import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
+import { px } from './pixel-icons.js';
 import { statusChip } from './projects-view.js';
 import { esc } from './team-view.js';
 
@@ -114,6 +115,26 @@ export function gitGraph(g: NonNullable<GithubView['git']>, checks: GithubView['
   return `<svg class="ggraph" viewBox="0 0 700 ${h}" role="img" aria-label="Đồ thị nhánh: ${lanes.length} nhánh module"><g class="main"><line x1="20" y1="${top}" x2="690" y2="${top}"/><circle cx="20" cy="${top}" r="6"><title>main</title></circle><text x="20" y="${top - 12}">main</text></g>${body}</svg>`;
 }
 
+/** Tuyến commit (R3): mỗi commit một ga mang avatar Agent làm commit đó, cũ bên trái, mới bên phải; tối đa 8 ga. */
+export function commitLine(g: NonNullable<GithubView['git']>): string {
+  const list = [...g.commits].slice(0, 8).reverse();
+  if (!list.length) return '<p class="muted small">Chưa có commit.</p>';
+  return `<ol class="metro" aria-label="Tuyến commit trên ${esc(g.branch)}">${list.map((c) => `<li title="${esc(c.subject)}">${avatar(commitAgent(c.subject), 28)}<code>${esc(c.hash)}</code><span class="small ell">${esc(c.subject.replace(/^[a-z]+(\([^)]*\))?:\s*/, ''))}</span></li>`).join('')}</ol>`;
+}
+
+/** Nhịp commit (R3): ô theo ngày, 7 hàng × số tuần gần nhất (tối đa 20), đậm theo số commit trong ngày. */
+export function commitHeat(g: NonNullable<GithubView['git']>, now: Date): string {
+  const day = (d: Date) => Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86400000);
+  const today = day(now);
+  const weeks = 20;
+  const start = today - (weeks * 7 - 1);
+  const count = new Map<number, number>();
+  for (const c of g.commits) { const d = day(new Date(c.at)); if (Number.isFinite(d) && d >= start && d <= today) count.set(d, (count.get(d) ?? 0) + 1); }
+  const max = Math.max(1, ...count.values());
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => { const n = count.get(start + i) ?? 0; return `<i class="h${n ? Math.min(4, Math.ceil((n / max) * 4)) : 0}"${n ? ` title="${n} commit"` : ''}></i>`; }).join('');
+  return `<div class="heat20" role="img" aria-label="${g.commits.length} commit trong ${weeks} tuần gần nhất">${cells}</div><p class="small muted">${weeks} tuần gần nhất · đậm = nhiều commit trong ngày</p>`;
+}
+
 /** Thời gian ngắn kiểu bản vẽ: 2′, 3 giờ, 2 ngày. */
 function agoShort(iso: string, now: Date): string {
   const min = Math.round((now.getTime() - new Date(iso).getTime()) / 60000);
@@ -171,8 +192,9 @@ export function renderGithub(v: GithubView | null, now: Date, projects: ProjectS
   ].join('');
 
   // Cột trái: đồ thị nhánh, commit gần đây.
+  const views = g ? `<span class="seg2 gview" role="group" aria-label="Cách xem"><button type="button" data-ghview="branch" aria-pressed="true" class="on">Nhánh</button><button type="button" data-ghview="line" aria-pressed="false">Tuyến commit</button><button type="button" data-ghview="heat" aria-pressed="false">Nhịp</button></span>` : '';
   const graph = g
-    ? `${gitGraph(g, v.checks)}<div class="glegend"><span><i class="dot pos" aria-hidden="true"></i> main</span><span>● commit</span><span>◯ commit làm lại</span>${g.branches.some((b) => b.name.startsWith('mod/')) || v.checks.length ? '<span>mỗi màu một module</span>' : ''}</div>`
+    ? `<div data-gpanel="line" hidden>${commitLine(g)}</div><div data-gpanel="heat" hidden>${commitHeat(g, now)}</div><div data-gpanel="branch">${gitGraph(g, v.checks)}<div class="glegend"><span><i class="dot pos" aria-hidden="true"></i> main</span><span>● commit</span><span>◯ commit làm lại</span>${g.branches.some((b) => b.name.startsWith('mod/')) || v.checks.length ? '<span>mỗi màu một module</span>' : ''}</div></div>`
     : `<div class="bb-pad"><p>Thư mục khung <code>${esc(v.project.khungDir)}</code> chưa có git.</p><button type="button" data-gh="init"${busy ? ' disabled' : ''}>${icon('branch')}Khởi tạo git</button> <span class="small muted">Tạo nhánh main và commit đầu toàn bộ khung. Bấm Đẩy lên GitHub cũng tự khởi tạo.</span></div>`;
   const checkOf = (hash: string) => v.checks.find((c) => c.commit.startsWith(hash) || hash.startsWith(c.commit));
   const commits = g?.commits.length
@@ -182,19 +204,19 @@ export function renderGithub(v: GithubView | null, now: Date, projects: ProjectS
         return `<li>${avatar(commitAgent(c.subject), 24)}<code class="h">${esc(c.hash)}</code><span class="br5">${esc(k?.branch ?? g.branch)}</span><span class="t" title="${esc(c.subject)}">${esc(c.subject)}</span>${chip}<span class="tm">${agoShort(c.at, now)}</span></li>`;
       }).join('')
     : '';
-  const left = `${box('Nhánh và lần ghép', 'branch', graph, { body: 'pad', right: '<span class="small muted">mỗi module 1 nhánh · Agent tổng ghép theo phụ thuộc</span>' })}
+  const left = `${box('Nhánh và lần ghép', 'branch', graph, { body: 'pad', right: views || '<span class="small muted">mỗi module 1 nhánh · Agent tổng ghép theo phụ thuộc</span>' })}
 ${box('Commit gần đây', 'git', commits ? `<ul class="cmt4">${commits}</ul>` : '<p class="muted small bb-pad">Chưa có commit.</p>', { body: 'flush', right: r && nCommits > 6 ? `<button type="button" class="link" data-gh="open">Xem cả ${nCommits} trên GitHub</button>` : '' })}`;
 
   // Cột phải: trước khi đẩy, lấy mã, tự động, kho.
   const g4ok = v.checks.filter((c) => c.g4).length;
   const row = (ok: boolean | null, label: string, val: string) => `<li class="${ok === false ? 'bad' : ok ? 'ok' : ''}"><span class="mk" aria-hidden="true">${ok === false ? '!' : ok ? '✓' : '·'}</span><span>${label}</span><span class="small muted">${val}</span></li>`;
   const pushLabel = !r ? 'Đẩy lên GitHub lần đầu' : fresh === null ? 'Đẩy commit mới' : fresh === 0 ? 'Đã đẩy hết, đẩy lại' : `Đẩy ${fresh} commit mới`;
-  const prePush = box('Trước khi đẩy', 'shield', `<ul class="prepush">${[
+  const prePush = box('Trước khi đẩy', 'shield', `<div class="tower">${px('rocket', 48, 'rk')}<ul class="prepush">${[
     row(v.scan ? v.scan.ok : null, 'Quét bí mật', v.scan ? (v.scan.ok ? 'sạch' : `${v.scan.findings.length} phát hiện`) : 'quét khi bấm đẩy'),
     row(v.checks.length ? g4ok === v.checks.length : null, 'G4 các phần build', v.checks.length ? `${g4ok}/${v.checks.length}` : 'chưa build'),
     row(true, 'Repo riêng tư', 'private'),
     row(true, 'Đăng nhập GitHub của editor', 'không cần PAT'),
-  ].join('')}</ul><button type="button" class="cta wide" data-gh="push"${busy ? ' disabled' : ''}>${icon('upload')}${pushLabel}</button>`, { body: 'tight' });
+  ].join('')}</ul></div><button type="button" class="cta wide" data-gh="push"${busy ? ' disabled' : ''}>${icon('upload')}${pushLabel}</button>`, { body: 'tight' });
   const clone = r ? `gh repo clone ${r.owner}/${r.name}` : 'Chưa có repo';
   const o = v.options;
   const sw = (label: string, key: 'autoPush' | 'pushModuleBranches', on: boolean, hint: string) =>

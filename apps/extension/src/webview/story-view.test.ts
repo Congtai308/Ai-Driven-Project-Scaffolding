@@ -118,3 +118,18 @@ describe('M6 bản 4: số lớn, thanh thời gian, 4 chương', () => {
     expect(html).toMatch(/data-step="build">(?:(?!<\/article>)[\s\S])*Tích hợp đạt G4/);
   });
 });
+
+describe('M6 giao diện R3: dòng sông, thanh phát, chương có số chìm', () => {
+  it('cờ ở lần cần bạn, thanh tua có vạch đúng vị trí, nút phát dùng Phát lại; tóm tắt và Xuất ở cột phải', () => {
+    const h = renderStory(v, 'all');
+    expect(h.match(/<g class="flag">/g)).toHaveLength(1);
+    expect(h).toContain('<button type="button" class="play" data-action="story.replay"');
+    expect(h).toMatch(/<u data-l="\d+(\.\d)?" title="Tạm dừng: chờ bạn duyệt"><\/u>/);
+    expect(h).toMatch(/<aside class="story-side stackv">[\s\S]*data-action="story.export"/);
+    expect(h).toContain('<span class="wm" aria-hidden="true">4</span>');
+    expect(h).not.toContain('style=');
+  });
+  it('chưa đủ 2 mốc thì không vẽ dòng sông', () => {
+    expect(renderStory({ ...v, events: v.events.slice(0, 1) }, 'all')).not.toContain('class="riverbox"');
+  });
+});
