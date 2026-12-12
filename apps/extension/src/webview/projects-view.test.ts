@@ -166,12 +166,17 @@ describe('M0 thẻ lớn (bản 4)', () => {
       const done = renderProjects([p({ id: 'd', name: 'Xong', status: 'done', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } })], { filter: 'all', query: '', layout: 'orbit' }, now);
       expect(done).toContain('class="pl-band f"');
       expect(html).not.toContain('class="pl-band');
+      // Quỹ đạo kiểu 1: vòng màu theo bước, nhãn số ở đỉnh, chú giải ghi dự án đang ở vòng nào.
+      expect(html.match(/class="orb-pill k\d"/g)).toHaveLength(4);
+      expect(html).toContain('>2 · KIẾN TRÚC</text>');
+      expect(html).toMatch(/<li class="k1">[\s\S]*?Thư viện sách[\s\S]*?<b class="num">1<\/b><\/li>/);
+      expect(html).toMatch(/data-pselect="b"[^>]*data-ri="1"/);
     });
 
     it('mặc định chọn dự án đang chờ bạn; chọn dự án khác thì bảng chi tiết đổi theo', () => {
-      expect(orbit()).toMatch(/<g class="planet sel"[^>]*data-pselect="b"/);
+      expect(orbit()).toMatch(/<g class="planet k\d sel"[^>]*data-pselect="b"/);
       const html = orbit('a');
-      expect(html).toMatch(/<g class="planet sel"[^>]*data-pselect="a"/);
+      expect(html).toMatch(/<g class="planet k\d sel"[^>]*data-pselect="a"/);
       expect(html).toMatch(/class="od-name ell" title="Quán Cà Phê Mộc"/);
       expect(html).toContain('Khung chạy được. Bấm Build đủ chức năng để ra web.');
     });

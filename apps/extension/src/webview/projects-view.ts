@@ -199,6 +199,8 @@ ${stats}
 /* ===== Quỹ đạo (giao diện R3, duyệt 12/12/2026): mỗi vòng là một bước, dự án là hành tinh màu theo tên, chữ viết tắt, vành khi khung chạy được ===== */
 const RING_R = [70, 112, 154, 196];
 const RING_LABEL = ['Phân tích', 'Kiến trúc', 'Khung', 'Build'];
+/** Chiều rộng nhãn số ở đỉnh vòng (theo số chữ, font 11 in hoa). */
+const pillW = (t: string) => Math.round(t.length * 8 + 24);
 const C = 220;
 /** Vòng của dự án: bước đang ở (0–3); xong cả 4 bước nằm ở vòng Build. */
 const ringOf = (p: ProjectSummary) => Math.min(3, stepNo(p) - 1);
@@ -248,11 +250,15 @@ function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): str
     const [tone] = statusChip(p);
     const on = sel?.id === p.id;
     const r = on ? 24 : 19;
-    if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link"/>`;
-    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p.name, isBuilt(p), r - 1)}<text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
+    if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link k${ri}"/>`;
+    planets += `<g class="planet k${ri}${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring"/>${planetBody(p.name, isBuilt(p), r - 1)}<circle cx="${(r * 0.78).toFixed(1)}" cy="${(-r * 0.78).toFixed(1)}" r="4.5" class="pl-st" fill="${TONE_COLOR[tone]}"/><text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
   }
-  const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-r r${i}"/><text x="${C}" y="${C + r + 3}" class="orb-l">${RING_LABEL[i]}</text>`).join('');
-  return `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng trong là Phân tích, vòng ngoài là Build. Kéo để xoay.">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${planets}</svg>`;
+  // Quỹ đạo kiểu 1 (duyệt 12/12): mỗi vòng một màu theo bước, dải mờ + nét mảnh, nhãn số ở đỉnh vòng; chú giải dưới hình.
+  const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-band k${i}"/><circle cx="${C}" cy="${C}" r="${r}" class="orb-r k${i}"/>`).join('');
+  const pills = RING_R.map((r, i) => { const t = `${i + 1} · ${RING_LABEL[i]!.toUpperCase()}`; const w = pillW(t); return `<rect x="${C - w / 2}" y="${C - r - 11}" width="${w}" height="22" rx="11" class="orb-pill k${i}"/><text x="${C}" y="${C - r + 4}" class="orb-pt">${t}</text>`; }).join('');
+  const svg = `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng 1 Phân tích ở trong, vòng 4 Build ở ngoài. Kéo để xoay.">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${pills}${planets}</svg>`;
+  const legend = `<ul class="orb-legend">${RING_LABEL.map((l, i) => { const on = shown.filter((p) => p.steps && ringOf(p) === i); return `<li class="k${i}"><i aria-hidden="true"></i><span class="ell" title="${esc(on.map((p) => p.name).join(', '))}"><b>${i + 1} · ${l}</b>${on.length ? ` · ${esc(on.map((p) => p.name).join(', '))}` : ''}</span><b class="num">${on.length}</b></li>`; }).join('')}</ul>`;
+  return `<div class="orb-wrap">${svg}${legend}</div>`;
 }
 
 /** Bán kính vòng và tâm quỹ đạo cho main.ts. */
