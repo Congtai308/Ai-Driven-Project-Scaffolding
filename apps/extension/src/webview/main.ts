@@ -6,6 +6,7 @@ import { setMediaBase } from './art.js';
 import { renderEnv } from './env-view.js';
 import { emptyDraft, renderNewProject, SAMPLE, wishList, type NewProjectDraft } from './new-project-view.js';
 import { EMPTY_SEARCH, renderSkillPicker, toggleWish, type SkillSearch } from './skill-art.js';
+import { px } from './pixel-icons.js';
 import { renderProjects, type ProjectFilter, type ProjectsLayout, type ProjectsSort, type ProjectsViewState } from './projects-view.js';
 import { renderDashboard } from './dashboard-view.js';
 import { renderSidebar } from './sidebar-view.js';
@@ -13,7 +14,7 @@ import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
-import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, m2Features, renderM2, type M2Draft } from './m2-view.js';
+import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, questionOrder, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
@@ -83,7 +84,7 @@ let tokRun: string | null = null;
 const tokSeries = () => tokMarks.slice(1).map((v, i) => Math.max(0, v - tokMarks[i]!));
 let ai: AiStatus | null = null;
 let projects: ProjectSummary[] | null = null;
-const projView: ProjectsViewState = { filter: 'all', query: '' };
+const projView: ProjectsViewState = { filter: 'all', query: '', layout: 'orbit' };
 let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
@@ -103,6 +104,8 @@ let view: ProjectView | null = null;
 /** Tab đang mở của M4 (Tổng quan, File, Cấu hình). */
 let m4Tab: ProjectTab = 'overview';
 let m2d: M2Draft | null = null;
+/** Câu đang hỏi ở khối "Spec hỏi bạn" (M2 hỏi từng câu). */
+let m2Q = 0;
 const post = (m: unknown) => vscode.postMessage(m);
 /** CSP của webview chặn style viết trong thẻ: HTML ghi số đo vào data-h/data-w, gán kích thước bằng JS (CSSOM được phép). */
 function applySizes(root: HTMLElement): void {
@@ -127,6 +130,12 @@ function projectsView(): HTMLElement {
       screen('M0');
       return;
     }
+    const ps = t.closest<HTMLElement>('[data-pselect]');
+    if (ps) {
+      projView.selected = ps.dataset.pselect;
+      screen('M0');
+      return;
+    }
     const l = t.closest<HTMLButtonElement>('button[data-layout]');
     if (l) {
       projView.layout = l.dataset.layout as ProjectsLayout;
@@ -137,6 +146,15 @@ function projectsView(): HTMLElement {
     if (!b) return;
     if (b.dataset.action === 'new') go('M1');
     else post({ type: 'projects.action', id: b.dataset.id, action: b.dataset.action, ...(b.dataset.review ? { screen: b.dataset.review } : {}) });
+  });
+  // Hành tinh trên quỹ đạo là <g role="button">: Enter, Space chọn như bấm chuột.
+  box.addEventListener('keydown', (e) => {
+    const g = (e.target as Element).closest?.('g[data-pselect]');
+    if (!g || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    projView.selected = (g as SVGElement).dataset.pselect;
+    screen('M0');
+    app.querySelector<SVGElement>(`g[data-pselect="${CSS.escape(projView.selected ?? '')}"]`)?.focus();
   });
   box.addEventListener('change', (e) => {
     const sel = e.target as HTMLSelectElement;
@@ -515,7 +533,7 @@ document.addEventListener('keydown', (e) => {
 let m2Mod = 'all';
 function m2View(): HTMLElement {
   const box = el('section', { class: 'm2-box' });
-  box.innerHTML = renderM2(view, m2d, m2Mod);
+  box.innerHTML = renderM2(view, m2d, m2Mod, m2Q);
   box.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (!m2d) return;
@@ -537,11 +555,24 @@ function m2View(): HTMLElement {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    const qn = t.closest<HTMLButtonElement>('button[data-qnav]');
+    if (qn && !qn.disabled) {
+      m2Q = Number(qn.dataset.qnav) || 0;
+      screen('M2');
+      app.querySelector<HTMLElement>('.m2-ask')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const qa = t.closest<HTMLButtonElement>('button[data-qaspect]');
+    if (qa && view) {
+      const k = questionOrder(view).findIndex((q) => q.aspect === qa.dataset.qaspect);
+      if (k >= 0) { m2Q = k; screen('M2'); }
+      return;
+    }
     const mf = t.closest<HTMLButtonElement>('button[data-mfilter]');
     if (mf) {
       m2Mod = mf.dataset.mfilter ?? 'all';
       box.querySelectorAll<HTMLButtonElement>('button[data-mfilter]').forEach((x) => { x.classList.toggle('on', x === mf); x.setAttribute('aria-pressed', String(x === mf)); });
-      box.querySelectorAll<HTMLTableRowElement>('tr[data-module]').forEach((r) => { r.hidden = m2Mod !== 'all' && r.dataset.module !== m2Mod; });
+      box.querySelectorAll<HTMLElement>('[data-module]').forEach((r) => { r.hidden = m2Mod !== 'all' && r.dataset.module !== m2Mod; });
       return;
     }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
@@ -810,7 +841,31 @@ function tickClocks(): void {
 }
 setInterval(tickClocks, 1000);
 
+/** Icon pixel art lớn trước tiêu đề từng màn (giao diện R3). M1 có tiêu đề riêng. */
+const TITLE_PX: Record<string, string> = { M0: 'folder', M2: 'questions', M3: 'team', M4: 'rocket', M5: 'git', M6: 'film', M7: 'budget', M8: 'chart', M9: 'monitor', M10: 'book', M11: 'webstyle', M12: 'gear' };
+/** Gắn icon và bọc chữ tiêu đề (chữ chuyển màu lửa) cho h1 đầu tiên của màn; chip trong h1 giữ nguyên. */
+export function decorateTitle(root: HTMLElement, id: string): void {
+  const h = root.querySelector('h1');
+  const name = TITLE_PX[id];
+  if (!h || !name || h.querySelector('.px')) return;
+  if (h.parentElement?.tagName === 'HEADER') h.parentElement.classList.add('hd');
+  const text = Array.from(h.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+  if (text.length) {
+    const span = document.createElement('span');
+    span.className = 'ht';
+    span.textContent = text.map((n) => n.textContent).join('').trim();
+    text[0]!.replaceWith(span);
+    text.slice(1).forEach((n) => n.remove());
+  }
+  h.insertAdjacentHTML('afterbegin', px(name, 36));
+}
+
 function screen(id: string): void {
+  screenBody(id);
+  decorateTitle(app, id);
+}
+
+function screenBody(id: string): void {
   document.body.dataset.screen = id;
   const head = el('header', {}, el('h1', {}, TITLE[id] ?? id));
   if (id === 'M9') {
