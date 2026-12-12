@@ -73,10 +73,10 @@ describe('renderSettings (M12)', () => {
     expect(h).toContain('<option value="claude-x&lt;1&gt;" selected>claude-x&lt;1&gt; (không có trong bảng)</option>');
   });
 
-  it('một trang: 8 chip nhảy tới 8 nhóm, mọi nhóm hiện cùng lúc (worker, form hạn mức, công tắc bản mới, model); Việc hay làm gọi đúng thao tác', () => {
+  it('một trang: 6 chip nhảy tới 6 nhóm, mọi nhóm hiện cùng lúc (worker, form hạn mức, công tắc bản mới, model); Việc hay làm gọi đúng thao tác', () => {
     const h = renderSettings(ai, view, 'build', null);
-    expect(h.match(/data-sjump="/g)!.length).toBeGreaterThanOrEqual(8 + 2);
-    expect(h.match(/<div class="sgroup" id="s-/g)).toHaveLength(8);
+    expect(h.match(/data-sjump="/g)!.length).toBeGreaterThanOrEqual(6 + 2);
+    expect(h.match(/<div class="sgroup" id="s-/g)).toHaveLength(6);
     expect(h).toContain('class="chip on" data-sjump="build"');
     expect(h).toContain('data-step="workers"');
     expect(h).toMatch(/<b[^>]*>3<\/b>/);
@@ -89,10 +89,11 @@ describe('renderSettings (M12)', () => {
     expect(h).not.toContain('style=');
   });
 
-  it('tab Môi trường dùng kết quả kiểm có sẵn; chưa kiểm thì có nút Kiểm tra', () => {
-    expect(renderSettings(ai, view, 'env', null)).toContain('data-action="env.recheck"');
-    const h = renderSettings(ai, view, 'env', [{ label: 'Node.js', status: 'ok' }, { label: 'Docker', status: 'missing' }]);
-    expect(h).toContain('Node.js');
-    expect(h).toContain('Thiếu');
+  it('không lặp màn khác: bỏ nhóm Môi trường (đã có M9) và Đội Agent (đã có M3)', () => {
+    const h = renderSettings(ai, view, 'env', [{ label: 'Node.js', status: 'ok' }]);
+    expect(h).not.toContain('id="s-env"');
+    expect(h).not.toContain('id="s-team"');
+    expect(h).not.toContain('data-action="env.recheck"');
+    expect(h).not.toContain('data-sjump="team"');
   });
 });

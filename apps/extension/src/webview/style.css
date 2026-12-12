@@ -2061,6 +2061,13 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .orbit .orb-sun { fill: color-mix(in srgb, var(--a2, var(--orange)) 22%, transparent); }
 .orbit .pl-link { stroke: var(--a2, var(--orange)); stroke-dasharray: 3 4; opacity: .7; }
 .orbit .planet { cursor: pointer; outline: none; }
+.orbit { cursor: grab; touch-action: none; user-select: none; }
+.orbit.dragging, .orbit.dragging .planet { cursor: grabbing; }
+.orbit .pl-ini, .pmini .pl-ini { fill: #fff; font-weight: 800; text-anchor: middle; letter-spacing: .02em; paint-order: stroke; stroke: rgba(0, 0, 0, .35); stroke-width: 2px; pointer-events: none; }
+.orbit .pl-band, .pmini .pl-band { fill: none; stroke-width: 2.4; opacity: .55; }
+.orbit .pl-band.f, .pmini .pl-band.f { opacity: .95; }
+.pmini { flex: none; display: block; overflow: visible; }
+.pmini .pl-ring { fill: var(--sheet, var(--card)); stroke-width: 2.5; }
 .orbit .pl-ring { fill: var(--sheet, var(--card)); stroke-width: 2.5; }
 .orbit .pl-face { fill: var(--raised); }
 .orbit .pl-name { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--vscode-foreground); paint-order: stroke; stroke: var(--sheet, var(--card)); stroke-width: 4px; }

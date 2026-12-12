@@ -1,6 +1,6 @@
 // Màn M0 (Tất cả dự án, UC-03) theo mockup docs/mockups/extension/M0.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { PipelineStep, ProjectSummary, StepState } from '@aipco/contracts';
-import { avatar, icon, mediaUrl } from './art.js';
+import { icon, mediaUrl } from './art.js';
 import { box, kband } from './frame.js';
 import { fxRun, progressBar } from './fx.js';
 import { esc } from './team-view.js';
@@ -196,16 +196,38 @@ ${stats}
 <footer class="pc-foot">${handover(p)}<span class="row-actions">${nextAction(p)}${more(p)}</span></footer></article>`;
 }
 
-/* ===== Quỹ đạo (giao diện R3, duyệt 12/12/2026): mỗi vòng là một bước, dự án là hành tinh mang avatar Agent của bước đó ===== */
+/* ===== Quỹ đạo (giao diện R3, duyệt 12/12/2026): mỗi vòng là một bước, dự án là hành tinh màu theo tên, chữ viết tắt, vành khi khung chạy được ===== */
 const RING_R = [70, 112, 154, 196];
 const RING_LABEL = ['Phân tích', 'Kiến trúc', 'Khung', 'Build'];
-const RING_AGENT = ['spec', 'arch', 'scaffold', 'build'];
 const C = 220;
 /** Vòng của dự án: bước đang ở (0–3); xong cả 4 bước nằm ở vòng Build. */
 const ringOf = (p: ProjectSummary) => Math.min(3, stepNo(p) - 1);
 const TONE_COLOR: Record<Tone, string> = { pos: 'var(--pos)', warn: 'var(--a2, var(--warn))', blue: 'var(--a3, var(--blue))', neg: 'var(--neg)' };
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** Màu hành tinh theo tên dự án (cố định giữa các lần mở): cặp nền và vệt sáng. */
+const PLANET = [['#e39a3b', '#ffd892'], ['#d06a45', '#f6b08f'], ['#3f9f98', '#97e0d8'], ['#7f9f4f', '#cfe59c'], ['#8a6cc4', '#cfbaf2'], ['#4b86c9', '#a9cdf5'], ['#c0506c', '#f2a3b6'], ['#b08a4a', '#ecd39c']];
+const planetHue = (s: string) => PLANET[[...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % PLANET.length]!;
+/** Hai chữ đầu của tên dự án: "Quán Cà Phê Online" → QC; một từ → hai chữ đầu. */
+export function initials(name: string): string {
+  const w = name.trim().split(/[\s_-]+/).filter(Boolean);
+  const two = w.length > 1 ? (w[0]![0] ?? '') + (w[1]![0] ?? '') : (w[0] ?? '?').slice(0, 2);
+  return two.toLocaleUpperCase('vi');
+}
+/** Thân hành tinh vẽ quanh gốc (0,0): màu theo tên, chữ viết tắt, vành sao Thổ khi khung đã chạy được. */
+function planetBody(p: ProjectSummary, r: number): string {
+  const [base, light] = planetHue(p.name);
+  const built = !!p.steps && STEPS.every((s) => p.steps![s] === 'done');
+  const ring = (front: boolean) => `<ellipse rx="${(r * 1.5).toFixed(1)}" ry="${(r * 0.42).toFixed(1)}" transform="rotate(-18)" class="pl-band${front ? ' f' : ''}" stroke="${light}"${front ? ' pathLength="100" stroke-dasharray="50 50"' : ''}/>`;
+  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><text y="${(r * 0.33).toFixed(1)}" class="pl-ini" font-size="${(r * 0.82).toFixed(1)}">${esc(initials(p.name))}</text>${built ? ring(true) : ''}`;
+}
+/** Hành tinh nhỏ cho bảng chi tiết và danh sách. */
+export function planetIcon(p: ProjectSummary, size: number): string {
+  const [tone] = statusChip(p);
+  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true"><circle r="21" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p, 17)}</svg>`;
+}
+
+/** Quỹ đạo: hành tinh đặt bằng transform; main.ts quay theo thời gian và kéo chuột (data-a góc gốc, data-ri vòng). */
 function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): string {
   const onRing = RING_R.map(() => 0);
   const total = RING_R.map((_, i) => shown.filter((p) => p.steps && ringOf(p) === i).length);
@@ -222,28 +244,26 @@ function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): str
     const [tone] = statusChip(p);
     const on = sel?.id === p.id;
     const r = on ? 24 : 19;
-    const img = mediaUrl(`agents/${RING_AGENT[ri]}.png`);
-    const face = img
-      ? `<clipPath id="pc-${esc(p.id)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - 3}"/></clipPath><image href="${img}" x="${(x - r + 3).toFixed(1)}" y="${(y - r + 3).toFixed(1)}" width="${2 * r - 6}" height="${2 * r - 6}" clip-path="url(#pc-${esc(p.id)})"/>`
-      : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r - 3}" class="pl-face"/>`;
     if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link"/>`;
-    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${face}<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
+    planets += `<g class="planet${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring" stroke="${TONE_COLOR[tone]}"/>${planetBody(p, r - 1)}<text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
   }
   const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-r r${i}"/><text x="${C}" y="${C + r + 3}" class="orb-l">${RING_LABEL[i]}</text>`).join('');
-  return `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng trong là Phân tích, vòng ngoài là Build">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${planets}</svg>`;
+  return `<svg class="orbit" viewBox="-50 -6 540 452" role="group" aria-label="Quỹ đạo dự án: vòng trong là Phân tích, vòng ngoài là Build. Kéo để xoay.">${rings}${link}<circle cx="${C}" cy="${C}" r="34" class="orb-sun"/>${sun ? `<image href="${sun}" x="${C - 20}" y="${C - 20}" width="40" height="40"/>` : ''}${planets}</svg>`;
 }
+
+/** Bán kính vòng và tâm quỹ đạo cho main.ts. */
+export const ORBIT = { C, R: RING_R };
 
 /** Bảng bên phải quỹ đạo: dự án đang chọn, Agent nói gì, 4 bước, số liệu, việc tiếp. */
 function orbitDetail(p: ProjectSummary | undefined, now: Date): string {
   if (!p) return '<div class="orb-detail"><p class="muted">Bấm một hành tinh để xem dự án.</p></div>';
   const [tone, label] = statusChip(p);
   const g = groupOf(p);
-  const ri = p.steps ? ringOf(p) : 0;
   const say = g === 'waiting' ? `${label}. Bạn xem rồi bấm ${REVIEW[p.pauseScreen ?? '']?.[1] ?? 'tiếp tục'} nhé.`
     : g === 'running' ? `Đội Agent đang làm ${label.replace('Đang chạy · ', '').toLowerCase()}.`
       : g === 'done' ? 'Khung chạy được. Bấm Build đủ chức năng để ra web.'
         : g === 'missing' ? 'Không thấy thư mục dự án trên máy.' : `${label}.`;
-  return `<div class="orb-detail"><div class="od-head">${avatar(RING_AGENT[ri]!, 44, g === 'running' ? 'work' : '')}<div class="od-t"><span class="eyebrow">Đang chọn</span><b class="od-name ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></div>
+  return `<div class="orb-detail"><div class="od-head">${planetIcon(p, 48)}<div class="od-t"><span class="eyebrow">Đang chọn</span><b class="od-name ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></div></div>
 <p class="bubble small">${esc(say)}</p>
 ${stepper(p)}
 ${p.stats ? bigNums(p.stats) : ''}
@@ -256,7 +276,7 @@ function orbitList(shown: ProjectSummary[], sel: ProjectSummary | undefined): st
   const rows = shown.map((p) => {
     const [tone, label] = statusChip(p);
     const segs = p.steps ? `<span class="segs" role="img" aria-label="${STEPS.filter((s) => p.steps![s] === 'done').length}/4 bước">${STEPS.map((s) => seg(p.steps![s])).join('')}</span>` : '<span class="muted">–</span>';
-    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${avatar(RING_AGENT[p.steps ? ringOf(p) : 0]!, 28)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
+    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${planetIcon(p, 28)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
   }).join('');
   return box('Tất cả dự án', 'list', rows || '<p class="muted">Không có dự án khớp bộ lọc.</p>', { body: 'flush olist', right: `<span class="small muted">${shown.length} dự án</span>` });
 }
