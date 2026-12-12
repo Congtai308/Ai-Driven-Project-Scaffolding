@@ -203,7 +203,14 @@ const RING_LABEL = ['Phân tích', 'Kiến trúc', 'Khung', 'Build'];
 const pillW = (t: string) => Math.round(t.length * 8 + 24);
 const C = 220;
 /** Vòng của dự án: bước đang ở (0–3); xong cả 4 bước nằm ở vòng Build. */
-const ringOf = (p: ProjectSummary) => Math.min(3, stepNo(p) - 1);
+/** Vòng của dự án: bước xa nhất đã bắt đầu (đang chạy, tạm dừng, lỗi hoặc xong). Xong khung mà chưa build thì ở vòng Khung,
+ *  chỉ lên vòng Build khi bước build đã chạy. Chưa bắt đầu bước nào thì ở vòng Phân tích. */
+export const ringOf = (p: Pick<ProjectSummary, 'steps'>) => {
+  if (!p.steps) return 0;
+  let r = 0;
+  STEPS.forEach((s, i) => { if (p.steps![s] !== 'pending') r = i; });
+  return r;
+};
 const TONE_COLOR: Record<Tone, string> = { pos: 'var(--pos)', warn: 'var(--a2, var(--warn))', blue: 'var(--a3, var(--blue))', neg: 'var(--neg)' };
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 

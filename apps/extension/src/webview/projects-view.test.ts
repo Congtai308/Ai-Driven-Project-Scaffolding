@@ -171,6 +171,10 @@ describe('M0 thẻ lớn (bản 4)', () => {
       expect(html).toContain('>2 · KIẾN TRÚC</text>');
       expect(html).toMatch(/<li class="k1">[\s\S]*?Thư viện sách[\s\S]*?<b class="num">1<\/b><\/li>/);
       expect(html).toMatch(/data-pselect="b"[^>]*data-ri="1"/);
+      // Xong khung, chưa build: ở vòng Khung, chưa lên vòng Build.
+      expect(html).toMatch(/data-pselect="a"[^>]*data-ri="2"/);
+      const building = renderProjects([p({ id: 'z', name: 'Z', status: 'running', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' } })], { filter: 'all', query: '', layout: 'orbit' }, now);
+      expect(building).toMatch(/data-pselect="z"[^>]*data-ri="3"/);
     });
 
     it('mặc định chọn dự án đang chờ bạn; chọn dự án khác thì bảng chi tiết đổi theo', () => {
