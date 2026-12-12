@@ -46,12 +46,23 @@ describe('renderDashboard (M8)', () => {
     expect(html).toContain('data-screen="M9"');
     expect(html).toContain('data-project="b" data-act="review"');
     expect(html).toContain('Thư &lt;viện&gt;');
-    expect(html).toContain('Theo dự án');
+    expect(html).toContain('<h2>Dự án</h2>');
     expect(html).toContain('chờ bạn duyệt · 1');
     expect(html).toContain('36%');
     expect(html).not.toContain('style=');
   });
   it('không có việc cần xử lý: báo rõ là ổn', () => {
     expect(renderDashboard({ ...full, issues: [] })).toContain('Không có việc nào cần bạn xử lý');
+  });
+  it('trạm điều khiển: khối Đang chạy (hoặc lần gần nhất), 3 vòng, ô dự án có nút đi tiếp; Agent nói việc cần bạn', () => {
+    const html = renderDashboard(full);
+    expect(html).toContain('<section class="glass8">');
+    expect(html.match(/<span class="ring8 /g)).toHaveLength(3);
+    expect(html).toMatch(/<div class="ptiles8">[\s\S]*data-act="(build|resume)"/);
+    expect(html).toContain('<ul class="asks8">');
+    const live = renderDashboard({ ...full, perProject: full.perProject.map((p, i) => (i === 0 ? { ...p, lastStatus: 'running' as const } : p)) });
+    expect(live).toContain('<section class="live8">');
+    expect(live).toContain('data-screen="M3"');
+    expect(live).not.toContain('style=');
   });
 });

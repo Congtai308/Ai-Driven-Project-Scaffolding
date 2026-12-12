@@ -62,4 +62,11 @@ describe('renderUsage', () => {
     expect(html).toMatch(/data-h="\d+"/);
     expect(html).toContain('data-n="14"');
   });
+  it('vòng hạn mức tháng ở cột phải khi đã đặt hạn mức: % đã dùng, token còn lại; chạm mức báo thì màu cảnh báo', () => {
+    expect(renderUsage(report(), 14, ai)).not.toContain('class="ring8');
+    const warn = renderUsage(report({ limit: { ...report().limit, monthlyTokens: 30_000, percent: 89.3, level: 'warn' } }), 14, ai);
+    expect(warn).toMatch(/<span class="ring8 warn" data-p="89"[^>]*><b>89%<\/b><\/span>/);
+    expect(warn).toContain('còn lại tháng này');
+  });
 });
+

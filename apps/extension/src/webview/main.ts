@@ -498,6 +498,7 @@ function settingsView(): HTMLElement {
 function envView(): HTMLElement {
   const box = el('section', { class: 'm9-box' });
   box.innerHTML = renderEnv(env as Parameters<typeof renderEnv>[0], ai);
+  applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');

@@ -98,7 +98,8 @@ ${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><the
 ${limitNote(r)}
 <section class="box mb">${band}</section>
 <div class="grid-side"><div class="stackv">${main}</div>
-<div class="stackv">${box('Nguồn AI', 'zap', aiCard, { right: '<button type="button" class="link small" data-screen="M12">Cài đặt</button>' })}
+<div class="stackv">${l.percent === null ? '' : box('Hạn mức tháng', 'gauge', `<div class="rg8"><span class="ring8 ${l.percent >= (l.warnPercent || 101) ? 'warn' : ''}" data-p="${Math.min(100, Math.round(l.percent))}" role="img" aria-label="Đã dùng ${Math.round(l.percent)}% hạn mức tháng"><b>${Math.round(l.percent)}%</b></span><span><b>${l.monthlyTokens ? `${num(Math.max(0, l.monthlyTokens - m.tokens))} token` : "–"}</b><span class="small muted block">còn lại tháng này</span></span></div>`, { body: 'tight' })}
+${box('Nguồn AI', 'zap', aiCard, { right: '<button type="button" class="link small" data-screen="M12">Cài đặt</button>' })}
 ${limitsForm(l)}</div></div>
 </div>`;
 }

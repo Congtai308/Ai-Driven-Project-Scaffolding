@@ -53,4 +53,12 @@ describe('renderEnv (M9)', () => {
     expect(h).toContain('Đang kiểm tra môi trường');
     expect(h).toContain('Đang đọc cấu hình AI');
   });
+  it('Tổng kết: vòng số mục bắt buộc đạt (bỏ mục không bắt buộc), đủ thì xanh và chạy được cả 4 bước', () => {
+    const h = renderEnv(okAll, ai);
+    expect(h).toContain('<h2>Tổng kết</h2>');
+    expect(h).toMatch(/<span class="ring8 pos" data-p="100"/);
+    expect(h).toContain('Chạy được cả 4 bước');
+    expect(h).not.toContain('style=');
+  });
 });
+
