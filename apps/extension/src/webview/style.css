@@ -1999,14 +1999,14 @@ body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] .me .av { background
    cam chỉ ở nút chính, số thứ tự, vạch thẻ. M1 và thanh bên giữ R3 riêng ở trên. Tương phản cao giữ màu của editor. */
 body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-editor-background: #16110e; --vscode-panel-border: #362a21; --vscode-editorWidget-background: #211a15; --vscode-editorWidget-border: #362a21;
-  --vscode-input-background: #1a1410; --vscode-input-border: #362a21; --vscode-list-hoverBackground: rgba(223, 160, 78, .08); --vscode-list-inactiveSelectionBackground: rgba(223, 160, 78, .14);
-  --vscode-foreground: #efe3d4; --vscode-descriptionForeground: #a89585; --vscode-textLink-foreground: #e8b866; --vscode-focusBorder: #dfa04e;
-  --vscode-button-secondaryBackground: #2a2019; --vscode-button-secondaryForeground: #efe3d4; --vscode-textCodeBlock-background: #1a1410; --vscode-charts-blue: #dfa04e; --vscode-progressBar-background: #dfa04e;
+  --vscode-input-background: #1a1410; --vscode-input-border: #362a21; --vscode-list-hoverBackground: rgba(223, 160, 78, .08); --vscode-list-inactiveSelectionBackground: rgba(255, 197, 77, .16);
+  --vscode-foreground: #efe3d4; --vscode-descriptionForeground: #a89585; --vscode-textLink-foreground: #FFD66E; --vscode-focusBorder: #FFC54D;
+  --vscode-button-secondaryBackground: #2a2019; --vscode-button-secondaryForeground: #efe3d4; --vscode-textCodeBlock-background: #1a1410; --vscode-charts-blue: #FFC54D; --vscode-progressBar-background: #FFC54D;
   --sheet: #211a15; --card: #211a15; --raised: #271f19; --rule: #2c231c; --border: #362a21; --cin: #1a1410;
-  --orange: #dfa04e; --orange-strong: #e8b866; --blue: #e8b866; --blue-soft: rgba(232, 184, 102, .12); --bar: #dfa04e; --brand-orange: #c47a3d;
-  --pos: #4fd06a; --pos-soft: rgba(79, 208, 106, .14); --warn: #dfa04e; --warn-soft: rgba(223, 160, 78, .14); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
-  --a1: #c9976a; --a2: #dfa04e; --a3: #cf6a4f; --tit: linear-gradient(90deg, #d4a77c, #e7b45d 55%, #d98a5a);
-  --btn: linear-gradient(180deg, #e2a34f, #c47a3d); --btn-tx: #1c130d; --shadow: 0 6px 18px rgba(0, 0, 0, .22); --dots: rgba(239, 227, 212, .07); --glow: rgba(214, 160, 90, .075);
+  --orange: #FFC54D; --orange-strong: #FFD66E; --blue: #FFD66E; --blue-soft: rgba(255, 197, 77, .14); --bar: #FFC54D; --brand-orange: #c47a3d;
+  --pos: #4fd06a; --pos-soft: rgba(79, 208, 106, .14); --warn: #FFC54D; --warn-soft: rgba(255, 197, 77, .16); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
+  --a1: #c9976a; --a2: #FFC54D; --a3: #cf6a4f; --tit: linear-gradient(90deg, #d4a77c, #e7b45d 55%, #d98a5a);
+  --btn: linear-gradient(180deg, #FFD66E, #FF9F1C); --btn-tx: #241503; --shadow: 0 6px 18px rgba(0, 0, 0, .22); --dots: rgba(239, 227, 212, .07); --glow: rgba(214, 160, 90, .075);
 }
 body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-editor-background: #f8f1e7; --vscode-panel-border: #e6d6c2; --vscode-editorWidget-background: #fffbf5; --vscode-editorWidget-border: #e6d6c2;
@@ -2494,3 +2494,11 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 .bento8 .b-projs .prow8 > .chip { justify-self: end; }
 /* Thanh bên: mọi ô icon cùng một màu hổ phách (đồng bộ 13/12), không xoay vòng 4 màu */
 body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] nav button.nav:nth-child(n) { --c: var(--gold); }
+
+/* Thử V4 · Hổ phách phát sáng (13/12): nút chính, cột hôm nay, thanh tiến độ phát sáng trên nền cà phê (theme tối) */
+body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled) { box-shadow: 0 0 16px rgba(255, 180, 60, .45); }
+body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled):hover { box-shadow: 0 0 22px rgba(255, 180, 60, .6); }
+body.vscode-dark .chart.days .bar.today, body.vscode-dark .bento8 .days8 i.t { background: linear-gradient(180deg, #FFD36B, #FF9F1C); box-shadow: 0 0 14px rgba(255, 170, 50, .5); }
+body.vscode-dark .chart.days .bar:not(.today) { background: linear-gradient(180deg, #FFD36B, #FF9F1C); opacity: .72; }
+body.vscode-dark :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 170, 50, .55); }
+body.vscode-dark .bento8 svg.area8 .ln { filter: drop-shadow(0 0 4px rgba(255, 170, 50, .6)); }
