@@ -2582,3 +2582,5 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 /* Thanh bên: dự án gần đây dùng icon thư mục (pixel) thay chấm tròn */
 button.rp .rp-ic { flex: none; width: 18px; height: 18px; display: inline-flex; border-radius: 50%; }
 button.rp .rp-ic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* M0: menu "..." ở bảng chi tiết quỹ đạo nằm sát đáy khung bo tròn (overflow: hidden) nên mở lên trên để không bị che */
+.orb-detail details.menu .menu-list { top: auto; bottom: calc(100% + 4px); }
