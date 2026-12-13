@@ -2543,3 +2543,26 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   & input[type='radio'], & input[type='checkbox'] { accent-color: #FF9F1C; }
   & .hd h1 .ht { filter: drop-shadow(0 0 6px rgba(255, 160, 30, .35)); }
 }
+
+/* 13/12 đợt 3 */
+/* Vòng tiến độ của việc đang xem (M3): S4 · Vàng chanh tươi + ánh sáng */
+body .inspector .dial { background: conic-gradient(from 0deg, #FFF176, #FFE135 calc(var(--p) * 1%), var(--rule) 0); box-shadow: 0 0 18px rgba(255, 230, 60, .35); }
+body .inspector .dial b { text-shadow: 0 0 10px rgba(255, 230, 60, .45); }
+/* M4 Tổng quan: hai cột cao bằng nhau, thẻ cuối của cột ngắn giãn ra lấp khoảng trống */
+.result.r3 .grid-side { align-items: stretch; }
+.result.r3 .grid-side > .stackv > * { flex: 1 1 auto; }
+.result.r3 .grid-side > .stackv > .box { display: flex; flex-direction: column; }
+.result.r3 .grid-side > .stackv > .box > .bb { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
+.result.r3 .pp .fmark { flex: none; }
+.result.r3 .pp.st-warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.result.r3 .pp.st-neg { border-color: color-mix(in srgb, var(--neg) 45%, var(--border)); }
+/* Theme sáng: thanh tiến độ V4 (đặt trong khối R3 để thắng quy tắc màu chung); trang Usage thử S2 · Vàng tươi */
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
+  & :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+  & .usage :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFE566, #FFCC00); box-shadow: 0 0 8px rgba(255, 204, 0, .55); }
+  & .usage .chart.days .bar { background: linear-gradient(180deg, #FFE566, #FFCC00); opacity: .65; box-shadow: none; }
+  & .usage .chart.days .bar.today { opacity: 1; box-shadow: 0 0 14px rgba(255, 204, 0, .55); }
+  & .usage :is(.box, .card)::before { background: linear-gradient(180deg, #FFE566, #FFCC00); opacity: 1; box-shadow: 0 0 8px rgba(255, 204, 0, .5); }
+  & .usage :is(button.cta, button.primary):not(:disabled) { background: linear-gradient(180deg, #FFE566, #FFCC00); color: #231a02; box-shadow: 0 0 16px rgba(255, 204, 0, .5); }
+  & .usage .ring8, & .usage .qring { --c: #FFCC00; }
+}

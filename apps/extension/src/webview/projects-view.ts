@@ -375,7 +375,7 @@ ${head(sub, layoutSeg)}
 ${layout === 'orbit' ? '' : `<section class="box mb">${band}</section>`}
 <div class="toolbar"><div class="filters" role="group" aria-label="Lọc theo trạng thái">${pills}</div>
 <div class="tools-r"><label class="search">${icon('search')}<span class="sr-only">Tìm dự án</span><input type="search" data-search placeholder="Tìm theo tên, chức năng…" value="${esc(v.query)}"></label>${sortSel}</div></div>
-<div class="grid-side"><div class="stackv">${main}<p class="small muted">${icon('help')} ${layout === 'orbit' ? 'Bấm hành tinh hoặc tên dự án để xem chi tiết.' : 'Bấm tên dự án để mở thư mục.'} Mỗi dự án lưu lịch sử trong .aipso/ của chính nó và có bản sao lưu trên máy.</p></div>
+<div class="grid-side"><div class="stackv">${main}</div>
 <div class="stackv">${side}</div></div>
 </section>`;
 }

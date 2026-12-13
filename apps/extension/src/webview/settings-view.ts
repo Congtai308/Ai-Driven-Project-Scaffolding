@@ -123,7 +123,7 @@ const sg = (id: string, words: string, body: string) => `<div class="sgroup" id=
 
 /** M12: tab cũ giữ trong chữ ký (main.ts gửi vào) nhưng mọi nhóm hiện cùng lúc; tab chỉ chọn chip nhảy đang sáng. */
 export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab: SettingsTab, _env?: EnvLine[] | null): string {
-  const head = `<div class="hd"><div><h1>Cài đặt</h1><p class="sub"><span class="saved">${icon('check')}Đổi là lưu ngay vào Settings (<code>aipso.*</code>)</span> · mọi dự án · không ghi bí mật vào dự án</p></div>
+  const head = `<div class="hd"><div><h1>Cài đặt</h1></div>
 <div class="acts"><label class="search sfind">${icon('search')}<span class="sr-only">Tìm cài đặt</span><input type="search" data-sfind placeholder="Tìm: model, hạn mức, worker…" autocomplete="off"></label><button type="button" data-set-act="openJson">${icon('file')}Mở settings.json</button></div></div>`;
   if (!v) return `<section class="settings r3">${head}<p class="muted" role="status">Đang đọc cài đặt…</p></section>`;
   const quick = `<div class="quick12"><span class="eyebrow">Việc hay làm</span>${[

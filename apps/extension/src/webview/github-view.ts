@@ -34,7 +34,7 @@ export type GhFilter = 'all' | 'pushed' | 'local';
 export function renderGithubHome(list: ProjectSummary[], filter: GhFilter, now: Date): string {
   const pushed = list.filter((p) => p.stats?.github);
   const nLocal = list.length - pushed.length;
-  const head = `<div class="hd"><div><h1>GitHub <span class="chip lock-c">${icon('lock')}Riêng tư</span></h1><p class="sub">Repo của các dự án AIPSO · đăng nhập bằng tài khoản GitHub của VS Code</p></div></div>`;
+  const head = `<div class="hd"><div><h1>GitHub <span class="chip lock-c">${icon('lock')}Riêng tư</span></h1></div></div>`;
   if (!list.length) {
     return `<section class="gh gh-home">${head}${box('Dự án trên GitHub', 'cloud', `<p>Chưa có dự án AIPSO nào trên máy. Dựng khung xong thì đẩy lên GitHub ở đây.</p><button type="button" class="cta" data-screen="M1">${icon('plus')}Dự án mới</button>`)}</section>`;
   }

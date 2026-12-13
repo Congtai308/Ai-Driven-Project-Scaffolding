@@ -16,11 +16,12 @@ const report = (over: Partial<UsageReport> = {}): UsageReport => ({
 const ai = { mode: 'subscription' as const, apiKeySet: false };
 
 describe('renderUsage', () => {
-  it('đầu trang: token tháng, chưa đặt hạn mức; gói Claude ghi rõ số AIPSO tự đo, chi phí "—"', () => {
+  it('đầu trang: token tháng, chưa đặt hạn mức; gói Claude, chi phí "—", không có câu giải thích', () => {
     const html = renderUsage(report(), 14, ai);
     expect(html).toContain('Tháng 12/2026 đã dùng 26.800 token');
     expect(html).toContain('chưa đặt hạn mức');
-    expect(html).toMatch(/AIPSO tự đo/);
+    expect(html).not.toMatch(/AIPSO tự đo/);
+    expect(html).toContain('gói Claude');
     expect(html).toContain('<td>claude-sonnet-5-5</td><td>20.000</td><td>—</td>');
   });
 
