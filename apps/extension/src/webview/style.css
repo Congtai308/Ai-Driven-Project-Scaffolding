@@ -2502,3 +2502,34 @@ body.vscode-dark .chart.days .bar.today, body.vscode-dark .bento8 .days8 i.t { b
 body.vscode-dark .chart.days .bar:not(.today) { background: linear-gradient(180deg, #FFD36B, #FF9F1C); opacity: .72; }
 body.vscode-dark :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 170, 50, .55); }
 body.vscode-dark .bento8 svg.area8 .ln { filter: drop-shadow(0 0 4px rgba(255, 170, 50, .6)); }
+
+/* M6 Story (13/12): mỗi mốc trong 4 chương đóng khung như chương 2 để dễ tập trung; "Agent tự quyết" thu gọn được */
+.story4.r3 .chp .mo { padding: 7px 9px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
+.story4.r3 .chp .mo.you { background: color-mix(in srgb, var(--orange) 10%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
+.story4.r3 .chp .mo.warn { background: color-mix(in srgb, var(--warn) 8%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--warn) 32%, transparent); }
+.story4.r3 .chp .mo.neg { background: color-mix(in srgb, var(--neg) 8%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--neg) 32%, transparent); }
+.story4.r3 .chp .mo i { margin-top: 5px; }
+.story4.r3 .dchips .dchip.x { display: none; }
+.story4.r3 .dchips.all .dchip.x { display: block; }
+.story4.r3 .dchips button.dchip.more { text-align: center; font-weight: 600; color: var(--vscode-textLink-foreground); }
+body.vscode-light .story4.r3 .story-hero .tbar .scaffold { background: linear-gradient(180deg, #FFD36B, #FF9F1C); }
+body.vscode-dark .story4.r3 .story-hero .tbar .scaffold { background: #c9976a; }
+
+/* V4 · Hổ phách phát sáng cho theme sáng (13/12): nút, thanh, biểu đồ như theme tối; riêng nút "Dự án mới" giữ màu cũ.
+   Chữ nhấn vẫn dùng hổ phách đậm (--orange, --a2) để đọc rõ trên nền kem. */
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) { --btn: linear-gradient(180deg, #FFD66E, #FF9F1C); --btn-tx: #241503; }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled) { box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled):hover { box-shadow: 0 0 20px rgba(255, 160, 30, .6); }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):is([data-action='new'], [data-screen='M1']):not(:disabled) { background: linear-gradient(180deg, #d98f33, #b9662c); color: #fff; box-shadow: 0 4px 14px rgba(185, 110, 45, .22); }
+body.vscode-light .chart.days .bar.today, body.vscode-light .bento8 .days8 i.t { background: linear-gradient(180deg, #FFD36B, #FF9F1C); box-shadow: 0 0 12px rgba(255, 160, 30, .5); }
+body.vscode-light .chart.days .bar:not(.today) { background: linear-gradient(180deg, #FFD36B, #FF9F1C); opacity: .6; }
+body.vscode-light :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+body.vscode-light .bento8 svg.area8 .ln { stroke: #FF9F1C; filter: drop-shadow(0 0 4px rgba(255, 160, 30, .55)); }
+body.vscode-light .ring8 { --c: #FFA51F; }
+body.vscode-light .story4.r3 .scrub i { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+body.vscode-light .story4.r3 .scrub b { background: #fff; box-shadow: 0 0 0 4px rgba(255, 165, 31, .4), 0 0 10px rgba(255, 160, 30, .5); }
+body.vscode-light .story4.r3 .player .play { box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+body.vscode-light .story4.r3 .river .bed { stroke: #FFA51F; opacity: .9; filter: drop-shadow(0 0 4px rgba(255, 160, 30, .45)); }
+body.vscode-light .story4.r3 .river .flag :is(line, circle) { stroke: #FF9F1C; }
+body.vscode-light .story4.r3 .river .flag path { fill: #FF9F1C; }
+body.vscode-light .bento8 .lim8 .fill, body.vscode-light .bento8 .lim8 .fill[data-w] { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }

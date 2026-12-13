@@ -420,11 +420,12 @@ function storyView(): HTMLElement {
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
     if (t.closest('button[data-action="story.export"]')) return post({ type: 'story.export' });
-    // "+n xem tất cả": hiện mọi giả định tại chỗ (không vẽ lại màn).
+    // "+n xem tất cả" / "Thu gọn": bật tắt mọi giả định tại chỗ (không vẽ lại màn).
     const more = t.closest<HTMLButtonElement>('button[data-action="story.decisions"]');
     if (more) {
-      more.closest('.dchips')?.classList.add('all');
-      more.remove();
+      const all = !!more.closest('.dchips')?.classList.toggle('all');
+      more.textContent = all ? 'Thu gọn' : (more.dataset.more ?? 'Xem tất cả');
+      more.setAttribute('aria-expanded', String(all));
       return;
     }
     // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
