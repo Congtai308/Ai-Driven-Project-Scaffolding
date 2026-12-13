@@ -47,8 +47,6 @@ const short = (label: string) => label.replace(/^Claude /, '');
 const price = (n: number) => String(n).replace('.', ',');
 const LEVEL: Record<AiStatus['agents'][number]['level'], [string, string]> = { ok: ['pos', 'Đạt'], warning: ['warn', 'Lưu ý'], error: ['neg', 'Lỗi'] };
 
-const toggle = (key: string, on: boolean, label: string) =>
-  `<button type="button" class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" data-set-bool="${key}" aria-label="${esc(label)}"></button>`;
 const always = `<span class="chip lock-c">${icon('lock')}Luôn bật</span>`;
 const opt = (title: string, hint: string, control: string) => `<div class="row-opt"><span><b>${title}</b><span class="small muted">${hint}</span></span>${control}</div>`;
 
@@ -120,28 +118,18 @@ ${opt('Quét bí mật trước khi đẩy', 'Có phát hiện thì dừng, khô
 ${opt('Tên repo', 'Mặc định <code>&lt;slug&gt;-aipso</code>; đổi ở GitHub của từng dự án trước lần đẩy đầu', '<button type="button" class="sm" data-screen="M5">Mở GitHub</button>')}`, { body: 'tight' });
 }
 
-function uiAdvBox(v: SettingsView): string {
-  const num = (key: string, label: string, value: number, min: number, max: number, unit: string) =>
-    `<label class="field2 inline-num"><span>${label}</span><span class="inline gap8"><input type="number" data-set-num="${key}" min="${min}" max="${max}" step="1" value="${value}"><span class="small muted">${unit}</span></span></label>`;
-  return box('Giao diện và nâng cao', 'gear', `${opt('Màu', 'Theo theme của editor (sáng, tối, tương phản cao)', '<span class="chip">Theo editor</span>')}
-${opt('Ngôn ngữ', 'Giao diện và tài liệu tiếng Việt; tên kỹ thuật giữ tiếng Anh', '<span class="chip">Tiếng Việt</span>')}
-${opt('Tự kiểm bản AIPSO mới', 'Khi mở editor, đọc GitHub Releases', toggle('update.check', v.updateCheck, 'Tự kiểm bản AIPSO mới'))}
-<div class="row-opt"><span><b>Sao lưu .aipso/</b><span class="small muted">Bản sao mỗi lần chạy nằm trong globalStorage, không trong dự án. Đổi số rồi rời ô là lưu.</span></span></div>
-<div class="nums2">${num('backup.maxRuns', 'Giữ bản sao cho', v.backup.maxRuns, 1, 200, 'lần chạy')}${num('backup.maxMB', 'Dung lượng tối đa', v.backup.maxMB, 50, 10000, 'MB')}</div>
-<p class="small muted">Mọi nút dùng được bằng Tab và Enter. Lệnh AIPSO có trong Command Palette (Ctrl+Shift+P, gõ "AIPSO").</p>`, { body: 'tight' });
-}
 
 const sg = (id: string, words: string, body: string) => `<div class="sgroup" id="s-${id}" data-sg="${esc(words)}">${body}</div>`;
 
 /** M12: tab cũ giữ trong chữ ký (main.ts gửi vào) nhưng mọi nhóm hiện cùng lúc; tab chỉ chọn chip nhảy đang sáng. */
 export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab: SettingsTab, _env?: EnvLine[] | null): string {
-  const head = `<div class="hd"><div><h1>Cài đặt</h1><p class="sub"><span class="saved">${icon('check')}Đổi là lưu ngay vào Settings (<code>aipso.*</code>)</span> · mọi dự án · không ghi bí mật vào dự án</p></div>
+  const head = `<div class="hd"><div><h1>Cài đặt</h1></div>
 <div class="acts"><label class="search sfind">${icon('search')}<span class="sr-only">Tìm cài đặt</span><input type="search" data-sfind placeholder="Tìm: model, hạn mức, worker…" autocomplete="off"></label><button type="button" data-set-act="openJson">${icon('file')}Mở settings.json</button></div></div>`;
   if (!v) return `<section class="settings r3">${head}<p class="muted" role="status">Đang đọc cài đặt…</p></section>`;
   const quick = `<div class="quick12"><span class="eyebrow">Việc hay làm</span>${[
     ['ai.probe', 'bolt', 'Thử kết nối AI', 'data-action'], ['model', 'workers', 'Đổi gói model', 'data-sjump'], ['limits', 'budget', 'Sửa hạn mức', 'data-sjump'], ['ai.setKey', 'doc', ai?.apiKeySet ? 'Đổi API key' : 'Đặt API key', 'data-action'],
   ].map(([val, ic, t, attr]) => `<button type="button" class="q12" ${attr}="${val}">${px(ic!, 22)}${t}</button>`).join('')}</div>`;
-  const JUMP: [SettingsTab | 'model', string, string][] = [['ai', 'ai', 'Nguồn AI'], ['model', 'model', 'Model'], ['limits', 'limits', 'Hạn mức'], ['github', 'github', 'GitHub'], ['build', 'build', 'Build'], ['advanced', 'adv', 'Giao diện, nâng cao']];
+  const JUMP: [SettingsTab | 'model', string, string][] = [['ai', 'ai', 'Nguồn AI'], ['model', 'model', 'Model'], ['limits', 'limits', 'Hạn mức'], ['github', 'github', 'GitHub'], ['build', 'build', 'Build']];
   const jump = `<nav class="jump12" aria-label="Nhóm cài đặt">${JUMP.map(([t, id, l]) => `<button type="button" class="chip${t === tab ? ' on' : ''}" data-sjump="${id}">${l}</button>`).join('')}</nav>`;
   const errors = ai?.errors.length ? `<p class="error" role="alert">Đội Agent chưa chạy được: ${ai.errors.map(esc).join(' ')}</p>` : '';
   // Hai cột cao gần bằng nhau (form hạn mức đã gọn); thẻ cuối của cột ngắn giãn ra nên không hở khoảng trống.
@@ -154,7 +142,6 @@ export function renderSettings(ai: AiStatus | null, v: SettingsView | null, tab:
     sg('github', 'github repo riêng tư quét bí mật tài khoản', githubBox(v)),
   ].join('');
   const wide = [
-    sg('adv', 'giao diện ngôn ngữ màu sao lưu nâng cao cập nhật', uiAdvBox(v)),
     sg('model', 'model gói nhanh tiết kiệm cân bằng mạnh nhất agent opus sonnet haiku', modelBox(ai, v)),
   ].join('');
   return `<section class="settings r3">${head}${errors}${quick}${jump}<div class="s2col"><div class="stackv">${left}</div><div class="stackv">${right}</div></div><div class="stackv swide">${wide}</div><p class="muted small" data-snone hidden>Không có cài đặt nào khớp.</p></section>`;

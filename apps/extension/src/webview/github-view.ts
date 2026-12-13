@@ -3,7 +3,7 @@ import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
-import { statusChip } from './projects-view.js';
+import { folderMark, statusChip } from './projects-view.js';
 import { esc } from './team-view.js';
 
 function ago(iso: string, now: Date): string {
@@ -34,7 +34,7 @@ export type GhFilter = 'all' | 'pushed' | 'local';
 export function renderGithubHome(list: ProjectSummary[], filter: GhFilter, now: Date): string {
   const pushed = list.filter((p) => p.stats?.github);
   const nLocal = list.length - pushed.length;
-  const head = `<div class="hd"><div><h1>GitHub <span class="chip lock-c">${icon('lock')}Riêng tư</span></h1><p class="sub">Repo của các dự án AIPSO · đăng nhập bằng tài khoản GitHub của VS Code</p></div></div>`;
+  const head = `<div class="hd"><div><h1>GitHub <span class="chip lock-c">${icon('lock')}Riêng tư</span></h1></div></div>`;
   if (!list.length) {
     return `<section class="gh gh-home">${head}${box('Dự án trên GitHub', 'cloud', `<p>Chưa có dự án AIPSO nào trên máy. Dựng khung xong thì đẩy lên GitHub ở đây.</p><button type="button" class="cta" data-screen="M1">${icon('plus')}Dự án mới</button>`)}</section>`;
   }
@@ -177,12 +177,15 @@ function repoSwitch(list: ProjectSummary[], current: string): string {
     const on = p.name === current;
     const pushed = !!p.stats?.github;
     const label = esc(p.stats?.github?.split('/')[1]?.replace(/-aipso$/, '') ?? p.name);
-    return `<button type="button" class="rs${on ? ' on' : ''}"${on ? ' aria-current="true"' : ` data-action="github" data-id="${esc(p.id)}"`}><i class="dot ${pushed ? 'pos' : 'idle'}" aria-hidden="true"></i>${label}${pushed ? '' : ' · chưa đẩy'}</button>`;
+    return `<button type="button" class="rs${on ? ' on' : ''}${pushed ? ' pushed' : ''}"${on ? ' aria-current="true"' : ` data-action="github" data-id="${esc(p.id)}"`} title="${esc(p.name)}${pushed ? ' · đã đẩy lên GitHub' : ' · chưa đẩy'}">${folderMark(p.name, 18)}${label}${pushed ? '' : ' · chưa đẩy'}</button>`;
   }).join('');
   return `<nav class="rsw" aria-label="Chọn repo">${pills}<button type="button" class="rs more" data-gh-home>Tất cả dự án →</button></nav>`;
 }
 
-export function renderGithub(v: GithubView | null, now: Date, projects: ProjectSummary[] = []): string {
+/** Khóa của một lần quét bí mật: người dùng tắt bảng phát hiện thì chỉ hiện lại khi kết quả quét đổi. */
+export const scanKey = (v: GithubView | null): string => (v?.scan && !v.scan.ok ? `${v.project?.name ?? ''}|${v.scan.findings.length}|${v.scan.findings[0] ?? ''}` : '');
+
+export function renderGithub(v: GithubView | null, now: Date, projects: ProjectSummary[] = [], hideScan = false): string {
   if (!v?.project) return '<p class="card muted">Chưa chọn dự án. Mở "Dự án" và chọn một dự án đã dựng khung.</p>';
   if (!v.project.khungDir) return `<section class="gh gh4">${repoSwitch(projects, v.project.name)}<div class="repo4"><span class="lg">${icon('git')}</span><div class="t"><b>${esc(v.project.name)}</b></div></div><p class="note" role="status">Chưa có khung project. Đẩy GitHub dùng được sau bước Dựng khung (bước 3).</p></section>`;
   const r = v.record;
@@ -198,7 +201,7 @@ export function renderGithub(v: GithubView | null, now: Date, projects: ProjectS
     `<span class="chip lock-c">${icon('lock')}Riêng tư</span>`,
     r ? `<span><i class="dot pos" aria-hidden="true"></i>đã đẩy ${ago(r.pushedAt, now)} trước</span>` : '<span><i class="dot idle" aria-hidden="true"></i>chưa đẩy lên GitHub</span>',
     g ? `<span>${nCommits} commit · ${nBranches} nhánh${g.dirty ? ` · ${g.dirty} file chưa commit` : ''}</span>` : '<span>khung chưa có git</span>',
-    v.scan && !v.scan.ok ? `<span class="neg">quét bí mật: ${v.scan.findings.length} phát hiện</span>` : v.scan ? '<span>quét bí mật sạch</span>' : '',
+    v.scan && !v.scan.ok ? (hideScan ? `<button type="button" class="link neg" data-gh-scan="show">quét bí mật: ${v.scan.findings.length} phát hiện</button>` : `<span class="neg">quét bí mật: ${v.scan.findings.length} phát hiện</span>`) : v.scan ? '<span>quét bí mật sạch</span>' : '',
   ].join('');
   const repo = `<div class="repo4"><span class="lg">${icon('git')}</span><div class="t"><b>${esc(title)}</b><div class="m">${meta}</div></div>
 <div class="acts"><button type="button" data-gh="refresh"${busy ? ' disabled' : ''}>${icon('refresh')}Đồng bộ</button>
@@ -208,7 +211,7 @@ export function renderGithub(v: GithubView | null, now: Date, projects: ProjectS
     v.busy ? `<p class="note" role="status">${esc(v.busy)}…</p>` : '',
     v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : '',
     v.notice ? `<p class="note ok" role="status">${esc(v.notice)}</p>` : '',
-    v.scan && !v.scan.ok ? box('Bí mật cần xử lý trước khi đẩy', 'alert', `<ul>${v.scan.findings.slice(0, 20).map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>`, { cls: 'accent mb' }) : '',
+    v.scan && !v.scan.ok && !hideScan ? box('Bí mật cần xử lý trước khi đẩy', 'alert', `<ul>${v.scan.findings.slice(0, 20).map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>`, { cls: 'accent mb scanbox', right: `<button type="button" class="ic sm" data-gh-scan="hide" aria-label="Tắt danh sách bí mật" title="Tắt (bấm số phát hiện ở đầu trang để xem lại)">${icon('x')}</button>` }) : '',
   ].join('');
 
   // Cột trái: đồ thị nhánh, commit gần đây.

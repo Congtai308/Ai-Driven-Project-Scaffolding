@@ -36,7 +36,8 @@ describe('renderStory (M6)', () => {
     // Agent tự quyết thành chip: 5 chip hiện, 2 chip ẩn sau nút "+2 xem tất cả".
     expect(html).toContain('<span class="dchip" title="Giả định &lt;1&gt;">Giả định &lt;1&gt;</span>');
     expect(html).toContain('<span class="dchip x" title="Giả định &lt;6&gt;">');
-    expect(html).toContain('data-action="story.decisions">+2 xem tất cả</button>');
+    expect(html).toContain('data-action="story.decisions" aria-expanded="false" data-more="+2 xem tất cả">+2 xem tất cả</button>');
+    expect(html).toContain('<details class="box run decbox" open>');
     expect(html).toContain('DECISIONS.md · 7 giả định');
     expect(html).not.toContain('style=');
   });

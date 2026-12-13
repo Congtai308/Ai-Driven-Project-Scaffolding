@@ -176,7 +176,7 @@ export function renderStory(v: StoryView | null, filter: StoryFilter, query = ''
     const main = decision || issue;
     return `<span class="dchip${i >= SHOW_ASSUMPTIONS ? ' x' : ''}" title="${esc(decision ? `${issue}: ${decision}` : issue)}">${esc(main.charAt(0).toUpperCase() + main.slice(1))}</span>`;
   }).join('');
-  const more = v.assumptions.length > SHOW_ASSUMPTIONS ? `<button type="button" class="dchip more" data-action="story.decisions">+${v.assumptions.length - SHOW_ASSUMPTIONS} xem tất cả</button>` : '';
+  const more = v.assumptions.length > SHOW_ASSUMPTIONS ? `<button type="button" class="dchip more" data-action="story.decisions" aria-expanded="false" data-more="+${v.assumptions.length - SHOW_ASSUMPTIONS} xem tất cả">+${v.assumptions.length - SHOW_ASSUMPTIONS} xem tất cả</button>` : '';
   const latest = runs[0];
   const youList = you.map((e) => {
     const waiting = !!latest && e.runId === latest.id && latest.status === 'paused';
@@ -191,6 +191,6 @@ ${boxes || `<p class="muted" role="status">${v.events.length ? 'Không có mốc
   return `<section class="story story4 r3"><div class="hd"><div><h1>Story · ${esc(v.project)}</h1></div><div class="acts"><button type="button" data-action="story.replay">${icon('play')}Phát lại</button></div></div>
 <div class="grid-side"><div class="stackv">${river(v)}
 ${chapters(v)}
-${box('Agent tự quyết thay bạn', 'list', decisions ? `<div class="dchips">${decisions}${more}</div>` : '<p class="muted small">Chưa có giả định nào. Agent ghi vào DECISIONS.md khi tự quyết thay vì hỏi bạn.</p>', { body: 'tight', right: `<span class="small muted">DECISIONS.md · ${v.assumptions.length} giả định</span>` })}
+<details class="box run decbox" open><summary class="bh">${icon('chev', 'chev')}<h2>Agent tự quyết thay bạn</h2><span class="r small muted">DECISIONS.md · ${v.assumptions.length} giả định</span></summary><div class="bb tight">${decisions ? `<div class="dchips">${decisions}${more}</div>` : '<p class="muted small">Chưa có giả định nào. Agent ghi vào DECISIONS.md khi tự quyết thay vì hỏi bạn.</p>'}</div></details>
 ${detail}</div><aside class="story-side stackv">${side}</aside></div></section>`;
 }

@@ -18,7 +18,7 @@ import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, questionOrder, m2Featu
 import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
-import { type GhFilter, renderGithub, renderGithubHome } from './github-view.js';
+import { type GhFilter, renderGithub, renderGithubHome, scanKey } from './github-view.js';
 import { renderSettings, type SettingsTab } from './settings-view.js';
 
 type EnvCheck = { id: string; label: string; required: string; found: string | null; status: 'ok' | 'missing' | 'warn' | 'optional'; installable: boolean; hint: string | null };
@@ -420,11 +420,12 @@ function storyView(): HTMLElement {
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
     if (t.closest('button[data-action="story.export"]')) return post({ type: 'story.export' });
-    // "+n xem tất cả": hiện mọi giả định tại chỗ (không vẽ lại màn).
+    // "+n xem tất cả" / "Thu gọn": bật tắt mọi giả định tại chỗ (không vẽ lại màn).
     const more = t.closest<HTMLButtonElement>('button[data-action="story.decisions"]');
     if (more) {
-      more.closest('.dchips')?.classList.add('all');
-      more.remove();
+      const all = !!more.closest('.dchips')?.classList.toggle('all');
+      more.textContent = all ? 'Thu gọn' : (more.dataset.more ?? 'Xem tất cả');
+      more.setAttribute('aria-expanded', String(all));
       return;
     }
     // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
@@ -752,6 +753,8 @@ function m11View(): HTMLElement {
 /* M5 GitHub */
 /** M5: trang đầu (mọi dự án và repo) khi chưa chọn dự án hoặc người dùng bấm "Tất cả dự án". */
 let ghHome = false;
+/** Kết quả quét bí mật mà người dùng đã tắt bảng (khóa scanKey). */
+let scanHidden: string | null = null;
 let ghFilter: GhFilter = 'all';
 function ghView(): HTMLElement {
   const box = el('section', { class: 'gh-box' });
@@ -779,9 +782,16 @@ function ghView(): HTMLElement {
     return box;
   }
   if (!gh) return loading('Đang đọc git của khung…');
-  box.innerHTML = renderGithub(gh, new Date(), projects ?? []);
+  box.innerHTML = renderGithub(gh, new Date(), projects ?? [], !!scanHidden && scanHidden === scanKey(gh));
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    // Tắt / mở lại bảng bí mật phát hiện được (nhớ theo kết quả quét, quét ra kết quả khác thì hiện lại).
+    const sc = t.closest<HTMLButtonElement>('button[data-gh-scan]');
+    if (sc) {
+      scanHidden = sc.dataset.ghScan === 'hide' ? scanKey(gh) : null;
+      screen('M5');
+      return;
+    }
     // Cách xem đồ thị (Nhánh / Tuyến commit / Nhịp): đổi ngay trong webview, không gửi đi.
     const gv = t.closest<HTMLButtonElement>('button[data-ghview]');
     if (gv) {

@@ -31,6 +31,8 @@ export const DashboardProjectRow = z.object({
   g4Total: Int,
   lastRunAt: z.string().nullable(),
   lastStatus: z.enum(['running', 'done', 'paused', 'failed']).nullable(),
+  /** Token theo ngày của 14 ngày gần nhất (cũ trước), cộng từ các lần chạy; cho đường nhỏ trên Dashboard. */
+  spark: z.array(Int).default([]),
 });
 export type DashboardProjectRow = z.infer<typeof DashboardProjectRow>;
 
@@ -80,6 +82,10 @@ export const DashboardView = z.object({
   /** Kết quả các lần chạy (mọi lần, không chỉ 12 lần gần nhất) và lý do dừng. */
   runStats: z.object({ done: Int, paused: Int, failed: Int, running: Int, byReason: z.record(z.string(), Int) }).default({ done: 0, paused: 0, failed: 0, running: 0, byReason: {} }),
   /** Môi trường và hạn mức tháng (extension điền); null khi chưa kiểm. */
+  /** Chất lượng: điểm G1 trung bình (spec/review.json), G3 đạt ngay lần đầu (design/g3.json rounds = 0) trên số khung đã chạy G3. */
+  quality: z.object({ g1Avg: z.number().nullable(), g3FirstPass: Int, g3Total: Int }).default({ g1Avg: null, g3FirstPass: 0, g3Total: 0 }),
+  /** Nhịp chạy 14 ngày: token theo buổi (0 sáng 5–12h, 1 chiều 12–18h, 2 tối còn lại) × ngày (cũ trước). */
+  rhythm: z.array(z.array(Int)).default([]),
   /** Chi phí và token tháng này cho ô lớn của Dashboard (extension lấy từ báo cáo Usage, mọi dự án); null khi chưa đọc. */
   money: z.object({
     label: z.string(),

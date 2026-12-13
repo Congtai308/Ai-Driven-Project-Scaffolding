@@ -3,6 +3,7 @@
 import type { SidebarState } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { ringAvatar } from './fx.js';
+import { px } from './pixel-icons.js';
 import { statusChip } from './projects-view.js';
 import { esc } from './team-view.js';
 
@@ -30,7 +31,7 @@ ${item('M12', 'cpu', 'Model AI')}
     ? `<p class="sl">Dự án gần đây</p><ul class="side-recent">${s.recent
         .map((p) => {
           const [tone, label] = statusChip(p);
-          return `<li><button type="button" class="rp" data-project="${esc(p.id)}" data-done="${p.status === 'done'}"><i class="dot ${tone}"></i><span class="t">${esc(p.name)}</span><span class="s ${tone}">${esc(label)}</span></button></li>`;
+          return `<li><button type="button" class="rp" data-project="${esc(p.id)}" data-done="${p.status === 'done'}">${px('folder', 18, 'rp-ic')}<span class="t">${esc(p.name)}</span><span class="s ${tone}">${esc(label)}</span></button></li>`;
         })
         .join('')}</ul>`
     : '';

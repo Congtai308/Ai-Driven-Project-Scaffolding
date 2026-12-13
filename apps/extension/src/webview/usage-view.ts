@@ -93,7 +93,7 @@ ${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><the
     ? `<div class="rc on-static"><i class="dot ${ai.apiKeySet ? 'pos' : 'warn'}"></i><span><b>API key Anthropic</b><span class="small muted">${ai.apiKeySet ? 'Đã lưu trong SecretStorage của editor' : 'Chưa có key'}</span></span><button type="button" class="sm" data-action="ai.setKey">${icon('key')}Đặt key</button></div>`
     : '<div class="rc on-static"><i class="dot pos"></i><span><b>Gói Claude qua Claude Code</b><span class="small muted">Không cần API key · hạn mức gói do Anthropic quản lý</span></span></div>';
   return `<div class="usage">
-<div class="hd"><div><h1>Usage &amp; hạn mức AI</h1><p class="sub">${headline(r)}${subscription ? ' Gói Claude không cho đọc hạn mức của gói nên AIPSO tự đo từng lời gọi, chi phí hiện "—".' : ''}</p></div>
+<div class="hd"><div><h1>Usage &amp; hạn mức AI</h1><p class="sub">${headline(r)}</p></div>
 <div class="acts"><span class="seg2" role="group" aria-label="Khoảng thời gian">${tabs}</span></div></div>
 ${limitNote(r)}
 <section class="box mb">${band}</section>
