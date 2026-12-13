@@ -2492,3 +2492,5 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 @media (max-width: 1100px) { .dash.r3 .bento8.v5 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'money money' 'live qual' 'projs projs' 'asks rhythm'; } }
 @media (max-width: 620px) { .dash.r3 .bento8.v5 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'qual' 'projs' 'asks' 'rhythm'; } }
 .bento8 .b-projs .prow8 > .chip { justify-self: end; }
+/* Thanh bên: mọi ô icon cùng một màu hổ phách (đồng bộ 13/12), không xoay vòng 4 màu */
+body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] nav button.nav:nth-child(n) { --c: var(--gold); }

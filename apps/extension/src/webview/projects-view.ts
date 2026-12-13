@@ -213,20 +213,6 @@ export const ringOf = (p: Pick<ProjectSummary, 'steps'>) => {
 const TONE_COLOR: Record<Tone, string> = { pos: 'var(--pos)', warn: 'var(--a2, var(--warn))', blue: 'var(--a3, var(--blue))', neg: 'var(--neg)' };
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Màu hành tinh theo tên dự án (cố định giữa các lần mở): cặp nền và vệt sáng. */
-const PLANET = [['#e39a3b', '#ffd892'], ['#d06a45', '#f6b08f'], ['#3f9f98', '#97e0d8'], ['#7f9f4f', '#cfe59c'], ['#8a6cc4', '#cfbaf2'], ['#4b86c9', '#a9cdf5'], ['#c0506c', '#f2a3b6'], ['#b08a4a', '#ecd39c']];
-const planetHue = (s: string) => PLANET[[...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % PLANET.length]!;
-/** Thân hành tinh vẽ quanh gốc (0,0): màu theo tên, chữ viết tắt, vành sao Thổ khi khung đã chạy được. */
-function planetBody(name: string, built: boolean, r: number): string {
-  const [base, light] = planetHue(name);
-  const ring = (front: boolean) => `<ellipse rx="${(r * 1.5).toFixed(1)}" ry="${(r * 0.42).toFixed(1)}" transform="rotate(-18)" class="pl-band${front ? ' f' : ''}" stroke="${light}"${front ? ' pathLength="100" stroke-dasharray="50 50"' : ''}/>`;
-  return `${built ? ring(false) : ''}<circle r="${r}" fill="${base}"/><circle cx="${(-r * 0.3).toFixed(1)}" cy="${(-r * 0.34).toFixed(1)}" r="${(r * 0.58).toFixed(1)}" fill="${light}" opacity=".45"/><circle cx="${(r * 0.35).toFixed(1)}" cy="${(r * 0.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="#000" opacity=".18"/><g transform="translate(${(-r * 0.55).toFixed(1)} ${(-r * 0.55).toFixed(1)}) scale(${(r * 0.0458).toFixed(3)})" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${domainGlyph(name)}</g>${built ? ring(true) : ''}`;
-}
-const isBuilt = (p: Pick<ProjectSummary, 'steps'>) => !!p.steps && STEPS.every((s) => p.steps![s] === 'done');
-/** Hành tinh của một dự án (không viền trạng thái): dùng ở Dashboard, nơi vòng 4 bước bao ngoài. */
-export function planetMark(name: string, built: boolean, size: number): string {
-  return `<svg class="pmini" width="${size}" height="${size}" viewBox="-25 -25 50 50" aria-hidden="true">${planetBody(name, built, 18)}</svg>`;
-}
 /** Bộ 6 màu thư mục (bộ icon người dùng chọn 12/12): cam, vàng, xanh lá, xanh ngọc, xanh dương, hồng. */
 const FOLDER_COLORS = ['#F5AD55', '#EBCD69', '#9DBF77', '#70C2BA', '#79A9DE', '#DA839C'];
 const hashOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7);
@@ -244,9 +230,12 @@ const BOX = '<path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/>';
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
 export const domainGlyph = (name: string) => DOMAIN.find(([re]) => re.test(fold(name)))?.[1] ?? BOX;
 /** Thư mục của một dự án: hình và màu theo bộ icon đã chọn, biểu tượng lĩnh vực trên mặt thư mục. */
+const folderColor = (name: string) => FOLDER_COLORS[hashOf(name) % FOLDER_COLORS.length]!;
+/** Phần vẽ thư mục trong khung 120×100 (dùng chung cho icon và quỹ đạo). */
+const folderPaths = (name: string) => `<path fill="${folderColor(name)}" d="M8 24c0-6 4-10 10-10h25c3 0 5.5 1.1 7.7 3.3l5.8 5.8c1.2 1.2 2.4 1.8 4.2 1.8H101c6 0 11 4.5 11 10.5v38.5c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><path fill="#fff" fill-opacity=".16" d="M8 46c0-6 4.5-10 10.5-10h83c6 0 10.5 4 10.5 10v28c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><g class="fglyph" transform="translate(41 42) scale(1.6)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${domainGlyph(name)}</g>`;
+/** Thư mục của một dự án: hình và màu theo bộ icon đã chọn, biểu tượng lĩnh vực trên mặt thư mục. */
 export function folderMark(name: string, size: number): string {
-  const c = FOLDER_COLORS[hashOf(name) % FOLDER_COLORS.length];
-  return `<svg class="fmark" width="${size}" height="${Math.round(size * 0.84)}" viewBox="0 0 120 100" aria-hidden="true"><path fill="${c}" d="M8 24c0-6 4-10 10-10h25c3 0 5.5 1.1 7.7 3.3l5.8 5.8c1.2 1.2 2.4 1.8 4.2 1.8H101c6 0 11 4.5 11 10.5v38.5c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><path fill="#fff" fill-opacity=".16" d="M8 46c0-6 4.5-10 10.5-10h83c6 0 10.5 4 10.5 10v28c0 8-5 13-13 13H21C13 87 8 82 8 74z"/><g class="fglyph" transform="translate(41 42) scale(1.6)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${domainGlyph(name)}</g></svg>`;
+  return `<svg class="fmark" width="${size}" height="${Math.round(size * 0.84)}" viewBox="0 0 120 100" aria-hidden="true">${folderPaths(name)}</svg>`;
 }
 
 /** Quỹ đạo: hành tinh đặt bằng transform; main.ts quay theo thời gian và kéo chuột (data-a góc gốc, data-ri vòng). */
@@ -267,7 +256,7 @@ function orbitSvg(shown: ProjectSummary[], sel: ProjectSummary | undefined): str
     const on = sel?.id === p.id;
     const r = on ? 24 : 19;
     if (on) link = `<line x1="${C}" y1="${C}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="pl-link k${ri}"/>`;
-    planets += `<g class="planet k${ri}${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring"/>${planetBody(p.name, isBuilt(p), r - 1)}<circle cx="${(r * 0.78).toFixed(1)}" cy="${(-r * 0.78).toFixed(1)}" r="4.5" class="pl-st" fill="${TONE_COLOR[tone]}"/><text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
+    planets += `<g class="planet k${ri}${on ? ' sel' : ''}" role="button" tabindex="0" data-pselect="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc(`${p.name}: ${statusChip(p)[1]}`)}" data-a="${a.toFixed(4)}" data-ri="${ri}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r + 3}" class="pl-ring"/><g transform="translate(${(-r * 0.92).toFixed(1)} ${(-r * 0.8).toFixed(1)}) scale(${((r * 1.84) / 120).toFixed(3)})">${folderPaths(p.name)}</g><circle cx="${(r * 0.78).toFixed(1)}" cy="${(-r * 0.78).toFixed(1)}" r="4.5" class="pl-st" fill="${TONE_COLOR[tone]}"/><text y="${r + 16}" class="pl-name">${esc(short(p.name, 20))}</text></g>`;
   }
   // Quỹ đạo kiểu 1 (duyệt 12/12): mỗi vòng một màu theo bước, dải mờ + nét mảnh, nhãn số ở đỉnh vòng; chú giải dưới hình.
   const rings = RING_R.map((r, i) => `<circle cx="${C}" cy="${C}" r="${r}" class="orb-band k${i}"/><circle cx="${C}" cy="${C}" r="${r}" class="orb-r k${i}"/>`).join('');

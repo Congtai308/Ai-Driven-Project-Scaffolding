@@ -73,15 +73,15 @@ describe('renderSettings (M12)', () => {
     expect(h).toContain('<option value="claude-x&lt;1&gt;" selected>claude-x&lt;1&gt; (không có trong bảng)</option>');
   });
 
-  it('một trang: 6 chip nhảy tới 6 nhóm, mọi nhóm hiện cùng lúc (worker, form hạn mức, công tắc bản mới, model); Việc hay làm gọi đúng thao tác', () => {
+  it('một trang: 5 chip nhảy tới 5 nhóm, mọi nhóm hiện cùng lúc (worker, form hạn mức, công tắc bản mới, model); Việc hay làm gọi đúng thao tác', () => {
     const h = renderSettings(ai, view, 'build', null);
-    expect(h.match(/data-sjump="/g)!.length).toBeGreaterThanOrEqual(6 + 2);
-    expect(h.match(/<div class="sgroup" id="s-/g)).toHaveLength(6);
+    expect(h.match(/data-sjump="/g)!.length).toBeGreaterThanOrEqual(5 + 2);
+    expect(h.match(/<div class="sgroup" id="s-/g)).toHaveLength(5);
+    expect(h).not.toContain('id="s-adv"');
     expect(h).toContain('class="chip on" data-sjump="build"');
     expect(h).toContain('data-step="workers"');
     expect(h).toMatch(/<b[^>]*>3<\/b>/);
     expect(h).toContain('data-action="limits.save"');
-    expect(h).toMatch(/role="switch" aria-checked="true" data-set-bool="update.check"/);
     expect(h).toContain('select class="model"');
     expect(h).toMatch(/class="q12" data-action="ai.probe"/);
     expect(h).toMatch(/class="q12" data-sjump="model"/);

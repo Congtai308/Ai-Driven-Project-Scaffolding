@@ -153,7 +153,7 @@ describe('M0 thẻ lớn (bản 4)', () => {
       expect(html).not.toContain('class="kband"');
     });
 
-    it('hành tinh là của dự án (chữ viết tắt, màu theo tên), không dùng avatar Agent; có góc gốc và vòng để quay, kéo', () => {
+    it('quỹ đạo và danh sách dùng cùng icon thư mục của dự án (màu theo tên, biểu tượng lĩnh vực), không dùng avatar Agent; có góc gốc và vòng để quay, kéo', () => {
       // Biểu tượng lĩnh vực đoán từ tên (bỏ dấu); không đoán được thì là hộp. Không còn chữ viết tắt.
       expect(domainGlyph('Quán Cà Phê Mộc')).toBe(domainGlyph('quancafe'));
       expect(domainGlyph('Thư viện sách')).not.toBe(domainGlyph('Quán Cà Phê Mộc'));
@@ -166,8 +166,11 @@ describe('M0 thẻ lớn (bản 4)', () => {
       expect(html).not.toContain('agents/');
       expect(html).toContain('class="fmark"');
       const done = renderProjects([p({ id: 'd', name: 'Xong', status: 'done', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } })], { filter: 'all', query: '', layout: 'orbit' }, now);
-      expect(done).toContain('class="pl-band f"');
-      expect(html).not.toContain('class="pl-band');
+      expect(done).not.toContain('class="pl-band');
+      // Cùng một màu thư mục cho một dự án ở quỹ đạo và ở danh sách.
+      const color = /<path fill="(#[0-9A-F]{6})"/.exec(folderMark('Thư viện sách', 30))![1];
+      const planet = html.slice(html.indexOf('data-pselect="b"'), html.indexOf('</g>', html.indexOf('data-pselect="b"')));
+      expect(planet).toContain(`fill="${color}"`);
       // Quỹ đạo kiểu 1: vòng màu theo bước, nhãn số ở đỉnh, chú giải ghi dự án đang ở vòng nào.
       expect(html.match(/class="orb-pill k\d"/g)).toHaveLength(4);
       expect(html).toContain('>2 · KIẾN TRÚC</text>');
