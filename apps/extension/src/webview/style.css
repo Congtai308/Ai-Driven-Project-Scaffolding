@@ -2582,3 +2582,8 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   & .usage :is(button.cta, button.primary):not(:disabled) { background: var(--btn); color: var(--btn-tx); box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
   & :is(.box, .card, .panel.framed)::before, & .usage :is(.box, .card)::before { background: linear-gradient(180deg, #FFC266, #FF9A1F); opacity: 1; box-shadow: 0 0 8px rgba(255, 154, 31, .45); }
 }
+/* M5: dải chọn repo dùng icon thư mục; repo đã đẩy có viền xanh nhẹ; nút tắt bảng bí mật */
+.gh4 .rs .fmark { flex: none; }
+.gh4 .rs.pushed:not(.on) { border-color: color-mix(in srgb, var(--pos) 40%, var(--border)); }
+.gh4 .scanbox > .bh .r button.ic { width: 28px; height: 28px; min-height: 0; padding: 0; display: grid; place-items: center; }
+.gh4 button.link.neg { color: var(--neg); padding: 0; min-height: 0; text-decoration: underline; background: none; border: 0; font: inherit; cursor: pointer; }

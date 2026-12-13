@@ -1,6 +1,6 @@
 import type { GithubView, ProjectSummary } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { gitGraph, renderGithub, renderGithubHome } from './github-view.js';
+import { gitGraph, renderGithub, renderGithubHome, scanKey } from './github-view.js';
 
 const now = new Date('2026-12-05T08:10:00.000Z');
 const base: GithubView = { project: { name: 'Quán Cà Phê', slug: 'quan-ca-phe', khungDir: 'D:\\cafe\\cafe' }, git: null, record: null, repoName: 'quan-ca-phe-aipso', options: { autoPush: false, pushModuleBranches: false, repoName: null, topics: [], branch: null }, checks: [], scan: null, busy: null, error: null, notice: null };
@@ -41,6 +41,15 @@ describe('renderGithub (M5)', () => {
     expect(h).toContain('role="alert">Không đẩy');
     expect(h).toMatch(/data-gh="push" disabled/);
     expect(h).toContain('Đẩy lên GitHub…');
+    expect(h).toContain('data-gh-scan="hide" aria-label="Tắt danh sách bí mật"');
+  });
+
+  it('tắt bảng bí mật: bảng ẩn, số phát hiện ở đầu thành nút xem lại', () => {
+    const v = { ...base, git, scan: { ok: false, findings: ['.env File .env (chứa cấu hình thật)'] } };
+    const h = renderGithub(v, now, [], true);
+    expect(h).not.toContain('Bí mật cần xử lý trước khi đẩy');
+    expect(h).toContain('data-gh-scan="show">quét bí mật: 1 phát hiện</button>');
+    expect(scanKey(v)).toContain('|1|.env');
   });
 });
 
@@ -149,8 +158,9 @@ describe('M5 giống bản vẽ v4', () => {
   const list: ProjectSummary[] = [proj(1, 'Cửa hàng hoa', null), proj(2, 'Quán Cà Phê', 'nhom4/quan-ca-phe-aipso'), proj(3, 'Thư viện', null, { ...done, scaffold: 'pending' })];
   it('hàng nút tròn: dự án đang xem đứng đầu, đã dựng khung mới hiện, chưa đẩy ghi rõ; Tất cả dự án →', () => {
     const h = renderGithub({ ...base, git }, now, list);
-    expect(h).toMatch(/<nav class="rsw"[^>]*><button type="button" class="rs on" aria-current="true"><i class="dot pos"[^>]*><\/i>quan-ca-phe<\/button>/);
-    expect(h).toContain('data-action="github" data-id="00000001-0000-4000-8000-000000000001"><i class="dot idle" aria-hidden="true"></i>Cửa hàng hoa · chưa đẩy');
+    expect(h).toMatch(/<nav class="rsw"[^>]*><button type="button" class="rs on pushed" aria-current="true"[^>]*><svg class="fmark"[\s\S]*?<\/svg>quan-ca-phe<\/button>/);
+    expect(h).toMatch(/data-action="github" data-id="00000001-0000-4000-8000-000000000001" title="Cửa hàng hoa · chưa đẩy"><svg class="fmark"[\s\S]*?<\/svg>Cửa hàng hoa · chưa đẩy/);
+    expect(h.slice(0, h.indexOf('</nav>'))).not.toContain('<i class="dot');
     expect(h).not.toContain('Thư viện');
     expect(h).toContain('class="rs more" data-gh-home>Tất cả dự án →');
   });
