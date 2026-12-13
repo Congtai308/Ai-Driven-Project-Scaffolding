@@ -56,20 +56,19 @@ function moneyTile(v: DashboardView): string {
   const f = forecast(m);
   const month = m.days.slice(-f.d).map((x) => x.tokens);
   const max = Math.max(1, ...month, f.avg) * 1.12;
-  // Dạng cột: mỗi ngày một cột, hôm nay sáng nhất; các ngày còn lại của tháng là cột dự báo nét đứt (trung bình mỗi ngày).
-  const slot = 600 / Math.max(1, f.inMonth);
-  const bw = Math.max(2, slot * 0.68);
-  const H = (t: number) => Math.max(t > 0 ? 2 : 0, (t / max) * 104);
-  const col = (i: number, t: number, cls: string) => `<rect class="${cls}" x="${(i * slot + (slot - bw) / 2).toFixed(1)}" y="${(110 - H(t)).toFixed(1)}" width="${bw.toFixed(1)}" height="${H(t).toFixed(1)}" rx="2"/>`;
-  const area = month.map((t, i) => col(i, t, i === month.length - 1 ? 'bd t' : 'bd')).join('');
-  const fc = Array.from({ length: Math.max(0, f.inMonth - month.length) }, (_, j) => col(month.length + j, f.avg, 'bf')).join('');
+  const X = (i: number) => (f.inMonth > 1 ? (i / (f.inMonth - 1)) * 600 : 0);
+  const Y = (t: number) => 104 - (t / max) * 94;
+  const pts = month.map((t, i) => `${X(i).toFixed(1)} ${Y(t).toFixed(1)}`);
+  const lastX = X(month.length - 1);
+  const area = pts.length ? `<path class="ar" d="M0 110 L${pts.join(' L')} L${lastX.toFixed(1)} 110 Z"/><path class="ln" d="M${pts.join(' L')}" vector-effect="non-scaling-stroke"/>` : '';
+  const fc = month.length < f.inMonth ? `<path class="fc" d="M${lastX.toFixed(1)} ${Y(month[month.length - 1] ?? 0).toFixed(1)} L${(lastX + 600 / Math.max(1, f.inMonth - 1)).toFixed(1)} ${Y(f.avg).toFixed(1)} L600 ${Y(f.avg).toFixed(1)}" vector-effect="non-scaling-stroke"/>` : '';
   const cache = m.calls ? Math.round((m.cacheHits / m.calls) * 100) : 0;
   const lim = m.limitPercent === null
     ? '<span class="small muted">Chưa đặt hạn mức tháng</span><button type="button" class="link small" data-screen="M7">Đặt hạn mức</button>'
     : `<span class="small">Hạn mức</span><span class="track lim8" role="img" aria-label="Đã dùng ${Math.round(m.limitPercent)}% hạn mức"><span class="fill" data-w="${Math.min(100, Math.round(m.limitPercent))}"></span></span><b class="small">${Math.round(m.limitPercent)}%${f.runOut ? ` · ${f.runOut}` : ''}</b>`;
   return `<div class="tl8 b-money"><span class="lab8">Chi phí và token tháng ${esc(m.label)}</span>
 <div class="big8">${m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b><span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
-<svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, cột nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
+<svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
 <div class="limrow8">${lim}</div></div>`;
 }
 
