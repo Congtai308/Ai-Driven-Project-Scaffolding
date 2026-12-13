@@ -2566,3 +2566,19 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   & .usage :is(button.cta, button.primary):not(:disabled) { background: linear-gradient(180deg, #FFE566, #FFCC00); color: #231a02; box-shadow: 0 0 16px rgba(255, 204, 0, .5); }
   & .usage .ring8, & .usage .qring { --c: #FFCC00; }
 }
+
+/* 13/12 đợt 4: Dashboard chi phí dạng cột; vòng chất lượng xanh khi đạt ngưỡng; Usage nút Lưu hạn mức về như các nút khác; vạch trái thẻ thử V3 · Mật ong sáng (theme sáng) */
+.bento8 svg.area8 .bd { fill: color-mix(in srgb, var(--a2, var(--orange)) 55%, transparent); }
+.bento8 svg.area8 .bd.t { fill: var(--a2, var(--orange)); }
+.bento8 svg.area8 .bf { fill: none; stroke: var(--a2, var(--orange)); stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .55; vector-effect: non-scaling-stroke; }
+body.vscode-dark .bento8 svg.area8 .bd { fill: #FFC54D; opacity: .7; }
+body.vscode-dark .bento8 svg.area8 .bd.t { fill: #FFD36B; opacity: 1; filter: drop-shadow(0 0 6px rgba(255, 170, 50, .7)); }
+body.vscode-light .bento8 svg.area8 .bd { fill: #FFB84D; opacity: .75; }
+body.vscode-light .bento8 svg.area8 .bd.t { fill: #FF9F1C; opacity: 1; filter: drop-shadow(0 0 6px rgba(255, 160, 30, .6)); }
+body:is(.vscode-dark, .vscode-light) .ring8.pos { --c: var(--pos); }
+body:is(.vscode-dark, .vscode-light) .ring8.warn { --c: #FFA51F; }
+body:is(.vscode-dark, .vscode-light) .ring8.none { --c: var(--rule, var(--border)); }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
+  & .usage :is(button.cta, button.primary):not(:disabled) { background: var(--btn); color: var(--btn-tx); box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+  & :is(.box, .card, .panel.framed)::before, & .usage :is(.box, .card)::before { background: linear-gradient(180deg, #FFC266, #FF9A1F); opacity: 1; box-shadow: 0 0 8px rgba(255, 154, 31, .45); }
+}

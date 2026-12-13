@@ -32,14 +32,15 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
     expect(html).not.toMatch(/\d+%/);
   });
 
-  it('ô chi phí: tiền, token tháng, đường theo ngày + dự báo cuối tháng, ngày hết hạn mức; không style inline', () => {
+  it('ô chi phí: tiền, token tháng, cột theo ngày + cột dự báo cuối tháng, ngày hết hạn mức; không style inline', () => {
     const html = renderDashboard(full);
     expect(html).toContain('Chi phí và token tháng 12/2026');
     expect(html).toContain('$4,20');
     expect(html).toContain('2,4 tr token');
     expect(html).toContain('dự báo cuối tháng $10,85 · 6,2 tr token · cache trúng 35%');
-    expect(html).toMatch(/<svg class="area8"[^>]*><path class="ar" d="M0 110 L/);
-    expect(html).toContain('<path class="fc"');
+    expect(html).toMatch(/<svg class="area8"[^>]*><rect class="bd"/);
+    expect(html).toContain('<rect class="bd t"');
+    expect(html).toContain('<rect class="bf"');
     expect(html).toContain('data-w="48"');
     expect(html).toContain('48% · hết ~25/12');
     expect(html).not.toContain('style=');

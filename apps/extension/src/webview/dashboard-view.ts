@@ -56,19 +56,20 @@ function moneyTile(v: DashboardView): string {
   const f = forecast(m);
   const month = m.days.slice(-f.d).map((x) => x.tokens);
   const max = Math.max(1, ...month, f.avg) * 1.12;
-  const X = (i: number) => (f.inMonth > 1 ? (i / (f.inMonth - 1)) * 600 : 0);
-  const Y = (t: number) => 104 - (t / max) * 94;
-  const pts = month.map((t, i) => `${X(i).toFixed(1)} ${Y(t).toFixed(1)}`);
-  const lastX = X(month.length - 1);
-  const area = pts.length ? `<path class="ar" d="M0 110 L${pts.join(' L')} L${lastX.toFixed(1)} 110 Z"/><path class="ln" d="M${pts.join(' L')}" vector-effect="non-scaling-stroke"/>` : '';
-  const fc = month.length < f.inMonth ? `<path class="fc" d="M${lastX.toFixed(1)} ${Y(month[month.length - 1] ?? 0).toFixed(1)} L${(lastX + 600 / Math.max(1, f.inMonth - 1)).toFixed(1)} ${Y(f.avg).toFixed(1)} L600 ${Y(f.avg).toFixed(1)}" vector-effect="non-scaling-stroke"/>` : '';
+  // Dạng cột: mỗi ngày một cột, hôm nay sáng nhất; các ngày còn lại của tháng là cột dự báo nét đứt (trung bình mỗi ngày).
+  const slot = 600 / Math.max(1, f.inMonth);
+  const bw = Math.max(2, slot * 0.68);
+  const H = (t: number) => Math.max(t > 0 ? 2 : 0, (t / max) * 104);
+  const col = (i: number, t: number, cls: string) => `<rect class="${cls}" x="${(i * slot + (slot - bw) / 2).toFixed(1)}" y="${(110 - H(t)).toFixed(1)}" width="${bw.toFixed(1)}" height="${H(t).toFixed(1)}" rx="2"/>`;
+  const area = month.map((t, i) => col(i, t, i === month.length - 1 ? 'bd t' : 'bd')).join('');
+  const fc = Array.from({ length: Math.max(0, f.inMonth - month.length) }, (_, j) => col(month.length + j, f.avg, 'bf')).join('');
   const cache = m.calls ? Math.round((m.cacheHits / m.calls) * 100) : 0;
   const lim = m.limitPercent === null
     ? '<span class="small muted">Chưa đặt hạn mức tháng</span><button type="button" class="link small" data-screen="M7">Đặt hạn mức</button>'
     : `<span class="small">Hạn mức</span><span class="track lim8" role="img" aria-label="Đã dùng ${Math.round(m.limitPercent)}% hạn mức"><span class="fill" data-w="${Math.min(100, Math.round(m.limitPercent))}"></span></span><b class="small">${Math.round(m.limitPercent)}%${f.runOut ? ` · ${f.runOut}` : ''}</b>`;
   return `<div class="tl8 b-money"><span class="lab8">Chi phí và token tháng ${esc(m.label)}</span>
 <div class="big8">${m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b><span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
-<svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
+<svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, cột nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
 <div class="limrow8">${lim}</div></div>`;
 }
 
@@ -89,8 +90,13 @@ function liveTile(v: DashboardView): string {
 function qualityTile(v: DashboardView): string {
   const q = v.quality ?? { g1Avg: null, g3FirstPass: 0, g3Total: 0 };
   const k = v.kpi;
+  // Đạt ngưỡng thì xanh: G1 từ 85 điểm (ngưỡng cổng G1), G3 và G4 từ 80%; dưới ngưỡng thì hổ phách, chưa có số thì xám.
+  const tone = (p: number | null, min: number) => (p === null ? 'none' : p >= min ? 'pos' : 'warn');
+  const g1 = q.g1Avg === null ? null : Math.round(q.g1Avg);
+  const g3 = q.g3Total ? Math.round((q.g3FirstPass / q.g3Total) * 100) : null;
+  const g4 = k.g4Total ? Math.round((k.g4Passed / k.g4Total) * 100) : null;
   const ring = (p: number | null, val: string, label: string, tone: string) => `<div class="q8"><span class="ring8 ${tone}" data-p="${p ?? 0}" role="img" aria-label="${label}: ${val}"><b>${val}</b></span><span class="small">${label}</span></div>`;
-  return `<div class="tl8 b-qual"><span class="lab8">Chất lượng</span><div class="qrow8">${ring(q.g1Avg === null ? null : Math.round(q.g1Avg), q.g1Avg === null ? '–' : String(Math.round(q.g1Avg)), 'G1 trung bình', 'pos')}${ring(q.g3Total ? Math.round((q.g3FirstPass / q.g3Total) * 100) : null, q.g3Total ? `${q.g3FirstPass}/${q.g3Total}` : '–', 'G3 đạt lần đầu', 'pos')}${ring(k.g4Total ? Math.round((k.g4Passed / k.g4Total) * 100) : null, k.g4Total ? `${Math.round((k.g4Passed / k.g4Total) * 100)}%` : '–', 'Đạt G4', '')}</div><span class="small muted">${k.retries} vòng Agent tự sửa · ${k.interventions} lần dừng chờ bạn</span></div>`;
+  return `<div class="tl8 b-qual"><span class="lab8">Chất lượng</span><div class="qrow8">${ring(g1, g1 === null ? '–' : String(g1), 'G1 trung bình', tone(g1, 85))}${ring(g3, q.g3Total ? `${q.g3FirstPass}/${q.g3Total}` : '–', 'G3 đạt lần đầu', tone(g3, 80))}${ring(g4, g4 === null ? '–' : `${g4}%`, 'Đạt G4', tone(g4, 80))}</div><span class="small muted">${k.retries} vòng Agent tự sửa · ${k.interventions} lần dừng chờ bạn</span></div>`;
 }
 
 /** Đường token nhỏ 14 ngày của một dự án. */
