@@ -77,7 +77,7 @@ function liveTile(v: DashboardView): string {
   const live = v.perProject.find((p) => p.lastStatus === 'running');
   if (live) {
     const pt = live.tasksTotal ? Math.round((live.tasksDone / live.tasksTotal) * 100) : 0;
-    return `<div class="tl8 b-live on"><span class="lab8 run">● Đang chạy</span><div class="who8">${folderMark(live.name, 46)}<span><b class="ell" title="${esc(live.name)}">${esc(live.name)}</b><span class="small muted block">${STEP_TITLE[curStep(live)]}${live.tasksTotal ? ` · ${live.tasksDone}/${live.tasksTotal} task` : ''}${live.g4Total ? ` · G4 ${live.g4Passed}/${live.g4Total}` : ''}</span></span></div>${seg4(live)}<span class="track" role="img" aria-label="${pt}% task"><span class="fill" data-w="${pt}"></span></span><button type="button" class="cta" data-screen="M3">${icon('users')}Mở trạm theo dõi</button></div>`;
+    return `<div class="tl8 b-live on"><span class="lab8 run">● Đang chạy</span><div class="who8">${folderMark(live.name, 46)}<span><b class="ell" title="${esc(live.name)}">${esc(live.name)}</b><span class="small muted block">${STEP_TITLE[curStep(live)]}${live.tasksTotal ? ` · ${live.tasksDone}/${live.tasksTotal} task` : ''}${live.g4Total ? ` · G4 ${live.g4Passed}/${live.g4Total}` : ''}</span></span></div>${seg4(live)}<span class="track" role="img" aria-label="${pt}% task"><span class="fill" data-w="${pt}"></span></span><button type="button" class="cta" data-project="${esc(live.id)}" data-act="review">${icon('users')}Mở trạm theo dõi</button></div>`;
   }
   const p = v.perProject[0];
   const last = v.runs[0];

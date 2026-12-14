@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
+import { healStaleRun } from '../store/stale.js';
 import { costOf, readCalls } from '../usage/usage.js';
 
 export type DashboardProject = { id: string; name: string; dir: string };
@@ -61,6 +62,8 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
 
   for (const p of pick) {
     const store = new AipsoStore(p.dir);
+    // Lần chạy bỏ dở (tải lại cửa sổ, bộ chạy chết) không còn hiện "Đang chạy".
+    await healStaleRun(store).catch(() => false);
     const pf = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
     const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null, spark: Array<number>(SPAN).fill(0) };
     let last: RunFile | null = null;

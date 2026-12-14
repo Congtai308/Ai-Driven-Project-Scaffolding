@@ -282,3 +282,26 @@ bị cắt.
 
 **Cùng kiểu, cần để ý.** Đừng đặt trần token thấp để "tiết kiệm": trần không làm model viết ngắn đi, chỉ làm bị cắt. Muốn ít
 token thì sửa prompt (bớt chép nguyên văn, bớt trường thừa) hoặc chia việc nhỏ hơn.
+
+## L-14 · Tải lại cửa sổ giữa lúc chạy: "Chạy tiếp" chạy nhầm dự án thử, dự án thật kẹt "Đang chạy" (14/12/2026)
+
+**Triệu chứng.** Đang chạy đề tin tức thì bấm Ctrl+R (Reload Window). Sau đó Dashboard vẫn hiện "Đang chạy · Phân tích";
+mở M3 bằng "Mở trạm theo dõi" rồi bấm "Chạy tiếp": M3 báo "Xong", 11/11 việc "Đã có, bỏ qua", 0 token; M4 lại nói
+dự án chưa có khung. Thư mục dự án không có lần chạy mới; hai lần chạy mới nằm ở dự án thử trong globalStorage.
+
+**Nguyên nhân gốc.** (1) Tải lại cửa sổ giết bộ chạy, nhưng `run.json` và bước trong `project.json` vẫn "running", nên
+màn Dự án, Dashboard coi như đang chạy. (2) Extension quên dự án đang xem (`activeDir` chỉ nằm trong bộ nhớ); nút "Mở
+trạm theo dõi" ở Dashboard mở M3 mà không chọn dự án. (3) "Chạy tiếp" khi chưa chọn dự án thì chạy dự án thử (Agent giả),
+dự án thử đã xong nên mọi việc được bỏ qua và báo Xong.
+
+**Cách sửa.** `store/stale.ts` `healStaleRun`: run.lock của tiến trình đã chết (hoặc không còn lock) mà `run.json`/bước còn
+"running" thì đổi thành "Tạm dừng" (pauseReason `user`) và xóa lock; lock của tiến trình còn sống thì không đụng.
+Gọi khi đọc danh sách dự án (`registry.ts`) và Dashboard (`dashboard.ts`). "Chạy tiếp" (`extension.ts` `resumeActive`):
+chạy dự án đang xem; chưa chọn thì lấy dự án duy nhất đang dở, nhiều dự án dở thì mở màn Dự án để chọn; chỉ chạy lại dự
+án thử khi lần chạy gần nhất là chạy thử. "Mở trạm theo dõi" ở Dashboard chọn đúng dự án đang chạy rồi mới mở M3.
+
+**Test.** `stale.test.ts`: lock chết thì sửa thành Tạm dừng và xóa lock; lock còn sống thì để nguyên; không còn lock
+cũng sửa; lần chạy đã xong để nguyên. `dashboard-view.test.ts`: nút "Mở trạm theo dõi" mang mã dự án.
+
+**Cùng kiểu, cần để ý.** Trạng thái chỉ nằm trong bộ nhớ extension sẽ mất khi tải lại cửa sổ; nút nào cần "dự án đang
+xem" phải tự tìm lại hoặc hỏi người dùng, không được rơi về mặc định khác (như dự án thử).

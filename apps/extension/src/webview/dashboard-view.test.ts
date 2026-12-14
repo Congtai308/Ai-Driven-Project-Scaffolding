@@ -87,7 +87,8 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
   it('đang chạy: viền sáng, mở Đội Agent; không chạy: đang nghỉ, mở dự án gần nhất', () => {
     const live = renderDashboard({ ...full, perProject: full.perProject.map((p) => ({ ...p, lastStatus: 'running' as const })) });
     expect(live).toContain('<div class="tl8 b-live on">');
-    expect(live).toContain('data-screen="M3"');
+    expect(live).toMatch(/data-project="[^"]+" data-act="review"/);
+    expect(live).toContain('Mở trạm theo dõi');
     const idle = renderDashboard(full);
     expect(idle).toContain('Đang nghỉ');
     expect(idle).toMatch(/class="cta" data-project="a" data-act="build">Mở dự án/);

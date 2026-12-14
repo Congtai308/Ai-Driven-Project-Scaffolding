@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { ARTIFACT_PATHS, GithubRecord, ProjectFile, ProjectIndex, RunFile, RunOptions, STORE_PATHS, TopicFile, type ProjectIndexEntry, type AipsoProjectStatus, type ProjectSummary } from '@aipco/contracts';
 import { readDashboard } from './dashboard.js';
 import { AipsoStore } from '../store/aipso-store.js';
+import { healStaleRun } from '../store/stale.js';
 import { latestBackup } from './backup.js';
 
 /** So đường dẫn thư mục trên Windows: không phân biệt hoa thường, \ và /, dấu / cuối. */
@@ -118,9 +119,12 @@ export class ProjectRegistry {
     if (!project) {
       return { id: e.id, name: e.name, dir: e.dir, status: 'missing', steps: null, lastRun: null, next: hasBackup ? 'Khôi phục' : NEXT.missing, updatedAt: e.lastOpenedAt, hasBackup };
     }
+    // Lần chạy bỏ dở: đổi "Đang chạy" thành "Tạm dừng" để thẻ dự án có nút Chạy tiếp.
+    const healed = await healStaleRun(store).catch(() => false);
+    const project2 = healed ? await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => project) : project;
     const ids = await readdir(join(store.root, 'runs')).then((x) => x.sort(), () => [] as string[]);
     const last = ids.length ? await store.readJson(STORE_PATHS.run(ids.at(-1)!), RunFile).catch(() => null) : null;
-    const s = project.steps;
+    const s = project2.steps;
     let status: AipsoProjectStatus = 'new';
     if (last) status = last.status === 'done' ? (s.scaffold === 'done' ? 'done' : 'paused') : last.status;
     else if (s.scaffold === 'done') status = 'done';

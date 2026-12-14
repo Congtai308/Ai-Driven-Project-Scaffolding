@@ -1,9 +1,9 @@
-import { open, readFile, rm } from 'node:fs/promises';
+import { access, open, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { STORE_PATHS } from '@aipco/contracts';
 import { AipsoStoreError } from './errors.js';
 
-function processAlive(pid: number): boolean {
+export function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -13,7 +13,11 @@ function processAlive(pid: number): boolean {
   }
 }
 
-async function holderPid(file: string): Promise<number | null> {
+export async function lockExists(file: string): Promise<boolean> {
+  return access(file).then(() => true, () => false);
+}
+
+export async function holderPid(file: string): Promise<number | null> {
   try {
     const raw = JSON.parse(await readFile(file, 'utf8')) as { pid?: unknown };
     return typeof raw.pid === 'number' && Number.isInteger(raw.pid) && raw.pid > 0 ? raw.pid : null;
