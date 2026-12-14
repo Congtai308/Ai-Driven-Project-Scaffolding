@@ -27,7 +27,7 @@ export function extractPartTask(chunk: SourceChunk): TeamTask<ExtractedPart> {
     inputs: [],
     output: { kind: kindOf(chunk), path: extractPartPath(chunk.id), schema: ExtractedPart },
     promptVersion: EXTRACT_PROMPT,
-    maxTokens: 16_000,
+    maxTokens: 32_000,
     // Cổng: mỗi yêu cầu dẫn đúng vị trí có trong phần và trích đúng nguyên văn (không bịa nguồn).
     gate: (d) =>
       d.items.flatMap((x, i) => {

@@ -257,3 +257,28 @@ tiếp), bận ngoài Docker (dừng).
 
 **Cùng kiểu, cần để ý.** Lỗi do máy (cổng, Docker, ổ đĩa, mạng) phải dừng báo người dùng, không đưa cho Agent sửa: Agent sẽ
 "sửa" bằng cách đổi cấu hình, rồi lỗi lan sang thiết kế. Phiếu gửi Thiết kế chỉ nên mở khi file thật sự sinh từ thiết kế.
+
+## L-13 · Đầu ra bị cắt vì chạm trần token: Trích xuất và Spec làm lại nhiều lần (14/12/2026)
+
+**Triệu chứng.** Chạy thật SRS tin tức 10 chức năng với gói Tiết kiệm (Haiku): `extract-P04` báo "Đầu ra … bị cắt vì chạm
+giới hạn token; cần chia nhỏ việc", làm lại mới qua; `propose` bị cắt lần 1, lần 3 báo "Claude Code lỗi: API Error:
+Claude's response exceeded the 16000 output token maximum". Nhật ký `calls.jsonl`: `extract-P04` lần 1 đọc 46.881 token,
+viết 35.252 token; `propose` đọc 58.990, viết 30.483 (trần 16.000).
+
+**Nguyên nhân gốc.** Trần token đầu ra của Trích xuất và Spec đề xuất là 16 nghìn, trong khi tài liệu dày (mỗi dòng là một
+yêu cầu, Trích xuất chép nguyên văn từng câu, tiếng Việt tốn token) cần nhiều hơn. Khi chạm trần, Claude Code CLI tự viết
+tiếp sang lượt mới (gửi lại cả ngữ cảnh, nên token đọc vào tăng vọt) rồi bị coi là cắt; có lúc CLI báo lỗi chữ "exceeded
+the N output token maximum" và bị xếp là lỗi lạ. Agent tổng làm lại y nguyên đầu vào và trần cũ nên dễ cắt tiếp.
+
+**Cách sửa.** Cầu nối AI (`team/llm-bridge.ts`): bị cắt thì gọi lại ngay với trần gấp đôi, tới `MAX_OUTPUT_TOKENS` = 64
+nghìn (model 5.5 cho tới 128 nghìn); chỉ khi vẫn cắt ở 64 nghìn mới trượt lần thử để leo nấc. Trần chỉ là mức chặn, model
+viết đúng độ dài cần nên nới trần không tốn thêm token. Claude Code CLI (`llm/claude-code.ts`): câu "exceeded the N output
+token maximum" được hiểu là bị cắt. Trần mặc định của Trích xuất và Spec đề xuất nâng lên 32 nghìn. Không đổi cách chia
+tài liệu và phiên bản prompt, nên phần đã xong của lần chạy dở vẫn được bỏ qua khi Chạy tiếp.
+
+**Test.** `llm-bridge.test.ts`: bị cắt ở 16 nghìn thì gọi lại 32 nghìn và xong, có lưu cache; vẫn cắt ở 64 nghìn thì trượt
+lần thử; trần quá cao bị hạ về 64 nghìn. `claude-code.test.ts`: lỗi "exceeded … output token maximum" (JSON và stderr) là
+bị cắt.
+
+**Cùng kiểu, cần để ý.** Đừng đặt trần token thấp để "tiết kiệm": trần không làm model viết ngắn đi, chỉ làm bị cắt. Muốn ít
+token thì sửa prompt (bớt chép nguyên văn, bớt trường thừa) hoặc chia việc nhỏ hơn.
