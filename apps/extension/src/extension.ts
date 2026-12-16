@@ -284,6 +284,8 @@ export function activate(context: vscode.ExtensionContext): void {
           activeDir = cmd.projectDir;
           void githubAction('push');
         }
+        // Máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): báo ngay việc cần làm, không để người dùng bấm Chạy tiếp mãi (L-19).
+        if (status === 'paused' && snap.pauseReason === 'env' && snap.pauseDetail) void vscode.window.showWarningMessage(`AIPSO: ${snap.pauseDetail}`);
         const wait = status === 'paused' && snap.pauseReason === 'review' ? snap.pauseScreen : null;
         if (wait === 'M2' || wait === 'M11' || wait === 'M3') open(wait);
         else if (status === 'done') open('M4');

@@ -10,6 +10,7 @@ import {
   type Question,
   type Extracted,
   SpecDoc,
+  SpecRequirement,
   type AgentChoice,
   type KnowledgeSystem,
   type Answers,
@@ -19,10 +20,11 @@ import {
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
 import { askStructured, llmTask } from '../llm-task';
-import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, shapeProposal, type AskLevel } from './asklevel';
+import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
-import { AwaitUserError, type TeamTask } from '../types';
+import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { z } from 'zod';
 
 /** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
 export interface TeamInput {
@@ -224,7 +226,8 @@ ${KB_RULES}` : ''}`,
     run: async (ctx) => {
       const p = await t.run(ctx);
       const x = fromDocs(input) ? ((ctx.inputs.extracted as Extracted | undefined) ?? null) : null;
-      const grounded = { ...p, questions: byImpact(groundQuestions(p.questions, x, ctx.inputs.coverage as Coverage | undefined)) };
+      // FR tách đôi: gộp bằng code trước khi chấm cổng F-SRS, khỏi một lượt AI viết lại (L-20).
+      const grounded = { ...mergeSplitFr(p, x), questions: byImpact(groundQuestions(p.questions, x, ctx.inputs.coverage as Coverage | undefined)) };
       return shapeProposal(grounded, level);
     },
   };
@@ -330,7 +333,7 @@ const SPEC_PREVENT = `- KHÔNG dùng các từ (code chấm là mơ hồ): ${VAG
 
 /** Spec Agent, lượt 2: requirements và yêu cầu phi chức năng (FR-03, FR-48). */
 export function specTask(input: TeamInput): TeamTask<SpecDoc> {
-  return llmTask({
+  const t = llmTask<SpecDoc>({
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
@@ -339,6 +342,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
     promptVersion: kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec,
+    version: `${kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec}+${SPEC_FIX_PROMPT}`,
     maxTokens: 48_000,
     pick: (i) => {
       const p = i.proposal as Proposal;
@@ -364,12 +368,57 @@ ${DOC_RULES}${kbOf(input) ? `
 
 ${KB_RULES}` : ''}`,
   });
+  /** Bản của lần thử trước trong lần chạy này: làm lại theo phiếu hay cổng thì chỉ sửa requirement được nêu (L-21). */
+  let last: SpecDoc | null = null;
+  return {
+    ...t,
+    run: async (ctx) => {
+      if (last && ctx.feedback.length) {
+        const fixed = await patchSpec(ctx, last).catch(() => null);
+        if (fixed) return (last = fixed);
+      }
+      return (last = await t.run(ctx));
+    },
+  };
+}
+
+/** Phiên bản prompt lượt sửa requirements theo phản hồi (đổi prompt thì tăng). */
+export const SPEC_FIX_PROMPT = 'spec-fix.v1';
+
+const SpecPatch = z.object({ requirements: z.array(SpecRequirement).default([]) });
+
+/**
+ * Lượt sửa Spec: phản hồi nêu mã requirement (R02…) thì AI chỉ viết lại các requirement đó, code thay theo mã. Phản hồi
+ * không nêu mã nào (lỗi chung, NFR) hoặc phần sửa hỏng thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: lượt làm
+ * lại cả đặc tả khoảng 94 nghìn token vào, 63 nghìn ra.
+ */
+async function patchSpec(ctx: AgentContext, cur: SpecDoc): Promise<SpecDoc | null> {
+  const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
+  const target = cur.requirements.filter((r) => named.has(r.id));
+  if (!target.length) return null;
+  const p = await askStructured(ctx, {
+    promptVersion: SPEC_FIX_PROMPT,
+    system: `${COMMON}
+
+VAI TRÒ: Spec Agent, lượt sửa requirement theo phản hồi.
+NHIỆM VỤ: viết lại các requirement trong "canSua" để hết các lỗi trong <phan_hoi>; giữ nguyên id, featureId và mọi phần không bị nêu.
+- Trả "requirements" chỉ gồm các requirement trong "canSua", mỗi requirement viết đầy đủ mọi trường.
+- Giữ cách viết như các requirement khác (mã vai trò, thông báo lỗi nguyên văn tiếng Việt, ràng buộc có số).
+${SPEC_PREVENT}`,
+    schema: SpecPatch,
+    data: { canSua: target, tatCaRequirement: cur.requirements.map((r) => ({ id: r.id, title: r.title, roles: r.roles })) },
+    maxTokens: 16_000,
+  });
+  const byId = new Map(p.requirements.filter((r) => named.has(r.id)).map((r) => [r.id, r]));
+  if (!byId.size) return null;
+  const ok = SpecDoc.safeParse({ ...cur, requirements: cur.requirements.map((r) => byId.get(r.id) ?? r) });
+  return ok.success ? ok.data : null;
 }
 
 /** Agent Mô hình nghiệp vụ (FR-47). */
 export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
   const docs = !!input && fromDocs(input);
-  return llmTask({
+  const t = llmTask<DomainModel>({
     id: 'domain',
     agent: 'domain',
     step: 'analyze',
@@ -378,6 +427,7 @@ export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
     output: { kind: 'domain', path: ARTIFACT_PATHS.domain, schema: DomainModel },
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.domain,
+    version: `${ANALYSIS_PROMPTS.domain}+${DOMAIN_FIX_PROMPT}`,
     maxTokens: 32_000,
     pick: (i) => ({
       chucNang: (i.confirmed as Confirmed).features,
@@ -397,5 +447,73 @@ NHIỆM VỤ: từ requirements, lập mô hình nghiệp vụ có mã chuẩn.
 
 ${DOC_RULES}`,
   });
+  /** Bản của lần thử trước trong lần chạy này: làm lại theo phiếu hay cổng thì chỉ sửa phần được nêu (L-21). */
+  let last: DomainModel | null = null;
+  return {
+    ...t,
+    run: async (ctx) => {
+      if (last && ctx.feedback.length) {
+        const fixed = await patchDomain(ctx, last, ctx.inputs.spec as SpecDoc).catch(() => null);
+        if (fixed) return (last = fixed);
+      }
+      return (last = await t.run(ctx));
+    },
+  };
+}
+
+/** Phiên bản prompt lượt sửa Mô hình nghiệp vụ theo phiếu (đổi prompt thì tăng). */
+export const DOMAIN_FIX_PROMPT = 'domain-fix.v1';
+
+const DomainPatch = z.object({
+  roles: DomainModel.shape.roles.element.array().optional(),
+  entities: DomainModel.shape.entities.element.array().optional(),
+  rules: DomainModel.shape.rules.unwrap().element.array().optional(),
+  states: DomainModel.shape.states.unwrap().element.array().optional(),
+  /** Thay cả ma trận quyền khi có. */
+  permissions: DomainModel.shape.permissions.unwrap().optional(),
+  /** Mã ROLE-/ENT-/BR-/ST- cần bỏ. */
+  removed: z.array(z.string()).default([]),
+});
+
+/**
+ * Lượt sửa: AI nhận mô hình hiện tại và phản hồi, trả CHỈ phần cần sửa (thay theo mã, thêm mới, bỏ mã); code ghép.
+ * Ghép xong không hợp lệ thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: viết lại cả mô hình khoảng 88 nghìn
+ * token vào, 44 nghìn ra cho một phiếu nêu một mã.
+ */
+async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
+  const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
+  const p = await askStructured(ctx, {
+    promptVersion: DOMAIN_FIX_PROMPT,
+    system: `${COMMON}
+
+VAI TRÒ: Agent Mô hình nghiệp vụ, lượt sửa theo phản hồi.
+NHIỆM VỤ: sửa "moHinhHienTai" đúng các lỗi trong <phan_hoi>, giữ nguyên mọi phần khác.
+- Trả CHỈ phần thay đổi: roles, entities, rules, states là danh sách mục viết lại đầy đủ (mỗi mục thay mục cùng mã hoặc thêm mới); permissions chỉ trả khi đổi ma trận quyền và khi đó trả cả ma trận; removed là các mã cần bỏ.
+- Không trả mục không đổi. Giữ đúng mã chuẩn đang có (ROLE-, ENT-, BR-, ST-); mã mới đánh tiếp số.
+- "requirements" là các requirement được nhắc trong phản hồi; "tatCaRequirement" để đối chiếu mã.`,
+    schema: DomainPatch,
+    data: {
+      moHinhHienTai: cur,
+      requirements: spec.requirements.filter((r) => named.has(r.id)),
+      tatCaRequirement: spec.requirements.map((r) => ({ id: r.id, title: r.title, roles: r.roles })),
+    },
+    maxTokens: 16_000,
+  });
+  const gone = new Set(p.removed);
+  const merge = <T,>(old: T[], add: T[] | undefined, key: (x: T) => string) => {
+    const byKey = new Map(old.filter((x) => !gone.has(key(x))).map((x) => [key(x), x]));
+    for (const x of add ?? []) byKey.set(key(x), x);
+    return [...byKey.values()];
+  };
+  const next = {
+    ...cur,
+    roles: merge(cur.roles, p.roles, (x) => x.code),
+    entities: merge(cur.entities, p.entities, (x) => x.code),
+    rules: merge(cur.rules, p.rules, (x) => x.code),
+    states: merge(cur.states, p.states, (x) => x.code),
+    permissions: (p.permissions ?? cur.permissions).filter((x) => !gone.has(x.role)),
+  };
+  const ok = DomainModel.safeParse(next);
+  return ok.success ? ok.data : null;
 }
 

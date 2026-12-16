@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MODEL_PRESETS, type RunnerMessage } from '@aipco/contracts';
-import { AiUnavailableError, type TeamTask } from '@aipco/core/team';
+import { AiUnavailableError, EnvBlockedError, type TeamTask } from '@aipco/core/team';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startRun } from './child.js';
@@ -100,6 +100,17 @@ describe('startRun với AI', () => {
     expect(sent.at(-1)).toEqual({ type: 'done', status: 'paused' });
     const pause = sent.find((m) => m.type === 'event' && m.event.kind === 'pause') as Extract<RunnerMessage, { type: 'event' }>;
     expect(pause.event).toMatchObject({ reason: 'ai', detail: 'Claude Code chưa đăng nhập' });
+  });
+});
+
+describe('máy chưa sẵn sàng (L-19)', () => {
+  const Out = z.object({ v: z.number() });
+  it('cổng bận: run.json ghi lý do env và lời nhắn để danh sách dự án, dashboard hiện đúng', async () => {
+    const task = { id: 'g3', agent: 'scaffold', step: 'analyze', inputs: [], output: { kind: 'g3', path: 'design/g3.json', schema: Out }, run: async () => { throw new EnvBlockedError('Cổng 4000 đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.'); } } as unknown as TeamTask;
+    await startRun(cmd(), { send: () => undefined, control: { paused: false }, tasks: [task] });
+    const runs = await readdir(join(dir, '.aipso', 'runs'));
+    const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runs.at(-1)!, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ status: 'paused', pauseReason: 'env', pauseDetail: expect.stringContaining('Cổng 4000 đang bận') });
   });
 });
 

@@ -10,7 +10,7 @@ export type DashboardProject = { id: string; name: string; dir: string };
 /** Số lần chạy gần nhất hiện trên Dashboard. */
 export const DASHBOARD_RUNS = 12;
 /** Lần dừng cần người dùng: duyệt, phiếu còn lại sau 2 vòng, bấm Tạm dừng. */
-const NEEDS_YOU = new Set(['review', 'tickets', 'user']);
+const NEEDS_YOU = new Set(['review', 'tickets', 'user', 'env']);
 const PART: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
 const TONE_ORDER = { neg: 0, warn: 1, blue: 2 } as const;
 const when = (iso: string) => {

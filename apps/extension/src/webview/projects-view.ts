@@ -30,7 +30,7 @@ const REVIEW: Record<string, [string, string]> = {
   M3: ['Chờ bạn duyệt kiến trúc', 'Duyệt kiến trúc'],
   M11: ['Chờ bạn duyệt giao diện', 'Duyệt giao diện'],
 };
-const PAUSED: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu' };
+const PAUSED: Record<string, string> = { env: 'Máy chưa sẵn sàng', user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu' };
 
 function groupOf(p: ProjectSummary): Group {
   if (p.status === 'missing') return 'missing';
@@ -57,6 +57,8 @@ export function statusChip(p: ProjectSummary): [Tone, string] {
   if (p.status === 'new') return ['blue', 'Chưa chạy'];
   if (g === 'waiting') return ['blue', p.pauseReason === 'review' ? (REVIEW[p.pauseScreen ?? '']?.[0] ?? 'Chờ bạn xác nhận') : PAUSED.tickets!];
   if (p.status === 'failed') return ['neg', `Lỗi ở bước ${stepNo(p)}`];
+  // Máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): nêu đúng việc cần làm, không ghi chung chung "Tạm dừng" (L-19).
+  if (p.pauseReason === 'env') return ['neg', p.pauseDetail ? `Máy chưa sẵn sàng: ${p.pauseDetail}` : PAUSED.env!];
   return ['neg', `Tạm dừng ở bước ${stepNo(p)}`];
 }
 

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sha256, stableJson } from '../util';
 import { levelFor, runTeam, type TeamOptions } from './engine';
 import { MemoryStore } from './memory-store';
-import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type TeamTask } from './types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, RateLimitError, type AgentContext, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 
@@ -457,6 +457,18 @@ describe('runTeam', () => {
     expect(res).toMatchObject({ status: 'done', pauseReason: null });
     expect(of(events, 'step').map((e) => `${e.step}:${e.state}`)).toEqual(['build:running', 'build:done']);
     expect(of(events, 'pause')).toEqual([]);
+  });
+
+  it('máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): dừng lý do env kèm lời nhắn, không phải "chờ duyệt", không tính lần thử (L-19)', async () => {
+    let blocked = true;
+    const tasks = () => [task('g3', [], { step: 'scaffold', run: async () => { if (blocked) throw new EnvBlockedError('Cổng 4000 đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.'); return { v: 1 }; } })];
+    const first = await go(tasks(), { untilStep: 'scaffold' });
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'env' });
+    expect(of(first.events, 'pause')).toEqual([expect.objectContaining({ reason: 'env', detail: expect.stringContaining('Cổng 4000 đang bận') })]);
+    expect(of(first.events, 'retry')).toEqual([]);
+    blocked = false;
+    const second = await go(tasks(), { untilStep: 'scaffold' }, first.store);
+    expect(second.res.status).toBe('done');
   });
 
   it('untilStep scaffold không chạy việc build; step running/done; seq liên tục 1..n', async () => {

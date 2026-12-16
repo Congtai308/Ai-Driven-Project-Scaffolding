@@ -5,7 +5,7 @@ import type { ScaffoldReport } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeShell, type FakeShellScript } from '../runtime/fake-shell';
 import type { CodeAgent, CodeAgentRun } from '../runtime/code-agent';
-import { AwaitUserError, type AgentContext, type TicketDraft } from '../types';
+import { AwaitUserError, EnvBlockedError, type AgentContext, type TicketDraft } from '../types';
 import { g3Task, type G3Runtime } from './g3';
 
 let project: string;
@@ -237,11 +237,11 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect((err as Error).message).toBe('Chưa cài Claude Code CLI.');
   });
 
-  it('Docker tắt: dừng chờ người dùng ở M3 với câu hướng dẫn', async () => {
+  it('Docker tắt: dừng vì máy chưa sẵn sàng (không phải "chờ duyệt"), kèm câu hướng dẫn (L-19)', async () => {
     const rt = runtime({ results: { 'docker info': { code: 1 } } });
     const err = await task(rt).run(ctxOf().ctx).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AwaitUserError);
-    expect((err as AwaitUserError).message).toBe('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
+    expect(err).toBeInstanceOf(EnvBlockedError);
+    expect((err as EnvBlockedError).message).toBe('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
     expect(existsSync(join(project, '.aipso/design/g3-fixes'))).toBe(false);
   });
 });

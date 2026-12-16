@@ -11,7 +11,7 @@ import {
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../util';
 import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inputsIn, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
-import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
 
 /** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
 export interface TeamBudget {
@@ -87,6 +87,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
     if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
     if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
+    else if (pauseReason === 'env' && envDetail) emit({ kind: 'pause', reason: pauseReason, detail: envDetail });
     else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
     else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
@@ -172,6 +173,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
+  let envDetail: string | undefined;
   let aiResumeAt: string | undefined;
   let awaiting: AwaitUserError | undefined;
   let fatal = false;
@@ -367,6 +369,15 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         aiDetail ??= e.message;
         aiResumeAt ??= e.resumeAt;
         stop ??= 'ai';
+        r.status = 'pending';
+        return;
+      }
+      if (e instanceof EnvBlockedError) {
+        // Máy chưa sẵn sàng: dừng ngay, không tính lần thử; người dùng sửa máy rồi Chạy tiếp (L-19).
+        r.attempt--;
+        await Promise.all(writes);
+        envDetail ??= e.message;
+        stop ??= 'env';
         r.status = 'pending';
         return;
       }

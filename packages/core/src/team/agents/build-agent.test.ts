@@ -10,7 +10,7 @@ import { fakeAgent } from '../runtime/build-fakes';
 import { fakeShell } from '../runtime/fake-shell';
 import { gitAt } from '../runtime/git';
 import { cleanupTemp, tempDir, tempRepo } from '../runtime/temp-repo';
-import { AwaitUserError, type TeamTask } from '../types';
+import { AwaitUserError, EnvBlockedError, type TeamTask } from '../types';
 import { buildTeamTasks, type BuildRuntime } from './build-agent';
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -136,11 +136,11 @@ describe('Build Agent trong Agent tổng', () => {
     expect(readFileSync(join(s.khung, 'docs/TASKS.md'), 'utf8').match(/- \[x\]/g)).toHaveLength(7);
   });
 
-  it('preflight: ổ đĩa < 3 GB thì dừng chờ người dùng (M4)', async () => {
+  it('preflight: ổ đĩa < 3 GB thì dừng vì máy chưa sẵn sàng (không phải "chờ duyệt", L-19)', async () => {
     const s = await setup('sequential');
     s.rt.sys = { freeDiskGb: async () => 1, freeRamGb: async () => 8 };
     const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
-    await expect(pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never)).rejects.toBeInstanceOf(AwaitUserError);
+    await expect(pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never)).rejects.toBeInstanceOf(EnvBlockedError);
   });
 
   it('preflight: khung chưa là repo git thì git init + commit khung', async () => {
