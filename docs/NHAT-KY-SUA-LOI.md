@@ -341,3 +341,21 @@ trường). Chưa chạy AI thật để đo số lỗ hổng sau sửa.
 
 **Cùng kiểu, cần để ý.** Lỗi Phản biện bắt lặp lại theo kiểu thì đưa thành quy tắc cho Agent viết ra (phòng từ gốc) hoặc
 kiểm bằng code; đừng để AI tìm rồi sửa vòng vòng.
+
+## L-17 · UX vẽ lại mọi hướng, mọi trang khi chỉ một trang trượt cổng (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: `ux-direction` 12 lượt (2 lần × 1 lượt chọn hướng + 5 lượt vẽ, khoảng 610 nghìn token vào),
+`ux-pages` 8 lượt.
+
+**Nguyên nhân gốc.** Cổng của việc kiểm mọi trang; một trang còn trượt sau 2 vòng tự sửa thì Agent tổng làm lại cả việc
+(FR-43): chia hướng lại, gọi lại lượt AI chọn hướng, vẽ lại mọi trang, kể cả trang đã đạt.
+
+**Cách sửa.** `agents/ux.ts`: mỗi việc nhớ lần thử trước trong lần chạy (khóa là mã băm tóm tắt; với `ux-pages` thêm hướng
+đã chọn và yêu cầu sửa). Làm lại thì dùng lại kết quả chia hướng và lượt chọn hướng; trang nào file còn và vẫn đạt cổng
+thì giữ (`keptOr`), chỉ vẽ lại trang trượt. Đổi tóm tắt, hướng hay yêu cầu thì vẽ lại như cũ.
+
+**Test.** `ux.test.ts`: làm lại `ux-direction` không gọi lại lượt chọn hướng, chỉ vẽ lại hướng trượt; làm lại `ux-pages`
+chỉ vẽ lại trang trượt (test trượt khi tắt phần dùng lại).
+
+**Cùng kiểu, cần để ý.** Việc gồm nhiều phần độc lập (nhiều trang, nhiều lô) mà cổng kiểm chung: làm lại thì chỉ làm phần
+trượt. Đã áp cho Phản biện (L-16) và UX; Tiêu chí chấp nhận vẫn sinh lại cả bộ khi có phiếu.

@@ -147,6 +147,16 @@ const kbOf = (skillsDir: string) => {
   return k;
 };
 
+/**
+ * Trang của lần thử trước (cùng hướng, cùng trang) mà file mockup vẫn còn và vẫn đạt cổng thì giữ; còn lại vẽ lại.
+ * Agent tổng làm lại cả việc khi một trang trượt; trước đây mọi trang bị vẽ lại (WEB Tin Tức: 12 lượt thay vì 6, L-17).
+ */
+async function keptOr(o: UxOptions, brief: UiBrief, before: UiPage[] | undefined, dir: string, pageId: string, draw: () => Promise<UiPage>): Promise<UiPage> {
+  const p = before?.find((x) => x.direction === dir && x.id === pageId);
+  if (p && !uiPagesGate(o.uiDir, brief, [p]).length) return p;
+  return draw();
+}
+
 /** Cổng của việc: mọi trang đạt cổng AIPSO sau tối đa 2 vòng tự sửa (trượt thì Agent tổng làm lại theo FR-43). */
 export function uiPagesGate(uiDir: string, brief: UiBrief, pages: UiPage[]): string[] {
   return pages.flatMap((p) => {
@@ -162,6 +172,8 @@ export function uiPagesGate(uiDir: string, brief: UiBrief, pages: UiPage[]): str
  * và chọn hướng đề xuất, rồi vẽ trang đại diện ở mỗi hướng song song, chụp + đo + tự sửa.
  */
 export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
+  /** Lần thử trước trong lần chạy này (cùng bản tóm tắt): Agent tổng làm lại vì cổng trượt thì chỉ vẽ lại trang trượt (L-17). */
+  let last: { key: string; dealt: Dealt[]; ai: z.infer<typeof DirectionAi>; pages: UiPage[] } | null = null;
   return {
     id: 'ux-direction',
     agent: 'ux',
@@ -174,19 +186,25 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const brief = ctx.inputs.uiBrief as UiBrief;
       requireBrowser(o);
       const kb = kbOf(o.skillsDir);
-      const dealt = await deal(o, brief);
+      const key = sha256(stableJson(brief));
+      const prev = last?.key === key ? last : null;
+      // Chia hướng (draw.mjs có ghi lịch sử, chia lại có thể ra hướng khác) và lượt AI chọn hướng: dùng lại của lần thử trước.
+      const dealt = prev?.dealt ?? (await deal(o, brief));
       const kbText = kbBrief(recommend(kb, { systemType: brief.systemType, uiStyle: brief.uiStyle }));
-      const ai = await askStructured(ctx, {
-        promptVersion: UX_PROMPTS.direction,
-        system: uxSystem('direction', { skillsDir: o.skillsDir, kind: 'app', projectName: brief.projectName, kb: kbText }),
-        schema: DirectionAi,
-        data: { tomTat: brief, huong: dealt.map((d) => ({ id: d.id, ten: d.direction.name, boThongSo: d.sheet.slice(0, 1500) })) },
-      });
+      const ai =
+        prev?.ai ??
+        (await askStructured(ctx, {
+          promptVersion: UX_PROMPTS.direction,
+          system: uxSystem('direction', { skillsDir: o.skillsDir, kind: 'app', projectName: brief.projectName, kb: kbText }),
+          schema: DirectionAi,
+          data: { tomTat: brief, huong: dealt.map((d) => ({ id: d.id, ten: d.direction.name, boThongSo: d.sheet.slice(0, 1500) })) },
+        }));
       const ideaOf = new Map(ai.directions.map((d) => [d.id, d.idea]));
       const directions = dealt.map((d) => ({ ...d.direction, idea: ideaOf.get(d.id) ?? d.direction.name }));
       const recommended = dealt.some((d) => d.id === ai.recommended) ? ai.recommended : dealt[0]!.id;
       const page = brief.pages[0]!;
-      const pages = await mapLimit(dealt, UX_CONCURRENCY, (d) => drawPage(ctx, o, brief, page, d, kbText));
+      const pages = await mapLimit(dealt, UX_CONCURRENCY, (d) => keptOr(o, brief, prev?.pages, d.id, page.id, () => drawPage(ctx, o, brief, page, d, kbText)));
+      last = { key, dealt, ai, pages };
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
     },
   };
@@ -237,6 +255,8 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
 
 /** Vẽ các trang còn lại theo hướng đã chọn, áp yêu cầu sửa bằng lời (sửa trên HTML cũ), ghi ui.json và trang tổng. */
 export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>): TeamTask<UiDoc> {
+  /** Trang của lần thử trước trong lần chạy này (cùng tóm tắt, hướng, yêu cầu): làm lại thì chỉ vẽ lại trang trượt (L-17). */
+  let last: { key: string; pages: UiPage[] } | null = null;
   return {
     id: 'ux-pages',
     agent: 'ux',
@@ -254,13 +274,18 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>):
       if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
       const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
       const first = dirs.pages.find((p) => p.direction === chosen && p.id === brief.pages[0]!.id);
-      const rest = await mapLimit(brief.pages.filter((p) => p.id !== first?.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText));
-      let pages = [...(first ? [first] : []), ...rest];
       const request = (input.uiRequests ?? []).join('\n');
+      const key = sha256(stableJson({ brief, chosen, request }));
+      const before = last?.key === key ? last.pages : undefined;
+      const rest = await mapLimit(brief.pages.filter((p) => p.id !== first?.id), UX_CONCURRENCY, (p) => keptOr(o, brief, before, chosen, p.id, () => drawPage(ctx, o, brief, p, dealt, kbText)));
+      let pages = [...(first ? [first] : []), ...rest];
       if (request) {
         // Sửa luôn đi từ bản gốc (lưu lúc vẽ lần đầu) + mọi yêu cầu, không áp chồng lên bản đã sửa (cùng đầu vào thì trúng cache).
-        pages = await mapLimit(pages, UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(baseOf(join(o.uiDir, p.html)), 'utf8'), request }));
+        pages = await mapLimit(pages, UX_CONCURRENCY, (p) =>
+          keptOr(o, brief, before, chosen, p.id, () => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(baseOf(join(o.uiDir, p.html)), 'utf8'), request })),
+        );
       }
+      last = { key, pages };
       const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...dirs.pages.filter((p) => p.direction !== chosen)] });
       writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));
       return doc;

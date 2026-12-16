@@ -83,6 +83,55 @@ describe('uxDirectionTask (FR-68)', () => {
   }, 120_000);
 });
 
+describe('làm lại sau khi trượt cổng: chỉ vẽ lại trang trượt (bớt token, L-17)', () => {
+  it('uxDirectionTask: hướng đạt cổng giữ nguyên, không gọi lại lượt chọn hướng; chỉ hướng trượt được vẽ lại', async () => {
+    const s = setup(false);
+    let stuck: string | null = null;
+    // Trang của hướng đầu tiên được đo luôn trượt ở lần thử 1 (kể cả sau tự sửa).
+    const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
+      const r = await s.inspect(o);
+      const dir = o.htmlPath.split(/[\\/]/).at(-2)!;
+      stuck ??= dir;
+      return { ...r, fails: stuck === dir ? ['edge-text: chữ sát mép'] : [] };
+    };
+    const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect });
+    const first = await task.run(s.ctx);
+    const bad = stuck!;
+    expect(task.gate!(first, { uiBrief: brief }).every((e) => e.includes(`[${bad}/`))).toBe(true);
+    expect(task.gate!(first, { uiBrief: brief }).length).toBeGreaterThan(0);
+    const before = s.calls.length;
+    stuck = 'none';
+    const second = await task.run({ ...s.ctx, attempt: 2 });
+    const again = s.calls.slice(before);
+    expect(again.filter((c) => c.promptVersion === UX_PROMPTS.direction)).toHaveLength(0);
+    expect(again.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(1);
+    expect(task.gate!(second, { uiBrief: brief })).toEqual([]);
+    expect(second.directions).toEqual(first.directions);
+  }, 120_000);
+
+  it('uxPagesTask: làm lại chỉ vẽ trang trượt, trang đạt giữ nguyên', async () => {
+    const s = setup(false);
+    const pageIds = ['don-cua-toi', 'lich-su', 'tai-khoan'];
+    const many: UiBrief = { ...brief, pages: [...brief.pages, ...pageIds.map((id) => ({ id, name: id, role: 'ROLE-CUSTOMER', purpose: 'Xem', requirements: ['R02'], fields: [], route: '', spec: '' }))] };
+    const directions = await s.task.run({ ...s.ctx, inputs: { uiBrief: many } });
+    const chosen = directions.recommended;
+    let bad: string | null = 'lich-su';
+    const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
+      const r = await s.inspect(o);
+      return { ...r, fails: bad && o.htmlPath.endsWith(`${bad}.html`) ? ['edge-text: chữ sát mép'] : [] };
+    };
+    const pagesTask = uxPagesTask({ topic: { name: many.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect }, { uiRequests: [] } as never);
+    const inputs = { uiBrief: many, uiDirection: directions, uiApproval: { direction: chosen, by: 'user', requests: 0 } };
+    const first = await pagesTask.run({ ...s.ctx, inputs });
+    expect(pagesTask.gate!(first, inputs).length).toBeGreaterThan(0);
+    bad = null;
+    s.calls.length = 0;
+    const second = await pagesTask.run({ ...s.ctx, attempt: 2, inputs });
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(1);
+    expect(pagesTask.gate!(second, inputs)).toEqual([]);
+  }, 180_000);
+});
+
 describe('approveUiTask (M11, FR-69)', () => {
   const dirs = { directions: [{ id: 'a', name: 'A', idea: 'x', seed: 1, kind: 'app', tokens: { colors: {}, font: 'Geist', radius: 8, gap: 12 } }], recommended: 'a', reason: 'r', pages: [] };
   const ctx = { inputs: { uiDirection: dirs } } as unknown as AgentContext;
