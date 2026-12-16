@@ -1,5 +1,4 @@
 import {
-  Acceptance,
   ARTIFACT_PATHS,
   Confirmed,
   DomainModel,
@@ -63,7 +62,8 @@ export const ANALYSIS_PROMPTS = {
   coverage: 'spec-coverage.v1',
   spec: 'spec-requirements.v4',
   domain: 'domain.v3',
-  accept: 'acceptance.v4',
+  /** Bằng ACCEPT_PROMPTS.batch (agents/accept.ts); giữ ở đây cho chỗ dùng cũ. */
+  accept: 'acceptance.v5',
   /** Biến thể khi dự án có bộ tri thức đầy đủ (M10): thêm KB_RULES; dự án cũ giữ phiên bản cũ, không phải chạy lại. */
   proposeKb: 'spec-propose.v5+kb1',
   specKb: 'spec-requirements.v4+kb1',
@@ -75,7 +75,7 @@ const KB_RULES = `KHI CÓ BỘ TRI THỨC (dữ liệu "boTriThuc" gồm chucNan
 - Vai trò lấy từ vaiTroThuongGap trước, chỉ thêm vai trò khác khi đề tài cần.
 - nonFunctional bắt đầu từ phiChucNangMacDinh (giữ nguyên số đo), rồi mới bổ sung.`;
 
-const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
+export const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
 - Stack cố định: React, NestJS, Prisma, PostgreSQL, Docker. Không đề xuất hay hỏi về công nghệ.
 - Viết tiếng Việt, ngắn gọn, cụ thể. Mã kỹ thuật (module, tên trường) bằng tiếng Anh.
 - Không dùng từ mơ hồ (nhanh, dễ dùng, thân thiện, phù hợp, hợp lý, tối ưu, hiệu quả, linh hoạt, đẹp, đơn giản, một số, khoảng, v.v., nếu cần): thay bằng số đo hoặc hành vi kiểm chứng được.
@@ -102,7 +102,7 @@ export function bannedIn(data: unknown, path = ''): string[] {
   if (data && typeof data === 'object') return Object.entries(data).flatMap(([k, v]) => bannedIn(v, path ? `${path}.${k}` : k));
   return [];
 }
-const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
+export const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
 
 /** Đầu vào "Từ tài liệu yêu cầu": Spec Agent đọc yêu cầu Agent Trích xuất đã trích (có dẫn nguồn), không đọc toàn văn. */
 export const fromDocs = (input: TeamInput) => input.topic.source.kind === 'docs';
@@ -399,50 +399,3 @@ ${DOC_RULES}`,
   });
 }
 
-/** Agent Tiêu chí chấp nhận (FR-50). */
-export function acceptTask(): TeamTask<Acceptance> {
-  const t = llmTask({
-    id: 'accept',
-    agent: 'accept',
-    step: 'analyze',
-    inputs: ['spec', 'domain'],
-    output: { kind: 'acceptance', path: ARTIFACT_PATHS.acceptance, schema: Acceptance },
-    gate: bannedGate,
-    promptVersion: ANALYSIS_PROMPTS.accept,
-    maxTokens: 48_000,
-    pick: (i) => {
-      const d = i.domain as DomainModel;
-      return { requirements: (i.spec as SpecDoc).requirements, vaiTro: d.roles, quyTac: d.rules, truong: d.entities.map((e) => ({ entity: e.code, fields: e.fields.map((f) => f.name) })), vongDoi: d.states };
-    },
-    system: `${COMMON}
-
-VAI TRÒ: Agent Tiêu chí chấp nhận.
-NHIỆM VỤ: viết kịch bản Given/When/Then đủ trường hợp.
-- MỖI requirement có ít nhất: 1 kịch bản happy (luồng thuận), 1 kịch bản error cho mỗi lỗi trong errors (Then chứa đúng thông báo nguyên văn), 1 kịch bản edge (giá trị biên theo constraints).
-- id dạng AC-R01-1, AC-R01-2…; given/when/then cụ thể, có dữ liệu mẫu (email, số lượng, giá).
-- Dữ liệu mẫu (mã, số điện thoại, giờ, số tiền) đúng định dạng ghi trong constraints của requirement và rule của entity; không tự đặt định dạng khác.
-- Không viết kịch bản cho hành vi requirement không có. Mỗi kịch bản chỉ kiểm requirement của nó; When là MỘT thao tác.
-- Nhắc tới trường dữ liệu thì chép đúng tên trường trong "truong" hoặc trong requirement (không thêm dấu, không đổi cách viết).
-- Chuyển trạng thái trong kịch bản phải có trong "vongDoi"; kịch bản lỗi "sai trạng thái" dùng trạng thái không có chuyển đó.
-- flows: mỗi vai trò một luồng màn hình dạng khung chữ (trang → thao tác → trang).`,
-  });
-  // Sửa bằng code tên trường AI gõ có dấu (thoi_diem_xuất_ban): không tốn lượt AI, không để Phản biện bắt (L-16).
-  return { ...t, run: async (ctx) => fixFieldTypos(await t.run(ctx), ctx.inputs.spec as SpecDoc, ctx.inputs.domain as DomainModel) };
-}
-
-const deaccent = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
-const FIELD_TOKEN = /[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+/gu;
-
-/**
- * Tên trường dạng snake_case trong kịch bản mà AI gõ có dấu (thoi_diem_xuất_ban): đổi về bản không dấu khi bản đó đúng là
- * tên đã dùng trong requirement hoặc entity. Chữ khác giữ nguyên. Tất định.
- */
-export function fixFieldTypos(acc: Acceptance, spec: SpecDoc, domain: DomainModel): Acceptance {
-  const known = new Set<string>([...JSON.stringify(spec.requirements).matchAll(FIELD_TOKEN)].map((m) => m[0]));
-  for (const e of domain.entities) for (const f of e.fields) known.add(f.name);
-  const fix = (text: string) => text.replace(FIELD_TOKEN, (tok) => {
-    const plain = deaccent(tok);
-    return plain !== tok && known.has(plain) ? plain : tok;
-  });
-  return { ...acc, scenarios: acc.scenarios.map((x) => ({ ...x, given: fix(x.given), when: fix(x.when), then: fix(x.then) })) };
-}

@@ -2,7 +2,8 @@ import type { Approvals } from '@aipco/contracts';
 import type { TeamTask } from '../types';
 import { skillsFindTask } from './skills';
 import type { SkillSource } from '../runtime/skills';
-import { acceptTask, clarifyTask, coverageFor, levelOf, confirmTask, domainTask, fromDocs, proposeTask, specTask, type TeamInput } from './analysis';
+import { acceptTask } from './accept';
+import { clarifyTask, coverageFor, levelOf, confirmTask, domainTask, fromDocs, proposeTask, specTask, type TeamInput } from './analysis';
 import { archTask } from './arch';
 import { approveDesignTask, designTask, scaffoldTask, type RescaffoldGuard, type ScaffoldWriter } from './build';
 import { buildTeamTasks, type BuildOptions } from './build-agent';
@@ -12,6 +13,7 @@ import { approveUiFinalTask, approveUiTask, uxDirectionTask, uxPagesTask, type U
 import { uiBriefTask } from './ux-brief';
 import { g3Task, type G3Runtime } from './g3';
 
+export * from './accept';
 export * from './analysis';
 export * from './arch';
 export * from './build';
