@@ -90,7 +90,20 @@ export function mergeExtracted(chunks: SourceChunk[], sources: Source[], parts: 
  * Các việc của Agent Trích xuất cho đầu vào "Từ tài liệu yêu cầu": Agent tổng chia tài liệu theo đề mục (UC-20 bước 1),
  * mỗi phần một lượt trích chạy song song, rồi gộp thành spec/extracted.json cho Spec Agent.
  */
-export function extractTasks(sources: Source[]): TeamTask[] {
+export function extractTasks(sources: Source[], keep?: Extracted | null): TeamTask[] {
+  // Tài liệu không đổi từ lần trích trước: giữ nguyên kết quả (cùng mã băm nên các bước sau được bỏ qua), không gọi AI.
+  if (keep) {
+    const kept: TeamTask<Extracted> = {
+      id: 'extract',
+      agent: 'extract',
+      step: 'analyze',
+      userInput: { kept: keep.sources.map((s) => s.file) },
+      inputs: [],
+      output: { kind: 'extracted', path: ARTIFACT_PATHS.extracted, schema: Extracted },
+      run: async () => keep,
+    };
+    return [kept] as TeamTask[];
+  }
   const chunks = chunkSources(sources, EXTRACT_CHUNK_CHARS);
   const merge: TeamTask<Extracted> = {
     id: 'extract',

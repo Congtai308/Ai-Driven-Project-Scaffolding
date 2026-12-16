@@ -257,3 +257,46 @@ tiếp), bận ngoài Docker (dừng).
 
 **Cùng kiểu, cần để ý.** Lỗi do máy (cổng, Docker, ổ đĩa, mạng) phải dừng báo người dùng, không đưa cho Agent sửa: Agent sẽ
 "sửa" bằng cách đổi cấu hình, rồi lỗi lan sang thiết kế. Phiếu gửi Thiết kế chỉ nên mở khi file thật sự sinh từ thiết kế.
+
+## L-13 · Build xong 9/9 phần nhưng danh sách dự án báo "Tạm dừng ở bước 4" (16/12/2026)
+
+**Triệu chứng.** Đề WEB Tin Tức: trang dự án hiện Xong, Build G4 đạt, 39/39 task; thẻ "Đang nghỉ" và danh sách dự án lại
+ghi "Tạm dừng (bạn tạm dừng)", "Tạm dừng ở bước 4", vạch thứ tư màu vàng, nút "Chạy tiếp" vẫn hiện.
+
+**Nguyên nhân gốc.** Người dùng bấm Tạm dừng khi phần cuối (`build-integration`) đang chạy. Agent tổng không giao việc
+mới nhưng để việc đang chạy làm xong; việc đó qua G4 và commit, bước build thành `done`. Hết vòng lặp, Agent tổng chỉ
+xem cờ tạm dừng (`stop = 'user'`) mà không xem còn việc nào chưa xong, nên trả `paused` và ghi `run.json` là
+`paused/user`. Danh sách dự án đọc trạng thái từ lần chạy cuối, nên báo tạm dừng dù không còn gì để chạy tiếp.
+
+**Cách sửa.** `engine.ts`: trước khi trả `paused`, nếu mọi việc trong phạm vi lần chạy đã `done` thì bỏ lý do dừng,
+lần chạy là `done` (áp cho cả tạm dừng của người dùng lẫn chạm ngân sách đúng lúc việc cuối xong).
+
+**Test.** `engine.test.ts`: "bấm Tạm dừng khi việc cuối đang chạy, việc đó vẫn xong: lần chạy là done". Test cũ
+"control.paused giữa chừng → paused user" vẫn giữ (còn việc chưa chạy thì vẫn là tạm dừng).
+
+**Cùng kiểu, cần để ý.** Trạng thái hiển thị phải suy từ việc còn lại, không chỉ từ cờ điều khiển. Dữ liệu đã ghi sai
+trước bản sửa được sửa tự động khi mở danh sách dự án hoặc dashboard (`projects/repair.ts`): `modules/_integration/module.json`
+do chính lần chạy đó ghi và G4 đạt thì lần chạy thành `done`, bước build thành `done` (chỉ khi đó là lần chạy cuối,
+không có `run.lock`). Test: `repair.test.ts`, `registry.test.ts`.
+
+## L-14 · Nâng cấp cách đọc tài liệu (S2-68) làm dự án cũ trích xuất lại và cả đội chạy lại (17/12/2026)
+
+**Triệu chứng (bắt được khi rà lại sau S2-68, chưa xảy ra với người dùng).** Dự án nhập "Từ tài liệu yêu cầu" đã qua M2,
+đã dựng khung (vd. WEB Tin Tức). Sau khi cài bản có S2-68, bấm "Chạy tiếp" thì Agent Trích xuất chạy lại bằng AI.
+
+**Nguyên nhân gốc.** Mỗi lượt trích một phần khai `userInput` là văn bản của phần đó, và có phiên bản prompt. S2-68 đổi
+văn bản (bảng Markdown, đề mục PDF, bỏ mục thuật ngữ) và tăng `extract.v2`, nên checkpoint không khớp: AI trích lại, kết
+quả khác (AI không tất định) nên mã băm `extracted` đổi, Spec, Nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc, Thiết kế chạy
+lại, câu trả lời đã chốt ở M2 và điểm duyệt mất hiệu lực, khung phải dựng lại.
+
+**Cách sửa.** Extension xem kết quả trích xuất lần trước còn dùng được không (`keptExtraction` trong
+`runner/team-input.ts`): đúng danh sách file tài liệu hiện tại và không file nào sửa sau `meta.producedAt`. Còn dùng được
+thì `extractTasks(docs, keep)` chỉ có một việc bằng code trả lại đúng kết quả cũ, cùng mã băm nên các bước sau được bỏ
+qua. File kết quả hỏng thì trích lại, không làm hỏng lần chạy. Người dùng sửa hoặc thêm tài liệu thì vẫn trích lại.
+
+**Test.** `team-input.test.ts`: giữ khi tài liệu không đổi; trích lại khi sửa tài liệu, thêm file, file kết quả hỏng.
+`extract.test.ts`: có kết quả cũ thì chỉ một việc, không có lượt AI.
+
+**Cùng kiểu, cần để ý.** Sửa Agent phía trước (prompt, cách chuẩn bị đầu vào) là đổi mã băm của mọi bước phía sau. Trước
+khi đổi `userInput` hay tăng phiên bản prompt của một Agent, hỏi: dự án đã qua bước này bấm "Chạy tiếp" thì có bị làm lại
+cả đội không? Nếu có, giữ kết quả cũ khi dữ liệu người dùng không đổi (như ở đây) hoặc theo kiểu `legacy` của L-01.

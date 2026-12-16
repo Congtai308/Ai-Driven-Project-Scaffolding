@@ -425,6 +425,17 @@ describe('runTeam', () => {
     expect(ran).toEqual(['a', 'b']);
   });
 
+  it('bấm Tạm dừng khi việc cuối đang chạy, việc đó vẫn xong: lần chạy là done (không còn gì để chạy tiếp)', async () => {
+    const control = { paused: false };
+    const { res, events } = await go(
+      [task('a', [], { step: 'build' }), task('b', ['a'], { step: 'build', run: async () => { control.paused = true; return { v: 1 }; } })],
+      { control, untilStep: 'build' },
+    );
+    expect(res).toMatchObject({ status: 'done', pauseReason: null });
+    expect(of(events, 'step').map((e) => `${e.step}:${e.state}`)).toEqual(['build:running', 'build:done']);
+    expect(of(events, 'pause')).toEqual([]);
+  });
+
   it('untilStep scaffold không chạy việc build; step running/done; seq liên tục 1..n', async () => {
     const { events, kinds } = await go([task('a', [], { step: 'analyze' }), task('s', ['a'], { step: 'scaffold' }), task('b', ['s'], { step: 'build' })]);
     expect(of(events, 'task.start').map((e) => e.taskId)).toEqual(['a', 's']);

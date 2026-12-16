@@ -30,6 +30,11 @@ export interface TeamInput {
   topic: TopicFile;
   /** Tài liệu yêu cầu đã chuyển sang văn bản có vị trí (Word, PDF, Markdown); không đọc được thì có `problem`. */
   docs: Source[];
+  /**
+   * Kết quả trích xuất lần trước, còn dùng được vì tài liệu không sửa sau đó (extension quyết định). Có thì không trích
+   * lại: nâng cấp cách đọc tài liệu hay prompt Trích xuất không làm Spec, Thiết kế, Dựng khung chạy lại (L-14).
+   */
+  keepExtracted?: Extracted | null;
   /** Bộ chức năng người dùng sửa ở M2. */
   features: FeatureList | null;
   answers: Answers | null;

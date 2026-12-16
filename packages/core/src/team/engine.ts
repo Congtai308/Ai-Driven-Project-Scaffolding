@@ -464,6 +464,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   await Promise.all(ticketWrites.values());
   if (fatal) return end('failed', null);
+  // Bấm Tạm dừng (hoặc chạm ngân sách) đúng lúc việc cuối đang chạy rồi việc đó vẫn xong: không còn gì để chạy tiếp,
+  // nên lần chạy là xong, không ghi "tạm dừng" (L-13).
+  if (stop && tasks.every((t) => st(t.id).status === 'done')) stop = null;
   if (stop) return end('paused', stop);
   if (ticketsBlocked) return end('paused', 'tickets');
   return end('done', null);

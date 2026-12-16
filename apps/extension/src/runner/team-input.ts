@@ -1,9 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import {
   Answers,
   Approvals,
   ARTIFACT_PATHS,
+  artifactOf,
+  Extracted,
   FeatureList,
   KnowledgeSystem,
   RunOptions,
@@ -47,6 +49,24 @@ async function readRequests(store: AipsoStore): Promise<string[]> {
   });
 }
 
+/**
+ * Kết quả trích xuất lần trước còn dùng được khi: đúng các file tài liệu hiện tại và không file nào sửa sau lần trích
+ * (L-14). Khi đó không trích lại: nâng cấp cách đọc tài liệu hay prompt Trích xuất không làm cả đội chạy lại.
+ */
+async function keptExtraction(store: AipsoStore, files: string[]): Promise<Extracted | null> {
+  // File hỏng hoặc sai cấu trúc: coi như chưa trích, trích lại (không làm hỏng lần chạy).
+  const prev = await optional(store, ARTIFACT_PATHS.extracted, artifactOf(Extracted)).catch(() => null);
+  if (!prev) return null;
+  const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+  if (!same(prev.data.sources.map((s) => s.file), files)) return null;
+  const at = Date.parse(prev.meta.producedAt);
+  for (const name of files) {
+    const st = await stat(join(store.root, STORE_PATHS.docs, name)).catch(() => null);
+    if (!st || st.mtimeMs > at) return null;
+  }
+  return prev.data;
+}
+
 /** Đọc đầu vào của lần chạy từ .aipso/input/ (UC-04): đề tài, tài liệu, chức năng và câu trả lời ở M2, cách chạy, ngân sách. */
 export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Promise<LoadedInput> {
   const topic = await store.readJson(STORE_PATHS.topic, TopicFile);
@@ -67,6 +87,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       projectId: project.id,
       topic,
       docs,
+      keepExtracted: topic.source.kind === 'docs' ? await keptExtraction(store, topic.source.files) : null,
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',

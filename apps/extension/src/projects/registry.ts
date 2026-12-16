@@ -4,6 +4,7 @@ import { ARTIFACT_PATHS, GithubRecord, ProjectFile, ProjectIndex, RunFile, RunOp
 import { readDashboard } from './dashboard.js';
 import { AipsoStore } from '../store/aipso-store.js';
 import { latestBackup } from './backup.js';
+import { repairFinishedRuns } from './repair.js';
 
 /** So đường dẫn thư mục trên Windows: không phân biệt hoa thường, \ và /, dấu / cuối. */
 export const sameDir = (a: string, b: string) => {
@@ -114,6 +115,8 @@ export class ProjectRegistry {
   async #summarize(e: ProjectIndexEntry): Promise<ProjectSummary> {
     const hasBackup = (await latestBackup(this.backupRoot, e.id)) !== null;
     const store = new AipsoStore(e.dir);
+    // Dữ liệu ghi sai trước L-13 (build xong mà ghi tạm dừng): sửa trước khi tóm tắt.
+    await repairFinishedRuns(store).catch(() => undefined);
     const project = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
     if (!project) {
       return { id: e.id, name: e.name, dir: e.dir, status: 'missing', steps: null, lastRun: null, next: hasBackup ? 'Khôi phục' : NEXT.missing, updatedAt: e.lastOpenedAt, hasBackup };

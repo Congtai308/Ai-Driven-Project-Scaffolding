@@ -95,6 +95,20 @@ describe('ProjectRegistry', () => {
     expect((await reg.summaries())[0]!.detail).toBe('6 module · 18 requirement');
   });
 
+  it('tóm tắt: build xong mà lần chạy cũ ghi "bạn tạm dừng" (dữ liệu trước L-13) → sửa lại, hiện xong', async () => {
+    const dir = join(root, 'tintuc');
+    await project(dir, { analyze: 'done', design: 'done', scaffold: 'done', build: 'paused' });
+    await run(dir, { id: '20261216-124100-3586', status: 'paused', pauseReason: 'user', fromStep: 'build' });
+    await new AipsoStore(dir).writeJson('modules/_integration/module.json', {
+      meta: { kind: 'build:integration', owner: 'build', schemaVersion: 1, inputs: {}, hash: 'a'.repeat(64), runId: '20261216-124100-3586', producedAt: '2026-12-03T00:05:00.000Z' },
+      data: { part: '_integration', tasks: ['T10'], commit: 'fa0afe0', rounds: 1, g4: { passed: true, steps: [], hdsdMissing: [] }, mode: 'sequential', branch: null, reverted: [], assumptions: [], tokensIn: 1, tokensOut: 1 },
+    });
+    const reg = new ProjectRegistry(root, now);
+    await reg.upsert({ id: ID, name: 'Tin tức', dir });
+    const [s] = await reg.summaries();
+    expect(s).toMatchObject({ status: 'done', pauseReason: null, steps: { build: 'done' } });
+  });
+
   it('tóm tắt: xong tới bước dựng khung → done, việc tiếp "Build đủ chức năng"', async () => {
     const dir = join(root, 'p1');
     await project(dir, { analyze: 'done', design: 'done', scaffold: 'done' });
