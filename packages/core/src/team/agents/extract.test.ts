@@ -56,6 +56,20 @@ describe('Agent Trích xuất (UC-20, FR-44, FR-61)', () => {
     expect(dup.conflicts).toEqual([]);
   });
 
+  it('cổng: câu trích trong ô bảng có dấu | (đã thoát trong bảng Markdown) vẫn khớp nguyên văn', async () => {
+    const s = { name: 'SRS.md', blocks: [{ loc: 'bảng 1, dòng 1', section: '', table: 1, cells: ['Tác nhân', 'Mô tả'], text: 'Tác nhân | Mô tả' }, { loc: 'bảng 1, dòng 2', section: '', table: 1, cells: ['Khách', 'Đặt món | hủy món'], text: 'Khách | Đặt món | hủy món' }], text: '' } satisfies Source;
+    const [chunk] = chunkSources([s]);
+    const task = extractPartTask(chunk!);
+    expect(task.gate!({ items: [item({ loc: 'bảng 1, dòng 2', quote: 'Đặt món | hủy món' })] }, {})).toEqual([]);
+  });
+
+  it('gộp: ghi lại các mục đã bỏ qua (không chứa yêu cầu) để người dùng thấy ở M2', async () => {
+    const a = await md('SRS.md', '# Thuật ngữ\nPOS: máy bán hàng\n# Đặt món\nKhách đặt món tại bàn.');
+    const chunks = chunkSources([a]);
+    const r = mergeExtracted(chunks, [a], { [chunks[0]!.id]: { items: [item({ loc: 'dòng 4' })] } });
+    expect(r.sources).toEqual([{ file: 'SRS.md', blocks: 4, parts: 1, skipped: ['Thuật ngữ'] }]);
+  });
+
   it('không tài liệu nào đọc được: chờ người dùng ở M1 với lời nhắn đưa bản có chữ (1a)', async () => {
     const scan: Source = { name: 'scan.pdf', blocks: [], text: '', problem: 'scan.pdf: PDF không có lớp chữ (ảnh chụp hoặc bản quét). Đưa bản PDF xuất từ Word, hoặc file .docx.' };
     const tasks = extractTasks([scan]);

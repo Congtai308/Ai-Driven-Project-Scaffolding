@@ -199,6 +199,20 @@ describe('M2: yêu cầu Agent Trích xuất đọc từ tài liệu (UC-20)', (
     expect(html).toContain('Ràng buộc khác: 20 món / 10 món');
     expect(html).toContain('scan.pdf: PDF không có lớp chữ');
   });
+
+  it('nêu các mục Agent bỏ qua vì không chứa yêu cầu (thuật ngữ, lịch sử phiên bản…)', () => {
+    const v = view({
+      extracted: {
+        items: [],
+        conflicts: [],
+        sources: [{ file: 'SRS.docx', blocks: 40, parts: 2, skipped: ['Lịch sử phiên bản', '1. Giới thiệu > 1.2 Thuật ngữ <viết tắt>'] }, { file: 'PRD.md', blocks: 5, parts: 1 }],
+      },
+    });
+    const html = renderM2(v, m2Draft(v));
+    expect(html).toContain('Bỏ qua vì không chứa yêu cầu');
+    expect(html).toContain('SRS.docx: Lịch sử phiên bản; 1. Giới thiệu &gt; 1.2 Thuật ngữ &lt;viết tắt&gt;');
+    expect(html).not.toContain('PRD.md:');
+  });
 });
 
 describe('M3 điểm duyệt và M4 kết quả', () => {

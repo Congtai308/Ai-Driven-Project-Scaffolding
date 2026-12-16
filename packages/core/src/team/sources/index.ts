@@ -9,6 +9,9 @@ export interface SourceBlock {
   section: string;
   /** Có khi khối là đề mục (cấp 1, 2, …). */
   heading?: number;
+  /** Có khi khối là một hàng bảng: số bảng (hàng đầu tiên của bảng là hàng tiêu đề) và các ô. */
+  table?: number;
+  cells?: string[];
   text: string;
 }
 
@@ -115,7 +118,7 @@ function docxBlocks(buf: Buffer): SourceBlock[] {
         const cells = [...tr[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)].map((tc) => [...tc[0].matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)].map((pp) => paraText(pp[0])).filter(Boolean).join(' '));
         if (!cells.some(Boolean)) continue;
         row++;
-        blocks.push({ loc: `bảng ${table}, dòng ${row}`, section: sec.path, text: cells.join(' | ') });
+        blocks.push({ loc: `bảng ${table}, dòng ${row}`, section: sec.path, table, cells, text: cells.join(' | ') });
       }
       continue;
     }
@@ -155,45 +158,150 @@ async function pdfBlocks(buf: Buffer): Promise<SourceBlock[]> {
   g.pdfjsWorker ??= await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
   const task = pdfjs.getDocument({ data: new Uint8Array(buf), disableFontFace: true, useSystemFonts: false, verbosity: 0 });
   const doc = await task.promise;
-  const blocks: SourceBlock[] = [];
+  const lines: PdfLine[] = [];
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
-      const lines: string[] = [];
+      const raw: { text: string; size: number }[] = [];
       let cur = '';
+      let size = 0;
       let lastY: number | undefined;
+      const push = () => {
+        raw.push({ text: cur, size });
+        cur = '';
+        size = 0;
+      };
       for (const it of content.items as PdfItem[]) {
         if (typeof it.str !== 'string') continue;
-        const y = it.transform?.[5];
+        const t = it.transform;
+        const y = t?.[5];
         // Sang dòng mới khi pdf.js báo hết dòng hoặc tọa độ y đổi.
-        if (lastY !== undefined && y !== undefined && Math.abs(y - lastY) > 2 && cur) {
-          lines.push(cur);
-          cur = '';
-        }
+        if (lastY !== undefined && y !== undefined && Math.abs(y - lastY) > 2 && cur) push();
         cur += it.str;
+        // Cỡ chữ của dòng: cỡ lớn nhất trong dòng (thang đứng của ma trận chữ), làm tròn 0,5 điểm.
+        if (it.str.trim() && t) size = Math.max(size, Math.round(Math.hypot(t[2] ?? 0, t[3] ?? 0) * 2) / 2);
         lastY = y ?? lastY;
-        if (it.hasEOL) {
-          lines.push(cur);
-          cur = '';
-        }
+        if (it.hasEOL) push();
       }
-      if (cur) lines.push(cur);
-      lines.map(clean).filter(Boolean).forEach((text, i) => blocks.push({ loc: `trang ${n}, dòng ${i + 1}`, section: '', text }));
+      if (cur) push();
+      let i = 0;
+      for (const l of raw) {
+        const text = clean(l.text);
+        if (text) lines.push({ loc: `trang ${n}, dòng ${++i}`, text, size: l.size });
+      }
       page.cleanup();
     }
   } finally {
     await task.destroy();
   }
-  return blocks;
+  return pdfHeadings(lines);
+}
+
+interface PdfLine {
+  loc: string;
+  text: string;
+  size: number;
+}
+
+/**
+ * PDF không có kiểu đề mục như Word: đoán đề mục theo cỡ chữ. Cỡ chữ thân bài là cỡ có nhiều ký tự nhất;
+ * dòng ngắn, chữ to hơn thân bài ít nhất 15% và không kết thúc như một câu là đề mục; cỡ càng to thì cấp càng cao.
+ */
+function pdfHeadings(lines: PdfLine[]): SourceBlock[] {
+  const chars = new Map<number, number>();
+  for (const l of lines) chars.set(l.size, (chars.get(l.size) ?? 0) + l.text.length);
+  const body = [...chars].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 0;
+  const isHeading = (l: PdfLine) => body > 0 && l.size >= body * 1.15 && l.text.length <= 80 && /\p{L}/u.test(l.text) && !/[.,;]$/.test(l.text);
+  const sizes = [...new Set(lines.filter(isHeading).map((l) => l.size))].sort((a, b) => b - a);
+  const sec = new Sections();
+  return lines.map((l) => {
+    const level = isHeading(l) ? Math.min(sizes.indexOf(l.size) + 1, 6) : undefined;
+    if (level) sec.enter(level, l.text);
+    return { loc: l.loc, section: sec.path, ...(level ? { heading: level } : {}), text: l.text };
+  });
 }
 
 /* ------------------------------------------------------------ chung */
 export const SUPPORTED_DOCS = ['.docx', '.pdf', '.md', '.markdown', '.txt'] as const;
 
-function render(blocks: SourceBlock[]): string {
-  return blocks.map((b) => `${b.heading ? `${'#'.repeat(b.heading)} ` : ''}${mark(b.loc)} ${b.text}`).join('\n');
+/** Hàng tiêu đề (hàng đầu tiên) của mỗi bảng trong tài liệu. */
+function tableHeads(blocks: SourceBlock[]): Map<number, SourceBlock> {
+  const heads = new Map<number, SourceBlock>();
+  for (const b of blocks) if (b.table && b.cells && !heads.has(b.table)) heads.set(b.table, b);
+  return heads;
 }
+
+const mdRow = (first: string, cells: string[]) => `| ${[first, ...cells.map((c) => c.replace(/\|/g, '\\|'))].join(' | ')} |`;
+
+/**
+ * Văn bản có vị trí, dạng Markdown: đề mục "#", mỗi dòng mở đầu bằng ⟦vị trí⟧. Bảng thành bảng Markdown, cột đầu là
+ * vị trí của hàng; bảng bị chia sang phần sau thì lặp lại hàng tiêu đề (không kèm vị trí) để AI biết cột nào là gì.
+ */
+function render(blocks: SourceBlock[], heads = tableHeads(blocks)): string {
+  const out: string[] = [];
+  let table: number | undefined;
+  for (const b of blocks) {
+    if (!b.table || !b.cells) {
+      table = undefined;
+      out.push(`${b.heading ? `${'#'.repeat(b.heading)} ` : ''}${mark(b.loc)} ${b.text}`);
+      continue;
+    }
+    if (b.table !== table) {
+      table = b.table;
+      const head = heads.get(b.table) ?? b;
+      if (head !== b) out.push(mdRow('', head.cells!));
+      else out.push(mdRow(mark(b.loc), b.cells));
+      out.push(`|${' --- |'.repeat(head.cells!.length + 1)}`);
+      if (head === b) continue;
+    }
+    out.push(mdRow(mark(b.loc), b.cells));
+  }
+  return out.join('\n');
+}
+
+/**
+ * Mục không chứa yêu cầu (mục lục, lịch sử phiên bản, thuật ngữ, viết tắt, tài liệu tham khảo, lời nói đầu): không giao AI
+ * đọc để bớt token. Chỉ khớp nguyên tên đề mục (bỏ số thứ tự), để không bỏ nhầm mục như "Định nghĩa trạng thái đơn".
+ */
+const SKIP_SECTION = new RegExp(
+  '^(?:' +
+    [
+      'mục lục', 'table of contents', 'contents',
+      'lịch sử (?:phiên bản|thay đổi|chỉnh sửa|cập nhật|sửa đổi)(?: tài liệu)?', '(?:revision|document|change|version) history',
+      '(?:bảng |danh mục )?(?:các )?thuật ngữ(?:,? (?:và )?(?:(?:các )?từ viết tắt|viết tắt|định nghĩa))*',
+      '(?:bảng |danh mục )?(?:các )?(?:từ )?viết tắt',
+      'định nghĩa,? (?:các )?(?:thuật ngữ|từ viết tắt)(?:,? (?:và )?(?:(?:từ )?viết tắt|thuật ngữ))*',
+      'glossary(?: of terms)?', 'definitions?,? acronyms(?:,? and abbreviations)?', 'acronyms(?: and abbreviations)?', 'abbreviations',
+      'tài liệu tham khảo', 'references',
+      'lời (?:nói đầu|mở đầu|cảm ơn)', 'acknowledge?ments', 'preface',
+    ].join('|') +
+    ')$',
+  'i',
+);
+const isSkippedHeading = (title: string) =>
+  SKIP_SECTION.test(title.normalize('NFC').replace(/^(?:\d+(?:\.\d+)*|[ivx]+)[.)]?\s+/i, '').replace(/[:.]\s*$/, '').trim());
+
+/** Tách khối giao AI đọc và các mục bị bỏ (đường đề mục). Mục bị bỏ kéo tới đề mục cùng cấp hoặc cao hơn. */
+function splitSkipped(blocks: SourceBlock[]): { kept: SourceBlock[]; skipped: string[] } {
+  const kept: SourceBlock[] = [];
+  const skipped: string[] = [];
+  let skipLevel: number | undefined;
+  for (const b of blocks) {
+    if (b.heading) {
+      if (skipLevel !== undefined && b.heading <= skipLevel) skipLevel = undefined;
+      if (skipLevel === undefined && isSkippedHeading(b.text)) {
+        skipLevel = b.heading;
+        skipped.push(b.section);
+      }
+    }
+    if (skipLevel === undefined) kept.push(b);
+  }
+  return { kept, skipped };
+}
+
+/** Các mục của tài liệu không giao AI đọc vì không chứa yêu cầu (hiện ở M2 để người dùng kiểm). */
+export const skippedSections = (s: Source): string[] => splitSkipped(s.blocks).skipped;
 
 /** Đọc một tài liệu yêu cầu thành các khối có vị trí. Không ném lỗi: tài liệu không đọc được thì có `problem`. */
 export async function toSource(name: string, buf: Buffer): Promise<Source> {
@@ -238,23 +346,26 @@ export function chunkSources(sources: Source[], maxChars = 12_000): SourceChunk[
   for (const s of sources) {
     if (s.problem) continue;
     const head = `Tài liệu: ${s.name}\n`;
+    const heads = tableHeads(s.blocks);
     let cur: SourceBlock[] = [];
-    let size = head.length;
     const flush = () => {
       if (!cur.length) return;
-      chunks.push({ id: '', file: s.name, section: cur[0]!.section, locs: [...new Set(cur.map((b) => b.loc))], text: head + render(cur) });
+      chunks.push({ id: '', file: s.name, section: cur[0]!.section, locs: [...new Set(cur.map((b) => b.loc))], text: head + render(cur, heads) });
       cur = [];
-      size = head.length;
     };
-    for (const b of s.blocks) {
+    for (const b of splitSkipped(s.blocks).kept) {
       const pieces: SourceBlock[] = [];
       const room = maxChars - head.length - mark(b.loc).length - 12;
-      for (let i = 0; i < b.text.length; i += room) pieces.push({ ...b, text: b.text.slice(i, i + room) });
+      if (b.text.length <= room) pieces.push(b);
+      else {
+        // Khối quá dài (cả hàng bảng quá dài) cắt thành đoạn chữ thường, giữ vị trí.
+        const { table: _t, cells: _c, ...plain } = b;
+        for (let i = 0; i < b.text.length; i += room) pieces.push({ ...plain, text: b.text.slice(i, i + room) });
+      }
       for (const piece of pieces) {
-        const len = render([piece]).length + 1;
-        if ((piece.heading === 1 && cur.length) || size + len > maxChars) flush();
+        // Đo bằng chính bản sẽ gửi (bảng có hàng kẻ và có thể lặp hàng tiêu đề), để phần không vượt giới hạn.
+        if ((piece.heading === 1 && cur.length) || (cur.length && head.length + render([...cur, piece], heads).length > maxChars)) flush();
         cur.push(piece);
-        size += len;
       }
     }
     flush();
