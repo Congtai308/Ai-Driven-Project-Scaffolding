@@ -47,7 +47,16 @@ export type ExtractedItem = z.infer<typeof ExtractedItem>;
 export const Extracted = z.object({
   items: z.array(ExtractedItem),
   conflicts: z.array(z.object({ items: z.array(z.string()).min(1), note: Text })).default([]),
-  sources: z.array(z.object({ file: Text, blocks: z.number().int().nonnegative(), parts: z.number().int().nonnegative(), problem: z.string().optional() })),
+  sources: z.array(
+    z.object({
+      file: Text,
+      blocks: z.number().int().nonnegative(),
+      parts: z.number().int().nonnegative(),
+      problem: z.string().optional(),
+      /** Mục không giao AI đọc vì không chứa yêu cầu (thuật ngữ, lịch sử phiên bản…); dự án cũ không có. */
+      skipped: z.array(z.string()).optional(),
+    }),
+  ),
 });
 export type Extracted = z.infer<typeof Extracted>;
 

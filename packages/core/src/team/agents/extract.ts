@@ -1,18 +1,18 @@
 import { ARTIFACT_PATHS, Extracted, ExtractedPart, extractPartPath, type ExtractedItem } from '@aipco/contracts';
 import { llmTask } from '../llm-task';
-import { chunkSources, type Source, type SourceChunk } from '../sources';
+import { chunkSources, skippedSections, type Source, type SourceChunk } from '../sources';
 import { AwaitUserError, type TeamTask } from '../types';
 
 /** Phiên bản prompt Agent Trích xuất (đổi prompt thì tăng). */
-export const EXTRACT_PROMPT = 'extract.v1';
+export const EXTRACT_PROMPT = 'extract.v2';
 /** Ký tự tối đa mỗi phần tài liệu giao cho một lượt trích (UC-20 2a: tài liệu dài thì chia nhỏ, đọc theo lô). */
 export const EXTRACT_CHUNK_CHARS = 12_000;
 
 const kindOf = (c: SourceChunk) => `extract-${c.id}`;
 const norm = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 const key = (s: string) => norm(s).toLowerCase();
-/** Văn bản của phần, bỏ dấu vị trí và đề mục, để so câu trích nguyên văn. */
-const plain = (c: SourceChunk) => norm(c.text.replace(/⟦[^⟧]*⟧/g, ' ').replace(/^#+ /gm, ''));
+/** Văn bản của phần, bỏ dấu vị trí, đề mục và dấu thoát "\|" trong ô bảng, để so câu trích nguyên văn. */
+const plain = (c: SourceChunk) => norm(c.text.replace(/⟦[^⟧]*⟧/g, ' ').replace(/^#+ /gm, '').replace(/\\\|/g, '|'));
 
 /** Một lượt Agent Trích xuất đọc một phần tài liệu (UC-20 bước 2). Các phần chạy song song. */
 export function extractPartTask(chunk: SourceChunk): TeamTask<ExtractedPart> {
@@ -44,6 +44,7 @@ NHIỆM VỤ: đọc MỘT phần tài liệu yêu cầu (SRS, PRD, user stories
 - loc: đúng MỘT vị trí lấy nguyên văn trong dấu ⟦…⟧ của dòng chứa yêu cầu (ví dụ "đoạn 12", "trang 3, dòng 4"); chỉ dùng vị trí có trong viTriHopLe.
 - quote: chép NGUYÊN VĂN một câu hoặc cụm từ trong dòng đó (không sửa chữ, không thêm), tối đa 200 ký tự.
 - flags: "ambiguous" khi câu mơ hồ hoặc thiếu số đo; "conflict" khi mâu thuẫn với chỗ khác trong phần này; "missing" khi tài liệu nhắc tới nhưng thiếu chi tiết để làm. note nói rõ vì sao bằng tiếng Việt.
+- Bảng viết dạng bảng Markdown: cột đầu là vị trí của hàng, hàng đầu là tiêu đề cột; đọc mỗi ô theo tiêu đề cột của nó. loc của yêu cầu trong bảng là vị trí của hàng (ví dụ "bảng 2, dòng 5"); quote chép từ một ô, không chép dấu "|".
 - Không suy diễn thêm yêu cầu không có trong tài liệu. Phần chỉ có mục lục, giới thiệu, thuật ngữ thì trả items rỗng.
 - Viết tiếng Việt như tài liệu gốc.`,
   });
@@ -78,7 +79,10 @@ export function mergeExtracted(chunks: SourceChunk[], sources: Source[], parts: 
   return Extracted.parse({
     items,
     conflicts,
-    sources: sources.map((s) => ({ file: s.name, blocks: s.blocks.length, parts: chunks.filter((c) => c.file === s.name).length, ...(s.problem ? { problem: s.problem } : {}) })),
+    sources: sources.map((s) => {
+      const skipped = skippedSections(s);
+      return { file: s.name, blocks: s.blocks.length, parts: chunks.filter((c) => c.file === s.name).length, ...(s.problem ? { problem: s.problem } : {}), ...(skipped.length ? { skipped } : {}) };
+    }),
   });
 }
 
