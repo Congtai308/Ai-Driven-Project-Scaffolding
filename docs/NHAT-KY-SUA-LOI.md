@@ -257,3 +257,87 @@ tiếp), bận ngoài Docker (dừng).
 
 **Cùng kiểu, cần để ý.** Lỗi do máy (cổng, Docker, ổ đĩa, mạng) phải dừng báo người dùng, không đưa cho Agent sửa: Agent sẽ
 "sửa" bằng cách đổi cấu hình, rồi lỗi lan sang thiết kế. Phiếu gửi Thiết kế chỉ nên mở khi file thật sự sinh từ thiết kế.
+
+## L-13 · Build xong 9/9 phần nhưng danh sách dự án báo "Tạm dừng ở bước 4" (16/12/2026)
+
+**Triệu chứng.** Đề WEB Tin Tức: trang dự án hiện Xong, Build G4 đạt, 39/39 task; thẻ "Đang nghỉ" và danh sách dự án lại
+ghi "Tạm dừng (bạn tạm dừng)", "Tạm dừng ở bước 4", vạch thứ tư màu vàng, nút "Chạy tiếp" vẫn hiện.
+
+**Nguyên nhân gốc.** Người dùng bấm Tạm dừng khi phần cuối (`build-integration`) đang chạy. Agent tổng không giao việc
+mới nhưng để việc đang chạy làm xong; việc đó qua G4 và commit, bước build thành `done`. Hết vòng lặp, Agent tổng chỉ
+xem cờ tạm dừng (`stop = 'user'`) mà không xem còn việc nào chưa xong, nên trả `paused` và ghi `run.json` là
+`paused/user`. Danh sách dự án đọc trạng thái từ lần chạy cuối, nên báo tạm dừng dù không còn gì để chạy tiếp.
+
+**Cách sửa.** `engine.ts`: trước khi trả `paused`, nếu mọi việc trong phạm vi lần chạy đã `done` thì bỏ lý do dừng,
+lần chạy là `done` (áp cho cả tạm dừng của người dùng lẫn chạm ngân sách đúng lúc việc cuối xong).
+
+**Test.** `engine.test.ts`: "bấm Tạm dừng khi việc cuối đang chạy, việc đó vẫn xong: lần chạy là done". Test cũ
+"control.paused giữa chừng → paused user" vẫn giữ (còn việc chưa chạy thì vẫn là tạm dừng).
+
+**Cùng kiểu, cần để ý.** Trạng thái hiển thị phải suy từ việc còn lại, không chỉ từ cờ điều khiển. Dữ liệu đã ghi sai
+trước bản sửa được sửa tự động khi mở danh sách dự án hoặc dashboard (`projects/repair.ts`): `modules/_integration/module.json`
+do chính lần chạy đó ghi và G4 đạt thì lần chạy thành `done`, bước build thành `done` (chỉ khi đó là lần chạy cuối,
+không có `run.lock`). Test: `repair.test.ts`, `registry.test.ts`.
+
+## L-14 · Nâng cấp cách đọc tài liệu (S2-68) làm dự án cũ trích xuất lại và cả đội chạy lại (17/12/2026)
+
+**Triệu chứng (bắt được khi rà lại sau S2-68, chưa xảy ra với người dùng).** Dự án nhập "Từ tài liệu yêu cầu" đã qua M2,
+đã dựng khung (vd. WEB Tin Tức). Sau khi cài bản có S2-68, bấm "Chạy tiếp" thì Agent Trích xuất chạy lại bằng AI.
+
+**Nguyên nhân gốc.** Mỗi lượt trích một phần khai `userInput` là văn bản của phần đó, và có phiên bản prompt. S2-68 đổi
+văn bản (bảng Markdown, đề mục PDF, bỏ mục thuật ngữ) và tăng `extract.v2`, nên checkpoint không khớp: AI trích lại, kết
+quả khác (AI không tất định) nên mã băm `extracted` đổi, Spec, Nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc, Thiết kế chạy
+lại, câu trả lời đã chốt ở M2 và điểm duyệt mất hiệu lực, khung phải dựng lại.
+
+**Cách sửa.** Extension xem kết quả trích xuất lần trước còn dùng được không (`keptExtraction` trong
+`runner/team-input.ts`): đúng danh sách file tài liệu hiện tại và không file nào sửa sau `meta.producedAt`. Còn dùng được
+thì `extractTasks(docs, keep)` chỉ có một việc bằng code trả lại đúng kết quả cũ, cùng mã băm nên các bước sau được bỏ
+qua. File kết quả hỏng thì trích lại, không làm hỏng lần chạy. Người dùng sửa hoặc thêm tài liệu thì vẫn trích lại.
+
+**Test.** `team-input.test.ts`: giữ khi tài liệu không đổi; trích lại khi sửa tài liệu, thêm file, file kết quả hỏng.
+`extract.test.ts`: có kết quả cũ thì chỉ một việc, không có lượt AI.
+
+**Cùng kiểu, cần để ý.** Sửa Agent phía trước (prompt, cách chuẩn bị đầu vào) là đổi mã băm của mọi bước phía sau. Trước
+khi đổi `userInput` hay tăng phiên bản prompt của một Agent, hỏi: dự án đã qua bước này bấm "Chạy tiếp" thì có bị làm lại
+cả đội không? Nếu có, giữ kết quả cũ khi dữ liệu người dùng không đổi (như ở đây) hoặc theo kiểu `legacy` của L-01.
+
+## L-15 · Tăng phiên bản prompt làm mọi dự án cũ chạy lại Agent đó và cả đội phía sau (17/12/2026)
+
+**Triệu chứng (bắt được khi rà, trước khi xảy ra).** Muốn sửa prompt Spec để phòng lỗ hổng (L-16) thì phải tăng
+`spec-requirements.v3` lên v4 (R-LLM-2). Checkpoint so cả `@version`, nên mọi dự án đã qua phân tích bấm "Chạy tiếp" sẽ
+gọi AI viết lại requirements, kéo Nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc, Thiết kế, khung chạy lại như L-14.
+
+**Nguyên nhân gốc.** "Đổi cách làm thì kết quả cũ không dùng được" đúng cho việc chưa ai dùng, sai cho kết quả mà người
+dùng đã duyệt và các bước sau đã xây lên.
+
+**Cách sửa.** `engine.ts`: khi chỉ `@version` khác (mọi đầu vào khác giữ nguyên, dữ liệu không bị sửa tay, không có phiếu
+mở) và đã có việc phía sau ghi kết quả dựa trên đúng mã băm này (`consumed`), giữ kết quả cũ. Chưa việc nào dùng (ví dụ
+dừng ngay sau việc đó) thì làm lại theo prompt mới. Cache LLM vẫn theo phiên bản prompt nên không trả kết quả cũ cho đầu
+vào mới.
+
+**Test.** `engine.test.ts`: giữ khi đã được dùng; làm lại khi chưa được dùng; test cũ "đổi version thì chạy lại" vẫn đạt.
+
+**Cùng kiểu, cần để ý.** Muốn dự án cũ thật sự dùng prompt mới (sửa lỗi nặng của prompt) thì phải có thao tác người dùng
+chủ động chạy lại bước đó, không dựa vào tăng phiên bản.
+
+## L-16 · Phản biện tìm 9 lỗ hổng, vòng 2 đọc lại cả đặc tả chỉ để ghi lại (17/12/2026)
+
+**Triệu chứng.** Đề WEB Tin Tức (66 requirement, Haiku qua gói Claude): Phản biện gọi 10 lượt (2 vòng × 5 lô, khoảng
+55 nghìn token mỗi lượt), Tiêu chí sinh lại cả bộ kịch bản 3 lần (khoảng 180 nghìn token mỗi lần); M3 vẫn hiện 9 lỗ hổng
+và 7 chỗ code chấm.
+
+**Nguyên nhân gốc.** (1) Vòng 2 Phản biện (sau khi sửa theo phiếu) đọc lại mọi lô dù chỉ lô có lỗi nặng được sửa, và vòng
+2 không mở phiếu nên chỉ để ghi lại. (2) 5/9 lỗ hổng cùng một kiểu: thao tác trên bản ghi có sẵn thiếu lỗi "không tồn
+tại / sai trạng thái" (R50, R61, R62, R64, R65); prompt Spec không đòi, còn tự bảo "chọn mặc định hợp lý" (từ G1 chấm mơ
+hồ). (3) Tiêu chí không được xem tên trường của entity nên tự đặt (`thoi_diem_xuất_ban`).
+
+**Cách sửa.** `critic.ts`: vòng duyệt lại chỉ gọi AI cho lô từng có lỗi nặng, lô khác giữ kết quả vòng đầu (trong cùng lần
+chạy). `analysis.ts`: Spec nhận danh sách từ G1 chấm mơ hồ (`agents/vague.ts`, dùng chung với Phản biện) và quy tắc lỗi
+trạng thái, thao tác hàng loạt, dữ liệu hệ thống tự đặt (`spec-requirements.v4`); Tiêu chí nhận tên trường và vòng đời
+(`acceptance.v4`); `fixFieldTypos` sửa bằng code tên trường gõ có dấu. Dự án cũ không chạy lại nhờ L-15.
+
+**Test.** `critic.test.ts` (vòng 2 chỉ gọi lô có lỗi nặng), `analysis.test.ts` (prompt Spec, dữ liệu Tiêu chí, sửa tên
+trường). Chưa chạy AI thật để đo số lỗ hổng sau sửa.
+
+**Cùng kiểu, cần để ý.** Lỗi Phản biện bắt lặp lại theo kiểu thì đưa thành quy tắc cho Agent viết ra (phòng từ gốc) hoặc
+kiểm bằng code; đừng để AI tìm rồi sửa vòng vòng.

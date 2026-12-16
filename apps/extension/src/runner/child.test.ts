@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MODEL_PRESETS, type RunnerMessage } from '@aipco/contracts';
@@ -186,6 +186,16 @@ describe('startRun: bước build (pha 2)', () => {
     const project = JSON.parse(await readFile(join(dir, '.aipso', 'project.json'), 'utf8'));
     expect(project.steps.build).toBe('done');
     expect(sent.at(-1)).toEqual({ type: 'done', status: 'done' });
+  });
+
+  it('token của Build (Claude Code báo qua ctx.usage) được cộng vào run.json', async () => {
+    await mkdir(join(dir, '.aipso', 'input'), { recursive: true });
+    await writeFile(join(dir, '.aipso', 'input', 'build.json'), JSON.stringify({ mode: 'sequential', workers: 1, requestedAt: '2026-12-06T00:00:00.000Z' }));
+    const build: TeamTask = { ...buildStub([]), run: async (ctx) => { ctx.usage?.(67598, 23434); return { v: 2 }; } } as TeamTask;
+    await startRun(cmd(), { send: () => undefined, control: { paused: false }, tasks: [scaffoldStub()], buildTasks: () => [build] });
+    const runs = await readdir(join(dir, '.aipso', 'runs'));
+    const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runs.at(-1)!, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ status: 'done', tokensIn: 67598, tokensOut: 23434 });
   });
 
   it('không yêu cầu build: chỉ một pha, dừng ở khung', async () => {

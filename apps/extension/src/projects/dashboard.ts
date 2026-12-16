@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, ProjectFile, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { costOf, readCalls } from '../usage/usage.js';
+import { repairFinishedRuns } from './repair.js';
 
 export type DashboardProject = { id: string; name: string; dir: string };
 
@@ -50,6 +51,8 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
 
   for (const p of pick) {
     const store = new AipsoStore(p.dir);
+    // Dữ liệu ghi sai trước L-13 (build xong mà ghi tạm dừng): sửa trước khi đọc.
+    await repairFinishedRuns(store).catch(() => undefined);
     const pf = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
     const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null };
     let last: RunFile | null = null;

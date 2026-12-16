@@ -22,6 +22,7 @@ import { AMBIGUOUS } from '../../validate';
 import { askStructured, llmTask } from '../llm-task';
 import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
+import { VAGUE_WORDS } from './vague';
 import { AwaitUserError, type TeamTask } from '../types';
 
 /** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
@@ -30,6 +31,11 @@ export interface TeamInput {
   topic: TopicFile;
   /** Tài liệu yêu cầu đã chuyển sang văn bản có vị trí (Word, PDF, Markdown); không đọc được thì có `problem`. */
   docs: Source[];
+  /**
+   * Kết quả trích xuất lần trước, còn dùng được vì tài liệu không sửa sau đó (extension quyết định). Có thì không trích
+   * lại: nâng cấp cách đọc tài liệu hay prompt Trích xuất không làm Spec, Thiết kế, Dựng khung chạy lại (L-14).
+   */
+  keepExtracted?: Extracted | null;
   /** Bộ chức năng người dùng sửa ở M2. */
   features: FeatureList | null;
   answers: Answers | null;
@@ -55,12 +61,12 @@ export const ANALYSIS_PROMPTS = {
   propose: 'spec-propose.v5',
   clarify: 'spec-clarify.v2',
   coverage: 'spec-coverage.v1',
-  spec: 'spec-requirements.v3',
+  spec: 'spec-requirements.v4',
   domain: 'domain.v3',
-  accept: 'acceptance.v3',
+  accept: 'acceptance.v4',
   /** Biến thể khi dự án có bộ tri thức đầy đủ (M10): thêm KB_RULES; dự án cũ giữ phiên bản cũ, không phải chạy lại. */
   proposeKb: 'spec-propose.v5+kb1',
-  specKb: 'spec-requirements.v3+kb1',
+  specKb: 'spec-requirements.v4+kb1',
 } as const;
 
 /** Bộ tri thức (M10): chức năng bắt buộc, vai trò, yêu cầu phi chức năng mặc định là nền để không bỏ sót. */
@@ -312,6 +318,16 @@ ${DOC_RULES}`,
   };
 }
 
+/**
+ * Quy tắc phòng lỗ hổng ngay khi viết (L-16): các lỗi Phản biện hay bắt nhất ở chạy thật (thiếu lỗi trạng thái, thao tác
+ * hàng loạt không rõ, từ mơ hồ G1 chấm) được nói trước cho Spec, để bớt một vòng phiếu và một lượt Phản biện.
+ */
+const SPEC_PREVENT = `- KHÔNG dùng các từ (code chấm là mơ hồ): ${VAGUE_WORDS.map((w) => `"${w}"`).join(', ')}. Thay bằng số đo hoặc hành vi cụ thể.
+- Requirement thao tác trên một bản ghi có sẵn (sửa, xóa, duyệt, ẩn, gỡ, hủy, xuất bản, đánh dấu…) PHẢI có trong errors: bản ghi không tồn tại; trạng thái hiện tại không cho phép thao tác (nêu trạng thái được phép). Thông báo nguyên văn.
+- Thao tác hàng loạt nêu số phần tử tối đa và cách xử lý khi có phần tử không hợp lệ (mặc định: từ chối cả lô, thông báo nêu mã phần tử lỗi).
+- Chuyển trạng thái nêu trong flow phải giống nhau ở mọi requirement nói về cùng đối tượng: requirement nào cho chuyển (ví dụ gỡ bài về Nháp) thì requirement mô tả vòng đời của đối tượng đó cũng có chuyển này.
+- Dữ liệu hệ thống tự đặt (người tạo là người đang đăng nhập, thời điểm, trạng thái khởi tạo) thì ghi rõ là hệ thống đặt, không nhận từ người dùng, không viết lỗi kiểm tra giá trị người dùng gửi lên.`;
+
 /** Spec Agent, lượt 2: requirements và yêu cầu phi chức năng (FR-03, FR-48). */
 export function specTask(input: TeamInput): TeamTask<SpecDoc> {
   return llmTask({
@@ -339,7 +355,8 @@ NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu
 - story: "Là <vai trò>, tôi muốn <việc> để <lợi ích>".
 - preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
 - fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
-- Chỗ mơ hồ tự chọn mặc định hợp lý và ghi vào constraints dạng "Mặc định: …".
+- Chỗ mơ hồ tự chọn mặc định nhỏ nhất làm được và ghi vào constraints dạng "Mặc định: …".
+${SPEC_PREVENT}
 - nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
 - Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
 
@@ -384,7 +401,7 @@ ${DOC_RULES}`,
 
 /** Agent Tiêu chí chấp nhận (FR-50). */
 export function acceptTask(): TeamTask<Acceptance> {
-  return llmTask({
+  const t = llmTask({
     id: 'accept',
     agent: 'accept',
     step: 'analyze',
@@ -393,7 +410,10 @@ export function acceptTask(): TeamTask<Acceptance> {
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.accept,
     maxTokens: 48_000,
-    pick: (i) => ({ requirements: (i.spec as SpecDoc).requirements, vaiTro: (i.domain as DomainModel).roles, quyTac: (i.domain as DomainModel).rules }),
+    pick: (i) => {
+      const d = i.domain as DomainModel;
+      return { requirements: (i.spec as SpecDoc).requirements, vaiTro: d.roles, quyTac: d.rules, truong: d.entities.map((e) => ({ entity: e.code, fields: e.fields.map((f) => f.name) })), vongDoi: d.states };
+    },
     system: `${COMMON}
 
 VAI TRÒ: Agent Tiêu chí chấp nhận.
@@ -401,7 +421,28 @@ NHIỆM VỤ: viết kịch bản Given/When/Then đủ trường hợp.
 - MỖI requirement có ít nhất: 1 kịch bản happy (luồng thuận), 1 kịch bản error cho mỗi lỗi trong errors (Then chứa đúng thông báo nguyên văn), 1 kịch bản edge (giá trị biên theo constraints).
 - id dạng AC-R01-1, AC-R01-2…; given/when/then cụ thể, có dữ liệu mẫu (email, số lượng, giá).
 - Dữ liệu mẫu (mã, số điện thoại, giờ, số tiền) đúng định dạng ghi trong constraints của requirement và rule của entity; không tự đặt định dạng khác.
-- Không viết kịch bản cho hành vi requirement không có.
+- Không viết kịch bản cho hành vi requirement không có. Mỗi kịch bản chỉ kiểm requirement của nó; When là MỘT thao tác.
+- Nhắc tới trường dữ liệu thì chép đúng tên trường trong "truong" hoặc trong requirement (không thêm dấu, không đổi cách viết).
+- Chuyển trạng thái trong kịch bản phải có trong "vongDoi"; kịch bản lỗi "sai trạng thái" dùng trạng thái không có chuyển đó.
 - flows: mỗi vai trò một luồng màn hình dạng khung chữ (trang → thao tác → trang).`,
   });
+  // Sửa bằng code tên trường AI gõ có dấu (thoi_diem_xuất_ban): không tốn lượt AI, không để Phản biện bắt (L-16).
+  return { ...t, run: async (ctx) => fixFieldTypos(await t.run(ctx), ctx.inputs.spec as SpecDoc, ctx.inputs.domain as DomainModel) };
+}
+
+const deaccent = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+const FIELD_TOKEN = /[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)+/gu;
+
+/**
+ * Tên trường dạng snake_case trong kịch bản mà AI gõ có dấu (thoi_diem_xuất_ban): đổi về bản không dấu khi bản đó đúng là
+ * tên đã dùng trong requirement hoặc entity. Chữ khác giữ nguyên. Tất định.
+ */
+export function fixFieldTypos(acc: Acceptance, spec: SpecDoc, domain: DomainModel): Acceptance {
+  const known = new Set<string>([...JSON.stringify(spec.requirements).matchAll(FIELD_TOKEN)].map((m) => m[0]));
+  for (const e of domain.entities) for (const f of e.fields) known.add(f.name);
+  const fix = (text: string) => text.replace(FIELD_TOKEN, (tok) => {
+    const plain = deaccent(tok);
+    return plain !== tok && known.has(plain) ? plain : tok;
+  });
+  return { ...acc, scenarios: acc.scenarios.map((x) => ({ ...x, given: fix(x.given), when: fix(x.when), then: fix(x.then) })) };
 }

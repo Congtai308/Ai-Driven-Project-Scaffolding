@@ -1,19 +1,20 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, artifactOf, BuildRequest, buildPartPath, RunOptions, ScaffoldReport, STORE_PATHS } from '@aipco/contracts';
+import { ARTIFACT_PATHS, artifactOf, BuildRequest, buildPartPath, defaultBuildMode, RunOptions, ScaffoldReport, STORE_PATHS } from '@aipco/contracts';
 import { buildPlan } from '@aipco/core/team';
 import type { AipsoStore } from '../store/aipso-store.js';
 
 /**
  * Yêu cầu build (UC-19): input/build.json (bấm "Build đủ chức năng" ở M4) hoặc "Xong khung thì build luôn" ở M1
- * (lần lượt, số worker của M1; ghi build.json để các lần chạy sau nhất quán). null = chỉ dựng khung.
+ * (từ 4 module thì song song, ít hơn thì lần lượt; số worker của M1; ghi build.json để các lần chạy sau nhất quán). null = chỉ dựng khung.
  */
 export async function loadBuildRequest(store: AipsoStore, now: () => Date): Promise<BuildRequest | null> {
   const saved = await store.readJson(STORE_PATHS.buildRequest, BuildRequest).catch(() => null);
   if (saved) return saved;
   const run = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
   if (!run?.buildAfterScaffold) return null;
-  const req: BuildRequest = { mode: 'sequential', workers: run.workers, requestedAt: now().toISOString(), rescaffoldOk: false };
+  const sc = await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport)).catch(() => null);
+  const req: BuildRequest = { mode: defaultBuildMode(sc?.data.counts.modules ?? 0), workers: run.workers, requestedAt: now().toISOString(), rescaffoldOk: false };
   await store.writeJson(STORE_PATHS.buildRequest, req);
   return req;
 }

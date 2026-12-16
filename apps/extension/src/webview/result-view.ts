@@ -1,5 +1,5 @@
 // Màn M4 (Kết quả, UC-08) và khối duyệt thiết kế trên M3. Chỉ import kiểu để webview không phải gộp zod.
-import type { ProjectSummary, ProjectView } from '@aipco/contracts';
+import { defaultBuildMode, type ProjectSummary, type ProjectView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
@@ -276,7 +276,7 @@ export function renderBuild(v: ProjectView): string {
     return box('Build đủ chức năng', 'rocket', `<p><span class="chip ok">Đã build xong</span> ${b.parts.length} phần đạt G4.</p>
 <p class="small muted">Đổi đề hoặc thiết kế thì dựng lại khung ở mục "Build từng phần" rồi build lại.</p>`, { cls: 'build-card2', right: avatar('build', 24) });
   }
-  const mode = b.request?.mode ?? 'sequential';
+  const mode = b.request?.mode ?? defaultBuildMode(v.scaffold?.counts.modules ?? 0);
   const radio = (value: string, label: string, hint: string) =>
     `<label class="opt"><input type="radio" name="buildMode" value="${value}"${mode === value ? ' checked' : ''}><span><b>${label}</b><span class="muted small">${hint}</span></span></label>`;
   return box('Build đủ chức năng', 'rocket', `<fieldset class="build-mode"><legend>Cách build</legend>${radio('sequential', 'Lần lượt', 'Một module mỗi lúc trên nhánh chính')}${radio('parallel', `Song song (${b.workers} worker)`, 'Mỗi module một git worktree, ghép lần lượt')}</fieldset>

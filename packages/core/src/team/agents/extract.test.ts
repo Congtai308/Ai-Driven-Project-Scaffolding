@@ -70,6 +70,18 @@ describe('Agent Trích xuất (UC-20, FR-44, FR-61)', () => {
     expect(r.sources).toEqual([{ file: 'SRS.md', blocks: 4, parts: 1, skipped: ['Thuật ngữ'] }]);
   });
 
+  it('đã trích xong và tài liệu không đổi: giữ kết quả cũ, không gọi AI, không làm lại các bước sau khi nâng cấp AIPSO', async () => {
+    const a = await md('SRS.md', '# Đặt món\nKhách đặt món tại bàn.');
+    const keep = Extracted.parse({
+      items: [{ ...item({}), id: 'X01', source: { file: 'SRS.md', section: 'Đặt món', loc: 'dòng 2' } }].map(({ loc: _l, ...x }) => x),
+      conflicts: [],
+      sources: [{ file: 'SRS.md', blocks: 2, parts: 1 }],
+    });
+    const tasks = extractTasks([a], keep);
+    expect(tasks.map((t) => [t.id, t.inputs])).toEqual([['extract', []]]);
+    expect(await tasks[0]!.run({ inputs: {}, feedback: [] } as unknown as AgentContext)).toEqual(keep);
+  });
+
   it('không tài liệu nào đọc được: chờ người dùng ở M1 với lời nhắn đưa bản có chữ (1a)', async () => {
     const scan: Source = { name: 'scan.pdf', blocks: [], text: '', problem: 'scan.pdf: PDF không có lớp chữ (ảnh chụp hoặc bản quét). Đưa bản PDF xuất từ Word, hoặc file .docx.' };
     const tasks = extractTasks([scan]);
