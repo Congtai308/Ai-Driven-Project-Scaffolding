@@ -11,7 +11,7 @@ import { runG4 } from '../runtime/g4';
 import { gitAt } from '../runtime/git';
 import type { Shell } from '../runtime/shell';
 import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/worktree';
-import { AwaitUserError, EnvBlockedError, type AgentContext, type TeamTask } from '../types';
+import { EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -126,7 +126,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     inputs: ['g3'],
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
-      if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new AwaitUserError('M4', 'Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
+      if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
       // Máy chưa sẵn sàng (ổ đĩa, RAM, Docker): lý do "env", không phải chờ duyệt (L-15, L-16).
       const disk = await sys.freeDiskGb(khung);
       if (disk < MIN_DISK_GB) throw new EnvBlockedError(`Ổ chứa dự án (${khung.slice(0, 3)}) còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);

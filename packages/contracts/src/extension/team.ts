@@ -60,8 +60,8 @@ export type Ticket = z.infer<typeof Ticket>;
  * ai: lỗi AI không sửa được bằng làm lại (chưa đăng nhập, sai key, model không dùng được).
  * review: chờ người dùng xác nhận hoặc duyệt (M2 chức năng và câu hỏi, điểm duyệt thiết kế, FR-42).
  */
-/** env: máy chưa sẵn sàng (cổng bận, Docker tắt) – khác review (chờ người dùng duyệt). */
-export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env']);
+/** env: máy chưa sẵn sàng (cổng bận, Docker tắt); fix: Agent chưa làm xong sau các vòng sửa, cần bạn xem lỗi – khác review (chờ duyệt). */
+export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env', 'fix']);
 export type PauseReason = z.infer<typeof PauseReason>;
 
 export const TeamRunStatus = z.enum(['done', 'paused', 'failed']);
@@ -244,6 +244,10 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'run.end':
       next.status = e.status;
+      // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-17).
+      if (e.status !== 'done') {
+        for (const [id, t] of Object.entries(next.tasks)) if (t.state === 'running' || t.state === 'retrying') next.tasks[id] = { ...t, state: 'waiting' };
+      }
       break;
     default:
       break;

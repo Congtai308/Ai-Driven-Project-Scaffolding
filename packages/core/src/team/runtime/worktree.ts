@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFi
 import { dirname, join } from 'node:path';
 import type { BuildPartResult, BuildProgress, G4Report } from '@aipco/contracts';
 import type { BuildPart } from '../../assemble/modules';
-import { AiUnavailableError, AwaitUserError, RateLimitError } from '../types';
+import { AiUnavailableError, NeedsFixError, RateLimitError } from '../types';
 import { BUILD_FIX_ROUNDS, runBuildSession, type BuildSessionInput, type ProgressStore } from './build-session';
 import { gitAt, type Git } from './git';
 import { appendDecisions, orchestratorOnly, tickTasks } from './zones';
@@ -221,7 +221,7 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
       i.note('G4 sau ghép');
       const g4 = await d.mainG4(i.signal);
       if (!g4.passed) {
-        if (!pre) throw new AwaitUserError('M3', `Module ${id} đã ghép nhưng G4 trên nhánh chính trượt và không hoàn tác tự động được (đã có commit sau lần ghép). Xem log rồi bấm Chạy tiếp.`);
+        if (!pre) throw new NeedsFixError(`Module ${id} đã ghép nhưng G4 trên nhánh chính trượt và không hoàn tác tự động được (đã có commit sau lần ghép). Xem log rồi bấm Chạy tiếp.`);
         await d.mainGit.resetHard(pre);
         return { kind: 'g4', g4 };
       }
@@ -258,7 +258,7 @@ export async function runModuleParallel(i: ParallelInput, d: ParallelDeps): Prom
       };
     }
     merges++;
-    if (merges > maxMerges) throw new AwaitUserError('M3', `Module ${id} chưa ghép được vào nhánh chính sau ${merges - 1} vòng sửa (worktree ${wt} còn giữ). Xem log rồi bấm Chạy tiếp.`);
+    if (merges > maxMerges) throw new NeedsFixError(`Module ${id} chưa ghép được vào nhánh chính sau ${merges - 1} vòng sửa (worktree ${wt} còn giữ). Xem log rồi bấm Chạy tiếp.`);
     if (out.kind === 'conflict') {
       // Nhánh chính đã được ghép vào worktree trong hàng ghép; diff của worker tính từ HEAD nhánh chính đó.
       await i.progress.update({ base: out.mainHead });

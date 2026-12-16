@@ -42,6 +42,7 @@ const PAUSE: Record<string, string> = {
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
   review: 'Chờ bạn xác nhận',
   env: 'Máy chưa sẵn sàng, sửa xong bấm Chạy tiếp',
+  fix: 'Cần bạn xem lỗi',
 };
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -312,7 +313,7 @@ function buildEta(s: TeamSnapshot): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-const PAUSE_SHORT: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', tickets: 'Chờ bạn quyết phiếu', ai: 'AI chưa dùng được', review: 'Chờ bạn duyệt', env: 'Máy chưa sẵn sàng' };
+const PAUSE_SHORT: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', tickets: 'Chờ bạn quyết phiếu', ai: 'AI chưa dùng được', review: 'Chờ bạn duyệt', env: 'Máy chưa sẵn sàng', fix: 'Cần bạn xem lỗi' };
 /** Dock dưới: việc chờ bạn, thời gian còn lại (chỉ khi tính được), đồ thị token, kết quả. */
 function dock(s: TeamSnapshot, series: number[]): string {
   const ask = s.status === 'paused' && s.pauseReason

@@ -344,3 +344,25 @@ ném `EnvBlockedError` (lý do "Máy chưa sẵn sàng"), câu báo nêu ổ đa
 
 **Cùng kiểu, cần để ý.** Đừng dùng `process.cwd()` để nói về dự án: bộ chạy chạy từ thư mục của editor. Luôn đo, đọc, ghi
 theo đường dẫn dự án hoặc khung.
+
+## L-17 · Build dừng "T02 chưa xong sau 2 vòng" dù T02 đã xong; M3 báo "Chờ bạn duyệt" mà không có gì để duyệt (16/12/2026)
+
+**Triệu chứng.** Build đề tin tức: Nền tảng dừng với "T02 chưa xong sau 2 vòng", M3 vẫn hiện thẻ "Nền tảng" đang chạy (đồng hồ
+tăng mãi) trong khi tiêu đề ghi "Tạm dừng"; thanh bên, màn Dự án ghi "Chờ bạn duyệt kiến trúc", dock "Chờ bạn duyệt · Mở".
+
+**Nguyên nhân gốc.** (1) Phiên Claude Code của T02 làm xong (seed, reseed, migration, lệnh kiểm đều đạt), báo `done: true`
+nhưng kèm đề nghị sửa `backend/prisma/schema.prisma` (thêm `@@unique` theo DATABASE.md). File này cấm sửa; build-session
+coi đề nghị bị từ chối là "chưa đạt" (đưa vào `extra`), nên hỏi lại 2 vòng rồi dừng. (2) Dừng vì chưa xong sau các vòng
+sửa (task build, G3, G4, ghép module) dùng `AwaitUserError('M3')`, tức lý do "review" như chờ duyệt kiến trúc. (3) Khi lần
+chạy dừng, việc đang làm không có sự kiện kết thúc nên M3 giữ trạng thái "đang làm".
+
+**Cách sửa.** Đề nghị sửa file cấm bị từ chối: ghi vào giả định ("Đề nghị sửa … | AIPSO không sửa (file cấm) | lý do"),
+không chặn task. Lý do tạm dừng mới `fix` (Cần bạn xem lỗi) và `NeedsFixError` cho các chỗ dừng vì chưa xong sau vòng sửa
+(`build-session.ts`, `g3.ts`, `worktree.ts`, `build-agent.ts`). `reduceTeam`: sự kiện `run.end` không phải `done` thì việc
+đang làm, đang làm lại chuyển thành "chờ".
+
+**Test.** `build-session.test.ts` (đề nghị sửa schema.prisma không chặn, sang T02→T03, có giả định), `team.test.ts` (tạm dừng thì
+việc dở thành chờ), `g3.test.ts`, `build-session.test.ts` (hết vòng là NeedsFixError).
+
+**Cùng kiểu, cần để ý.** Đề nghị của Agent (needShared) là thông tin, không phải lỗi: chỉ vi phạm thật (sửa file ngoài vùng)
+mới chặn. Lỗ hổng gốc vẫn còn: schema.prisma thiếu `@@unique` mà DATABASE.md ghi – cần sửa ở Scaffold/thiết kế cho khớp.

@@ -30,13 +30,13 @@ const REVIEW: Record<string, [string, string]> = {
   M3: ['Chờ bạn duyệt kiến trúc', 'Duyệt kiến trúc'],
   M11: ['Chờ bạn duyệt giao diện', 'Duyệt giao diện'],
 };
-const PAUSED: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu', env: 'Máy chưa sẵn sàng' };
+const PAUSED: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu', env: 'Máy chưa sẵn sàng', fix: 'Cần bạn xem lỗi' };
 
 function groupOf(p: ProjectSummary): Group {
   if (p.status === 'missing') return 'missing';
   if (p.status === 'running') return 'running';
   if (p.status === 'done') return 'done';
-  if (p.status === 'new' || (p.status === 'paused' && (p.pauseReason === 'review' || p.pauseReason === 'tickets'))) return 'waiting';
+  if (p.status === 'new' || (p.status === 'paused' && (p.pauseReason === 'review' || p.pauseReason === 'tickets' || p.pauseReason === 'fix'))) return 'waiting';
   return 'paused';
 }
 
@@ -55,7 +55,7 @@ export function statusChip(p: ProjectSummary): [Tone, string] {
     return ['warn', st ? `Đang chạy · ${STEP_SHORT[st]}` : 'Đang chạy'];
   }
   if (p.status === 'new') return ['blue', 'Chưa chạy'];
-  if (g === 'waiting') return ['blue', p.pauseReason === 'review' ? (REVIEW[p.pauseScreen ?? '']?.[0] ?? 'Chờ bạn xác nhận') : PAUSED.tickets!];
+  if (g === 'waiting') return ['blue', p.pauseReason === 'review' ? (REVIEW[p.pauseScreen ?? '']?.[0] ?? 'Chờ bạn xác nhận') : (PAUSED[p.pauseReason ?? ''] ?? PAUSED.tickets!)];
   if (p.status === 'failed') return ['neg', `Lỗi ở bước ${stepNo(p)}`];
   return ['neg', `Tạm dừng ở bước ${stepNo(p)}`];
 }
