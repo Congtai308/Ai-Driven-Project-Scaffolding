@@ -72,6 +72,10 @@ function moneyTile(v: DashboardView): string {
 <div class="limrow8">${lim}</div></div>`;
 }
 
+/** Mở dự án: đang dở (chưa xong khung, tạm dừng, lỗi, đang chạy) thì vào thẳng Đội Agent (M3), xong rồi thì Tổng quan (M4). */
+const openAct = (p: DashboardView['perProject'][number]) =>
+  p.steps.scaffold === 'done' && p.lastStatus !== 'paused' && p.lastStatus !== 'failed' && p.lastStatus !== 'running' ? 'build' : 'review';
+
 /** Ô Đang chạy: dự án đang chạy (4 bước, task) hoặc lần chạy gần nhất. */
 function liveTile(v: DashboardView): string {
   const live = v.perProject.find((p) => p.lastStatus === 'running');
@@ -82,7 +86,7 @@ function liveTile(v: DashboardView): string {
   const p = v.perProject[0];
   const last = v.runs[0];
   return `<div class="tl8 b-live"><span class="lab8">Đang nghỉ</span>${p ? `<div class="who8">${folderMark(p.name, 46)}<span><b class="ell" title="${esc(p.name)}">${esc(p.name)}</b><span class="small muted block">${last ? `${when(last.startedAt)} · ${esc(STATUS[last.status]?.[0] ?? last.status)}${last.pauseReason ? ` (${esc(PAUSE[last.pauseReason] ?? last.pauseReason)})` : ''}` : 'Chưa chạy'}</span></span></div>${seg4(p)}` : ''}
-<span class="small muted">Không có lần chạy nào.</span><button type="button" class="cta" ${p ? `data-project="${esc(p.id)}" data-act="build"` : 'data-screen="M1"'}>${p ? 'Mở dự án' : `${icon('plus')}Dự án mới`}</button></div>`;
+${last ? '' : '<span class="small muted">Chưa chạy lần nào.</span>'}<button type="button" class="cta" ${p ? `data-project="${esc(p.id)}" data-act="${openAct(p)}"` : 'data-screen="M1"'}>${p ? 'Mở dự án' : `${icon('plus')}Dự án mới`}</button></div>`;
 }
 
 /** Ô Chất lượng: điểm G1 trung bình, G3 đạt ngay lần đầu, G4; vòng tự sửa và lần dừng chờ bạn. */
@@ -111,7 +115,7 @@ function projectsTile(v: DashboardView): string {
   const rows = v.perProject.map((p) => {
     const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
     const facts = [p.tasksTotal ? `${p.tasksDone}/${p.tasksTotal} task` : '', `${tokensShort(p.tokens)} token`, p.g4Total ? `G4 ${p.g4Passed}/${p.g4Total}` : '', p.runs ? `${p.runs} lần chạy` : '', p.lastRunAt ? when(p.lastRunAt) : ''].filter(Boolean).join(' · ');
-    return `<li><button type="button" class="prow8" data-project="${esc(p.id)}" data-act="${p.lastStatus === 'paused' || p.lastStatus === 'failed' ? 'resume' : 'build'}" title="${esc(`${p.name}: ${label}`)}">${folderMark(p.name, 36)}<span class="ell pname8">${esc(p.name)}</span>${spark(p.spark ?? [])}<span class="chip ${tone}">${label}</span>${seg4(p)}<span class="small muted facts8">${facts}</span></button></li>`;
+    return `<li><button type="button" class="prow8" data-project="${esc(p.id)}" data-act="${openAct(p)}" title="${esc(`${p.name}: ${label}`)}">${folderMark(p.name, 36)}<span class="ell pname8">${esc(p.name)}</span>${spark(p.spark ?? [])}<span class="chip ${tone}">${label}</span>${seg4(p)}<span class="small muted facts8">${facts}</span></button></li>`;
   }).join('');
   return `<div class="tl8 b-projs"><span class="lab8">Dự án · ${v.perProject.length}</span>${rows ? `<ul class="plist8">${rows}</ul>` : '<p class="muted small">Chưa có dự án.</p>'}<button type="button" class="link small" data-screen="M0">Mở quỹ đạo dự án ›</button></div>`;
 }

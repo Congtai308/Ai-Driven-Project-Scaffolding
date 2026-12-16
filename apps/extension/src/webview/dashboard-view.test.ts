@@ -84,6 +84,18 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
     expect(renderDashboard({ ...full, issues: [] })).toContain('Không có việc nào cần bạn.');
   });
 
+  it('mở dự án đang dở vào thẳng Đội Agent (M3), dự án xong vào Tổng quan (M4); có lần chạy thì không ghi "Chưa chạy lần nào"', () => {
+    const paused = renderDashboard({ ...full, perProject: full.perProject.map((p) => ({ ...p, lastStatus: 'paused' as const })) });
+    expect(paused).not.toMatch(/class="prow8" data-project="[^"]+" data-act="build"/);
+    expect(paused).toMatch(/class="prow8" data-project="[^"]+" data-act="review"/);
+    expect(paused).toMatch(/data-act="review">Mở dự án</);
+    expect(paused).not.toContain('Chưa chạy lần nào');
+    const done = renderDashboard({ ...full, perProject: full.perProject.map((p) => ({ ...p, lastStatus: 'done' as const, steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } })) });
+    expect(done).toMatch(/class="prow8" data-project="[^"]+" data-act="build"/);
+    expect(done).not.toMatch(/class="prow8" data-project="[^"]+" data-act="review"/);
+    expect(done).toMatch(/data-act="build">Mở dự án</);
+  });
+
   it('đang chạy: viền sáng, mở Đội Agent; không chạy: đang nghỉ, mở dự án gần nhất', () => {
     const live = renderDashboard({ ...full, perProject: full.perProject.map((p) => ({ ...p, lastStatus: 'running' as const })) });
     expect(live).toContain('<div class="tl8 b-live on">');

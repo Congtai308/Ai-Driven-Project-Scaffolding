@@ -36,6 +36,14 @@ export class RunnerHost {
     return this.#snapshot;
   }
 
+  /** Hiện lần chạy dựng lại từ đĩa (mở dự án đang dở). Đang có lần chạy thật thì giữ nguyên. */
+  show(s: TeamSnapshot): boolean {
+    if (this.#child) return false;
+    this.#snapshot = s;
+    this.d.post(s);
+    return true;
+  }
+
   start(cmd: Extract<RunnerCommand, { type: 'start' }>): boolean {
     if (this.#child) {
       this.d.notify('Đội Agent đang chạy, chờ xong hoặc tạm dừng trước');

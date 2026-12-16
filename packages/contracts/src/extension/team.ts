@@ -69,7 +69,7 @@ export type TeamRunStatus = z.infer<typeof TeamRunStatus>;
 const base = { seq: z.number().int().min(1), at: IsoDate, runId: z.string().min(1) };
 const ev = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) => z.object({ ...base, kind: z.literal(kind), ...shape });
 
-/** Sự kiện tiến độ của Agent tổng: chỉ dùng để vẽ M3, không ghi ra file. */
+/** Sự kiện tiến độ của Agent tổng: vẽ M3; bộ chạy ghi ra runs/<id>/events.jsonl (trừ task.progress) để mở lại M3 sau khi tải lại cửa sổ. */
 export const TeamEvent = z.discriminatedUnion('kind', [
   ev('run.start', { untilStep: PipelineStep }),
   ev('plan', { order: z.array(z.string()), concurrency: z.number().int().min(1) }),

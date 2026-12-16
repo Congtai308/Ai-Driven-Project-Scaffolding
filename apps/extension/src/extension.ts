@@ -15,6 +15,7 @@ import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
+import { replaySnapshot } from './projects/replay.js';
 import { approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
@@ -656,6 +657,11 @@ export function activate(context: vscode.ExtensionContext): void {
     // Mở màn duyệt của dự án (M0 "Duyệt chức năng", "Duyệt kiến trúc"…): chọn dự án, không chạy đội Agent.
     if (action === 'review') {
       activeDir = entry.dir;
+      // Mở lại dự án đang dở (kể cả sau khi tải lại cửa sổ): M3 hiện đúng lần chạy gần nhất của dự án này.
+      if (!runner.running) {
+        const snap = await replaySnapshot(entry.dir).catch(() => null);
+        if (snap && snap.runId !== runner.snapshot.runId) runner.show(snap);
+      }
       open(sc ?? 'M3');
       await postView();
       return;
