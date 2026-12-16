@@ -327,3 +327,20 @@ chưa xong; các tạm dừng khác hiện lý do và nút Chạy tiếp. Câu b
 
 **Cùng kiểu, cần để ý.** "Chờ người dùng" có nhiều loại (duyệt, sửa máy, quyết phiếu); mỗi loại cần lý do riêng để màn
 hình hiện đúng nút. Đừng dùng chung một loại chỉ vì cùng "dừng chờ".
+
+## L-16 · Build báo "Ổ đĩa còn 1.2 GB" dù ổ chứa dự án còn 40 GB: không build được (16/12/2026)
+
+**Triệu chứng.** Đề tin tức qua G3, bấm "Build đủ chức năng" ở M4 hoặc "Chạy tiếp" ở M3: dừng ngay ở "Kiểm trước khi build"
+với "Chờ bạn xác nhận: Ổ đĩa còn 1.2 GB, cần ít nhất 3 GB để build". Dự án nằm ở `D:\duan\tintuc`, ổ D còn 40 GB; ổ C còn 1,2 GB.
+
+**Nguyên nhân gốc.** `build-agent.ts` đo dung lượng trống bằng `statfsSync(process.cwd())`: thư mục làm việc của bộ chạy
+(tiến trình con của editor, nằm ở ổ C), không phải ổ chứa khung. Lỗi máy lại được báo bằng `AwaitUserError` nên hiện
+"Chờ bạn xác nhận" (cùng kiểu L-15).
+
+**Cách sửa.** Đo ổ của thư mục khung (`sys.freeDiskGb(khung)`). Ổ đĩa, RAM, Docker chưa đạt ở bước kiểm trước khi build
+ném `EnvBlockedError` (lý do "Máy chưa sẵn sàng"), câu báo nêu ổ đang đo.
+
+**Test.** `build-agent.test.ts`: bước kiểm đo đúng thư mục khung; ổ đó dưới 3 GB thì dừng "env", không phải chờ duyệt.
+
+**Cùng kiểu, cần để ý.** Đừng dùng `process.cwd()` để nói về dự án: bộ chạy chạy từ thư mục của editor. Luôn đo, đọc, ghi
+theo đường dẫn dự án hoặc khung.
