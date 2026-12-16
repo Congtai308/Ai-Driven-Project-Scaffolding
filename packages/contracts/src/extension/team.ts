@@ -60,7 +60,8 @@ export type Ticket = z.infer<typeof Ticket>;
  * ai: lỗi AI không sửa được bằng làm lại (chưa đăng nhập, sai key, model không dùng được).
  * review: chờ người dùng xác nhận hoặc duyệt (M2 chức năng và câu hỏi, điểm duyệt thiết kế, FR-42).
  */
-export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review']);
+/** env: máy chưa sẵn sàng (cổng bận, Docker tắt) – khác review (chờ người dùng duyệt). */
+export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env']);
 export type PauseReason = z.infer<typeof PauseReason>;
 
 export const TeamRunStatus = z.enum(['done', 'paused', 'failed']);

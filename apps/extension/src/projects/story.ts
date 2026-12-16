@@ -8,7 +8,7 @@ import { readDashboard } from './dashboard.js';
 export const STORY_MAX = 60;
 /** Lần dừng cần người dùng: duyệt, phiếu còn lại sau 2 vòng, bấm Tạm dừng. */
 const NEEDS_YOU = new Set(['review', 'tickets', 'user']);
-const PAUSE: Record<string, string> = { review: 'chờ bạn duyệt', tickets: 'còn phiếu sau 2 vòng sửa', user: 'bạn bấm Tạm dừng', ai: 'AI chưa sẵn sàng hoặc hết hạn mức', budget: 'chạm ngân sách' };
+const PAUSE: Record<string, string> = { review: 'chờ bạn duyệt', tickets: 'còn phiếu sau 2 vòng sửa', user: 'bạn bấm Tạm dừng', ai: 'AI chưa sẵn sàng hoặc hết hạn mức', budget: 'chạm ngân sách', env: 'máy chưa sẵn sàng' };
 const PART: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
 /** Dòng ví dụ có sẵn trong DECISIONS.md mẫu của stack pack: không phải giả định thật của Agent. */
 const TEMPLATE_EXAMPLE = 'Tài liệu không nói sắp xếp mặc định danh sách sản phẩm';

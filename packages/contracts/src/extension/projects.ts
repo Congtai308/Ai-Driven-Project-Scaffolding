@@ -40,7 +40,7 @@ export const ProjectSummary = z.object({
   /** Dòng phụ dưới tên (M0): quy mô đã biết, vd. "6 module · 18 requirement" hoặc "12 chức năng đã chốt". */
   detail: z.string().nullable().optional(),
   /** Lý do tạm dừng và màn cần mở của lần chạy gần nhất (M0: "Chờ bạn duyệt kiến trúc"…). */
-  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review']).nullable().optional(),
+  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env']).nullable().optional(),
   pauseScreen: z.string().nullable().optional(),
   /** Số liệu tổng của dự án cho M0 (thẻ dự án); dự án mất thư mục thì null. */
   stats: z

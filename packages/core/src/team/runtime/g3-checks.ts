@@ -113,7 +113,7 @@ async function checkEnv(dir: string, shell: Shell, o: G3CheckOptions): Promise<v
   const docker = await shell.run('docker', ['info'], { cwd: dir, timeoutMs: MIN, signal: o.signal });
   checkAborted(o.signal);
   if (docker.code !== 0) throw new G3Blocked('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
-  if (!(await shell.portFree(BACKEND_PORT))) throw new G3Blocked(`Cổng ${BACKEND_PORT} đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.`);
+  if (!(await shell.portFree(BACKEND_PORT))) throw new G3Blocked(`Cổng ${BACKEND_PORT} đang bận, thường do web của một dự án khác đang chạy (tab terminal "AIPSO: website"). Tắt web đó rồi bấm Chạy tiếp.`);
   // Cổng 5432 bận: là DB của chính khung (lần chạy trước) thì db:up tự xử lý; DB của dự án khác hay Postgres cài trên máy
   // thì dừng báo người dùng. Không để Agent sửa khung đổi cổng (lỗi môi trường, không phải lỗi khung; L-12).
   if (!(await shell.portFree(DB_PORT))) {

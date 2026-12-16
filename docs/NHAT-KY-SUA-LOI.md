@@ -305,3 +305,25 @@ cũng sửa; lần chạy đã xong để nguyên. `dashboard-view.test.ts`: nú
 
 **Cùng kiểu, cần để ý.** Trạng thái chỉ nằm trong bộ nhớ extension sẽ mất khi tải lại cửa sổ; nút nào cần "dự án đang
 xem" phải tự tìm lại hoặc hỏi người dùng, không được rơi về mặc định khác (như dự án thử).
+
+## L-15 · Cổng 4000 bận hiện thành "Chờ bạn duyệt": bấm "Duyệt và chạy tiếp" lặp lại mãi (16/12/2026)
+
+**Triệu chứng.** Đề tin tức tới bước Dựng khung: M3 hiện "Chờ bạn duyệt" kèm nút "Duyệt và chạy tiếp"; bấm thì chạy lại
+và 0,5 giây sau lại dừng y như cũ (3 lần chạy liên tiếp lúc 15:18). Không thấy lý do nào trên màn hình.
+
+**Nguyên nhân gốc.** Cổng 4000 đang bị web của dự án khác giữ (Quán Cà Phê Online bật bằng nút "Mở web", tab terminal
+"AIPSO: website"). G3 báo `G3Blocked`, nhưng `g3.ts`/`build-session.ts` đổi nó thành `AwaitUserError('M3')`, tức lý do
+"review" như lúc chờ duyệt thiết kế. M3 thấy "review + M3 + có kiến trúc" nên hiện nút duyệt thiết kế và giấu dòng lý do
+thật (dòng lý do chỉ hiện khi không phải chờ duyệt thiết kế). Duyệt lại không làm cổng trống, nên lặp.
+
+**Cách sửa.** Lý do tạm dừng mới `env` (Máy chưa sẵn sàng) trong `PauseReason`, `RunFile`, `ProjectSummary`; lỗi
+`EnvBlockedError` (`team/types.ts`): Agent tổng dừng với lý do `env` kèm lời nhắn, không tính lần thử, không mở màn duyệt.
+G3 và G4 bị chặn bởi máy (cổng bận, Docker tắt) ném lỗi này. M3 chỉ hiện "Duyệt và chạy tiếp" khi việc `approve-design`
+chưa xong; các tạm dừng khác hiện lý do và nút Chạy tiếp. Câu báo cổng bận nói rõ thường do web của dự án khác (tab
+"AIPSO: website").
+
+**Test.** `engine.test.ts` (env: tạm dừng, có lời nhắn, không có màn, không tính lần thử, chạy tiếp được), `g3.test.ts`
+(Docker tắt là env), `review-fixes.test.ts` (G4 bị chặn là env), `team-view.test.ts` (không nút duyệt, có lý do).
+
+**Cùng kiểu, cần để ý.** "Chờ người dùng" có nhiều loại (duyệt, sửa máy, quyết phiếu); mỗi loại cần lý do riêng để màn
+hình hiện đúng nút. Đừng dùng chung một loại chỉ vì cùng "dừng chờ".

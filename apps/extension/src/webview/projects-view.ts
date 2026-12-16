@@ -30,7 +30,7 @@ const REVIEW: Record<string, [string, string]> = {
   M3: ['Chờ bạn duyệt kiến trúc', 'Duyệt kiến trúc'],
   M11: ['Chờ bạn duyệt giao diện', 'Duyệt giao diện'],
 };
-const PAUSED: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu' };
+const PAUSED: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', ai: 'Hết hạn mức AI', tickets: 'Chờ bạn quyết phiếu', env: 'Máy chưa sẵn sàng' };
 
 function groupOf(p: ProjectSummary): Group {
   if (p.status === 'missing') return 'missing';

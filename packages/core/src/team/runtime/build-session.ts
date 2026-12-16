@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { BuildProgress, G3_STEP_LABEL, type BuildPartResult, type G4Report } from '@aipco/contracts';
 import type { BuildPart } from '../../assemble/modules';
-import { AiUnavailableError, AwaitUserError, RateLimitError } from '../types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, RateLimitError } from '../types';
 import type { CodeAgent } from './code-agent';
 import { fixViolations } from './fix-guard';
 import { G3Blocked } from './g3-checks';
@@ -343,7 +343,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       g4 = await i.g4(i.dir);
     } catch (e) {
       // Docker tắt, cổng 4000 bận: làm lại không khỏi, dừng chờ người dùng (I8).
-      if (e instanceof G3Blocked) throw new AwaitUserError('M3', e.message);
+      if (e instanceof G3Blocked) throw new EnvBlockedError(e.message);
       throw e;
     }
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');

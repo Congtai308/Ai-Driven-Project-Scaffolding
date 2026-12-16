@@ -129,6 +129,29 @@ describe('renderTeam theo mockup M3', () => {
   });
 });
 
+describe('renderTeam: tạm dừng không phải chờ duyệt (L-15)', () => {
+  const architecture = { pattern: 'modular-monolith', scores: [{ pattern: 'modular-monolith', score: 2, reasons: ['x'] }], modules: [], roadmap: [], contractHash: '8a3b59c306f33ab0' };
+  const view = { name: 'WEB Tin Tức', runMode: 'review', architecture } as unknown as Parameters<typeof renderTeam>[1];
+  const done = { agent: 'orchestrator' as const, step: 'design' as const, state: 'skipped' as const, attempt: 0, level: 'normal' as const, durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };
+
+  it('cổng 4000 bận (bản cũ ghi "review"): thiết kế đã duyệt thì không hiện nút duyệt, hiện lý do thật và Chạy tiếp', () => {
+    const s = { ...emptySnapshot(), status: 'paused' as const, pauseReason: 'review' as const, pauseScreen: 'M3', pauseDetail: 'Cổng 4000 đang bận', tasks: { 'approve-design': done } };
+    const html = renderTeam(s, view);
+    expect(html).not.toContain('data-action="design.approve"');
+    expect(html).toContain('Cổng 4000 đang bận');
+    expect(html).toContain('data-action="run.resume"');
+  });
+
+  it('máy chưa sẵn sàng (env): nhãn "Máy chưa sẵn sàng", lý do, nút Chạy tiếp', () => {
+    const s = { ...emptySnapshot(), status: 'paused' as const, pauseReason: 'env' as const, pauseDetail: 'Docker chưa chạy', tasks: { 'approve-design': done } };
+    const html = renderTeam(s, view);
+    expect(html).toContain('Máy chưa sẵn sàng');
+    expect(html).toContain('Docker chưa chạy');
+    expect(html).not.toContain('data-action="design.approve"');
+    expect(html).toContain('data-action="run.resume"');
+  });
+});
+
 describe('renderTeam: bước build', () => {
   it('dòng việc build hiện tiến độ (nhánh, vòng sửa, đang ghép), có thoát HTML', () => {
     const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'build-module:orders': { agent: 'build', step: 'build', state: 'running', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, note: 'mod/orders · <đang ghép>' } } };

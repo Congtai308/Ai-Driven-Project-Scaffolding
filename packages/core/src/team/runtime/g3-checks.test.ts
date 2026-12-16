@@ -46,7 +46,7 @@ describe('runG3Checks: 6 bước G3 chạy thật trên khung', () => {
 
   it('cổng 4000 bận: dừng, báo tắt chương trình đang dùng cổng', async () => {
     const sh = fakeShell({ busyPorts: [4000] });
-    await expect(runG3Checks(dir, sh, fast)).rejects.toThrow('Cổng 4000 đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.');
+    await expect(runG3Checks(dir, sh, fast)).rejects.toThrow(/Cổng 4000 đang bận, thường do web của một dự án khác đang chạy.*Tắt web đó rồi bấm Chạy tiếp/);
   });
 
   it('cổng 5432 bị DB của dự án khác giữ: dừng, nêu tên container và thư mục (không để Agent đổi cổng, L-12)', async () => {

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sha256, stableJson } from '../util';
 import { levelFor, runTeam, type TeamOptions } from './engine';
 import { MemoryStore } from './memory-store';
-import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type TeamTask } from './types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, RateLimitError, type AgentContext, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 
@@ -365,6 +365,19 @@ describe('runTeam', () => {
     ok = true;
     const again = await go([a, task('b', ['a'])], {}, store);
     expect(again.res.status).toBe('done');
+  });
+
+  it('EnvBlockedError (cổng bận, Docker tắt): tạm dừng "env" kèm lời nhắn, không màn duyệt, không tính lần thử (L-15)', async () => {
+    const store = new MemoryStore();
+    let ok = false;
+    const a = task('a', [], { run: async () => { if (!ok) throw new EnvBlockedError('Cổng 4000 đang bận'); return { v: 1 }; } });
+    const first = await go([a], {}, store);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'env' });
+    expect(of(first.events, 'pause')).toEqual([expect.objectContaining({ reason: 'env', detail: 'Cổng 4000 đang bận' })]);
+    expect(of(first.events, 'pause')[0]).not.toHaveProperty('screen');
+    expect(of(first.events, 'retry')).toHaveLength(0);
+    ok = true;
+    expect((await go([a], {}, store)).res.status).toBe('done');
   });
 
   it('RateLimitError: chờ retryAfterMs, giảm concurrency, attempt không tăng', async () => {

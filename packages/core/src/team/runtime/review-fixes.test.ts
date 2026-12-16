@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { G4Report } from '@aipco/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BuildPart } from '../../assemble/modules';
-import { AwaitUserError } from '../types';
+import { EnvBlockedError } from '../types';
 import { fakeAgent, KHUNG, memoryProgress, ORDERS, type Act } from './build-fakes';
 import { runBuildSession, type BuildSessionInput } from './build-session';
 import { fakeShell } from './fake-shell';
@@ -119,7 +119,8 @@ describe('sửa theo review cuối', () => {
   it('I8: G4 bị chặn bởi môi trường (Docker tắt, cổng bận) → dừng chờ người dùng, không làm lại', async () => {
     const dir = await tempRepo(KHUNG);
     const s = sInput(dir, [() => undefined], { g4: async () => { throw new G3Blocked('Cổng 4000 đang bận.'); } });
-    await expect(runBuildSession(s.i)).rejects.toBeInstanceOf(AwaitUserError);
+    // L-15: lỗi máy là "Máy chưa sẵn sàng", không phải "Chờ bạn duyệt".
+    await expect(runBuildSession(s.i)).rejects.toBeInstanceOf(EnvBlockedError);
   });
 
   it('I9: file ngoài vùng người dùng sửa trước khi chạy tiếp được giữ và commit, không bị hoàn tác', async () => {
