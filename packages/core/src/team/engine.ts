@@ -211,6 +211,16 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     }
   };
 
+  /** Có việc phía sau đã ghi kết quả dựa trên đúng bản `hash` của dữ liệu `kind` (đã được dùng). */
+  const consumed = async (kind: string, hash: string): Promise<boolean> => {
+    for (const c of tasks) {
+      if (!inputsIn(c, prod).includes(kind)) continue;
+      const a = await store.read(c.output.path, artifactOf(c.output.schema)).catch(() => null);
+      if (a?.meta.inputs[kind] === hash) return true;
+    }
+    return false;
+  };
+
   const afterDone = (t: TeamTask) => {
     if (tasks.filter((x) => x.step === t.step).every((x) => st(x.id).status === 'done')) setStep(t.step, 'done');
     routeTickets();
@@ -248,7 +258,14 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       // gọi AI lại cả đội khi cập nhật AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) rẻ nên vẫn kiểm lại (L-01).
       const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
       const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
-      const fresh = !!prev && stableJson(prev.meta.inputs) === stableJson(want) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
+      const intact = !!prev && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
+      let fresh = intact && stableJson(prev!.meta.inputs) === stableJson(want);
+      // Nâng cấp AIPSO chỉ đổi phiên bản prompt (đầu vào khác giữ nguyên) mà bước sau đã dùng đúng kết quả này: giữ kết quả,
+      // không gọi AI lại và không kéo cả đội chạy lại (L-15). Chưa bước nào dùng thì làm lại theo prompt mới.
+      if (!fresh && intact && t.version !== undefined && '@version' in prev!.meta.inputs) {
+        const sameButVersion = stableJson({ ...prev!.meta.inputs, '@version': want['@version'] }) === stableJson(want);
+        if (sameButVersion) fresh = await consumed(kind, prev!.meta.hash);
+      }
       if (prev && fresh && (!t.stillValid || (await t.stillValid(prev.data)))) {
         data.set(kind, prev.data);
         hashes.set(kind, prev.meta.hash);

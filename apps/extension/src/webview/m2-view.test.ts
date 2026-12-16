@@ -333,6 +333,12 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).not.toContain('data-action="build.openWebsite"');
   });
 
+  it('chưa chọn cách build, khung có từ 4 module: mặc định Song song (module chạy cùng lúc)', () => {
+    const big = { ...scaffold, counts: { ...scaffold.counts, modules: 7 } };
+    const html = renderResult(view({ scaffold: big, g3, build: { request: null, parts: [], workers: 3 } }));
+    expect(html).toMatch(/name="buildMode" value="parallel" checked/);
+  });
+
   it('đã build: bảng từng phần (G4, vòng sửa, commit, token), nút Mở website khi tích hợp xong, dựng lại khung', () => {
     const html = renderResult(view({ scaffold, g3, build: { request: { mode: 'parallel', workers: 2, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false }, parts: [part('_foundation', ['T01', 'T02', 'T03']), part('orders', ['T04'], { g4: { ...g4, passed: false }, branch: 'mod/<x>' }), part('_integration', ['T05'])], workers: 2 } }));
     expect(html).toContain('Nền tảng');

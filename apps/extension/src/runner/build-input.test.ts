@@ -31,6 +31,15 @@ describe('yêu cầu build của runner', () => {
     expect(await loadBuildRequest(store, () => new Date(0))).toEqual(r);
   });
 
+  it('"build luôn" với khung có từ 4 module → song song (khung báo số module trong design/scaffold.json)', async () => {
+    await runOptions(true);
+    await mkdir(join(dir, '.aipso', 'design'), { recursive: true });
+    const meta = { kind: 'scaffold', owner: 'scaffold', schemaVersion: 1, inputs: {}, hash: 'a'.repeat(64), runId: 'r1', producedAt: '2026-12-06T00:00:00.000Z' };
+    const data = { slug: 'tin-tuc', files: 10, counts: { requirements: 60, entities: 8, endpoints: 40, pages: 20, modules: 7 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'tin-tuc' };
+    await writeFile(join(dir, '.aipso', 'design', 'scaffold.json'), JSON.stringify({ meta, data }));
+    expect((await loadBuildRequest(store, now))?.mode).toBe('parallel');
+  });
+
   it('có build.json (bấm M4) → dùng đúng chế độ đã chọn', async () => {
     await writeFile(join(dir, '.aipso', 'input', 'build.json'), JSON.stringify({ mode: 'parallel', workers: 2, requestedAt: '2026-12-06T00:00:00.000Z' }));
     expect((await loadBuildRequest(store, now))?.mode).toBe('parallel');

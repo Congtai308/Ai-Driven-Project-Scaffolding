@@ -20,21 +20,13 @@ import {
 } from '@aipco/contracts';
 import { askStructured } from '../llm-task';
 import { extractedData } from './analysis';
+import { VAGUE_WORDS } from './vague';
 import type { AgentContext, TeamTask } from '../types';
 
 type Criterion = (typeof QUALITY_CRITERIA)[number];
 type Finding = QualityReview['findings'][number];
 
-/**
- * Từ mơ hồ tiếng Việt (đơn nghĩa, ISO/IEC/IEEE 29148). Bản POC; danh sách đầy đủ và thang điểm
- * đối chiếu với người chấm trên mẫu khoảng 30 requirement do người làm Agent Phản biện bổ sung.
- */
-export const VAGUE_WORDS = [
-  'nhanh', 'nhanh chóng', 'dễ dùng', 'dễ sử dụng', 'thân thiện', 'phù hợp', 'hợp lý', 'tối ưu', 'hiệu quả', 'linh hoạt',
-  'đẹp', 'đơn giản', 'v.v', 'nếu cần', 'một số', 'khoảng', 'tương đối', 'mạnh mẽ', 'hiện đại', 'tiện lợi',
-  // Validator bộ khung (cổng G3) cũng cấm các từ này trong tài liệu sinh ra: bắt sớm ở G1, gửi đúng Spec sửa.
-  'tùy chọn', 'TBD', 'TODO',
-] as const;
+export { VAGUE_WORDS } from './vague';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const VAGUE_RE = VAGUE_WORDS.map((w) => ({ w, re: new RegExp(`(^|[^\\p{L}])${esc(w)}(?=$|[^\\p{L}])`, 'iu') }));
@@ -286,6 +278,12 @@ export function qualityTask(): TeamTask<QualityReview> {
  * Có tài liệu yêu cầu thì đối chiếu với phần trích có dẫn nguồn.
  */
 export function criticTask(withDocs = false): TeamTask<CriticReview> {
+  /**
+   * Kết quả từng lô của lượt đầu trong lần chạy này (theo danh sách mã requirement của lô). Lượt duyệt lại sau khi sửa chỉ
+   * gọi AI cho lô từng có lỗi nặng (đã gửi phiếu); lô khác giữ kết quả lượt đầu, vì lượt duyệt lại không mở phiếu nữa
+   * (chạy thật 14/12: vòng 2 đọc lại cả 5 lô, khoảng 270 nghìn token, chỉ để ghi lại).
+   */
+  const firstPass = new Map<string, { issues: CriticIssue[]; critical: boolean }>();
   return {
     id: 'critic',
     agent: 'critic',
@@ -298,15 +296,22 @@ export function criticTask(withDocs = false): TeamTask<CriticReview> {
       const i = ctx.inputs as { confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; review: QualityReview; acceptance?: Acceptance; extracted?: Extracted };
       const reqs = i.spec.requirements;
       const batches = Array.from({ length: Math.ceil(reqs.length / CRITIC_BATCH) }, (_, k) => reqs.slice(k * CRITIC_BATCH, (k + 1) * CRITIC_BATCH));
-      const answers = await Promise.all(
-        batches.map((b) => {
+      const known = knownTargets(i.confirmed, i.spec, i.domain, i.acceptance);
+      if (ctx.pass === 0) firstPass.clear();
+      const perBatch = await Promise.all(
+        batches.map(async (b) => {
+          const key = b.map((x) => x.id).join(',');
+          const before = ctx.pass > 0 ? firstPass.get(key) : undefined;
+          if (before && !before.critical) return before.issues.filter((x) => known.has(x.target));
           const ids = new Set(b.map((x) => x.id));
           const noted = i.review.findings.filter((f) => ids.has(f.target)).map((f) => f.message);
-          return askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted) });
+          const a = await askStructured(ctx, { promptVersion: CRITIC_PROMPTS.review, system: REVIEW_SYSTEM, schema: CriticAiReview, data: reviewBatch(b, i, noted) });
+          const got = cleanIssues(a.issues, known).slice(0, CRITIC_MAX_PER_BATCH);
+          if (ctx.pass === 0) firstPass.set(key, { issues: got, critical: got.some((x) => x.severity === 'critical') });
+          return got;
         }),
       );
-      const known = knownTargets(i.confirmed, i.spec, i.domain, i.acceptance);
-      const issues = cleanIssues(answers.flatMap((a) => cleanIssues(a.issues, known).slice(0, CRITIC_MAX_PER_BATCH)), known);
+      const issues = cleanIssues(perBatch.flat(), known);
       const ticketsOpened = ctx.pass > 0
         ? 0
         : ticketPerOwner(

@@ -301,6 +301,29 @@ describe('runTeam', () => {
     expect(runs).toBe(2);
   });
 
+  it('nâng cấp AIPSO đổi phiên bản prompt nhưng kết quả đã được bước sau dùng: giữ kết quả, không làm lại cả đội (L-15)', async () => {
+    const ran: string[] = [];
+    const mk = (version: string): TeamTask[] => [
+      { ...task('a', [], { run: async () => { ran.push('a'); return { v: 1 }; } }), version },
+      task('b', ['a'], { run: async () => { ran.push('b'); return { v: 2 }; } }),
+    ];
+    const first = await go(mk('p.v1'));
+    expect(ran).toEqual(['a', 'b']);
+    const second = await go(mk('p.v2'), {}, first.store);
+    expect(ran).toEqual(['a', 'b']);
+    expect(of(second.events, 'task.skip').map((e) => e.taskId).sort()).toEqual(['a', 'b']);
+  });
+
+  it('đổi phiên bản prompt, kết quả chưa có bước nào dùng (dừng ngay sau việc đó): làm lại theo prompt mới', async () => {
+    const ran: string[] = [];
+    const a = (version: string): TeamTask => ({ ...task('a', [], { run: async () => { ran.push('a'); return { v: 1 }; } }), version });
+    const b = task('b', ['a'], { run: async () => { ran.push('b'); throw new AwaitUserError('M2', 'chờ'); } });
+    const first = await go([a('p.v1'), b]);
+    expect(ran).toEqual(['a', 'b']);
+    await go([a('p.v2'), b], {}, first.store);
+    expect(ran).toEqual(['a', 'b', 'a', 'b']);
+  });
+
   it('phiếu maxRounds 1: chỉ chuyển 1 vòng', async () => {
     let n = 0;
     const spec = task('spec', [], { run: async () => ({ v: n++ }) });
