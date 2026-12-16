@@ -341,3 +341,25 @@ trường). Chưa chạy AI thật để đo số lỗ hổng sau sửa.
 
 **Cùng kiểu, cần để ý.** Lỗi Phản biện bắt lặp lại theo kiểu thì đưa thành quy tắc cho Agent viết ra (phòng từ gốc) hoặc
 kiểm bằng code; đừng để AI tìm rồi sửa vòng vòng.
+
+## L-18 · Tiêu chí chấp nhận sinh lại cả bộ kịch bản mỗi khi có phiếu (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức (66 requirement): Tiêu chí gọi 6 lượt, khoảng 510 nghìn token vào và 280 nghìn token ra.
+Phiếu T-001 (Nghiệp vụ) và T-002 (Tiêu chí) mỗi phiếu chỉ nêu một kịch bản, nhưng mỗi lần làm lại AI viết lại toàn bộ
+khoảng 200 kịch bản (khoảng 180 nghìn token mỗi lần).
+
+**Nguyên nhân gốc.** Tiêu chí là một lượt AI cho cả đề; phản hồi của phiếu nằm trong prompt nên mọi lần làm lại là một
+lượt mới, không trúng cache, không giữ được phần đúng.
+
+**Cách sửa.** `agents/accept.ts` (tách khỏi `analysis.ts`): chia lô 15 requirement chạy song song, cộng một lượt nhỏ cho
+luồng màn hình (`acceptance.v5`, `acceptance-flows.v1`). Mỗi lô chỉ mang quy tắc BR và vòng đời ST gắn với requirement
+của lô. Phản hồi nêu mã (R20, AC-R20-2) chỉ gửi lô chứa requirement đó; dòng không nêu mã gửi mọi lô. Lô không có phản hồi
+gửi y hệt lần trước (cùng system, nấc thường) nên trúng cache, 0 token. Lô thiếu happy/error/edge thì hỏi lại đúng lô đó
+một lần ngay trong việc (G1 không phải ghi "thiếu kịch bản"). Dự án cũ không chạy lại nhờ L-15 (đã kiểm trên WEB Tin Tức:
+spec, domain, acceptance, extracted đều đã được bước sau dùng đúng mã băm).
+
+**Test.** `accept.test.ts`: chia lô và lọc dữ liệu theo lô; phiếu nêu R20 chỉ lô 2 nhận phản hồi, lô 1 và 3 gửi y hệt;
+thiếu edge thì hỏi lại đúng lô; phản hồi chung gửi mọi lô. `team-fixture.ts` thêm lượt luồng màn hình.
+
+**Cùng kiểu, cần để ý.** Nghiệp vụ sửa theo phiếu mà đổi quy tắc hay vòng đời dùng chung thì các lô dùng phần đó viết lại
+(đúng, vì dữ liệu đổi). Spec vẫn là một lượt cho cả đề (khoảng 190 nghìn token, đầu ra 80 nghìn): chỗ tốn nhất còn lại.

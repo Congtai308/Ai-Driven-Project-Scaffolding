@@ -1,7 +1,7 @@
 // Dữ liệu SRS dựng ngược từ mẫu ShopVN và câu trả lời AI giả, dùng chung cho test đội Agent (không xuất ra ngoài package).
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Confirmed, DomainModel, Proposal, SpecDoc } from '@aipco/contracts';
-import { ANALYSIS_PROMPTS, CRITIC_PROMPTS } from './index';
+import { ACCEPT_PROMPTS, ANALYSIS_PROMPTS, CRITIC_PROMPTS } from './index';
 
 /**
  * Dữ liệu SRS dựng ngược từ mẫu ShopVN, để thiết kế module (dùng Agent dữ liệu và giao diện của bộ khung)
@@ -76,7 +76,9 @@ export function shopvn() {
     [ANALYSIS_PROMPTS.propose]: proposal,
     [ANALYSIS_PROMPTS.spec]: spec,
     [ANALYSIS_PROMPTS.domain]: domain,
-    [ANALYSIS_PROMPTS.accept]: acceptance,
+    // Tiêu chí chia lô (L-18): lô kịch bản lọc theo requirement của lô; luồng màn hình một lượt riêng.
+    [ACCEPT_PROMPTS.batch]: { scenarios: acceptance.scenarios },
+    [ACCEPT_PROMPTS.flows]: { flows: acceptance.flows },
     [CRITIC_PROMPTS.review]: { issues: [] },
     [CRITIC_PROMPTS.stress]: { items: [{ name: 'Tích điểm thành viên', verdict: 'extend', modules: ['loyalty'], coreChanges: [], note: 'Thêm bảng điểm, đọc đơn hàng' }] },
     'team-interface-api.v4': { defaults, api, endpoints },

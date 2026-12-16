@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentContext } from '../types';
-import { acceptTask, bannedIn, fixFieldTypos, proposeTask, specTask, type TeamInput } from './analysis';
+import { acceptTask, fixFieldTypos } from './accept';
+import { bannedIn, proposeTask, specTask, type TeamInput } from './analysis';
 import { VAGUE_WORDS } from './vague';
 import { sample } from './fixtures';
 
