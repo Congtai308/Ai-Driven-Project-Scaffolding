@@ -21,7 +21,7 @@ import { interfaceAgent, PROMPT_VERSIONS } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
-import { validateBlueprint } from '../../validate';
+import { validateBlueprint, type Issue } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
 import { bannedIn, changeData, topicKey, withChanges, type TeamInput } from './analysis';
 import { chosenSkills, fetchSkills, mergeSkillSection } from './skills';
@@ -221,58 +221,66 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
       if (guard?.buildStarted && !guard.rescaffoldOk) {
         throw new AwaitUserError('M4', 'Đề tài hoặc thiết kế đã đổi nên cần dựng lại khung, nhưng khung đã được build: dựng lại sẽ ghi đè code đã build. Bấm "Dựng lại khung" ở M4 để xác nhận, hoặc giữ nguyên đề như cũ.');
       }
-      const raw = ctx.inputs as { design: DesignBundle; review: QualityReview; archReview?: ArchReview; criticReview?: CriticReview; acceptance?: Acceptance };
-      const i = { ...designInputs(ctx.inputs), design: raw.design, review: raw.review, archReview: raw.archReview, criticReview: raw.criticReview, hasAcceptance: !!raw.acceptance };
-      const pack = loadComposedPack(PACK_ID, packsDir);
-      // Giao diện M11 không vào lúc dựng khung: bước build áp vào (Agent UX/UI chỉ vẽ), khung không phải dựng lại.
-      const bp = blueprintOf(input, i, i.design, pack.version);
-      const gen = generatePackage(bp, { packsDir });
-      const all = gen.report.issues.filter((x) => x.severity === 'error');
-      // Lỗi do mẫu của AIPSO (L-07): không Agent nào sửa được, không mở phiếu, không làm G3 trượt; ghi thành cảnh báo
-      // "[lỗi mẫu AIPSO]" ở M4 và BAO-CAO-KHUNG.md để báo nhóm phát triển. Golden/CLI vẫn coi là lỗi.
-      const fromAipso = all.filter(isAipsoTemplateError);
-      const errors = all.filter((x) => !isAipsoTemplateError(x));
-      const outDir = khungDir(input, bp.project.slug);
-      // Skill thêm từ skills.sh: lấy, quét, chép vào .claude/skills/ (không có mạng thì bỏ qua, ghi lý do).
-      const wanted = chosenSkills(input, ctx.inputs.skillCandidates as SkillCandidates | undefined);
-      const packSkills = new Set([...gen.files.keys()].filter((p) => p.startsWith('.claude/skills/')).map((p) => p.split('/')[2]!));
-      if (wanted.length) ctx.progress(`lấy ${wanted.length} skill từ skills.sh`);
-      const extra = wanted.length && skillSource ? await fetchSkills(wanted, skillSource, packSkills) : { files: new Map<string, string>(), installs: wanted.map((c) => ({ id: c.id, ok: false, files: 0, hash: '', problem: 'không có nguồn tải skill' })) };
-      if (extra.files.size) {
-        for (const [p, c] of extra.files) gen.files.set(p, c);
-        const names = extra.installs.filter((x) => x.ok).map((x) => wanted.find((c) => c.id === x.id)!);
-        gen.files.set('CLAUDE.md', mergeSkillSection(gen.files.get('CLAUDE.md')!, names));
-      }
-      const report: ScaffoldReport = {
-        slug: bp.project.slug,
-        files: gen.files.size + 1,
-        counts: { requirements: bp.requirements.length, entities: bp.entities.length, endpoints: bp.endpoints.length, pages: bp.pages.length, modules: bp.modules.length },
-        validator: {
-          errors: errors.length,
-          warnings: gen.report.warnings + fromAipso.length,
-          issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...fromAipso.slice(0, 10).map((x) => `${AIPSO_TEMPLATE_TAG} [${x.check}] ${x.message}`)],
-        },
-        outDir,
-        // Theo nội dung file khung (không gồm BAO-CAO-KHUNG.md có mã lần chạy): G3 chạy lại khi khung đổi, bản vá khóa theo nó.
-        contentHash: sha256(stableJson(Object.fromEntries([...gen.files].sort(([x], [y]) => (x < y ? -1 : 1))))),
-        skills: extra.installs,
-      };
+      const k = await generateKhung(ctx, input, packsDir, skillSource);
       // Luôn ghi khung (kể cả khi G3 còn lỗi): người dùng chấp nhận phiếu còn lại thì vẫn có khung để mở, BAO-CAO-KHUNG.md ghi số lỗi.
       // Lần sửa sau ghi đè các file AIPSO đã ghi (fsScaffoldWriter giữ danh sách).
-      const files = new Map(gen.files);
-      files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...i, bp, report, runId: ctx.runId }));
-      const prefix = outDir === '.' ? '' : `${outDir}/`;
-      const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${prefix}${p}`, c])));
-      report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
-      // Sửa tại nguồn (FR-57): chữ mơ hồ trong REQUIREMENTS.md đến từ phân tích (Spec); lỗi còn lại do thiết kế module.
-      if (errors.length) {
-        const fromSpec = (x: (typeof errors)[number]) => x.check === 'mơ-hồ' && x.message.startsWith('docs/REQUIREMENTS.md');
-        const groups: [string, typeof errors][] = [['spec', errors.filter(fromSpec)], ['design', errors.filter((x) => !fromSpec(x))]];
-        for (const [artifact, mine] of groups) {
-          if (mine.length) ctx.openTicket({ artifact, severity: 'critical', title: `Khung chưa qua Validator: ${mine.length} lỗi`, detail: mine.slice(0, 20).map((x) => `[${x.check}] ${x.message}`).join('\n') });
-        }
-      }
-      return report;
+      const files = new Map(k.files);
+      files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...k.i, bp: k.bp, report: k.report, runId: ctx.runId }));
+      const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${k.prefix}${p}`, c])));
+      k.report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
+      ticketKhungErrors(ctx, k.errors);
+      return k.report;
     },
   };
+}
+
+/** Sửa tại nguồn (FR-57): chữ mơ hồ trong REQUIREMENTS.md đến từ phân tích (Spec); lỗi còn lại do thiết kế module. */
+export function ticketKhungErrors(ctx: AgentContext, errors: Issue[]): void {
+  if (!errors.length) return;
+  const fromSpec = (x: Issue) => x.check === 'mơ-hồ' && x.message.startsWith('docs/REQUIREMENTS.md');
+  const groups: [string, Issue[]][] = [['spec', errors.filter(fromSpec)], ['design', errors.filter((x) => !fromSpec(x))]];
+  for (const [artifact, mine] of groups) {
+    if (mine.length) ctx.openTicket({ artifact, severity: 'critical', title: `Khung chưa qua Validator: ${mine.length} lỗi`, detail: mine.slice(0, 20).map((x) => `[${x.check}] ${x.message}`).join('\n') });
+  }
+}
+
+/** Sinh khung tất định từ các artifact (dùng chung cho Dựng khung và bản vá khung của yêu cầu bổ sung). */
+export async function generateKhung(ctx: AgentContext, input: TeamInput, packsDir?: string, skillSource?: SkillSource) {
+  const raw = ctx.inputs as { design: DesignBundle; review: QualityReview; archReview?: ArchReview; criticReview?: CriticReview; acceptance?: Acceptance };
+  const i = { ...designInputs(ctx.inputs), design: raw.design, review: raw.review, archReview: raw.archReview, criticReview: raw.criticReview, hasAcceptance: !!raw.acceptance };
+  const pack = loadComposedPack(PACK_ID, packsDir);
+  // Giao diện M11 không vào lúc dựng khung: bước build áp vào (Agent UX/UI chỉ vẽ), khung không phải dựng lại.
+  const bp = blueprintOf(input, i, i.design, pack.version);
+  const gen = generatePackage(bp, { packsDir });
+  const all = gen.report.issues.filter((x) => x.severity === 'error');
+  // Lỗi do mẫu của AIPSO (L-07): không Agent nào sửa được, không mở phiếu, không làm G3 trượt; ghi thành cảnh báo
+  // "[lỗi mẫu AIPSO]" ở M4 và BAO-CAO-KHUNG.md để báo nhóm phát triển. Golden/CLI vẫn coi là lỗi.
+  const fromAipso = all.filter(isAipsoTemplateError);
+  const errors = all.filter((x) => !isAipsoTemplateError(x));
+  const outDir = khungDir(input, bp.project.slug);
+  // Skill thêm từ skills.sh: lấy, quét, chép vào .claude/skills/ (không có mạng thì bỏ qua, ghi lý do).
+  const wanted = chosenSkills(input, ctx.inputs.skillCandidates as SkillCandidates | undefined);
+  const packSkills = new Set([...gen.files.keys()].filter((p) => p.startsWith('.claude/skills/')).map((p) => p.split('/')[2]!));
+  if (wanted.length) ctx.progress(`lấy ${wanted.length} skill từ skills.sh`);
+  const extra = wanted.length && skillSource ? await fetchSkills(wanted, skillSource, packSkills) : { files: new Map<string, string>(), installs: wanted.map((c) => ({ id: c.id, ok: false, files: 0, hash: '', problem: 'không có nguồn tải skill' })) };
+  if (extra.files.size) {
+    for (const [p, c] of extra.files) gen.files.set(p, c);
+    const names = extra.installs.filter((x) => x.ok).map((x) => wanted.find((c) => c.id === x.id)!);
+    gen.files.set('CLAUDE.md', mergeSkillSection(gen.files.get('CLAUDE.md')!, names));
+  }
+  const report: ScaffoldReport = {
+    slug: bp.project.slug,
+    files: gen.files.size + 1,
+    counts: { requirements: bp.requirements.length, entities: bp.entities.length, endpoints: bp.endpoints.length, pages: bp.pages.length, modules: bp.modules.length },
+    validator: {
+      errors: errors.length,
+      warnings: gen.report.warnings + fromAipso.length,
+      issues: [...errors.slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...fromAipso.slice(0, 10).map((x) => `${AIPSO_TEMPLATE_TAG} [${x.check}] ${x.message}`)],
+    },
+    outDir,
+    // Theo nội dung file khung (không gồm BAO-CAO-KHUNG.md có mã lần chạy): G3 chạy lại khi khung đổi, bản vá khóa theo nó.
+    contentHash: sha256(stableJson(Object.fromEntries([...gen.files].sort(([x], [y]) => (x < y ? -1 : 1))))),
+    skills: extra.installs,
+  };
+  return { i, bp, files: gen.files, report, errors, prefix: outDir === '.' ? '' : `${outDir}/` };
 }
