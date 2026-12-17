@@ -268,14 +268,21 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
       const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
       const intact = !!prev && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
-      let fresh = intact && stableJson(prev!.meta.inputs) === stableJson(want);
+      // Đầu vào đã bỏ không còn so; đầu vào mới thêm mà bản cũ chưa có thì chưa so (compat, S2-80).
+      const had: Record<string, string> = prev ? Object.fromEntries(Object.entries(prev.meta.inputs).filter(([k]) => !t.compat?.retired?.includes(k))) : {};
+      const wanted = Object.fromEntries(Object.entries(want).filter(([k]) => !(t.compat?.added?.includes(k) && !(k in had))));
+      let fresh = intact && stableJson(had) === stableJson(wanted);
       // Nâng cấp AIPSO chỉ đổi phiên bản prompt (đầu vào khác giữ nguyên) mà bước sau đã dùng đúng kết quả này: giữ kết quả,
       // không gọi AI lại và không kéo cả đội chạy lại (L-15). Chưa bước nào dùng thì làm lại theo prompt mới.
-      if (!fresh && intact && t.version !== undefined && '@version' in prev!.meta.inputs) {
-        const sameButVersion = stableJson({ ...prev!.meta.inputs, '@version': want['@version'] }) === stableJson(want);
+      if (!fresh && intact && t.version !== undefined && '@version' in had) {
+        const sameButVersion = stableJson({ ...had, '@version': wanted['@version'] }) === stableJson(wanted);
         if (sameButVersion) fresh = await consumed(kind, prev!.meta.hash);
       }
       if (prev && fresh && (!t.stillValid || (await t.stillValid(prev.data)))) {
+        // Giữ nhờ compat: ghi lại danh sách đầu vào mới (dữ liệu, mã băm giữ nguyên) để lần sau đầu vào mới đổi thì nhận ra.
+        if (t.compat && stableJson(prev.meta.inputs) !== stableJson(want) && stableJson(had) === stableJson(wanted)) {
+          await store.write(t.output.path, { meta: { ...prev.meta, inputs: inHashes }, data: prev.data });
+        }
         data.set(kind, prev.data);
         hashes.set(kind, prev.meta.hash);
         r.status = 'done';

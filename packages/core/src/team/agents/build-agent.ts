@@ -146,6 +146,9 @@ export function buildKit(o: BuildOptions): BuildKit {
     step: 'build',
     ...cr,
     inputs: ['g3'],
+    // Build làm theo mockup đã duyệt: chờ "Duyệt giao diện" ở đây, không chặn dựng khung (S2-80; dự án cũ giữ kết quả).
+    optionalInputs: ['uiFinal'],
+    compat: { added: ['uiFinal'] },
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
       if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');

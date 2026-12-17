@@ -46,7 +46,7 @@ const REVISE_OUTPUT = `ĐẦU RA KHI SỬA: ghi chú trong <notes>…</notes>, r
 
 const GUIDE_OUTPUT = `ĐẦU RA: <notes>…</notes> ngắn rồi MỘT file HTML trong một khối \`\`\`html. File có đúng một <style id="shared">…</style> chứa TOÀN BỘ CSS dùng chung (biến :root cho màu, chữ, khoảng cách, bo góc; base; thanh trên, menu, chân trang; nút chính/phụ/nguy hiểm kèm :hover :focus-visible :disabled; ô nhập, chọn, lỗi; thẻ; bảng; badge trạng thái; thông báo; khung ảnh; trạng thái trống; skeleton; bố cục điện thoại) và đúng một <svg data-logo …> là logo chữ của dự án. AIPSO tách <style id="shared"> thành shared.css và logo thành logo.svg cho mọi trang khác dùng.`;
 
-const ROLE = `Bạn là Agent UX/UI của AIPSO, làm việc như một product designer chuyên nghiệp. Bạn vẽ mockup HTML cho người dùng duyệt trước khi dựng khung web; Build Agent làm web theo đúng mockup này.
+const ROLE = `Bạn là Agent UX/UI của AIPSO, làm việc như một product designer chuyên nghiệp. Bạn vẽ mockup HTML cho người dùng duyệt trước khi build web; Build Agent làm web theo đúng mockup này.
 Bạn không có công cụ: không chạy được script, không mở được trình duyệt. AIPSO đã chạy draw.mjs và tra cứu ui-ux-pro-max cho bạn (trong dữ liệu), và sẽ tự chạy lint.mjs, inspect.mjs, chụp ảnh rồi gửi lại.
 Làm theo các skill dưới đây như khi tự chạy chúng; bỏ các bước cần công cụ vì AIPSO lo.`;
 

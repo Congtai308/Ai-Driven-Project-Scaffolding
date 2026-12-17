@@ -248,6 +248,8 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     expect(dirs.directions[0]!.tokens.colors.accent).toMatch(/^#[0-9a-f]{3,8}$/i);
     // Font của mọi hướng có dấu tiếng Việt (S2-80).
     for (const d of dirs.directions) expect(hasVietnamese(d.tokens.font), d.tokens.font).toBe(true);
+    // Chưa chọn hướng: chỉ vẽ, không chấm (B, S2-80).
+    expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(0);
     const first = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
     expect(first.system).toContain('<skill file="taste/references/imagery.md">');
     expect(first.system).not.toContain('<skill file="taste/references/app-screens.md">');
@@ -255,6 +257,10 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     t.calls.length = 0;
     const ui = await uxPagesTask(t.opts, { uiRequests: [] } as never).run({ ...t.ctx, inputs: { uiBrief: news, uiDirection: dirs, uiApproval: { direction: dirs.recommended, by: 'user', requests: 0 } } });
     const admin = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page && c.user.includes('"trang":{"id":"quan-tri-bai-viet"'))!;
+    // Hướng đã chọn dùng đúng bộ thông số lúc chia (không chia lại: draw.mjs né lịch sử nên chia lại ra bộ khác).
+    const article = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page && c.user.includes('"trang":{"id":"bai-viet-slug"'))!;
+    expect(article.system).toBe(first.system);
+    expect(first.system).not.toMatch(/drawn \d{4}-\d{2}-\d{2}|Saved to /);
     expect(admin.system).toContain('<skill file="taste/references/app-screens.md">');
     expect(admin.system).toContain('MÀN QUẢN TRỊ của cùng web');
     // Trang vẽ sau Bộ nhận diện nhận bộ đó (shared.css) trong lời giao việc.
@@ -267,6 +273,12 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     expect(readFileSync(join(dir, 'trang-chu.html'), 'utf8')).toContain('<script src="proto.js" data-aipso-proto></script></body>');
     expect(readFileSync(join(dir, 'proto.js'), 'utf8')).toContain('bai-viet-slug.html');
     expect(ui.pages.filter((p) => p.direction === dirs.recommended).map((p) => [p.id, p.score])).toEqual([['bo-nhan-dien', undefined], ['trang-chu', 8], ['bai-viet-slug', 8], ['quan-tri-bai-viet', 8]]);
+    // Trang đại diện được chấm ở bước này (một lượt), các trang khác chấm lúc vẽ: 3 lượt chấm cho 3 trang.
+    expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(3);
+    // Chạy lại: trang đại diện đã chấm dùng lại, không chấm lại.
+    t.calls.length = 0;
+    await uxPagesTask(t.opts, { uiRequests: [] } as never).run({ ...t.ctx, inputs: { uiBrief: news, uiDirection: dirs, uiApproval: { direction: dirs.recommended, by: 'user', requests: 0 } } });
+    expect(t.calls.map((c) => `${c.promptVersion}:${c.user.match(/"trang":{"id":"([a-z-]+)"/)?.[1] ?? ""}`)).toEqual([]);
   }, 180_000);
 
   it('qua cổng mà điểm thẩm mỹ dưới 7: sửa một vòng theo lỗi người chấm nêu, kèm ảnh', async () => {

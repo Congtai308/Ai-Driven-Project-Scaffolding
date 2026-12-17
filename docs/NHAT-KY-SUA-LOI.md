@@ -642,3 +642,22 @@ askStructured), `m11-view.test.ts` (điểm thẩm mỹ).
 test phải chạy cả hai nhánh. Quy tắc viết để chữa một lỗi lần thử (hình cho món, yếu tố riêng) cần xem lại khi đổi loại đề,
 vì có thể ép AI làm xấu ở đề khác. Dự án cũ: `ui-brief` không đổi phiên bản nên không chạy lại; các việc UX tăng phiên bản
 nhưng đã có kết quả được dùng thì giữ (L-15).
+
+## L-32 · Trang vẽ sau lệch trang đại diện đã duyệt; chạy lại vẽ lại cả bộ (18/12/2026)
+
+**Triệu chứng.** Chưa ai thấy rõ trên màn hình. Mình phát hiện khi viết test "chạy lại không gọi AI" cho S2-80: chạy lại bước vẽ
+trang thì cả Bộ nhận diện và mọi trang bị vẽ lại.
+
+**Nguyên nhân gốc.** `ux-pages` gọi lại `draw.mjs` để chia lại hướng người dùng đã chọn. `draw.mjs` né các lựa chọn có trong
+lịch sử của nó, nên chia lại cùng một hướng ra hero, font, bảng màu khác: các trang vẽ sau có thể không giống trang đại diện
+người dùng đã duyệt ở M11. Bộ thông số còn chứa ngày chia ("drawn 2026-12-17") và đường dẫn máy, nên khóa dùng lại trang
+trượt khi sang ngày khác. Bản sửa font đầu tiên của S2-80 (`--redraw type`) cũng chọn ngẫu nhiên, cùng kiểu lỗi.
+
+**Cách sửa.** Hướng chia xong được lưu ở `work/<hướng>/dealt.json` (kèm mã băm tham số chia) và mọi bước sau đọc lại bản đó.
+`cleanSheet` bỏ ngày chia và dòng "Saved to". Font thiếu tiếng Việt thay theo bảng cố định `VI_SUBSTITUTE`, không chia lại.
+
+**Test.** `ux.test.ts`: trang của hướng đã chọn dùng đúng bộ thông số lúc chia; chạy lại `ux-pages` không gọi AI lần nào.
+
+**Cùng kiểu, cần để ý.** Script bên ngoài có nhớ lịch sử hoặc dùng số ngẫu nhiên (draw.mjs, `--redraw`) thì chạy lại sẽ không
+ra cùng kết quả: kết quả của nó phải được lưu lại, không gọi lại. Trước khi đưa nội dung vào khóa cache, bỏ hết ngày giờ và
+đường dẫn máy (R-GEN).

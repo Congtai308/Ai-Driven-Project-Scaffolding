@@ -314,6 +314,23 @@ describe('runTeam', () => {
     expect(of(second.events, 'task.skip').map((e) => e.taskId).sort()).toEqual(['a', 'b']);
   });
 
+  it('nâng cấp AIPSO bỏ hoặc thêm một đầu vào của việc (compat): dự án cũ giữ kết quả, không làm lại', async () => {
+    const ran: string[] = [];
+    const ui = task('ui', [], { run: async () => { ran.push('ui'); return { v: 1 }; } });
+    const before: TeamTask[] = [ui, task('khung', [], { optionalInputs: ['ui'], run: async () => { ran.push('khung'); return { v: 2 }; } }), task('build', ['khung'], { run: async () => { ran.push('build'); return { v: 3 }; } })];
+    const first = await go(before);
+    expect(ran).toEqual(['ui', 'khung', 'build']);
+    // Bản mới: khung không chờ ui nữa (retired), build chờ ui (added).
+    const after: TeamTask[] = [ui, task('khung', [], { compat: { retired: ['ui'] }, run: async () => { ran.push('khung'); return { v: 2 }; } }), task('build', ['khung'], { optionalInputs: ['ui'], compat: { added: ['ui'] }, run: async () => { ran.push('build'); return { v: 3 }; } })];
+    const second = await go(after, {}, first.store);
+    expect(ran).toEqual(['ui', 'khung', 'build']);
+    expect(of(second.events, 'task.skip').map((e) => e.taskId).sort()).toEqual(['build', 'khung', 'ui']);
+    // Đầu vào thật sự đổi thì vẫn làm lại như thường.
+    const changed: TeamTask[] = [{ ...ui, run: async () => { ran.push('ui'); return { v: 9 }; }, userInput: { x: 1 } }, after[1]!, after[2]!];
+    await go(changed, {}, first.store);
+    expect(ran).toEqual(['ui', 'khung', 'build', 'ui', 'build']);
+  });
+
   it('đổi phiên bản prompt, kết quả chưa có bước nào dùng (dừng ngay sau việc đó): làm lại theo prompt mới', async () => {
     const ran: string[] = [];
     const a = (version: string): TeamTask => ({ ...task('a', [], { run: async () => { ran.push('a'); return { v: 1 }; } }), version });

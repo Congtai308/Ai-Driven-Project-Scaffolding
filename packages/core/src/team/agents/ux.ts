@@ -108,7 +108,8 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
   // Trong VS Code, process.execPath là Electron: ELECTRON_RUN_AS_NODE để chạy script như Node, không mở cửa sổ editor.
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASTE_SKILL_HISTORY: join(work, 'history.json') };
   const opts = { cwd: work, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true };
-  const exec = async (args: string[]) => (await run(process.execPath, [draw, ...args], opts)).stdout;
+  // Bộ thông số không chứa ngày chia và đường dẫn máy: khóa dùng lại trang không đổi theo ngày hay theo máy.
+  const exec = async (args: string[]) => cleanSheet((await run(process.execPath, [draw, ...args], opts)).stdout);
   const appBase = ['--app', '--kind', profile.appKind, '--brief', line, '--screens', screens, '--theme', 'light', '--seed', seed];
   const pageBase = ['--sector', profile.sector, '--tone', toneFor(profile, brief.uiStyle), '--brief', line, '--seed', seed];
   const base = hasPage ? pageBase : appBase;
@@ -121,8 +122,26 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
     ids = await options();
   }
   if (!ids.length) throw new Error('draw.mjs không chia được hướng nào cho đề tài này');
+  // Hướng đã chia được lưu (dealt.json) và dùng lại: draw.mjs né lịch sử nên chia lại cùng hướng ra bộ khác (hero, font,
+  // màu), trang vẽ sau khác trang đại diện người dùng đã duyệt và mọi khóa dùng lại trượt (S2-80).
+  const params = sha256(stableJson({ appBase, pageBase, hasPage, apps: appPages.length > 0 }));
   const out: Dealt[] = [];
   for (const id of ids) {
+    const saved = join(work, id, 'dealt.json');
+    if (existsSync(saved)) {
+      const x = JSON.parse(readFileSync(saved, 'utf8')) as { params: string; dealt: Dealt };
+      if (x.params === params) {
+        out.push(x.dealt);
+        continue;
+      }
+    }
+    const one = await dealOne(id);
+    writeFileSync(saved, JSON.stringify({ params, dealt: one }));
+    out.push(one);
+  }
+  return out;
+
+  async function dealOne(id: string): Promise<Dealt> {
     const dir = join(work, id);
     if (!hasPage) {
       const sheet = await exec([...appBase, '--style', id, '--out', dir]);
@@ -131,19 +150,15 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
       const colors = Object.fromEntries(Object.entries(t).filter(([, v]) => hex(v))) as Record<string, string>;
       const family = t.font?.family ?? 'Be Vietnam Pro';
       const note = fontNote([family]);
-      out.push({ id, sheet: note ? `${note}\n\n${sheet}` : sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: viFont(family), radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } });
-      continue;
+      return { id, sheet: note ? `${note}\n\n${sheet}` : sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: viFont(family), radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } };
     }
     type PageDir = { seed: number; direction: { name: string }; palette?: Record<string, unknown>; type?: { display?: { family?: string }; text?: { family?: string } } };
     const read = () => JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as PageDir;
     const families = (x: PageDir) => [x.type?.display?.family, x.type?.text?.family].filter((f): f is string => !!f);
     let sheet = await exec([...pageBase, '--direction', id, '--out', dir]);
-    let d = read();
-    // Font thiếu dấu tiếng Việt (26/49 họ font của taste): chia lại font, vẫn thiếu thì ghi chú thay font cùng dáng.
-    for (let i = 0; i < 6 && fontNote(families(d)); i++) {
-      sheet = await exec(['--redraw', 'type', '--out', dir]);
-      d = read();
-    }
+    const d = read();
+    // Font thiếu dấu tiếng Việt (26/49 họ font của taste): thay font cùng dáng theo bảng cố định. Không dùng
+    // `--redraw type` vì nó chọn ngẫu nhiên: chạy lại ra bộ thông số khác, mọi trang bị vẽ lại.
     const note = fontNote(families(d));
     if (note) sheet = `${note}\n\n${sheet}`;
     const pal = d.palette ?? {};
@@ -159,10 +174,12 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
       const brand = Object.entries(colors).map(([k, v]) => `${k} ${v}`).join(', ');
       app = `MÀN QUẢN TRỊ của cùng web: dùng bộ màn ứng dụng dưới đây, nhưng màu và chữ lấy theo hướng trang web "${d.direction.name}" (${brand}; font ${font}) để khách và quản trị nhìn ra cùng một sản phẩm.\n\n${appSheet}`;
     }
-    out.push({ id, sheet, ...(app ? { app } : {}), direction: { id, name: d.direction.name, seed: d.seed, kind: 'page', tokens: { colors, font, radius, gap: 12 } } });
+    return { id, sheet, ...(app ? { app } : {}), direction: { id, name: d.direction.name, seed: d.seed, kind: 'page', tokens: { colors, font, radius, gap: 12 } } };
   }
-  return out;
 }
+
+/** Bỏ dòng ngày chia ("drawn 2026-12-17") và "Saved to <đường dẫn>" khỏi bộ thông số của draw.mjs. */
+export const cleanSheet = (sheet: string) => sheet.replace(/ · drawn \d{4}-\d{2}-\d{2}/g, '').replace(/^Saved to .*$/gm, '').replace(/\n{3,}/g, '\n\n');
 
 const b64 = (p: string) => readFileSync(p).toString('base64');
 /** mockups/<hướng>/<trang>.html → <trang>.base.html: bản trước mọi yêu cầu sửa của người dùng. */
@@ -185,84 +202,129 @@ const shotsOf = (check: PageCheck) =>
 
 const kitText = (kit: SharedKit) => `Bộ nhận diện đã duyệt (nội dung <style id="shared"> chính là ${SHARED_CSS}; dùng lại đúng class, thanh trên, menu, chân trang, logo):\n\`\`\`html\n${kit.guideHtml}\n\`\`\``;
 
-/**
- * Vẽ một trang theo một hướng, chụp + đo, tự sửa tối đa 2 vòng: vòng sửa dùng cho lỗi cổng (gửi ảnh 1440 + 390 và
- * lỗi), hoặc khi đã qua cổng mà điểm thẩm mỹ dưới 7 (S2-80: AI xem ảnh chấm theo critique.md + tells.md).
- * HTML ghi vào mockups/<hướng>/<trang>.html; kết quả đo ở work/<hướng>/<trang>/.
- */
-export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string }, kit?: SharedKit): Promise<UiPage> {
+interface PageState {
+  r: { html: string; notes: string };
+  check: PageCheck;
+  rounds: number;
+  errs: string[];
+  score: number | null;
+  log: string[];
+}
+
+/** Phần dùng chung của vẽ, tự sửa và chấm một trang: prompt theo kiểu trang, đo, cổng, một lượt sửa, một lượt chấm. */
+function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string) {
   const kind = kindOf(page);
   const sheet = sheetOf(dealt, kind);
   const sys = (step: 'page' | 'fix' | 'revise' | 'critique') => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}` });
-  const data = { tomTat: brief, trang: page, ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(prior ? { yeuCauSua: prior.request } : {}) };
-  const htmlRel = join('mockups', dealt.id, `${page.id}.html`);
+  const data = { tomTat: brief, trang: page, ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(request ? { yeuCauSua: request } : {}) };
+  const htmlRel = join('mockups', dealt.id, `${page.id}.html`).split('\\').join('/');
   const htmlPath = join(o.uiDir, htmlRel);
   mkdirSync(join(o.uiDir, 'mockups', dealt.id), { recursive: true });
   const inspect = o.inspect ?? inspectPage;
   const browser = o.browser === undefined ? findBrowser() : o.browser;
   const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind, browser, cwd: join(o.uiDir, 'work', dealt.id) });
-  // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
-  const keyFile = `${htmlPath}.page.json`;
-  const key = sha256(stableJson({ page, dir: dealt.id, sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(kit.css) : null, critique: o.critique !== false, v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
-  if (!prior && existsSync(htmlPath) && existsSync(keyFile)) {
-    const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
-    if (saved.key === key) return saved.page;
-  }
-
-  const kitPart = kit ? [kitText(kit)] : [];
-  let r = prior
-    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, base: prior.html, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``].join('\n\n') })
-    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: sys('page'), data, ...(kit ? { text: kitText(kit) } : {}) });
-  writeFileSync(htmlPath, r.html);
-  let check = await measure();
-  const gates = () => [...pageGates(r.html, page, brief, check), ...(kit ? sharedGates(r.html) : [])];
-  let errs = gates();
-  let rounds = 0;
-  let score: number | null = null;
-  const log: string[] = [];
+  const gates = (st: PageState) => [...pageGates(st.r.html, page, brief, st.check), ...(kit ? sharedGates(st.r.html) : [])];
   // Một lượt sửa: AI nhận bản lượt trước làm gốc và trả khối vá (ít token ra), kèm ảnh và danh sách cần sửa.
-  const fix = async (issues: string[]) => {
-    rounds++;
-    log.push(`Vòng ${rounds}: ${issues.join(' | ').slice(0, 400)}`);
-    r = await askHtml(ctx, {
+  const fix = async (st: PageState, issues: string[]) => {
+    st.rounds++;
+    st.log.push(`Vòng ${st.rounds}: ${issues.join(' | ').slice(0, 400)}`);
+    const r = await askHtml(ctx, {
       promptVersion: UX_PROMPTS.fix,
       system: sys('fix'),
       data,
-      base: r.html,
-      text: [...(kit ? [`${SHARED_CSS} (bộ nhận diện, chỉ để tra class):\n\`\`\`css\n${kit.css}\`\`\``] : []), `Bản lượt trước:\n\`\`\`html\n${r.html}\n\`\`\``, `Cần sửa:\n${issues.map((e) => `- ${e}`).join('\n')}`, `Cảnh báo đo: ${check.warns.slice(0, 10).join(' | ') || 'không có'}`, 'Ảnh chụp thật 1440 px và 390 px đính kèm.'].join('\n\n'),
-      images: shotsOf(check),
+      base: st.r.html,
+      text: [...(kit ? [`${SHARED_CSS} (bộ nhận diện, chỉ để tra class):\n\`\`\`css\n${kit.css}\`\`\``] : []), `Bản lượt trước:\n\`\`\`html\n${st.r.html}\n\`\`\``, `Cần sửa:\n${issues.map((e) => `- ${e}`).join('\n')}`, `Cảnh báo đo: ${st.check.warns.slice(0, 10).join(' | ') || 'không có'}`, 'Ảnh chụp thật 1440 px và 390 px đính kèm.'].join('\n\n'),
+      images: shotsOf(st.check),
     });
-    writeFileSync(htmlPath, r.html);
-    check = await measure();
-    errs = gates();
+    st.r = { html: r.html, notes: r.notes || st.r.notes };
+    writeFileSync(htmlPath, st.r.html);
+    st.check = await measure();
+    st.errs = gates(st);
   };
-  // Lỗi cổng (đo được bằng code): tối đa 2 vòng.
-  while (errs.length && rounds < UX_FIX_ROUNDS) await fix(errs);
-  // Qua cổng thì chấm thẩm mỹ một lần (lượt riêng, không ăn vào vòng sửa lỗi cổng; chạy thật 18/12: 2 vòng sửa cổng
-  // dùng hết nên trang không được chấm). Sửa theo yêu cầu của người dùng thì không chấm lại (giữ đúng ý người dùng).
-  const images = shotsOf(check);
-  if (!errs.length && !prior && o.critique !== false && images.length) {
+  // Chấm thẩm mỹ một lần trên ảnh thật; dưới 7 thì sửa một vòng; sửa mà trượt cổng thì giữ bản đã qua cổng.
+  const critique = async (st: PageState) => {
+    const images = shotsOf(st.check);
+    if (st.errs.length || !images.length) return;
     const c = await askStructured(ctx, { promptVersion: UX_PROMPTS.critique, system: sys('critique'), schema: Critique, data: { tomTat: { projectName: brief.projectName, systemType: brief.systemType }, trang: { name: page.name, purpose: page.purpose, kind } }, text: 'Ảnh chụp thật 1440 px và 390 px đính kèm.', images, maxTokens: 4_000 });
-    score = Math.round(c.score * 10) / 10;
-    if (c.score < CRITIQUE_PASS && c.issues.length) {
-      const passed = { r, check };
-      await fix(c.issues.map((x) => `Thẩm mỹ (${score}/10): ${x}`));
-      // Sửa cho đẹp mà làm trượt cổng thì giữ bản đã qua cổng.
-      if (errs.length) {
-        ({ r, check } = passed);
-        writeFileSync(htmlPath, r.html);
-        log.push('Bản sửa thẩm mỹ trượt cổng: giữ bản trước.');
-      }
+    st.score = Math.round(c.score * 10) / 10;
+    if (c.score >= CRITIQUE_PASS || !c.issues.length) return;
+    const passed = { r: st.r, check: st.check };
+    await fix(st, c.issues.map((x) => `Thẩm mỹ (${st.score}/10): ${x}`));
+    if (st.errs.length) {
+      st.r = passed.r;
+      st.check = passed.check;
+      st.errs = [];
+      writeFileSync(htmlPath, st.r.html);
+      st.log.push('Bản sửa thẩm mỹ trượt cổng: giữ bản trước.');
     }
-  }
-  if (log.length) r = { ...r, notes: `${r.notes}\n\nTự sửa:\n${log.join('\n')}`.trim() };
-  // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
-  if (!prior) writeFileSync(baseOf(htmlPath), r.html);
+  };
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
-  const out: UiPage = { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000), ...(score !== null ? { score } : {}) };
+  const toPage = (st: PageState): UiPage => {
+    const notes = st.log.length ? `${st.r.notes}\n\nTự sửa:\n${st.log.join('\n')}`.trim() : st.r.notes;
+    return { id: page.id, name: page.name, direction: dealt.id, html: htmlRel, check: { ...st.check, shots: st.check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds: st.rounds, notes: notes.slice(0, 2000), ...(st.score !== null ? { score: st.score } : {}) };
+  };
+  return { sys, data, htmlPath, measure, gates, fix, critique, toPage, sheet };
+}
+
+/**
+ * Vẽ một trang theo một hướng, chụp + đo, tự sửa lỗi cổng tối đa 2 vòng (gửi ảnh 1440 + 390 và lỗi), rồi chấm thẩm mỹ
+ * một lượt riêng (critique.md + tells.md), dưới 7 thì sửa một vòng (S2-80). `o.critique === false` thì chỉ vẽ (bước
+ * chia hướng: chấm sau khi người dùng chọn hướng, polishPage). HTML ghi vào mockups/<hướng>/<trang>.html.
+ */
+export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string }, kit?: SharedKit): Promise<UiPage> {
+  const k = pageKit(ctx, o, brief, page, dealt, kb, kit, prior?.request);
+  // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
+  const keyFile = `${k.htmlPath}.page.json`;
+  const key = sha256(stableJson({ page, dir: dealt.id, sheet: k.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(kit.css) : null, critique: o.critique !== false, v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
+  if (!prior && existsSync(k.htmlPath) && existsSync(keyFile)) {
+    const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
+    if (saved.key === key) return saved.page;
+  }
+  const kitPart = kit ? [kitText(kit)] : [];
+  const r = prior
+    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: k.sys('revise'), data: k.data, base: prior.html, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``].join('\n\n') })
+    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: k.sys('page'), data: k.data, ...(kit ? { text: kitText(kit) } : {}) });
+  writeFileSync(k.htmlPath, r.html);
+  const st: PageState = { r, check: await k.measure(), rounds: 0, errs: [], score: null, log: [] };
+  st.errs = k.gates(st);
+  // Lỗi cổng (đo được bằng code): tối đa 2 vòng.
+  while (st.errs.length && st.rounds < UX_FIX_ROUNDS) await k.fix(st, st.errs);
+  // Chấm thẩm mỹ là lượt riêng (chạy thật 18/12: 2 vòng sửa cổng dùng hết nên trang không được chấm). Sửa theo yêu cầu
+  // của người dùng thì không chấm lại (giữ đúng ý người dùng).
+  if (!prior && o.critique !== false) await k.critique(st);
+  // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
+  if (!prior) writeFileSync(baseOf(k.htmlPath), st.r.html);
+  const out = k.toPage(st);
   // Bản vẽ gốc (không phải bản sửa theo yêu cầu) mới được dùng lại.
   if (!prior) writeFileSync(keyFile, JSON.stringify({ key, page: out }));
   else if (existsSync(keyFile)) rmSync(keyFile);
+  return out;
+}
+
+/**
+ * Chấm thẩm mỹ một trang đã vẽ mà chưa chấm (trang đại diện vẽ ở bước chia hướng, S2-80: chỉ chấm hướng người dùng
+ * chọn, không tốn lượt chấm cho 2 hướng bị bỏ). Kết quả lưu cạnh trang theo mã băm HTML: chạy lại không chấm lại.
+ */
+export async function polishPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, drawn: UiPage): Promise<UiPage> {
+  if (o.critique === false || drawn.score !== undefined) return drawn;
+  const k = pageKit(ctx, o, brief, page, dealt, kb);
+  // Bản gốc (trước mọi yêu cầu sửa của người dùng): file trang có thể đã là bản sửa theo yêu cầu.
+  const src = existsSync(baseOf(k.htmlPath)) ? baseOf(k.htmlPath) : k.htmlPath;
+  const html = stripProto(readFileSync(src, 'utf8'));
+  const keyFile = `${k.htmlPath}.polish.json`;
+  const key = sha256(stableJson({ html: sha256(html), v: [UX_PROMPTS.critique, UX_PROMPTS.fix] }));
+  if (existsSync(keyFile)) {
+    const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
+    if (saved.key === key) return saved.page;
+  }
+  const st: PageState = { r: { html, notes: drawn.notes }, check: { ...drawn.check, shots: drawn.check.shots.map((s) => ({ ...s, path: join(o.uiDir, s.path) })) }, rounds: drawn.rounds, errs: [], score: null, log: [] };
+  st.errs = k.gates(st);
+  await k.critique(st);
+  writeFileSync(k.htmlPath, st.r.html);
+  writeFileSync(baseOf(k.htmlPath), st.r.html);
+  const out = k.toPage(st);
+  // Khóa theo HTML sau khi chấm: lần sau đọc lại đúng bản này thì dùng lại.
+  writeFileSync(keyFile, JSON.stringify({ key: sha256(stableJson({ html: sha256(st.r.html), v: [UX_PROMPTS.critique, UX_PROMPTS.fix] })), page: out }));
   return out;
 }
 
@@ -406,7 +468,9 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const recommended = dealt.some((d) => d.id === ai.recommended) ? ai.recommended : dealt[0]!.id;
       const page = brief.pages[0]!;
       const draw = o.topic.autoUi ? dealt.filter((d) => d.id === recommended) : dealt;
-      const pages = await mapLimit(draw, UX_CONCURRENCY, (d) => drawPage(ctx, o, brief, page, d, kbText));
+      // Chưa chọn hướng thì chỉ vẽ, không chấm (S2-80): chấm trang của hướng được chọn ở ux-pages, khỏi tốn cho hướng bị bỏ.
+      const drawOpts = o.topic.autoUi ? o : { ...o, critique: false };
+      const pages = await mapLimit(draw, UX_CONCURRENCY, (d) => drawPage(ctx, drawOpts, brief, page, d, kbText));
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
     },
   };
@@ -475,7 +539,9 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
       const kbText = kbTextOf(o, brief);
       const rep = brief.pages[0]!;
       // Trang đại diện của hướng đã chọn (đã vẽ ở bước chia hướng; "Tự dùng đề xuất" mà đổi hướng thì vẽ bây giờ).
-      const first = dirs.pages.find((p) => p.direction === chosen && p.id === rep.id) ?? (await drawPage(ctx, o, brief, rep, dealt, kbText));
+      const drawn = dirs.pages.find((p) => p.direction === chosen && p.id === rep.id);
+      // Trang đại diện vẽ ở bước chia hướng chưa được chấm: chấm (và sửa nếu dưới 7) trước khi dựng Bộ nhận diện từ nó.
+      const first = drawn ? await polishPage(ctx, o, brief, rep, dealt, kbText, drawn) : await drawPage(ctx, o, brief, rep, dealt, kbText);
       // Bộ nhận diện từ trang đại diện, rồi mọi trang còn lại dùng chung shared.css (S2-80).
       // Bộ nhận diện dựng từ BẢN GỐC trang đại diện (trước mọi yêu cầu sửa): sửa theo yêu cầu không làm vẽ lại bộ đó và mọi trang.
       const repPath = join(o.uiDir, first.html);
@@ -594,7 +660,7 @@ async function patchParts(ctx: AgentContext, o: UxOptions, brief: UiBrief, page:
 
 const UiFinal = z.object({ by: z.enum(['user', 'auto']), uiHash: z.string() });
 
-/** Duyệt giao diện trước khi dựng khung (SRS 2.6): người dùng bấm "Duyệt giao diện" ở M11. */
+/** Duyệt giao diện trước khi build (SRS 2.6; S2-80: khung dựng song song, build mới chờ bước này): người dùng bấm "Duyệt giao diện" ở M11. */
 export function approveUiFinalTask(input: Pick<TeamInput, 'topic'>, approvals: Approvals): TeamTask<z.infer<typeof UiFinal>> {
   return {
     id: 'approve-ui-final',
@@ -607,7 +673,7 @@ export function approveUiFinalTask(input: Pick<TeamInput, 'topic'>, approvals: A
       const uiHash = sha256(stableJson(ctx.inputs.ui));
       if (input.topic.autoUi) return { by: 'auto', uiHash };
       if (approvals.ui?.hash === uiHash) return { by: 'user', uiHash };
-      throw new AwaitUserError('M11', 'Đã vẽ đủ các trang. Xem ở M11 rồi bấm "Duyệt giao diện" để dựng khung, hoặc gõ yêu cầu sửa.');
+      throw new AwaitUserError('M11', 'Đã vẽ đủ các trang. Xem ở M11 rồi bấm "Duyệt giao diện" để build làm web theo giao diện này, hoặc gõ yêu cầu sửa.');
     },
   };
 }

@@ -72,13 +72,15 @@ async function go(x: ReturnType<typeof setup>, store: MemoryStore) {
 }
 
 describe('đội Agent có Agent UX/UI (FR-68, FR-69)', () => {
-  it('dừng ở M11 chọn hướng (cả khi "Agent tự quyết"), chọn xong vẽ đủ trang rồi dừng chờ "Duyệt giao diện", duyệt xong mới dựng khung', async () => {
+  it('dừng ở M11 chọn hướng (cả khi "Agent tự quyết"); dựng khung chạy song song lúc chờ (S2-80), duyệt giao diện xong thì xong', async () => {
     const store = new MemoryStore();
     const a = setup({ autoUi: false });
     const first = await go(a, store);
     expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'review' });
     expect(first.events.find((e) => e.kind === 'pause')).toMatchObject({ screen: 'M11' });
     expect(store.files.has('design/architecture.json')).toBe(true);
+    // Khung không dùng giao diện: dựng xong trong lúc người dùng còn ở M11 (build mới chờ "Duyệt giao diện").
+    expect(store.files.has('design/scaffold.json')).toBe(true);
     const dirs = JSON.parse(store.files.get('design/ui/directions.json')!).data;
 
     const b = setup({ autoUi: false, uiChoice: dirs.recommended, uiDir: a.uiDir });
@@ -87,7 +89,6 @@ describe('đội Agent có Agent UX/UI (FR-68, FR-69)', () => {
     const ui = JSON.parse(store.files.get('design/ui/ui.json')!).data;
     expect(ui.chosen).toBe(dirs.recommended);
     expect(readFileSync(join(a.uiDir, 'index.html'), 'utf8')).toContain('ShopVN');
-    expect(store.files.has('design/scaffold.json')).toBe(false);
 
     const c = setup({ autoUi: false, uiChoice: dirs.recommended, uiDir: a.uiDir, approvals: { ui: { hash: sha256(stableJson(ui)), approvedAt: '2026-12-05T00:00:00.000Z' } } });
     const third = await go(c, store);
