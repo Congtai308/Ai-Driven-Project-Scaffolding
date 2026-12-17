@@ -23,7 +23,7 @@ import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
 import { validateBlueprint } from '../../validate';
 import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
-import { bannedIn, topicKey, type TeamInput } from './analysis';
+import { bannedIn, changeData, topicKey, withChanges, type TeamInput } from './analysis';
 import { chosenSkills, fetchSkills, mergeSkillSection } from './skills';
 import type { SkillSource } from '../runtime/skills';
 import { answerMap, folderName, projectInput, toAnalysis } from './convert';
@@ -114,7 +114,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     id: 'design',
     agent: 'design',
     step: 'design',
-    userInput: { ...topicKey(input.topic), uiStyle: input.topic.uiStyle },
+    userInput: withChanges({ ...topicKey(input.topic), uiStyle: input.topic.uiStyle }, input.changes),
     version: [PROMPT_VERSIONS.interfaceApi, PROMPT_VERSIONS.interfaceUi].join('+'),
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture'],
     optionalInputs: ['acceptance', 'archReview'],
@@ -141,7 +141,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
       const pi = projectInput(input.topic, i.confirmed);
       const answers = { ...answerMap(i.confirmed), ...(ctx.feedback.length ? { _loi_lan_truoc: ctx.feedback.join('\n') } : {}) };
-      const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows };
+      const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows, ...changeData(input) };
       const iface = await interfaceAgent(viaTeam(ctx), pi, analysis, data, answers, pack.urls, extra);
       // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
       iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };

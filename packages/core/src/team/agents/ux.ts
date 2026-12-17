@@ -12,7 +12,7 @@ import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
 import { UX_PROMPTS, uxSystem } from '../ux/prompts';
-import type { TeamInput } from './analysis';
+import { withChanges, type TeamInput } from './analysis';
 import { pageGates } from './ux-gates';
 
 const run = promisify(execFile);
@@ -240,12 +240,12 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
 }
 
 /** Vẽ các trang còn lại theo hướng đã chọn, áp yêu cầu sửa bằng lời (sửa trên HTML cũ), ghi ui.json và trang tổng. */
-export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>): TeamTask<UiDoc> {
+export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 'changes'>): TeamTask<UiDoc> {
   return {
     id: 'ux-pages',
     agent: 'ux',
     step: 'design',
-    userInput: { uiRequests: input.uiRequests ?? [] },
+    userInput: withChanges({ uiRequests: input.uiRequests ?? [] }, input.changes),
     version: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.revise].join('+'),
     inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
     output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
