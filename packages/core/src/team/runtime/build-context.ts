@@ -127,10 +127,11 @@ export function buildBrief(i: BriefInput): string {
       '',
       '## Giao diện đã duyệt (M11)',
       '',
-      'Người dùng đã duyệt các trang mẫu HTML dưới đây. Làm trang web GIỐNG mẫu: bố cục, các khối và thứ tự, thành phần (thẻ, lưới, thanh, huy hiệu, hình SVG…), màu, chữ, khoảng cách. Mở file mẫu và chép cấu trúc, đừng tự thiết kế lại.',
+      'Người dùng đã duyệt các trang mẫu HTML dưới đây. Làm trang web GIỐNG mẫu: bố cục, các khối và thứ tự, thành phần (thẻ, lưới, thanh, huy hiệu, ảnh, icon…), màu, chữ, khoảng cách. Mở file mẫu và chép cấu trúc, đừng tự thiết kế lại.',
       '- Đoạn mô tả bố cục bằng chữ trong FRONTEND.md khác mẫu thì theo MẪU.',
       '- Route, `data-testid`, thông báo nguyên văn, hành vi, dữ liệu thật: theo FRONTEND.md và API (test nghiệm thu dùng). Mẫu có mục không có trong đặc tả thì bỏ mục đó.',
       '- Dữ liệu trong mẫu chỉ là ví dụ. Token màu, chữ, bo góc ở `docs/DESIGN.md` (đã theo giao diện này).',
+      '- `docs/mockups/bo-nhan-dien.html` là Bộ nhận diện (nếu có): biến CSS, nút, ô nhập, thẻ, bảng, badge, thanh trên, chân trang trong `docs/mockups/shared.css` dùng chung mọi trang; logo ở `docs/mockups/logo.svg`. Dựng các thành phần dùng chung của frontend theo bộ này trước rồi mới ráp trang.',
     );
     out.push(...pages.map((m) => `- \`${m.path}\`${m.route ? ` → trang \`${m.route}\`` : ''}: ${m.name}${m.requirements.length ? ` (${m.requirements.join(', ')})` : ''}`));
   }
@@ -251,6 +252,14 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
     mkdirSync(dirname(join(o.khung, m.dest)), { recursive: true });
     copyFileSync(m.src, join(o.khung, m.dest));
     written.push(m.dest);
+  }
+  // Bộ nhận diện của hướng đã duyệt (S2-80): các trang mẫu link shared.css nằm cạnh chúng.
+  for (const dir of [...new Set(mockups.map((m) => dirname(m.src)))]) {
+    for (const f of ['shared.css', 'logo.svg']) {
+      if (!existsSync(join(dir, f))) continue;
+      copyFileSync(join(dir, f), join(o.khung, 'docs/mockups', f));
+      written.push(`docs/mockups/${f}`);
+    }
   }
   const read = (rel: string) => (existsSync(join(o.khung, rel)) ? readFileSync(join(o.khung, rel), 'utf8') : null);
   const tasksMd = read('docs/TASKS.md') ?? '';

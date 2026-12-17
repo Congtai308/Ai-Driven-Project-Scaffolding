@@ -583,10 +583,11 @@ export const UiBrief = z.object({
         route: z.string().default(''),
         /** Đặc tả trang rút từ thiết kế: khối, testid, thông báo, hành vi. Mockup vẽ đúng phần này (không thêm chức năng). */
         spec: z.string().default(''),
+        /** Kiểu trang (S2-80): 'page' trang web cho khách và người dùng cuối, 'app' màn làm việc của quản trị/nhân viên. Dữ liệu cũ: app. */
+        kind: z.enum(['app', 'page']).default('app'),
       }),
     )
-    .min(1)
-    .max(6),
+    .min(1),
   /** Mọi route của web (điều hướng trong mockup chỉ được trỏ tới các route này). */
   routes: z.array(z.object({ route: z.string(), name: z.string(), auth: z.string() })).default([]),
   /** Dữ liệu mẫu theo entity → trường → giá trị (từ mô hình nghiệp vụ, không AI). */
@@ -615,6 +616,8 @@ export const UiPage = z.object({
   check: PageCheck,
   rounds: z.number().int().nonnegative(),
   notes: z.string().default(''),
+  /** Điểm thẩm mỹ 0–10 do bước chấm trên ảnh cho (S2-80); không có khi không chấm. */
+  score: z.number().min(0).max(10).optional(),
 });
 export type UiPage = z.infer<typeof UiPage>;
 

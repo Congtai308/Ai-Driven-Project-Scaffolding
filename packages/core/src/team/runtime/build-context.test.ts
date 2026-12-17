@@ -188,6 +188,10 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     mkdirSync(join(ui, 'mockups', 'other'), { recursive: true });
     writeFileSync(join(ui, 'mockups', 'framed', 'menu.html'), '<main>menu</main>');
     writeFileSync(join(ui, 'mockups', 'other', 'menu.html'), '<main>khác</main>');
+    // Bộ nhận diện của hướng đã chọn (S2-80): shared.css, logo.svg đi cùng mockup; của hướng khác thì không.
+    writeFileSync(join(ui, 'mockups', 'framed', 'shared.css'), ':root{--accent:#a33}');
+    writeFileSync(join(ui, 'mockups', 'framed', 'logo.svg'), '<svg/>');
+    writeFileSync(join(ui, 'mockups', 'other', 'shared.css'), ':root{--accent:#000}');
     const meta = { kind: 'ui', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-07T00:00:00.000Z' };
     writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { chosen: 'framed', pages: [
       { id: 'menu', name: 'Xem menu', direction: 'framed', html: 'mockups/framed/menu.html' },
@@ -200,7 +204,8 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
     const parts = [{ part: part('foundation', ['T01']), dir: '_foundation' }, { part: part('mod:ordering', ['T04'], 'ordering'), dir: 'ordering' }];
     const written = writeBuildContext({ khung, aipsoDir: aipso, parts, g3 });
-    expect(written).toEqual(['docs/mockups/menu.html', briefPath('_foundation'), briefPath('ordering')]);
+    expect(written).toEqual(['docs/mockups/menu.html', 'docs/mockups/shared.css', 'docs/mockups/logo.svg', briefPath('_foundation'), briefPath('ordering')]);
+    expect(readFileSync(join(khung, 'docs/mockups/shared.css'), 'utf8')).toBe(':root{--accent:#a33}');
     expect(readFileSync(join(khung, 'docs/mockups/menu.html'), 'utf8')).toBe('<main>menu</main>');
     expect(readFileSync(join(khung, 'docs/build/ordering.md'), 'utf8')).toContain('docs/mockups/menu.html` : Xem menu (R01)'.replace('` :', '`:'));
   });

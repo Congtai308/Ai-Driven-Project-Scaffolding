@@ -41,6 +41,13 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(bad).toContain('edge-text');
   });
 
+  it('điểm thẩm mỹ (S2-80): có điểm thì hiện "x/10", dưới 7 là chưa đạt; trang không chấm thì không có dòng', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [{ ...page('menu', 'a'), score: 8.5 }, { ...page('don-cua-toi', 'a'), score: 6 }] } };
+    expect(renderM11(v, 'menu')).toMatch(/Thẩm mỹ \(art director chấm trên ảnh\)[\s\S]*Đạt[\s\S]*8\.5\/10/);
+    expect(renderM11(v, 'don-cua-toi')).toMatch(/Thẩm mỹ[\s\S]*Chưa đạt[\s\S]*6\/10/);
+    expect(renderM11(choosing, 'menu')).not.toContain('Thẩm mỹ');
+  });
+
   it('yêu cầu giống đổi nghiệp vụ: hỏi mở phiếu cho Spec hay chỉ sửa giao diện, nói rõ khác tài liệu gốc', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a' } };
     const h = renderM11(v, 'menu', null, { text: 'thêm size <XL>', term: 'Size' });

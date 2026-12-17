@@ -16,10 +16,11 @@ describe('pickPages (trang chính từ luồng màn hình, không AI)', () => {
     expect(pages[1]!.name).toBe('Đặt món tại bàn');
   });
 
-  it('tối đa 6 trang; luồng không có đường dẫn thì mỗi vai trò một trang theo requirement đầu', () => {
+  it('vẽ đủ mọi trang (S2-80 bỏ trần 6); luồng không có đường dẫn thì mỗi vai trò một trang theo requirement đầu', () => {
     const s = sample();
     s.acceptance.flows = [{ role: 'ROLE-CUSTOMER', steps: Array.from({ length: 9 }, (_, i) => `/trang-${'abcdefghi'[i]}`) }];
-    expect(pickPages(s.acceptance, s.spec, s.domain)).toHaveLength(6);
+    expect(pickPages(s.acceptance, s.spec, s.domain)).toHaveLength(9);
+    expect(pickPages(s.acceptance, s.spec, s.domain).every((p) => p.kind === 'page')).toBe(true);
     s.acceptance.flows = [];
     expect(pickPages(s.acceptance, s.spec, s.domain).map((p) => p.role)).toEqual(['ROLE-GUEST', 'ROLE-CUSTOMER']);
   });
@@ -56,24 +57,25 @@ describe('buildUiBrief', () => {
 describe('pagesFromDesign (trang vẽ đúng thiết kế, như FRONTEND.md)', () => {
   const page = (route: string, over: Record<string, unknown> = {}) => ({ route, name: `Trang ${route}`, auth: 'public', group: 'g', requirements: ['R01'], layout: 'shop' as const, description: `Mô tả ${route}`, apis: [], testids: [{ id: 'menu-list', element: 'danh sách món' }], messages: [{ text: 'Đã gửi đơn', when: 'gửi xong' }], behaviors: ['Hết món thì ẩn nút Thêm'], ...over });
 
-  it('lấy route, đặc tả (testid, thông báo, hành vi); bỏ 404, "/", trang đăng nhập; trang nhiều requirement nhất đứng đầu', () => {
+  it('lấy route, đặc tả (testid, thông báo, hành vi); vẽ cả trang chủ và đăng nhập, bỏ 404 và trang không requirement; trang nhiều requirement nhất đứng đầu', () => {
     const s = sample();
-    const pages = pagesFromDesign([page('/'), page('/login', { layout: 'auth' }), page('/xac-nhan'), page('/menu', { requirements: ['R01', 'R02', 'SEC'] }), page('/quan-tri/don', { auth: 'STAFF', layout: 'admin' }), page('*')], s.domain);
-    expect(pages.map((p) => [p.id, p.route, p.requirements])).toEqual([
-      ['menu', '/menu', ['R01', 'R02']],
-      ['xac-nhan', '/xac-nhan', ['R01']],
-      ['quan-tri-don', '/quan-tri/don', ['R01']],
+    const pages = pagesFromDesign([page('/', { requirements: [] }), page('/login', { layout: 'auth' }), page('/xac-nhan'), page('/menu', { requirements: ['R01', 'R02', 'SEC'] }), page('/quan-tri/don', { auth: 'STAFF', layout: 'admin' }), page('*')], s.domain);
+    expect(pages.map((p) => [p.id, p.route, p.requirements, p.kind])).toEqual([
+      ['menu', '/menu', ['R01', 'R02'], 'page'],
+      ['login', '/login', ['R01'], 'page'],
+      ['xac-nhan', '/xac-nhan', ['R01'], 'page'],
+      ['quan-tri-don', '/quan-tri/don', ['R01'], 'app'],
     ]);
     expect(pages[0]!.spec).toContain('- menu-list: danh sách món');
     expect(pages[0]!.spec).toContain('"Đã gửi đơn" khi gửi xong');
     expect(pages[0]!.spec).toContain('Hết món thì ẩn nút Thêm');
-    expect(pages[2]!.role).toBe(s.domain.roles.find((r) => r.kind === 'staff')?.code ?? s.domain.roles[0]!.code);
+    expect(pages[3]!.role).toBe(s.domain.roles.find((r) => r.kind === 'staff')?.code ?? s.domain.roles[0]!.code);
   });
 
   it('buildUiBrief có thiết kế: trang theo thiết kế, routes đủ cho điều hướng; chưa có thiết kế thì theo luồng màn hình', () => {
     const s = sample();
     const b = buildUiBrief(topic, s.proposal, s.spec, s.domain, s.acceptance, { pages: [page('/menu'), page('/login', { layout: 'auth' }), page('*')] });
-    expect(b.pages.map((p) => p.route)).toEqual(['/menu']);
+    expect(b.pages.map((p) => p.route)).toEqual(['/menu', '/login']);
     expect(b.routes.map((r) => r.route)).toEqual(['/menu', '/login']);
     expect(buildUiBrief(topic, s.proposal, s.spec, s.domain, s.acceptance).pages[0]!.route).toBe('');
   });
@@ -81,12 +83,18 @@ describe('pagesFromDesign (trang vẽ đúng thiết kế, như FRONTEND.md)', (
 
 describe('Vẽ thêm trang (C3, S2-79)', () => {
   const page = (route: string) => ({ route, name: `Trang ${route}`, auth: 'public', group: 'g', requirements: ['R01'], layout: 'shop' as const, description: `Mô tả ${route}`, apis: [], testids: [], messages: [], behaviors: [] });
-  it('tối đa 6 trang đại diện; trang người dùng chọn vẽ thêm nối sau, không trùng', () => {
+  it('vẽ đủ mọi trang; trang vẽ thêm (dữ liệu cũ) không làm trùng', () => {
     const s = sample();
     const all = Array.from({ length: 10 }, (_, i) => page(`/trang-${'abcdefghij'[i]}`));
-    expect(pagesFromDesign(all, s.domain)).toHaveLength(6);
-    const more = pagesFromDesign(all, s.domain, ['/trang-i', '/trang-a', '/khong-co']);
-    expect(more.map((p) => p.route)).toEqual(['/trang-a', '/trang-b', '/trang-c', '/trang-d', '/trang-e', '/trang-f', '/trang-i']);
+    expect(pagesFromDesign(all, s.domain)).toHaveLength(10);
+    expect(pagesFromDesign(all, s.domain, ['/trang-i', '/khong-co'])).toHaveLength(10);
+  });
+
+  it('có trang chủ thì trang chủ là trang đại diện (vẽ ở bước chia hướng)', () => {
+    const s = sample();
+    const pages = pagesFromDesign([{ ...page('/menu'), requirements: ['R01', 'R02'] }, page('/')], s.domain);
+    expect(pages.map((p) => p.route)).toEqual(['/', '/menu']);
+    expect(pages[0]!.id).toBe('trang-chu');
   });
   it('userInput của ui-brief chỉ đổi khi có trang vẽ thêm (dự án cũ giữ mã băm)', () => {
     const topic = { name: 'Quán', uiStyle: 'am-cung' as const };

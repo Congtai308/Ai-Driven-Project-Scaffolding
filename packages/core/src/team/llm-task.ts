@@ -1,4 +1,4 @@
-import { extractJson, schemaPrompt } from '@aipco/llm';
+import { extractJson, schemaPrompt, type LlmImage } from '@aipco/llm';
 import type { EscalationLevel } from '@aipco/contracts';
 import type { z } from 'zod';
 import type { AgentContext, TeamTask } from './types';
@@ -64,6 +64,10 @@ export interface AskSpec<T> {
   /** Dữ liệu đặt giữa <du_lieu>. */
   data: unknown;
   maxTokens?: number;
+  /** Lời giao việc thêm sau dữ liệu (vd. HTML cần chấm). */
+  text?: string;
+  /** Ảnh gửi kèm (vd. ảnh chụp mockup để chấm thẩm mỹ). */
+  images?: LlmImage[];
 }
 
 /**
@@ -72,11 +76,11 @@ export interface AskSpec<T> {
  */
 export async function askStructured<T>(ctx: AgentContext, a: AskSpec<T>): Promise<T> {
   const system = buildSystem(a.system, a.schema, ctx.level);
-  const base = buildUser(a.data, ctx.feedback);
+  const base = [buildUser(a.data, ctx.feedback), ...(a.text ? [a.text] : [])].join('\n\n');
   let user = base;
   let lastError = '';
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
-    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}) });
+    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}) });
     const p = parse(a.schema, res.text);
     if (p.ok) return p.data;
     lastError = p.error;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { llmTask } from './llm-task';
+import { askStructured, llmTask } from './llm-task';
 import type { AgentContext, CallRequest } from './types';
 
 const Spec = z.object({ requirements: z.array(z.string()).min(1) });
@@ -84,5 +84,17 @@ describe('llmTask', () => {
     await t.run(c);
     expect(calls[0]!.user).toContain('{"ten":"Quán cà phê"}');
     expect(calls[0]!.maxTokens).toBe(4000);
+  });
+});
+
+describe('askStructured kèm ảnh (chấm thẩm mỹ, S2-80)', () => {
+  it('gửi ảnh và lời giao việc sau dữ liệu; không có ảnh thì không có trường images', async () => {
+    const { c, calls } = ctx(['{"requirements":["R01"]}', '{"requirements":["R02"]}']);
+    const img = { mediaType: 'image/jpeg' as const, base64: 'AAA' };
+    await askStructured(c, { promptVersion: 'x.v1', system: 's', schema: Spec, data: { a: 1 }, text: 'Ảnh chụp đính kèm.', images: [img] });
+    expect(calls[0]!.images).toEqual([img]);
+    expect(calls[0]!.user).toContain('</du_lieu>\n\nẢnh chụp đính kèm.');
+    await askStructured(c, { promptVersion: 'x.v1', system: 's', schema: Spec, data: { a: 1 } });
+    expect(calls[1]).not.toHaveProperty('images');
   });
 });

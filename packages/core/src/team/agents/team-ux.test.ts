@@ -50,9 +50,11 @@ function setup(o: { autoUi: boolean; uiChoice?: string | null; approvals?: objec
       const ids = [...new Set([...req.user.matchAll(/"id":"([a-z-]+)","ten"/g)].map((m) => m[1]!))];
       return { text: JSON.stringify({ directions: ids.map((id) => ({ id, idea: `Ý tưởng ${id}` })), recommended: ids[0], reason: 'Khách cần thấy món nhanh' }), tokensIn: 1, tokensOut: 1, cacheHit: false };
     }
+    if (req.promptVersion === UX_PROMPTS.critique) return { text: '{"score":8,"issues":[]}', tokensIn: 1, tokensOut: 1, cacheHit: false };
+    if (req.promptVersion === UX_PROMPTS.guide) return { text: ['<notes>g</notes>', '```html', '<!doctype html><html><head><title>ShopVN</title><style id="shared">:root{--accent:#a33}</style></head><body><svg data-logo></svg></body></html>', '```'].join('\n'), tokensIn: 1, tokensOut: 1, cacheHit: false };
     if (req.promptVersion.startsWith('ux-')) {
       const reqs = JSON.parse(req.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!).trang.requirements as string[];
-      const html = `<!doctype html><html><head><title>ShopVN</title></head><body><header>ShopVN</header>${reqs.map((r) => `<div data-req="${r}"><svg></svg>29.000đ</div>`).join('')}<button data-primary>Đặt</button></body></html>`;
+      const html = `<!doctype html><html><head><title>ShopVN</title><link rel="stylesheet" href="shared.css"></head><body><header>ShopVN</header>${reqs.map((r) => `<div data-req="${r}"><svg></svg>29.000đ</div>`).join('')}<button data-primary>Đặt</button></body></html>`;
       return { text: `<notes>n</notes>\n\`\`\`html\n${html}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
     }
     const raw = replies[req.promptVersion];

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { loadKb, kbBrief, recommend, type Kb } from '@aipco/design-kb';
 import { ARTIFACT_PATHS, PageCheck, UiApproval, UiDirections, UiDoc, type Approvals, type TopicFile, type UiBrief, type UiDirection, type UiPage } from '@aipco/contracts';
@@ -11,9 +11,10 @@ import { AiUnavailableError, AwaitUserError, type AgentContext, type TeamTask } 
 import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
-import { UX_PROMPTS, uxSystem } from '../ux/prompts';
+import { productProfile, toneFor, type ProductProfile } from '../ux/profile';
+import { SHARED_CSS, UX_PROMPTS, uxSystem } from '../ux/prompts';
 import { withChanges, type TeamInput } from './analysis';
-import { pageGates } from './ux-gates';
+import { guideGates, pageGates, sharedGates, splitGuide } from './ux-gates';
 import { CHANGE_PROMPTS } from '../change/intake';
 import { ensureParts, outline, partHtml, replaceParts } from '../change/ui-parts';
 
@@ -32,20 +33,36 @@ export interface UxOptions {
   browser?: string | null;
   /** Thay bộ chụp/đo (test). */
   inspect?: (o: InspectOptions) => Promise<PageCheck>;
+  /** Bước chấm thẩm mỹ sau khi qua cổng (S2-80); mặc định bật. */
+  critique?: boolean;
 }
 
-/** Loại hệ thống (tiếng Việt) → loại sản phẩm của draw.mjs --app. */
+/** Trang Bộ nhận diện (style guide) của hướng đã chọn: tab đầu ở M11, nguồn của shared.css và logo.svg (S2-80). */
+export const GUIDE_ID = 'bo-nhan-dien';
+/** Điểm thẩm mỹ tối thiểu (0–10) để không phải sửa thêm (S2-80). */
+export const CRITIQUE_PASS = 7;
+
+/** Loại hệ thống (tiếng Việt) → loại màn ứng dụng của draw.mjs --app (giữ cho mã cũ; nay theo productProfile). */
 export function drawKind(systemType: string): string {
-  const s = systemType.toLowerCase();
-  if (/tài chính|ví|kế toán|ngân hàng/.test(s)) return 'finance';
-  if (/bán hàng|cửa hàng|thương mại|shop|siêu thị/.test(s)) return 'commerce';
-  if (/hỗ trợ|chăm sóc khách|ticket/.test(s)) return 'support';
-  if (/sự kiện|cộng đồng|câu lạc bộ/.test(s)) return 'community';
-  if (/báo cáo|thống kê/.test(s)) return 'report';
-  return 'smb-admin';
+  return productProfile(systemType).appKind;
 }
 
-const screenFor = (brief: UiBrief, page: UiBrief['pages'][number]) => (brief.roles.find((r) => r.code === page.role)?.kind === 'admin' ? 'overview' : 'list');
+/** Loại sản phẩm của đề: tên dự án và loại hệ thống trước; không nhận ra thì đọc tên các trang. */
+export function profileOf(brief: UiBrief): ProductProfile {
+  const p = productProfile(`${brief.projectName} · ${brief.systemType}`);
+  return p.id !== 'general' ? p : productProfile(brief.pages.map((x) => x.name).join(' · '));
+}
+
+/** Kiểu màn ứng dụng của taste theo tên và route trang quản trị. */
+export function screenOf(page: Pick<UiBrief['pages'][number], 'name' | 'route'>): string {
+  const t = `${page.name} ${page.route}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  if (/tong quan|thong ke|bao cao|dashboard|doanh thu/.test(t)) return 'overview';
+  if (/cai dat|cau hinh|thiet lap/.test(t)) return 'settings';
+  if (/chi tiet|:[a-z]/.test(t)) return 'detail';
+  return 'list';
+}
+
+const kindOf = (page: UiBrief['pages'][number]): 'app' | 'page' => page.kind ?? 'app';
 
 /** Seed tất định theo đề tài: cùng đề thì cùng 3 hướng (chạy lại dùng được cache). */
 const seedOf = (b: UiBrief) => parseInt(sha256(`${b.projectName}|${b.systemType}|${b.uiStyle}`).slice(0, 8), 16) & 0x7fffffff;
@@ -59,34 +76,71 @@ const DirectionAi = z.object({
 
 interface Dealt {
   id: string;
+  /** Bộ thông số chính: chế độ trang web khi đề có trang cho khách, không thì chế độ màn ứng dụng. */
   sheet: string;
+  /** Bộ thông số màn ứng dụng cho trang quản trị khi hướng chính là trang web (cùng màu, cùng chữ). */
+  app?: string;
   direction: Omit<UiDirection, 'idea'>;
 }
 
-/** Chạy draw.mjs của taste: --options để biết các hướng, rồi --style từng hướng để có bộ thông số. */
+/** Bộ thông số cho một kiểu trang: trang quản trị dùng bộ màn ứng dụng nếu có. */
+const sheetOf = (d: Dealt, kind: 'app' | 'page') => (kind === 'app' ? (d.app ?? d.sheet) : d.sheet);
+
+const hex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v);
+
+/**
+ * Chia hướng bằng draw.mjs của taste (code chọn, không phải AI). Đề có trang cho khách: chế độ trang web
+ * (`--sector --tone`, thư viện 202 site, hero, các khối trang, bộ ảnh theo ngành) và thêm bộ màn ứng dụng
+ * `--app --keep palette,type` cho trang quản trị. Đề chỉ có màn làm việc: chế độ màn ứng dụng như trước. Trước S2-80
+ * luôn chạy `--app` theo trang đầu nên báo, shop bị vẽ như bảng quản trị (L-31).
+ */
 async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[]> {
-  const page = brief.pages[0]!;
   const work = join(o.uiDir, 'work');
   mkdirSync(work, { recursive: true });
   const draw = join(o.skillsDir, 'taste/scripts/draw.mjs');
-  const seed = seedOf(brief);
-  const base = ['--app', '--kind', drawKind(brief.systemType), '--brief', `${brief.projectName}: ${brief.systemType}; ${page.purpose}`, '--screens', screenFor(brief, page), '--theme', 'light', '--seed', String(seed)];
+  const seed = String(seedOf(brief));
+  const profile = profileOf(brief);
+  const appPages = brief.pages.filter((p) => kindOf(p) === 'app');
+  const hasPage = brief.pages.some((p) => kindOf(p) === 'page');
+  const screens = [...new Set((appPages.length ? appPages : brief.pages.slice(0, 1)).map(screenOf))].join(',');
+  const line = `${brief.projectName}: ${brief.systemType}; ${brief.pages[0]!.purpose}`;
   // Trong VS Code, process.execPath là Electron: ELECTRON_RUN_AS_NODE để chạy script như Node, không mở cửa sổ editor.
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASTE_SKILL_HISTORY: join(work, 'history.json') };
   const opts = { cwd: work, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true };
-  // Chia lại hướng đã chọn: chỉ --style (không --options, vì --options bỏ qua các hướng có trong lịch sử của draw.mjs).
-  const ids = only
-    ? [only]
-    : [...(await run(process.execPath, [draw, ...base, '--options', '3', '--out', join(work, 'options')], opts)).stdout.matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
+  const exec = async (args: string[]) => (await run(process.execPath, [draw, ...args], opts)).stdout;
+  const appBase = ['--app', '--kind', profile.appKind, '--brief', line, '--screens', screens, '--theme', 'light', '--seed', seed];
+  const pageBase = ['--sector', profile.sector, '--tone', toneFor(profile, brief.uiStyle), '--brief', line, '--seed', seed];
+  const base = hasPage ? pageBase : appBase;
+  // Chia lại hướng đã chọn: không --options (vì --options bỏ qua các hướng có trong lịch sử của draw.mjs).
+  const ids = only ? [only] : [...(await exec([...base, '--options', '3', '--out', join(work, 'options')])).matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
   if (!ids.length) throw new Error('draw.mjs không chia được hướng nào cho đề tài này');
   const out: Dealt[] = [];
   for (const id of ids) {
     const dir = join(work, id);
-    const sheet = (await run(process.execPath, [draw, ...base, '--style', id, '--out', dir], opts)).stdout;
-    const d = JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as { seed: number; style: { name: string; tokens: Record<string, unknown> & { font?: { family?: string }; radius?: { card?: number }; gap?: number } } };
-    const t = d.style.tokens;
-    const colors = Object.fromEntries(Object.entries(t).filter(([, v]) => typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v as string))) as Record<string, string>;
-    out.push({ id, sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: t.font?.family ?? 'system-ui', radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } });
+    if (!hasPage) {
+      const sheet = await exec([...appBase, '--style', id, '--out', dir]);
+      const d = JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as { seed: number; style: { name: string; tokens: Record<string, unknown> & { font?: { family?: string }; radius?: { card?: number }; gap?: number } } };
+      const t = d.style.tokens;
+      const colors = Object.fromEntries(Object.entries(t).filter(([, v]) => hex(v))) as Record<string, string>;
+      out.push({ id, sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: t.font?.family ?? 'system-ui', radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } });
+      continue;
+    }
+    const sheet = await exec([...pageBase, '--direction', id, '--out', dir]);
+    const d = JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as { seed: number; direction: { name: string }; palette?: Record<string, unknown>; type?: { display?: { family?: string }; text?: { family?: string } } };
+    const pal = d.palette ?? {};
+    const colors = Object.fromEntries(([['ground', pal.bg], ['surface', pal.surface], ['text', pal.ink], ['muted', pal.muted], ['accent', pal.accent], ['accentInk', pal.accentInk]] as const).filter(([, v]) => hex(v))) as Record<string, string>;
+    const font = d.type?.text?.family ?? d.type?.display?.family ?? 'system-ui';
+    let app: string | undefined;
+    let radius = 8;
+    if (appPages.length) {
+      const appDir = join(dir, 'app');
+      const appSheet = await exec([...appBase, '--keep', 'palette,type', '--out', appDir]);
+      const a = JSON.parse(readFileSync(join(appDir, 'direction.json'), 'utf8')) as { style?: { tokens?: { radius?: { card?: number } } } };
+      radius = a.style?.tokens?.radius?.card ?? radius;
+      const brand = Object.entries(colors).map(([k, v]) => `${k} ${v}`).join(', ');
+      app = `MÀN QUẢN TRỊ của cùng web: dùng bộ màn ứng dụng dưới đây, nhưng màu và chữ lấy theo hướng trang web "${d.direction.name}" (${brand}; font ${font}) để khách và quản trị nhìn ra cùng một sản phẩm.\n\n${appSheet}`;
+    }
+    out.push({ id, sheet, ...(app ? { app } : {}), direction: { id, name: d.direction.name, seed: d.seed, kind: 'page', tokens: { colors, font, radius, gap: 12 } } });
   }
   return out;
 }
@@ -95,56 +149,171 @@ const b64 = (p: string) => readFileSync(p).toString('base64');
 /** mockups/<hướng>/<trang>.html → <trang>.base.html: bản trước mọi yêu cầu sửa của người dùng. */
 const baseOf = (htmlPath: string) => htmlPath.replace(/.html$/, '.base.html');
 
+/** Bộ nhận diện đã duyệt của hướng: trang vẽ sau dùng lại (quy tắc 13). */
+export interface SharedKit {
+  css: string;
+  guideHtml: string;
+}
+
+const Critique = z.object({ score: z.number().min(0).max(10), issues: z.array(z.string().min(1)).max(6).default([]) });
+
+/** Ảnh 1440 + 390 của lần đo để gửi AI (sửa hoặc chấm). */
+const shotsOf = (check: PageCheck) =>
+  [1440, 390]
+    .map((w) => check.shots.find((s) => s.w === w)?.path)
+    .filter((p): p is string => !!p && existsSync(p))
+    .map((p) => ({ mediaType: 'image/jpeg' as const, base64: b64(p) }));
+
+const kitText = (kit: SharedKit) => `Bộ nhận diện đã duyệt (nội dung <style id="shared"> chính là ${SHARED_CSS}; dùng lại đúng class, thanh trên, menu, chân trang, logo):\n\`\`\`html\n${kit.guideHtml}\n\`\`\``;
+
 /**
- * Vẽ một trang theo một hướng, chụp + đo, tự sửa tối đa 2 vòng khi trượt cổng (gửi ảnh 1440 + 390 và lỗi cho AI).
+ * Vẽ một trang theo một hướng, chụp + đo, tự sửa tối đa 2 vòng: vòng sửa dùng cho lỗi cổng (gửi ảnh 1440 + 390 và
+ * lỗi), hoặc khi đã qua cổng mà điểm thẩm mỹ dưới 7 (S2-80: AI xem ảnh chấm theo critique.md + tells.md).
  * HTML ghi vào mockups/<hướng>/<trang>.html; kết quả đo ở work/<hướng>/<trang>/.
  */
-export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string }): Promise<UiPage> {
-  const sys = (step: 'page' | 'fix' | 'revise') => uxSystem(step, { skillsDir: o.skillsDir, kind: 'app', projectName: brief.projectName, kb: `${dealt.sheet}\n\n${kb}` });
-  const data = { tomTat: brief, trang: page, ...(prior ? { yeuCauSua: prior.request } : {}) };
+export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string }, kit?: SharedKit): Promise<UiPage> {
+  const kind = kindOf(page);
+  const sheet = sheetOf(dealt, kind);
+  const sys = (step: 'page' | 'fix' | 'revise' | 'critique') => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}` });
+  const data = { tomTat: brief, trang: page, ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(prior ? { yeuCauSua: prior.request } : {}) };
   const htmlRel = join('mockups', dealt.id, `${page.id}.html`);
   const htmlPath = join(o.uiDir, htmlRel);
   mkdirSync(join(o.uiDir, 'mockups', dealt.id), { recursive: true });
   const inspect = o.inspect ?? inspectPage;
   const browser = o.browser === undefined ? findBrowser() : o.browser;
-  const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind: 'app', browser, cwd: join(o.uiDir, 'work', dealt.id) });
-  // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng prompt): dùng lại, không gọi AI. Thêm trang
-  // ở M11 ("Vẽ thêm", C3) không làm vẽ lại các trang cũ dù bản tóm tắt đổi.
+  const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind, browser, cwd: join(o.uiDir, 'work', dealt.id) });
+  // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
   const keyFile = `${htmlPath}.page.json`;
-  const key = sha256(stableJson({ page, dir: dealt.id, sheet: dealt.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, v: [UX_PROMPTS.page, UX_PROMPTS.fix] }));
+  const key = sha256(stableJson({ page, dir: dealt.id, sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(kit.css) : null, critique: o.critique !== false, v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
   if (!prior && existsSync(htmlPath) && existsSync(keyFile)) {
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
     if (saved.key === key) return saved.page;
   }
 
+  const kitPart = kit ? [kitText(kit)] : [];
   let r = prior
-    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, text: `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\`` })
-    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: sys('page'), data });
+    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``].join('\n\n') })
+    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: sys('page'), data, ...(kit ? { text: kitText(kit) } : {}) });
   writeFileSync(htmlPath, r.html);
   let check = await measure();
+  const gates = () => [...pageGates(r.html, page, brief, check), ...(kit ? sharedGates(r.html) : [])];
+  let errs = gates();
   let rounds = 0;
-  for (let errs = pageGates(r.html, page, brief, check); errs.length && rounds < UX_FIX_ROUNDS; errs = pageGates(r.html, page, brief, check)) {
+  let score: number | null = null;
+  // Sửa theo yêu cầu của người dùng thì không chấm lại thẩm mỹ (giữ đúng ý người dùng).
+  let critiqued = !!prior || o.critique === false;
+  while (rounds < UX_FIX_ROUNDS) {
+    let issues = errs;
+    if (!issues.length) {
+      if (critiqued) break;
+      critiqued = true;
+      const images = shotsOf(check);
+      if (!images.length) break;
+      const c = await askStructured(ctx, { promptVersion: UX_PROMPTS.critique, system: sys('critique'), schema: Critique, data: { tomTat: { projectName: brief.projectName, systemType: brief.systemType }, trang: { name: page.name, purpose: page.purpose, kind } }, text: 'Ảnh chụp thật 1440 px và 390 px đính kèm.', images, maxTokens: 4_000 });
+      score = Math.round(c.score * 10) / 10;
+      if (c.score >= CRITIQUE_PASS || !c.issues.length) break;
+      issues = c.issues.map((x) => `Thẩm mỹ (${score}/10): ${x}`);
+    }
     rounds++;
-    const shot = (w: number) => check.shots.find((s) => s.w === w)?.path;
-    const images = [shot(1440), shot(390)].filter((p): p is string => !!p && existsSync(p)).map((p) => ({ mediaType: 'image/jpeg' as const, base64: b64(p) }));
     r = await askHtml(ctx, {
       promptVersion: UX_PROMPTS.fix,
       system: sys('fix'),
       data,
-      text: `Bản lượt trước:\n\`\`\`html\n${r.html}\n\`\`\`\n\nCổng AIPSO chưa đạt:\n${errs.map((e) => `- ${e}`).join('\n')}\n\nCảnh báo đo: ${check.warns.slice(0, 10).join(' | ') || 'không có'}\n\nẢnh chụp thật 1440 px và 390 px đính kèm.`,
-      images,
+      text: [...(kit ? [`${SHARED_CSS} (bộ nhận diện, chỉ để tra class):\n\`\`\`css\n${kit.css}\`\`\``] : []), `Bản lượt trước:\n\`\`\`html\n${r.html}\n\`\`\``, `Cần sửa:\n${issues.map((e) => `- ${e}`).join('\n')}`, `Cảnh báo đo: ${check.warns.slice(0, 10).join(' | ') || 'không có'}`, 'Ảnh chụp thật 1440 px và 390 px đính kèm.'].join('\n\n'),
+      images: shotsOf(check),
     });
     writeFileSync(htmlPath, r.html);
     check = await measure();
+    errs = gates();
   }
   // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
   if (!prior) writeFileSync(baseOf(htmlPath), r.html);
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
-  const out: UiPage = { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+  const out: UiPage = { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000), ...(score !== null ? { score } : {}) };
   // Bản vẽ gốc (không phải bản sửa theo yêu cầu) mới được dùng lại.
   if (!prior) writeFileSync(keyFile, JSON.stringify({ key, page: out }));
   else if (existsSync(keyFile)) rmSync(keyFile);
   return out;
+}
+
+/**
+ * Bộ nhận diện (S2-80): từ trang đại diện của hướng đã chọn, AI dựng trang style guide (logo chữ, màu, chữ, nút, ô nhập,
+ * thẻ, bảng, badge, thanh trên, chân trang); code tách <style id="shared"> thành shared.css và logo thành logo.svg. Mọi
+ * trang sau link shared.css nên cùng một bộ mặt và AI viết ít hơn.
+ */
+export async function drawGuide(ctx: AgentContext, o: UxOptions, brief: UiBrief, dealt: Dealt, kb: string, repFile: string, repKind: 'app' | 'page'): Promise<{ page: UiPage; kit: SharedKit }> {
+  // Khối prototype chèn sau khi vẽ không phải nội dung trang: bỏ ra để khóa dùng lại không đổi.
+  const repHtml = stripProto(repFile);
+  const dir = join(o.uiDir, 'mockups', dealt.id);
+  mkdirSync(dir, { recursive: true });
+  const htmlRel = join('mockups', dealt.id, `${GUIDE_ID}.html`);
+  const htmlPath = join(o.uiDir, htmlRel);
+  const cssPath = join(dir, SHARED_CSS);
+  const keyFile = `${htmlPath}.page.json`;
+  const key = sha256(stableJson({ rep: sha256(repHtml), dir: dealt.id, sheet: dealt.sheet, app: dealt.app ?? '', project: brief.projectName, roles: brief.roles, routes: brief.routes, v: UX_PROMPTS.guide }));
+  if (existsSync(htmlPath) && existsSync(cssPath) && existsSync(keyFile)) {
+    const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
+    if (saved.key === key) return { page: saved.page, kit: { css: readFileSync(cssPath, 'utf8'), guideHtml: readFileSync(htmlPath, 'utf8') } };
+  }
+  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n') });
+  const data = { tomTat: { projectName: brief.projectName, systemType: brief.systemType, roles: brief.roles, routes: brief.routes } };
+  const text = `Trang đại diện đã duyệt:\n\`\`\`html\n${repHtml}\n\`\`\``;
+  let r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text });
+  let rounds = 0;
+  for (let errs = guideGates(r.html, brief); errs.length && rounds < UX_FIX_ROUNDS; errs = guideGates(r.html, brief)) {
+    rounds++;
+    r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text: `${text}\n\nBản lượt trước chưa đạt:\n${errs.map((e) => `- ${e}`).join('\n')}\n\`\`\`html\n${r.html}\n\`\`\`` });
+  }
+  writeFileSync(htmlPath, r.html);
+  const parts = splitGuide(r.html);
+  writeFileSync(cssPath, parts.css);
+  if (parts.logo) writeFileSync(join(dir, 'logo.svg'), parts.logo);
+  const inspect = o.inspect ?? inspectPage;
+  const browser = o.browser === undefined ? findBrowser() : o.browser;
+  const check = await inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, GUIDE_ID), kind: repKind, browser, cwd: join(o.uiDir, 'work', dealt.id) });
+  const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
+  const page: UiPage = { id: GUIDE_ID, name: 'Bộ nhận diện', direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+  writeFileSync(keyFile, JSON.stringify({ key, page }));
+  return { page, kit: { css: parts.css, guideHtml: r.html } };
+}
+
+/** Bộ nhận diện đã có của một hướng (yêu cầu bổ sung vẽ trang mới vẫn theo bộ đó). */
+function kitOf(uiDir: string, dir: string): SharedKit | undefined {
+  const css = join(uiDir, 'mockups', dir, SHARED_CSS);
+  const html = join(uiDir, 'mockups', dir, `${GUIDE_ID}.html`);
+  return existsSync(css) && existsSync(html) ? { css: readFileSync(css, 'utf8'), guideHtml: readFileSync(html, 'utf8') } : undefined;
+}
+
+/**
+ * Prototype bấm được (S2-80): link trỏ route của web (href="/bai-viet/abc") mở đúng file mockup của trang đó, để ở M11
+ * hay trình duyệt bấm đi thử cả luồng. Bản đồ route nằm ở proto.js của hướng; mỗi trang chỉ có một thẻ cố định nên thêm
+ * trang mới không làm đổi các trang khác.
+ */
+export function protoScript(pages: { route: string; id: string }[]): string {
+  const esc = (r: string) => r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]\w*/g, '[^/]+');
+  const map = pages.filter((p) => p.route && p.route !== '*').map((p) => [`^${esc(p.route.replace(/\/+$/, '') || '/')}/?$`, `${p.id}.html`]);
+  return `// Sinh bởi AIPSO: bấm link route mở trang mockup tương ứng.\n(()=>{const m=${JSON.stringify(map)};document.addEventListener('click',(e)=>{const a=e.target instanceof Element?e.target.closest('a[href^="/"]'):null;if(!a)return;const p=(a.getAttribute('href')||'').split(/[?#]/)[0];for(const[r,f]of m){if(new RegExp(r).test(p)){e.preventDefault();location.href=f;return;}}});})();\n`;
+}
+
+export const PROTO_TAG = '<script src="proto.js" data-aipso-proto></script>';
+const PROTO = /<script[^>]*data-aipso-proto[^>]*>[\s\S]*?<\/script>/g;
+/** HTML trang không kèm thẻ prototype. */
+export const stripProto = (html: string) => html.replace(PROTO, '');
+
+/** Ghi proto.js của hướng và gắn thẻ prototype vào trang chưa có (trang đã có giữ nguyên từng byte). */
+export function linkPrototype(uiDir: string, brief: UiBrief, pages: UiPage[]): void {
+  const dirs = new Set<string>();
+  for (const p of pages) {
+    const path = join(uiDir, p.html);
+    if (!existsSync(path)) continue;
+    dirs.add(dirname(path));
+    const html = readFileSync(path, 'utf8');
+    if (html.includes(PROTO_TAG)) continue;
+    const clean = stripProto(html);
+    writeFileSync(path, /<\/body>/i.test(clean) ? clean.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${PROTO_TAG}</body>`) : `${clean}${PROTO_TAG}`);
+  }
+  const js = protoScript(brief.pages.map((p) => ({ route: p.route, id: p.id })));
+  for (const d of dirs) writeFileSync(join(d, 'proto.js'), js);
 }
 
 /** Kiểm trình duyệt trước khi gọi AI: thiếu thì tạm dừng ngay với hướng dẫn cài Edge (không vẽ rồi mới báo). */
@@ -161,11 +330,15 @@ const kbOf = (skillsDir: string) => {
   return k;
 };
 
+/** Tra ui-ux-pro-max theo loại sản phẩm của đề (S2-80: trước đây bỏ qua loại hệ thống, mọi đề cùng một bảng màu). */
+const kbTextOf = (o: UxOptions, brief: UiBrief) => kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle, keywords: profileOf(brief).kb }));
+
 /** Cổng của việc: mọi trang đạt cổng AIPSO sau tối đa 2 vòng tự sửa (trượt thì Agent tổng làm lại theo FR-43). */
 export function uiPagesGate(uiDir: string, brief: UiBrief, pages: UiPage[]): string[] {
   return pages.flatMap((p) => {
-    const page = brief.pages.find((x) => x.id === p.id);
     const path = join(uiDir, p.html);
+    if (p.id === GUIDE_ID) return existsSync(path) ? guideGates(readFileSync(path, 'utf8'), brief).map((e) => `[${p.direction}/${p.id}] ${e}`) : [`Thiếu mockup ${p.html}`];
+    const page = brief.pages.find((x) => x.id === p.id);
     if (!page || !existsSync(path)) return [`Thiếu mockup ${p.html}`];
     return pageGates(readFileSync(path, 'utf8'), page, brief, p.check).map((e) => `[${p.direction}/${p.id}] ${e}`);
   });
@@ -190,12 +363,11 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
     run: async (ctx) => {
       const brief = ctx.inputs.uiBrief as UiBrief;
       requireBrowser(o);
-      const kb = kbOf(o.skillsDir);
       const dealt = await deal(o, brief);
-      const kbText = kbBrief(recommend(kb, { systemType: brief.systemType, uiStyle: brief.uiStyle }));
+      const kbText = kbTextOf(o, brief);
       const ai = await askStructured(ctx, {
         promptVersion: UX_PROMPTS.direction,
-        system: uxSystem('direction', { skillsDir: o.skillsDir, kind: 'app', projectName: brief.projectName, kb: kbText }),
+        system: uxSystem('direction', { skillsDir: o.skillsDir, kind: kindOf(brief.pages[0]!), projectName: brief.projectName, kb: kbText }),
         schema: DirectionAi,
         data: { tomTat: brief, huong: dealt.map((d) => ({ id: d.id, ten: d.direction.name, boThongSo: d.sheet.slice(0, 1500) })) },
       });
@@ -270,15 +442,21 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
       const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
       const dealt = (await deal(o, brief, chosen))[0];
       if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
-      const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
-      const first = dirs.pages.find((p) => p.direction === chosen && p.id === brief.pages[0]!.id);
-      const rest = await mapLimit(brief.pages.filter((p) => p.id !== first?.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText));
-      let pages = [...(first ? [first] : []), ...rest];
+      const kbText = kbTextOf(o, brief);
+      const rep = brief.pages[0]!;
+      // Trang đại diện của hướng đã chọn (đã vẽ ở bước chia hướng; "Tự dùng đề xuất" mà đổi hướng thì vẽ bây giờ).
+      const first = dirs.pages.find((p) => p.direction === chosen && p.id === rep.id) ?? (await drawPage(ctx, o, brief, rep, dealt, kbText));
+      // Bộ nhận diện từ trang đại diện, rồi mọi trang còn lại dùng chung shared.css (S2-80).
+      const guide = await drawGuide(ctx, o, brief, dealt, kbText, readFileSync(join(o.uiDir, first.html), 'utf8'), kindOf(rep));
+      const rest = await mapLimit(brief.pages.filter((p) => p.id !== rep.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText, undefined, guide.kit));
+      let pages = [guide.page, first, ...rest];
       const request = (input.uiRequests ?? []).join('\n');
       if (request) {
         // Sửa luôn đi từ bản gốc (lưu lúc vẽ lần đầu) + mọi yêu cầu, không áp chồng lên bản đã sửa (cùng đầu vào thì trúng cache).
-        pages = await mapLimit(pages, UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(baseOf(join(o.uiDir, p.html)), 'utf8'), request }));
+        const drawn = pages.filter((p) => p.id !== GUIDE_ID);
+        pages = [guide.page, ...(await mapLimit(drawn, UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, brief.pages.find((x) => x.id === p.id)!, dealt, kbText, { html: readFileSync(baseOf(join(o.uiDir, p.html)), 'utf8'), request }, p.id === rep.id ? undefined : guide.kit)))];
       }
+      linkPrototype(o.uiDir, brief, pages);
       const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...dirs.pages.filter((p) => p.direction !== chosen)] });
       writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));
       return doc;
@@ -316,24 +494,29 @@ export function uxPagesChangeRun(o: UxOptions, prev: UiDoc, targets: UiTarget[],
     const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
     const dealt = (await deal(o, brief, chosen))[0];
     if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
-    const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
+    const kbText = kbTextOf(o, brief);
+    const kit = kitOf(o.uiDir, chosen);
     const old = new Map(prev.pages.filter((p) => p.direction === chosen).map((p) => [p.id, p]));
     const pages = await mapLimit(brief.pages, UX_CONCURRENCY, async (page) => {
       const before = old.get(page.id);
-      if (!before) return drawPage(ctx, o, brief, page, dealt, kbText);
+      if (!before) return drawPage(ctx, o, brief, page, dealt, kbText, undefined, kit);
       const target = targets.find((t) => t.page === page.id || (!!page.route && t.page === page.route));
       const htmlPath = join(o.uiDir, before.html);
       const html = ensureParts(readFileSync(htmlPath, 'utf8'));
       const errs = pageGates(html, page, brief, before.check);
       if (!target && !errs.length) return before;
       if (target?.wholePage || (target && !target.parts.length)) {
-        const out = await drawPage(ctx, o, brief, page, dealt, kbText, { html, request });
+        const out = await drawPage(ctx, o, brief, page, dealt, kbText, { html, request }, page.id === brief.pages[0]!.id ? undefined : kit);
         writeFileSync(baseOf(htmlPath), readFileSync(htmlPath, 'utf8'));
         return out;
       }
       return patchParts(ctx, o, brief, page, dealt, before, html, target?.parts ?? [], request, errs);
     });
-    const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...prev.pages.filter((p) => p.direction !== chosen)] });
+    // Bộ nhận diện giữ nguyên (không thuộc trang nào của bản tóm tắt).
+    const guide = old.get(GUIDE_ID);
+    const mine = [...(guide ? [guide] : []), ...pages];
+    linkPrototype(o.uiDir, brief, mine);
+    const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...mine, ...prev.pages.filter((p) => p.direction !== chosen)] });
     writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));
     return doc;
   };
@@ -343,7 +526,7 @@ async function patchParts(ctx: AgentContext, o: UxOptions, brief: UiBrief, page:
   const htmlPath = join(o.uiDir, before.html);
   const inspect = o.inspect ?? inspectPage;
   const browser = o.browser === undefined ? findBrowser() : o.browser;
-  const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind: 'app', browser, cwd: join(o.uiDir, 'work', dealt.id) });
+  const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind: kindOf(page), browser, cwd: join(o.uiDir, 'work', dealt.id) });
   // Không chỉ định khối (trang trượt cổng vì thiết kế mới): gửi mọi khối lớn.
   const ids = wanted.length ? wanted : outline(start).map((x) => x.id);
   let html = start;
@@ -354,7 +537,7 @@ async function patchParts(ctx: AgentContext, o: UxOptions, brief: UiBrief, page:
   for (;;) {
     const out = await askStructured(ctx, {
       promptVersion: CHANGE_PROMPTS.uiParts,
-      system: `${PARTS_SYSTEM(brief.projectName)}\n\n${dealt.sheet}`,
+      system: `${PARTS_SYSTEM(brief.projectName)}\n\n${sheetOf(dealt, kindOf(page))}`,
       schema: PartsOut,
       data: { trang: page, yeuCau: request, danY: outline(html), khoi: ids.map((id) => ({ id, html: partHtml(html, id) ?? '' })), ...(errs.length ? { loiLanTruoc: errs } : {}) },
       maxTokens: 16_000,

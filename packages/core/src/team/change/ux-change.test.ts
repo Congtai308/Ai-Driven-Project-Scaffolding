@@ -10,10 +10,10 @@ import { UX_PROMPTS } from '../ux/prompts';
 import { CHANGE_PROMPTS } from './intake';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '../../../../../apps/extension/skills');
-const pg = (id: string, name: string, req: string, route: string) => ({ id, name, role: 'ROLE-CUSTOMER', purpose: name, requirements: [req], fields: [], route, spec: '' });
+const pg = (id: string, name: string, req: string, route: string) => ({ id, name, role: 'ROLE-CUSTOMER', purpose: name, requirements: [req], fields: [], route, spec: '', kind: 'page' as const });
 const brief: UiBrief = { projectName: 'Quán cà phê Mộc', systemType: 'Bán hàng', uiStyle: 'am-cung', roles: [{ code: 'ROLE-CUSTOMER', name: 'Khách', kind: 'customer' }], pages: [pg('menu', 'Đặt món', 'R02', '/menu'), pg('lich-su', 'Lịch sử', 'R03', '/lich-su')], routes: [], sample: {} };
 const brief2: UiBrief = { ...brief, pages: [...brief.pages, pg('binh-luan', 'Bình luận', 'R42', '/binh-luan')] };
-const html = (title: string, req: string, price = '29.000đ') => `<!doctype html><html lang="vi"><head><title>${title} · Quán cà phê Mộc</title></head><body><header>Quán cà phê Mộc</header><h1>${title}</h1><ul data-req="${req}"><li><svg></svg>Cà phê ${price}</li></ul><button data-primary>Đặt</button></body></html>`;
+const html = (title: string, req: string, price = '29.000đ') => `<!doctype html><html lang="vi"><head><title>${title} · Quán cà phê Mộc</title><link rel="stylesheet" href="shared.css"></head><body><header>Quán cà phê Mộc</header><h1>${title}</h1><ul data-req="${req}"><li><svg></svg>Cà phê ${price}</li></ul><button data-primary>Đặt</button></body></html>`;
 
 function setup() {
   const uiDir = mkdtempSync(join(tmpdir(), 'ux-cr-'));
@@ -27,6 +27,8 @@ function setup() {
         const ids = [...new Set([...r.user.matchAll(/"id":"([a-z-]+)","ten"/g)].map((m) => m[1]!))];
         return { text: JSON.stringify({ directions: ids.map((id) => ({ id, idea: `Ý ${id}` })), recommended: ids[0], reason: 'r', keywords: [] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
       }
+      if (r.promptVersion === UX_PROMPTS.critique) return { text: '{"score":8,"issues":[]}', tokensIn: 1, tokensOut: 1, cacheHit: false };
+      if (r.promptVersion === UX_PROMPTS.guide) return { text: ['<notes>g</notes>', '```html', '<!doctype html><html><head><title>Quán cà phê Mộc</title><style id="shared">:root{--accent:#a33}</style></head><body><svg data-logo></svg></body></html>', '```'].join('\n'), tokensIn: 1, tokensOut: 1, cacheHit: false };
       if (r.promptVersion === CHANGE_PROMPTS.uiParts) return { text: JSON.stringify(partsReply), tokensIn: 1, tokensOut: 1, cacheHit: false };
       const page = JSON.parse(r.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!).trang as { name: string; requirements: string[] };
       return { text: `<notes>ok</notes>\n\`\`\`html\n${html(page.name, page.requirements[0]!, r.promptVersion === UX_PROMPTS.revise ? '40.000đ' : '29.000đ')}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
@@ -64,7 +66,7 @@ describe('Sửa giao diện theo khối trong yêu cầu bổ sung', async () =>
     expect(menu).toContain('Cà phê 35.000đ');
     expect(menu).toContain('<button data-part="body-4" data-primary>Đặt</button>');
     expect(readFileSync(pathOf('lich-su'), 'utf8')).toBe(lichSu);
-    expect(out.pages.filter((p) => p.direction === dirs.recommended).map((p) => p.id)).toEqual(['menu', 'lich-su', 'binh-luan']);
+    expect(out.pages.filter((p) => p.direction === dirs.recommended).map((p) => p.id)).toEqual(['bo-nhan-dien', 'menu', 'lich-su', 'binh-luan']);
   });
 
   it('đổi bố cục cả trang (wholePage): sửa cả trang từ bản hiện tại', async () => {
