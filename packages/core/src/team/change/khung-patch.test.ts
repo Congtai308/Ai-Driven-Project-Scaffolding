@@ -93,4 +93,20 @@ describe('scaffoldChangeRun trên khung ShopVN', async () => {
     // File khung không đổi giữa hai bản thì không ghi lại.
     expect(writes.has(`${prefix}package.json`)).toBe(false);
   });
+
+  it('file người dùng viết lại hẳn: xung đột, không ghi đè; bản mới của AIPSO đặt ở thư mục xung đột', async () => {
+    const disk = new Map([...generatePackage(f.prevBp).files].map(([p, c]) => [`${prefix}${p}`, c]));
+    const router = `${prefix}frontend/src/router.tsx`;
+    disk.set(router, 'export const router = null; // người dùng viết lại\n');
+    const writes = new Map<string, string>();
+    const run = scaffoldChangeRun({
+      input: f.changed, prevBp: f.prevBp, merge: gitMerge3(mkdtempSync(join(tmpdir(), 'merge3-'))), done: [], conflictDir: 'docs/build/CR-01/xung-dot',
+      read: (p) => disk.get(p) ?? null,
+      writer: { write: async (m) => { for (const [k, v] of m) writes.set(k, v); return { written: m.size, skipped: [] }; } },
+    });
+    const report = await run(f.ctxWith({ ...f.inputs2, design }).ctx);
+    expect(report.validator.issues).toContain('Xung đột ghép: frontend/src/router.tsx');
+    expect(writes.has(router)).toBe(false);
+    expect(writes.get(`${prefix}docs/build/CR-01/xung-dot/frontend/src/router.tsx`)).toContain('/binh-luan');
+  });
 });

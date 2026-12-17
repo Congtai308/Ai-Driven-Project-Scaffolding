@@ -96,6 +96,8 @@ export function scaffoldChangeRun(o: {
   merge: Merge3;
   /** Mã task đã xong (giữ tick trong TASKS.md). */
   done: string[];
+  /** Thư mục (tương đối khung) đặt bản AIPSO mới của file xung đột, để phiên file chung của Build gộp. */
+  conflictDir?: string;
   packsDir?: string;
   skillSource?: SkillSource;
 }): (ctx: AgentContext) => Promise<ScaffoldReport> {
@@ -103,7 +105,9 @@ export function scaffoldChangeRun(o: {
     const k = await generateKhung(ctx, o.input, o.packsDir, o.skillSource);
     const oldFiles = generatePackage(o.prevBp, { packsDir: o.packsDir }).files;
     const plan = await planKhungPatch({ oldFiles, newFiles: k.files, read: (p) => o.read(`${k.prefix}${p}`), merge: o.merge, done: o.done });
-    const { skipped } = await o.writer.write(new Map([...plan.writes].map(([p, c]) => [`${k.prefix}${p}`, c])));
+    const writes = new Map([...plan.writes].map(([p, c]) => [`${k.prefix}${p}`, c]));
+    if (o.conflictDir) for (const p of plan.conflicts) writes.set(`${k.prefix}${o.conflictDir}/${p}`, k.files.get(p)!);
+    const { skipped } = await o.writer.write(writes);
     k.report.validator.issues.push(...plan.conflicts.map((p) => `Xung đột ghép: ${p}`), ...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
     ticketKhungErrors(ctx, k.errors);
     return k.report;
