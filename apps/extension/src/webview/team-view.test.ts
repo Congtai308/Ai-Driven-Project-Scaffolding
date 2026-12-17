@@ -129,7 +129,7 @@ describe('renderTeam theo mockup M3', () => {
   });
 });
 
-describe('renderTeam: tạm dừng không phải chờ duyệt (L-15)', () => {
+describe('renderTeam: tạm dừng không phải chờ duyệt (L-26)', () => {
   const architecture = { pattern: 'modular-monolith', scores: [{ pattern: 'modular-monolith', score: 2, reasons: ['x'] }], modules: [], roadmap: [], contractHash: '8a3b59c306f33ab0' };
   const view = { name: 'WEB Tin Tức', runMode: 'review', architecture } as unknown as Parameters<typeof renderTeam>[1];
   const done = { agent: 'orchestrator' as const, step: 'design' as const, state: 'skipped' as const, attempt: 0, level: 'normal' as const, durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 };

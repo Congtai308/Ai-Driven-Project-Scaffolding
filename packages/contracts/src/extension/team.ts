@@ -88,6 +88,11 @@ export const TeamEvent = z.discriminatedUnion('kind', [
   ev('ticket.close', { ticketId: z.string() }),
   ev('ratelimit', { taskId: z.string(), waitMs: Int }),
   ev('concurrency', { from: z.number().int().min(1), to: z.number().int().min(1) }),
+  /**
+   * Một việc chờ người dùng duyệt (M2, M11, M3) mà đội Agent vẫn làm tiếp phần không phụ thuộc: báo ngay để người dùng
+   * duyệt trong lúc AI làm việc khác. Lần chạy chỉ dừng (pause review) khi hết việc chạy được.
+   */
+  ev('await', { taskId: z.string(), screen: z.string(), detail: z.string() }),
   ev('pause', { reason: PauseReason, detail: z.string().optional(), screen: z.string().optional(), resumeAt: IsoDate.optional() }),
   ev('step', { step: PipelineStep, state: StepState }),
   ev('run.end', { status: TeamRunStatus, tokensIn: Int, tokensOut: Int, durationMs: Int }),
@@ -205,6 +210,9 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
     case 'task.progress':
       patch(e.taskId, { note: e.note });
       break;
+    case 'await':
+      patch(e.taskId, { state: 'waiting', note: `Chờ bạn duyệt ở ${e.screen}` });
+      break;
     case 'retry':
       patch(e.taskId, { state: 'retrying', attempt: e.attempt, level: e.level });
       note({ kind: 'retry', agent: next.tasks[e.taskId]?.agent ?? null, taskId: e.taskId, detail: `lần ${e.attempt}: ${e.reason.slice(0, 160)}` });
@@ -244,7 +252,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'run.end':
       next.status = e.status;
-      // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-17).
+      // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-28).
       if (e.status !== 'done') {
         for (const [id, t] of Object.entries(next.tasks)) if (t.state === 'running' || t.state === 'retrying') next.tasks[id] = { ...t, state: 'waiting' };
       }

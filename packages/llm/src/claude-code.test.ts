@@ -62,7 +62,7 @@ describe('ClaudeCodeProvider', () => {
     expect(r.truncated).toBe(true);
   });
 
-  it('CLI báo "exceeded the N output token maximum" → bị cắt, không phải lỗi lạ (L-13)', async () => {
+  it('CLI báo "exceeded the N output token maximum" → bị cắt, không phải lỗi lạ (L-24)', async () => {
     const msg = "API Error: Claude's response exceeded the 16000 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.";
     const r = await new ClaudeCodeProvider({ run: fakeRun(okJson({ is_error: true, result: msg, usage: { input_tokens: 9, output_tokens: 16000 } })).run }).complete({ system: 's', user: 'u', maxTokens: 16000 });
     expect(r).toMatchObject({ text: '', truncated: true, outputTokens: 16000 });

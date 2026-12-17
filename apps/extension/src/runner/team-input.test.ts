@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, mkdir, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { STORE_PATHS, STORE_SCHEMA_VERSION, type ProjectFile } from '@aipco/contracts';
+import { ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION, type ProjectFile } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
 import { fsScaffoldWriter, loadTeamInput, MAX_ATTEMPTS_PER_TASK, safeRel } from './team-input.js';
@@ -44,6 +44,28 @@ describe('loadTeamInput', () => {
     expect(r.input.answers).toBeNull();
     // Tên thư mục dự án: trùng tên dự án thì khung ghi thẳng vào đó (không lồng thư mục con).
     expect(r.input.dirName).toBe(basename(dir));
+  });
+
+  it('đã trích xuất và tài liệu không sửa sau đó: giữ kết quả trích xuất cũ; sửa tài liệu hoặc đổi danh sách file thì trích lại', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'docs', files: ['SRS.md'] }, uiStyle: 'am-cung', autoUi: true });
+    await mkdir(join(store.root, STORE_PATHS.docs), { recursive: true });
+    const doc = join(store.root, STORE_PATHS.docs, 'SRS.md');
+    await writeFile(doc, '# Đặt món\nKhách đặt món tại bàn.');
+    await utimes(doc, new Date('2026-12-10T00:00:00Z'), new Date('2026-12-10T00:00:00Z'));
+    const data = { items: [], conflicts: [], sources: [{ file: 'SRS.md', blocks: 2, parts: 1 }] };
+    const meta = { kind: 'extracted', owner: 'extract', schemaVersion: 1, inputs: {}, hash: 'a'.repeat(64), runId: 'r1', producedAt: '2026-12-11T00:00:00.000Z' };
+    await store.writeJson(ARTIFACT_PATHS.extracted, { meta, data });
+    expect((await loadTeamInput(store, project)).input.keepExtracted).toEqual(data);
+    // Tài liệu sửa sau lần trích xuất: trích lại.
+    await utimes(doc, new Date('2026-12-12T00:00:00Z'), new Date('2026-12-12T00:00:00Z'));
+    expect((await loadTeamInput(store, project)).input.keepExtracted).toBeNull();
+    // Thêm file tài liệu mới: trích lại.
+    await utimes(doc, new Date('2026-12-10T00:00:00Z'), new Date('2026-12-10T00:00:00Z'));
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'docs', files: ['SRS.md', 'PRD.md'] }, uiStyle: 'am-cung', autoUi: true });
+    expect((await loadTeamInput(store, project)).input.keepExtracted).toBeNull();
+    // File kết quả hỏng: trích lại, không làm hỏng lần chạy.
+    await writeFile(join(store.root, ARTIFACT_PATHS.extracted), '{hong');
+    expect((await loadTeamInput(store, project)).input.keepExtracted).toBeNull();
   });
 
   it('ngân sách để trống thì không giới hạn token và thời gian', async () => {

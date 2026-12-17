@@ -301,6 +301,29 @@ describe('runTeam', () => {
     expect(runs).toBe(2);
   });
 
+  it('nâng cấp AIPSO đổi phiên bản prompt nhưng kết quả đã được bước sau dùng: giữ kết quả, không làm lại cả đội (L-15)', async () => {
+    const ran: string[] = [];
+    const mk = (version: string): TeamTask[] => [
+      { ...task('a', [], { run: async () => { ran.push('a'); return { v: 1 }; } }), version },
+      task('b', ['a'], { run: async () => { ran.push('b'); return { v: 2 }; } }),
+    ];
+    const first = await go(mk('p.v1'));
+    expect(ran).toEqual(['a', 'b']);
+    const second = await go(mk('p.v2'), {}, first.store);
+    expect(ran).toEqual(['a', 'b']);
+    expect(of(second.events, 'task.skip').map((e) => e.taskId).sort()).toEqual(['a', 'b']);
+  });
+
+  it('đổi phiên bản prompt, kết quả chưa có bước nào dùng (dừng ngay sau việc đó): làm lại theo prompt mới', async () => {
+    const ran: string[] = [];
+    const a = (version: string): TeamTask => ({ ...task('a', [], { run: async () => { ran.push('a'); return { v: 1 }; } }), version });
+    const b = task('b', ['a'], { run: async () => { ran.push('b'); throw new AwaitUserError('M2', 'chờ'); } });
+    const first = await go([a('p.v1'), b]);
+    expect(ran).toEqual(['a', 'b']);
+    await go([a('p.v2'), b], {}, first.store);
+    expect(ran).toEqual(['a', 'b', 'a', 'b']);
+  });
+
   it('phiếu maxRounds 1: chỉ chuyển 1 vòng', async () => {
     let n = 0;
     const spec = task('spec', [], { run: async () => ({ v: n++ }) });
@@ -367,7 +390,7 @@ describe('runTeam', () => {
     expect(again.res.status).toBe('done');
   });
 
-  it('EnvBlockedError (cổng bận, Docker tắt): tạm dừng "env" kèm lời nhắn, không màn duyệt, không tính lần thử (L-15)', async () => {
+  it('EnvBlockedError (cổng bận, Docker tắt): tạm dừng "env" kèm lời nhắn, không màn duyệt, không tính lần thử (L-26)', async () => {
     const store = new MemoryStore();
     let ok = false;
     const a = task('a', [], { run: async () => { if (!ok) throw new EnvBlockedError('Cổng 4000 đang bận'); return { v: 1 }; } });
@@ -378,6 +401,33 @@ describe('runTeam', () => {
     expect(of(first.events, 'retry')).toHaveLength(0);
     ok = true;
     expect((await go([a], {}, store)).res.status).toBe('done');
+  });
+
+  it('chờ duyệt ở phân tích/thiết kế: việc độc lập vẫn chạy, việc phụ thuộc đứng chờ; báo await ngay, hết việc mới dừng review', async () => {
+    const ran: string[] = [];
+    const mk = (id: string, ins: string[], over: Partial<TeamTask> = {}) => task(id, ins, { step: 'design', run: async () => { ran.push(id); return { v: 1 }; }, ...over });
+    const approve = mk('approve-ui', ['a'], { run: async () => { ran.push('approve-ui'); throw new AwaitUserError('M11', 'Chọn hướng giao diện'); } });
+    const { res, events } = await go([mk('a', []), approve, mk('pages', ['approve-ui']), mk('design', ['a']), mk('approve-design', ['design'])], { concurrency: 1 });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'review' });
+    expect(ran).toEqual(expect.arrayContaining(['a', 'approve-ui', 'design', 'approve-design']));
+    expect(ran).not.toContain('pages');
+    // Báo ngay lúc việc chờ duyệt (trước khi việc độc lập chạy xong), rồi pause cuối lần chạy mang đúng màn đó.
+    const kinds = events.map((e) => (e.kind === 'task.done' ? `done:${e.taskId}` : e.kind));
+    expect(kinds.indexOf('await')).toBeLessThan(kinds.indexOf('done:approve-design'));
+    expect(of(events, 'await')).toMatchObject([{ taskId: 'approve-ui', screen: 'M11', detail: 'Chọn hướng giao diện' }]);
+    expect(of(events, 'pause')).toMatchObject([{ reason: 'review', screen: 'M11' }]);
+    expect(of(events, 'retry')).toHaveLength(0);
+  });
+
+  it('chờ duyệt ở dựng khung hoặc build: dừng nhận việc mới ngay như cũ (dùng chung thư mục code)', async () => {
+    const ran: string[] = [];
+    const stop = task('g3', [], { step: 'scaffold', run: async () => { ran.push('g3'); throw new AwaitUserError('M4', 'Khung chưa qua G3'); } });
+    const other = task('ux', [], { step: 'design', run: async () => { ran.push('ux'); return { v: 1 }; } });
+    // g3 có việc phía sau nên đứng đầu thứ tự (đường găng dài hơn).
+    const { res, events } = await go([stop, other, task('after', ['g3'], { step: 'scaffold' })], { concurrency: 1, untilStep: 'scaffold' });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'review' });
+    expect(ran).toEqual(['g3']);
+    expect(of(events, 'await')).toHaveLength(0);
   });
 
   it('RateLimitError: chờ retryAfterMs, giảm concurrency, attempt không tăng', async () => {
@@ -436,6 +486,29 @@ describe('runTeam', () => {
     const second = await go(tasks(), { control }, first.store);
     expect(second.res.status).toBe('done');
     expect(ran).toEqual(['a', 'b']);
+  });
+
+  it('bấm Tạm dừng khi việc cuối đang chạy, việc đó vẫn xong: lần chạy là done (không còn gì để chạy tiếp)', async () => {
+    const control = { paused: false };
+    const { res, events } = await go(
+      [task('a', [], { step: 'build' }), task('b', ['a'], { step: 'build', run: async () => { control.paused = true; return { v: 1 }; } })],
+      { control, untilStep: 'build' },
+    );
+    expect(res).toMatchObject({ status: 'done', pauseReason: null });
+    expect(of(events, 'step').map((e) => `${e.step}:${e.state}`)).toEqual(['build:running', 'build:done']);
+    expect(of(events, 'pause')).toEqual([]);
+  });
+
+  it('máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): dừng lý do env kèm lời nhắn, không phải "chờ duyệt", không tính lần thử (L-19)', async () => {
+    let blocked = true;
+    const tasks = () => [task('g3', [], { step: 'scaffold', run: async () => { if (blocked) throw new EnvBlockedError('Cổng 4000 đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.'); return { v: 1 }; } })];
+    const first = await go(tasks(), { untilStep: 'scaffold' });
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'env' });
+    expect(of(first.events, 'pause')).toEqual([expect.objectContaining({ reason: 'env', detail: expect.stringContaining('Cổng 4000 đang bận') })]);
+    expect(of(first.events, 'retry')).toEqual([]);
+    blocked = false;
+    const second = await go(tasks(), { untilStep: 'scaffold' }, first.store);
+    expect(second.res.status).toBe('done');
   });
 
   it('untilStep scaffold không chạy việc build; step running/done; seq liên tục 1..n', async () => {

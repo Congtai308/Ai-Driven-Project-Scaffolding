@@ -159,7 +159,7 @@ export class ClaudeCodeProvider implements LlmProvider {
         throw new Error(`Claude Code lỗi (mã ${out.code}): ${text.slice(0, 300) || 'không có output'}`);
       }
       const u = json.usage ?? {};
-      // CLI tự báo lỗi khi model viết quá CLAUDE_CODE_MAX_OUTPUT_TOKENS: đó là bị cắt, không phải lỗi lạ (L-13).
+      // CLI tự báo lỗi khi model viết quá CLAUDE_CODE_MAX_OUTPUT_TOKENS: đó là bị cắt, không phải lỗi lạ (L-24).
       if (json.is_error && OUTPUT_CAP.test(json.result ?? '')) {
         return { text: '', inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), outputTokens: u.output_tokens ?? 0, truncated: true };
       }

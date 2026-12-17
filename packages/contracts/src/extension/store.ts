@@ -61,6 +61,8 @@ export const RunFile = z.object({
   pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env', 'fix']).nullable().optional(),
   /** Màn người dùng cần mở để chạy tiếp (M2, M3, M11) khi pauseReason = review; lần chạy cũ không có. */
   pauseScreen: z.string().nullable().optional(),
+  /** Lời nhắn kèm lý do tạm dừng (máy chưa sẵn sàng, AI chưa dùng được); lần chạy cũ không có (L-19). */
+  pauseDetail: z.string().nullable().optional(),
 });
 export type RunFile = z.infer<typeof RunFile>;
 

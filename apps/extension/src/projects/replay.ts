@@ -24,9 +24,15 @@ export async function replaySnapshot(dir: string): Promise<TeamSnapshot | null> 
     const e = TeamEvent.safeParse(raw);
     if (e.success) s = reduceTeam(s, e.data);
   }
+  const project = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
+  if (project) {
+    // Bước đã xong theo project.json vẫn hiện xong dù lần chạy cuối chỉ có một phần (vd. chỉ pha build).
+    const steps = { ...s.steps };
+    for (const k of Object.keys(steps) as (keyof typeof steps)[]) if (steps[k] === 'pending') steps[k] = project.steps[k];
+    s = { ...s, steps };
+  }
   if (!Object.keys(s.tasks).length) {
     // Lần chạy cũ chưa ghi sự kiện: bước theo project.json, cổng theo steps.jsonl, token theo run.json.
-    const project = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
     if (project) s = { ...s, steps: { ...project.steps } };
     for (const l of await lines(join(store.root, STORE_PATHS.steps(id)))) {
       try {

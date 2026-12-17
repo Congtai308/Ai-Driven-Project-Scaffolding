@@ -258,7 +258,206 @@ tiếp), bận ngoài Docker (dừng).
 **Cùng kiểu, cần để ý.** Lỗi do máy (cổng, Docker, ổ đĩa, mạng) phải dừng báo người dùng, không đưa cho Agent sửa: Agent sẽ
 "sửa" bằng cách đổi cấu hình, rồi lỗi lan sang thiết kế. Phiếu gửi Thiết kế chỉ nên mở khi file thật sự sinh từ thiết kế.
 
-## L-13 · Đầu ra bị cắt vì chạm trần token: Trích xuất và Spec làm lại nhiều lần (14/12/2026)
+## L-13 · Build xong 9/9 phần nhưng danh sách dự án báo "Tạm dừng ở bước 4" (16/12/2026)
+
+**Triệu chứng.** Đề WEB Tin Tức: trang dự án hiện Xong, Build G4 đạt, 39/39 task; thẻ "Đang nghỉ" và danh sách dự án lại
+ghi "Tạm dừng (bạn tạm dừng)", "Tạm dừng ở bước 4", vạch thứ tư màu vàng, nút "Chạy tiếp" vẫn hiện.
+
+**Nguyên nhân gốc.** Người dùng bấm Tạm dừng khi phần cuối (`build-integration`) đang chạy. Agent tổng không giao việc
+mới nhưng để việc đang chạy làm xong; việc đó qua G4 và commit, bước build thành `done`. Hết vòng lặp, Agent tổng chỉ
+xem cờ tạm dừng (`stop = 'user'`) mà không xem còn việc nào chưa xong, nên trả `paused` và ghi `run.json` là
+`paused/user`. Danh sách dự án đọc trạng thái từ lần chạy cuối, nên báo tạm dừng dù không còn gì để chạy tiếp.
+
+**Cách sửa.** `engine.ts`: trước khi trả `paused`, nếu mọi việc trong phạm vi lần chạy đã `done` thì bỏ lý do dừng,
+lần chạy là `done` (áp cho cả tạm dừng của người dùng lẫn chạm ngân sách đúng lúc việc cuối xong).
+
+**Test.** `engine.test.ts`: "bấm Tạm dừng khi việc cuối đang chạy, việc đó vẫn xong: lần chạy là done". Test cũ
+"control.paused giữa chừng → paused user" vẫn giữ (còn việc chưa chạy thì vẫn là tạm dừng).
+
+**Cùng kiểu, cần để ý.** Trạng thái hiển thị phải suy từ việc còn lại, không chỉ từ cờ điều khiển. Dữ liệu đã ghi sai
+trước bản sửa được sửa tự động khi mở danh sách dự án hoặc dashboard (`projects/repair.ts`): `modules/_integration/module.json`
+do chính lần chạy đó ghi và G4 đạt thì lần chạy thành `done`, bước build thành `done` (chỉ khi đó là lần chạy cuối,
+không có `run.lock`). Test: `repair.test.ts`, `registry.test.ts`.
+
+## L-14 · Nâng cấp cách đọc tài liệu (S2-68) làm dự án cũ trích xuất lại và cả đội chạy lại (17/12/2026)
+
+**Triệu chứng (bắt được khi rà lại sau S2-68, chưa xảy ra với người dùng).** Dự án nhập "Từ tài liệu yêu cầu" đã qua M2,
+đã dựng khung (vd. WEB Tin Tức). Sau khi cài bản có S2-68, bấm "Chạy tiếp" thì Agent Trích xuất chạy lại bằng AI.
+
+**Nguyên nhân gốc.** Mỗi lượt trích một phần khai `userInput` là văn bản của phần đó, và có phiên bản prompt. S2-68 đổi
+văn bản (bảng Markdown, đề mục PDF, bỏ mục thuật ngữ) và tăng `extract.v2`, nên checkpoint không khớp: AI trích lại, kết
+quả khác (AI không tất định) nên mã băm `extracted` đổi, Spec, Nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc, Thiết kế chạy
+lại, câu trả lời đã chốt ở M2 và điểm duyệt mất hiệu lực, khung phải dựng lại.
+
+**Cách sửa.** Extension xem kết quả trích xuất lần trước còn dùng được không (`keptExtraction` trong
+`runner/team-input.ts`): đúng danh sách file tài liệu hiện tại và không file nào sửa sau `meta.producedAt`. Còn dùng được
+thì `extractTasks(docs, keep)` chỉ có một việc bằng code trả lại đúng kết quả cũ, cùng mã băm nên các bước sau được bỏ
+qua. File kết quả hỏng thì trích lại, không làm hỏng lần chạy. Người dùng sửa hoặc thêm tài liệu thì vẫn trích lại.
+
+**Test.** `team-input.test.ts`: giữ khi tài liệu không đổi; trích lại khi sửa tài liệu, thêm file, file kết quả hỏng.
+`extract.test.ts`: có kết quả cũ thì chỉ một việc, không có lượt AI.
+
+**Cùng kiểu, cần để ý.** Sửa Agent phía trước (prompt, cách chuẩn bị đầu vào) là đổi mã băm của mọi bước phía sau. Trước
+khi đổi `userInput` hay tăng phiên bản prompt của một Agent, hỏi: dự án đã qua bước này bấm "Chạy tiếp" thì có bị làm lại
+cả đội không? Nếu có, giữ kết quả cũ khi dữ liệu người dùng không đổi (như ở đây) hoặc theo kiểu `legacy` của L-01.
+
+## L-15 · Tăng phiên bản prompt làm mọi dự án cũ chạy lại Agent đó và cả đội phía sau (17/12/2026)
+
+**Triệu chứng (bắt được khi rà, trước khi xảy ra).** Muốn sửa prompt Spec để phòng lỗ hổng (L-16) thì phải tăng
+`spec-requirements.v3` lên v4 (R-LLM-2). Checkpoint so cả `@version`, nên mọi dự án đã qua phân tích bấm "Chạy tiếp" sẽ
+gọi AI viết lại requirements, kéo Nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc, Thiết kế, khung chạy lại như L-14.
+
+**Nguyên nhân gốc.** "Đổi cách làm thì kết quả cũ không dùng được" đúng cho việc chưa ai dùng, sai cho kết quả mà người
+dùng đã duyệt và các bước sau đã xây lên.
+
+**Cách sửa.** `engine.ts`: khi chỉ `@version` khác (mọi đầu vào khác giữ nguyên, dữ liệu không bị sửa tay, không có phiếu
+mở) và đã có việc phía sau ghi kết quả dựa trên đúng mã băm này (`consumed`), giữ kết quả cũ. Chưa việc nào dùng (ví dụ
+dừng ngay sau việc đó) thì làm lại theo prompt mới. Cache LLM vẫn theo phiên bản prompt nên không trả kết quả cũ cho đầu
+vào mới.
+
+**Test.** `engine.test.ts`: giữ khi đã được dùng; làm lại khi chưa được dùng; test cũ "đổi version thì chạy lại" vẫn đạt.
+
+**Cùng kiểu, cần để ý.** Muốn dự án cũ thật sự dùng prompt mới (sửa lỗi nặng của prompt) thì phải có thao tác người dùng
+chủ động chạy lại bước đó, không dựa vào tăng phiên bản.
+
+## L-16 · Phản biện tìm 9 lỗ hổng, vòng 2 đọc lại cả đặc tả chỉ để ghi lại (17/12/2026)
+
+**Triệu chứng.** Đề WEB Tin Tức (66 requirement, Haiku qua gói Claude): Phản biện gọi 10 lượt (2 vòng × 5 lô, khoảng
+55 nghìn token mỗi lượt), Tiêu chí sinh lại cả bộ kịch bản 3 lần (khoảng 180 nghìn token mỗi lần); M3 vẫn hiện 9 lỗ hổng
+và 7 chỗ code chấm.
+
+**Nguyên nhân gốc.** (1) Vòng 2 Phản biện (sau khi sửa theo phiếu) đọc lại mọi lô dù chỉ lô có lỗi nặng được sửa, và vòng
+2 không mở phiếu nên chỉ để ghi lại. (2) 5/9 lỗ hổng cùng một kiểu: thao tác trên bản ghi có sẵn thiếu lỗi "không tồn
+tại / sai trạng thái" (R50, R61, R62, R64, R65); prompt Spec không đòi, còn tự bảo "chọn mặc định hợp lý" (từ G1 chấm mơ
+hồ). (3) Tiêu chí không được xem tên trường của entity nên tự đặt (`thoi_diem_xuất_ban`).
+
+**Cách sửa.** `critic.ts`: vòng duyệt lại chỉ gọi AI cho lô từng có lỗi nặng, lô khác giữ kết quả vòng đầu (trong cùng lần
+chạy). `analysis.ts`: Spec nhận danh sách từ G1 chấm mơ hồ (`agents/vague.ts`, dùng chung với Phản biện) và quy tắc lỗi
+trạng thái, thao tác hàng loạt, dữ liệu hệ thống tự đặt (`spec-requirements.v4`); Tiêu chí nhận tên trường và vòng đời
+(`acceptance.v4`); `fixFieldTypos` sửa bằng code tên trường gõ có dấu. Dự án cũ không chạy lại nhờ L-15.
+
+**Test.** `critic.test.ts` (vòng 2 chỉ gọi lô có lỗi nặng), `analysis.test.ts` (prompt Spec, dữ liệu Tiêu chí, sửa tên
+trường). Chưa chạy AI thật để đo số lỗ hổng sau sửa.
+
+**Cùng kiểu, cần để ý.** Lỗi Phản biện bắt lặp lại theo kiểu thì đưa thành quy tắc cho Agent viết ra (phòng từ gốc) hoặc
+kiểm bằng code; đừng để AI tìm rồi sửa vòng vòng.
+
+## L-18 · Tiêu chí chấp nhận sinh lại cả bộ kịch bản mỗi khi có phiếu (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức (66 requirement): Tiêu chí gọi 6 lượt, khoảng 510 nghìn token vào và 280 nghìn token ra.
+Phiếu T-001 (Nghiệp vụ) và T-002 (Tiêu chí) mỗi phiếu chỉ nêu một kịch bản, nhưng mỗi lần làm lại AI viết lại toàn bộ
+khoảng 200 kịch bản (khoảng 180 nghìn token mỗi lần).
+
+**Nguyên nhân gốc.** Tiêu chí là một lượt AI cho cả đề; phản hồi của phiếu nằm trong prompt nên mọi lần làm lại là một
+lượt mới, không trúng cache, không giữ được phần đúng.
+
+**Cách sửa.** `agents/accept.ts` (tách khỏi `analysis.ts`): chia lô 15 requirement chạy song song, cộng một lượt nhỏ cho
+luồng màn hình (`acceptance.v5`, `acceptance-flows.v1`). Mỗi lô chỉ mang quy tắc BR và vòng đời ST gắn với requirement
+của lô. Phản hồi nêu mã (R20, AC-R20-2) chỉ gửi lô chứa requirement đó; dòng không nêu mã gửi mọi lô. Lô không có phản hồi
+gửi y hệt lần trước (cùng system, nấc thường) nên trúng cache, 0 token. Lô thiếu happy/error/edge thì hỏi lại đúng lô đó
+một lần ngay trong việc (G1 không phải ghi "thiếu kịch bản"). Dự án cũ không chạy lại nhờ L-15 (đã kiểm trên WEB Tin Tức:
+spec, domain, acceptance, extracted đều đã được bước sau dùng đúng mã băm).
+
+**Test.** `accept.test.ts`: chia lô và lọc dữ liệu theo lô; phiếu nêu R20 chỉ lô 2 nhận phản hồi, lô 1 và 3 gửi y hệt;
+thiếu edge thì hỏi lại đúng lô; phản hồi chung gửi mọi lô. `team-fixture.ts` thêm lượt luồng màn hình.
+
+**Cùng kiểu, cần để ý.** Nghiệp vụ sửa theo phiếu mà đổi quy tắc hay vòng đời dùng chung thì các lô dùng phần đó viết lại
+(đúng, vì dữ liệu đổi). Spec vẫn là một lượt cho cả đề (khoảng 190 nghìn token, đầu ra 80 nghìn): chỗ tốn nhất còn lại.
+
+## L-19 · Cổng bận, ổ đĩa đầy mà màn hình báo "Chờ bạn duyệt", bấm Chạy tiếp mãi vẫn dừng (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức ngày 16/12: 3 lần chạy dừng sau 0,5 giây ở M3 (08:18), 3 lần dừng sau 0,3 giây ở M4
+(08:35–08:38). Danh sách dự án và màn Đội Agent hiện "Chờ bạn xác nhận", có nút "Duyệt và chạy tiếp".
+
+**Nguyên nhân gốc.** Chặn do máy (G3: Docker tắt, cổng 4000 bận; bước kiểm trước build: ổ đĩa dưới 3 GB, RAM thiếu) ném
+`AwaitUserError('M3'|'M4')` nên Agent tổng dừng với lý do `review`. Lời nhắn thật ("Cổng 4000 đang bận…", "Ổ đĩa còn
+1.2 GB…") chỉ nằm trong sự kiện, `run.json` không lưu, danh sách dự án và dashboard không thấy.
+
+**Cách sửa.** `EnvBlockedError` (types.ts); Agent tổng dừng với lý do `env` kèm lời nhắn (engine.ts). G3, phiên build và
+bước kiểm trước build dùng lỗi này. `PauseReason` thêm `env`; `run.json` lưu `pauseDetail`; danh sách dự án ghi "Máy chưa
+sẵn sàng: <lời nhắn>", dashboard, Story, Đội Agent có nhãn; VS Code hiện thông báo lời nhắn ngay khi dừng.
+
+**Test.** `engine.test.ts`, `g3.test.ts`, `build-agent.test.ts`, `review-fixes.test.ts`, `child.test.ts`,
+`projects-view.test.ts`.
+
+**Cùng kiểu, cần để ý.** `AwaitUserError` chỉ dùng khi người dùng phải quyết ở một màn (M2, M3, M11). Việc người dùng phải
+làm ngoài AIPSO (tắt chương trình, bật Docker, dọn ổ đĩa) dùng `EnvBlockedError`.
+
+## L-20 · Cổng F-SRS bắt AI viết lại cả đề xuất khi một FR bị tách đôi; đếm nhầm khi mô tả nhắc mã hai lần (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức 14/12 07:59–08:00: lượt đề xuất 59 nghìn token rồi lượt làm lại 43 nghìn token.
+
+**Nguyên nhân gốc.** FR tách thành nhiều chức năng thì cổng trượt và AI viết lại cả đề xuất, trong khi gộp là việc làm
+được bằng code. Cổng đếm số lần nhắc mã chứ không đếm số chức năng, nên mô tả "(FR-01) … theo FR-01" bị coi là tách đôi.
+
+**Cách sửa.** `asklevel.ts`: `mergeSplitFr` gộp về chức năng đầu (mô tả nối, ưu tiên cao nhất) trước khi chấm cổng;
+`frGate` đếm theo chức năng. Thiếu FR vẫn để AI quyết (có thể thuộc lộ trình).
+
+**Test.** `asklevel.test.ts`. Khoảng trống 4–19 phút sau lượt đề xuất ở các lần chạy 14/12 chưa rõ nguyên nhân (không có
+nhật ký sự kiện của các lần đó); cần một lần chạy thật để quan sát.
+
+## L-21 · Nghiệp vụ và Spec viết lại toàn bộ khi chỉ một mã bị phiếu nêu (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: Nghiệp vụ sửa theo phiếu 82 nghìn token (viết lại cả mô hình); Spec lượt làm lại 94 nghìn
+vào, 63 nghìn ra.
+
+**Nguyên nhân gốc.** Làm lại theo phiếu hay cổng là một lượt viết đầy đủ, dù phản hồi chỉ nêu một vài mã.
+
+**Cách sửa.** `analysis.ts`: trong cùng lần chạy, khi có phản hồi và đã có bản trước, Nghiệp vụ trả chỉ phần thay đổi
+(`domain-fix.v1`: mục theo mã ROLE/ENT/BR/ST, mã cần bỏ), Spec viết lại chỉ requirement được nêu (`spec-fix.v1`); code
+ghép và kiểm schema. Ghép hỏng, phản hồi không nêu mã requirement (Spec) hoặc lần chạy mới chưa có bản trước thì viết lại
+đầy đủ như cũ. Dự án cũ không chạy lại nhờ L-15.
+
+**Test.** `domain.test.ts`.
+
+**Cùng kiểu, cần để ý.** Lượt viết đầu của Spec vẫn là một lượt cho cả đề (189 nghìn vào, 80 nghìn ra): chia lô cần giữ
+nhất quán mã vai trò, tên trạng thái giữa các lô; chỉ làm khi có chạy AI thật để đo chất lượng.
+
+## L-22 · Chờ người dùng duyệt thì cả đội Agent đứng yên; G3 cài lại thư viện mỗi lần chạy tiếp (17/12/2026)
+
+**Triệu chứng.** Chế độ "Có điểm duyệt": lúc chờ chọn hướng giao diện (M11), Agent Kiến trúc và thiết kế module không
+chạy dù không cần lựa chọn đó; duyệt xong mới bắt đầu, nên người dùng chờ hai lần. G3 đề Tin Tức: cài thư viện 125 trên 187
+giây, và bấm Chạy tiếp sau khi máy chưa sẵn sàng (L-19) hay dựng lại khung thì `npm ci` xóa `node_modules` cài lại từ đầu.
+
+**Nguyên nhân gốc.** Engine gặp `AwaitUserError` là đặt `stop = 'review'` cho cả lần chạy. Bước cài của G3 không biết bộ
+thư viện đã cài đúng.
+
+**Cách sửa.** `engine.ts`: việc chờ duyệt ở phân tích, thiết kế đứng chờ (`parked`), việc phụ thuộc nó chưa sẵn sàng nên
+cũng chờ; việc khác chạy tiếp; phát sự kiện `await` ngay để extension báo "Mở M11"; hết việc chạy được mới dừng `review`.
+Dựng khung và build vẫn dừng ngay (dùng chung thư mục code). Phiếu kéo việc phía trước chạy lại thì việc chờ duyệt được hỏi
+lại theo bản mới. Extension: duyệt M2, M3, M11 khi đội Agent còn chạy thì giữ lựa chọn và tự chạy tiếp lúc lần chạy dừng
+(`choiceAction`); trước đây M2, M3 báo "đang chạy" và không chạy tiếp; M11 chỉ tạm dừng ngay khi Agent UX/UI đang vẽ theo hướng
+cũ (L-02), không hủy G3 đang chạy. `g3-checks.ts`: cài bằng `--prefer-offline --no-audit --no-fund`; cài xong ghi dấu
+`node_modules/.aipso-install` (băm package.json gốc, backend, frontend và lockfile), lần sau khớp thì bỏ qua cài.
+
+**Test.** `engine.test.ts`, `host.test.ts`, `g3-checks.test.ts`. Đo 17/12 (bản sao manifest khung Tin Tức, `--ignore-scripts`,
+cache ấm): `npm ci` 44, 49, 62 giây; có thêm cờ 58, 43, 61 giây, tức cờ không tăng tốc rõ. Phần tiết kiệm thật là bỏ qua cài
+(0 giây thay vì cả lần cài, G3 thật 125 giây) khi Chạy tiếp hoặc dựng lại khung mà thư viện không đổi.
+
+**Cùng kiểu, cần để ý.** Việc mới ném `AwaitUserError` ở phân tích, thiết kế mà có tác dụng phụ ngoài `.aipso/` (ghi thư mục
+khung) phải đặt `step` là `scaffold` hoặc `build`, nếu không sẽ chạy song song với việc khác trong lúc chờ duyệt.
+
+## L-23 · Tự dùng giao diện đề xuất vẫn vẽ cả 3 hướng; file upload kéo thêm vòng sửa build (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: Agent UX/UI 12 lượt hướng giao diện, 14 phút. Module `articles` 2 vòng sửa; Agent tổng hoàn
+tác 3 file `backend/uploads/*.jpg` (ngoài vùng sở hữu), chính commit của module phải thêm `backend/uploads/` vào `.gitignore`.
+
+**Nguyên nhân gốc.** `uxDirectionTask` luôn vẽ trang đại diện ở mọi hướng, kể cả khi bật "Tự dùng giao diện đề xuất" (không
+ai xem các hướng kia). `.gitignore` của khung không chặn thư mục upload, nên ảnh do test hay server ghi ra thành file chưa
+theo dõi ngoài vùng sở hữu: kiểm vùng hoàn tác và mở thêm một vòng sửa.
+
+**Cách sửa.** `ux.ts`: bật tự dùng đề xuất thì chỉ vẽ hướng đề xuất (vẫn liệt kê đủ hướng; đổi hướng ở M11 thì `ux-pages`
+vẽ đủ trang của hướng mới); `autoUi` là `userInput` của việc, dự án cũ giữ kết quả nhờ luật legacy. `render/project.ts`: thêm
+`backend/uploads/` vào `.gitignore` của khung (chỉ khung dựng mới; dựng khung không gắn phiên bản mẫu nên dự án cũ không bị
+dựng lại).
+
+**Test.** `ux.test.ts`, `generate.test.ts`.
+
+**Cùng kiểu, cần để ý.** 6,72 trên 6,89 triệu token vào của `articles` là đọc cache (phần mới khoảng 170 nghìn), nên số token
+build lớn chủ yếu do `--resume` đọc lại phiên. Vòng sửa còn lại của `articles` không rõ nguyên nhân vì log G4 các vòng trước
+bị ghi đè bởi lần đạt cuối; nên giữ log từng vòng (`g4/round-<n>/`) để lần sau phân tích được.
+
+## L-24 · Đầu ra bị cắt vì chạm trần token: Trích xuất và Spec làm lại nhiều lần (14/12/2026)
 
 **Triệu chứng.** Chạy thật SRS tin tức 10 chức năng với gói Tiết kiệm (Haiku): `extract-P04` báo "Đầu ra … bị cắt vì chạm
 giới hạn token; cần chia nhỏ việc", làm lại mới qua; `propose` bị cắt lần 1, lần 3 báo "Claude Code lỗi: API Error:
@@ -283,7 +482,7 @@ bị cắt.
 **Cùng kiểu, cần để ý.** Đừng đặt trần token thấp để "tiết kiệm": trần không làm model viết ngắn đi, chỉ làm bị cắt. Muốn ít
 token thì sửa prompt (bớt chép nguyên văn, bớt trường thừa) hoặc chia việc nhỏ hơn.
 
-## L-14 · Tải lại cửa sổ giữa lúc chạy: "Chạy tiếp" chạy nhầm dự án thử, dự án thật kẹt "Đang chạy" (14/12/2026)
+## L-25 · Tải lại cửa sổ giữa lúc chạy: "Chạy tiếp" chạy nhầm dự án thử, dự án thật kẹt "Đang chạy" (14/12/2026)
 
 **Triệu chứng.** Đang chạy đề tin tức thì bấm Ctrl+R (Reload Window). Sau đó Dashboard vẫn hiện "Đang chạy · Phân tích";
 mở M3 bằng "Mở trạm theo dõi" rồi bấm "Chạy tiếp": M3 báo "Xong", 11/11 việc "Đã có, bỏ qua", 0 token; M4 lại nói
@@ -306,7 +505,7 @@ cũng sửa; lần chạy đã xong để nguyên. `dashboard-view.test.ts`: nú
 **Cùng kiểu, cần để ý.** Trạng thái chỉ nằm trong bộ nhớ extension sẽ mất khi tải lại cửa sổ; nút nào cần "dự án đang
 xem" phải tự tìm lại hoặc hỏi người dùng, không được rơi về mặc định khác (như dự án thử).
 
-## L-15 · Cổng 4000 bận hiện thành "Chờ bạn duyệt": bấm "Duyệt và chạy tiếp" lặp lại mãi (16/12/2026)
+## L-26 · (Trùng L-19, sửa song song ở nhánh S2-67) Cổng 4000 bận hiện thành "Chờ bạn duyệt": bấm "Duyệt và chạy tiếp" lặp lại mãi (16/12/2026)
 
 **Triệu chứng.** Đề tin tức tới bước Dựng khung: M3 hiện "Chờ bạn duyệt" kèm nút "Duyệt và chạy tiếp"; bấm thì chạy lại
 và 0,5 giây sau lại dừng y như cũ (3 lần chạy liên tiếp lúc 15:18). Không thấy lý do nào trên màn hình.
@@ -328,14 +527,14 @@ chưa xong; các tạm dừng khác hiện lý do và nút Chạy tiếp. Câu b
 **Cùng kiểu, cần để ý.** "Chờ người dùng" có nhiều loại (duyệt, sửa máy, quyết phiếu); mỗi loại cần lý do riêng để màn
 hình hiện đúng nút. Đừng dùng chung một loại chỉ vì cùng "dừng chờ".
 
-## L-16 · Build báo "Ổ đĩa còn 1.2 GB" dù ổ chứa dự án còn 40 GB: không build được (16/12/2026)
+## L-27 · Build báo "Ổ đĩa còn 1.2 GB" dù ổ chứa dự án còn 40 GB: không build được (16/12/2026)
 
 **Triệu chứng.** Đề tin tức qua G3, bấm "Build đủ chức năng" ở M4 hoặc "Chạy tiếp" ở M3: dừng ngay ở "Kiểm trước khi build"
 với "Chờ bạn xác nhận: Ổ đĩa còn 1.2 GB, cần ít nhất 3 GB để build". Dự án nằm ở `D:\duan\tintuc`, ổ D còn 40 GB; ổ C còn 1,2 GB.
 
 **Nguyên nhân gốc.** `build-agent.ts` đo dung lượng trống bằng `statfsSync(process.cwd())`: thư mục làm việc của bộ chạy
 (tiến trình con của editor, nằm ở ổ C), không phải ổ chứa khung. Lỗi máy lại được báo bằng `AwaitUserError` nên hiện
-"Chờ bạn xác nhận" (cùng kiểu L-15).
+"Chờ bạn xác nhận" (cùng kiểu L-26).
 
 **Cách sửa.** Đo ổ của thư mục khung (`sys.freeDiskGb(khung)`). Ổ đĩa, RAM, Docker chưa đạt ở bước kiểm trước khi build
 ném `EnvBlockedError` (lý do "Máy chưa sẵn sàng"), câu báo nêu ổ đang đo.
@@ -345,7 +544,7 @@ ném `EnvBlockedError` (lý do "Máy chưa sẵn sàng"), câu báo nêu ổ đa
 **Cùng kiểu, cần để ý.** Đừng dùng `process.cwd()` để nói về dự án: bộ chạy chạy từ thư mục của editor. Luôn đo, đọc, ghi
 theo đường dẫn dự án hoặc khung.
 
-## L-17 · Build dừng "T02 chưa xong sau 2 vòng" dù T02 đã xong; M3 báo "Chờ bạn duyệt" mà không có gì để duyệt (16/12/2026)
+## L-28 · Build dừng "T02 chưa xong sau 2 vòng" dù T02 đã xong; M3 báo "Chờ bạn duyệt" mà không có gì để duyệt (16/12/2026)
 
 **Triệu chứng.** Build đề tin tức: Nền tảng dừng với "T02 chưa xong sau 2 vòng", M3 vẫn hiện thẻ "Nền tảng" đang chạy (đồng hồ
 tăng mãi) trong khi tiêu đề ghi "Tạm dừng"; thanh bên, màn Dự án ghi "Chờ bạn duyệt kiến trúc", dock "Chờ bạn duyệt · Mở".
@@ -366,3 +565,23 @@ việc dở thành chờ), `g3.test.ts`, `build-session.test.ts` (hết vòng l�
 
 **Cùng kiểu, cần để ý.** Đề nghị của Agent (needShared) là thông tin, không phải lỗi: chỉ vi phạm thật (sửa file ngoài vùng)
 mới chặn. Lỗ hổng gốc vẫn còn: schema.prisma thiếu `@@unique` mà DATABASE.md ghi – cần sửa ở Scaffold/thiết kế cho khớp.
+
+## L-29 · Dự án đã xong cả 4 bước mở ra màn Đội Agent vẫn báo "Chưa chạy", 0% (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức đã build xong (project.json 4 bước done) nhưng màn Đội Agent hiện "Chưa có lần chạy", cả 4
+bước "chưa", nút "Chạy thử (Agent giả)".
+
+**Nguyên nhân gốc.** Màn Đội Agent chỉ vẽ trạng thái trong bộ nhớ của bộ chạy (rỗng khi mở lại VS Code). Bản dựng lại từ
+`events.jsonl` (L-25, nhánh S2-67) chỉ gắn ở nút "Duyệt…" của thẻ dự án ở M0 và chưa vào develop; trạng thái trong bộ nhớ cũng
+không biết thuộc dự án nào nên mở dự án khác vẫn thấy số liệu của dự án vừa chạy. Lần chạy cuối chỉ là pha build thì các bước
+trước hiện "chưa".
+
+**Cách sửa.** Gộp develop vào nhánh S2-67 (L-24 đến L-28 là các mục của nhánh đó, đánh số lại). `RunnerHost` nhớ thư mục dự
+án của trạng thái đang hiện (`isFor`); `postView` (mọi lối mở dự án đều qua) dựng lại lần chạy gần nhất từ đĩa khi không có
+lần chạy nào đang chạy và trạng thái đang hiện là của dự án khác; chưa chạy lần nào thì để trống. `replaySnapshot` lấy bước
+đã xong theo project.json khi lần chạy cuối chỉ có một phần.
+
+**Test.** `replay.test.ts`, `host.test.ts`.
+
+**Cùng kiểu, cần để ý.** Trạng thái hiển thị dựng từ bộ nhớ phải có nguồn trên đĩa và biết thuộc dự án nào. Nhánh mở lâu
+không vào develop thì bản vsix đóng từ nhánh đó và từ develop khác nhau: đóng vsix chỉ từ develop.

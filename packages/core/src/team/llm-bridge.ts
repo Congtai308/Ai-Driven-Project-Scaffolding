@@ -42,7 +42,7 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
     }
 
     // Trần token chỉ là mức chặn: model viết đúng độ dài cần, nới trần không tốn thêm token.
-    // Bị cắt thì gọi lại ngay với trần gấp đôi (tới MAX_OUTPUT_TOKENS) thay vì trượt lần thử và làm lại y nguyên (L-13).
+    // Bị cắt thì gọi lại ngay với trần gấp đôi (tới MAX_OUTPUT_TOKENS) thay vì trượt lần thử và làm lại y nguyên (L-24).
     let limit = Math.min(req.maxTokens ?? DEFAULT_MAX_TOKENS, MAX_OUTPUT_TOKENS);
     let res;
     for (;;) {

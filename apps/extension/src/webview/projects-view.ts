@@ -57,6 +57,8 @@ export function statusChip(p: ProjectSummary): [Tone, string] {
   if (p.status === 'new') return ['blue', 'Chưa chạy'];
   if (g === 'waiting') return ['blue', p.pauseReason === 'review' ? (REVIEW[p.pauseScreen ?? '']?.[0] ?? 'Chờ bạn xác nhận') : (PAUSED[p.pauseReason ?? ''] ?? PAUSED.tickets!)];
   if (p.status === 'failed') return ['neg', `Lỗi ở bước ${stepNo(p)}`];
+  // Máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): nêu đúng việc cần làm, không ghi chung chung "Tạm dừng" (L-19).
+  if (p.pauseReason === 'env') return ['neg', p.pauseDetail ? `Máy chưa sẵn sàng: ${p.pauseDetail}` : PAUSED.env!];
   return ['neg', `Tạm dừng ở bước ${stepNo(p)}`];
 }
 

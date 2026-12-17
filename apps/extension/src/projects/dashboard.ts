@@ -4,13 +4,14 @@ import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, G3Report, P
 import { AipsoStore } from '../store/aipso-store.js';
 import { healStaleRun } from '../store/stale.js';
 import { costOf, readCalls } from '../usage/usage.js';
+import { repairFinishedRuns } from './repair.js';
 
 export type DashboardProject = { id: string; name: string; dir: string };
 
 /** Số lần chạy gần nhất hiện trên Dashboard. */
 export const DASHBOARD_RUNS = 12;
 /** Lần dừng cần người dùng: duyệt, phiếu còn lại sau 2 vòng, bấm Tạm dừng. */
-const NEEDS_YOU = new Set(['review', 'tickets', 'user']);
+const NEEDS_YOU = new Set(['review', 'tickets', 'user', 'env']);
 const PART: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
 const TONE_ORDER = { neg: 0, warn: 1, blue: 2 } as const;
 const when = (iso: string) => {
@@ -64,6 +65,8 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     const store = new AipsoStore(p.dir);
     // Lần chạy bỏ dở (tải lại cửa sổ, bộ chạy chết) không còn hiện "Đang chạy".
     await healStaleRun(store).catch(() => false);
+    // Dữ liệu ghi sai trước L-13 (build xong mà ghi tạm dừng): sửa trước khi đọc.
+    await repairFinishedRuns(store).catch(() => undefined);
     const pf = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
     const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null, spark: Array<number>(SPAN).fill(0) };
     let last: RunFile | null = null;

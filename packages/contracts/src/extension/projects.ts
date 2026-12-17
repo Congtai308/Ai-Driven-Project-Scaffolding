@@ -42,6 +42,8 @@ export const ProjectSummary = z.object({
   /** Lý do tạm dừng và màn cần mở của lần chạy gần nhất (M0: "Chờ bạn duyệt kiến trúc"…). */
   pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env', 'fix']).nullable().optional(),
   pauseScreen: z.string().nullable().optional(),
+  /** Lời nhắn của lần tạm dừng cuối (vd. "Cổng 4000 đang bận"). */
+  pauseDetail: z.string().nullable().optional(),
   /** Số liệu tổng của dự án cho M0 (thẻ dự án); dự án mất thư mục thì null. */
   stats: z
     .object({

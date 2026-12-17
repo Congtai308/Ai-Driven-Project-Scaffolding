@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MODEL_PRESETS, type RunnerMessage } from '@aipco/contracts';
-import { AiUnavailableError, type TeamTask } from '@aipco/core/team';
+import { AiUnavailableError, EnvBlockedError, type TeamTask } from '@aipco/core/team';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startRun } from './child.js';
@@ -103,6 +103,17 @@ describe('startRun với AI', () => {
   });
 });
 
+describe('máy chưa sẵn sàng (L-19)', () => {
+  const Out = z.object({ v: z.number() });
+  it('cổng bận: run.json ghi lý do env và lời nhắn để danh sách dự án, dashboard hiện đúng', async () => {
+    const task = { id: 'g3', agent: 'scaffold', step: 'analyze', inputs: [], output: { kind: 'g3', path: 'design/g3.json', schema: Out }, run: async () => { throw new EnvBlockedError('Cổng 4000 đang bận. Tắt chương trình đang dùng cổng đó rồi bấm Chạy tiếp.'); } } as unknown as TeamTask;
+    await startRun(cmd(), { send: () => undefined, control: { paused: false }, tasks: [task] });
+    const runs = await readdir(join(dir, '.aipso', 'runs'));
+    const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runs.at(-1)!, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ status: 'paused', pauseReason: 'env', pauseDetail: expect.stringContaining('Cổng 4000 đang bận') });
+  });
+});
+
 describe('startRun dọn lần chạy cũ', () => {
   it('keepRuns 1: chạy 2 lần chỉ còn thư mục của lần mới nhất', async () => {
     const run = async (day: string) => {
@@ -186,6 +197,16 @@ describe('startRun: bước build (pha 2)', () => {
     const project = JSON.parse(await readFile(join(dir, '.aipso', 'project.json'), 'utf8'));
     expect(project.steps.build).toBe('done');
     expect(sent.at(-1)).toEqual({ type: 'done', status: 'done' });
+  });
+
+  it('token của Build (Claude Code báo qua ctx.usage) được cộng vào run.json', async () => {
+    await mkdir(join(dir, '.aipso', 'input'), { recursive: true });
+    await writeFile(join(dir, '.aipso', 'input', 'build.json'), JSON.stringify({ mode: 'sequential', workers: 1, requestedAt: '2026-12-06T00:00:00.000Z' }));
+    const build: TeamTask = { ...buildStub([]), run: async (ctx) => { ctx.usage?.(67598, 23434); return { v: 2 }; } } as TeamTask;
+    await startRun(cmd(), { send: () => undefined, control: { paused: false }, tasks: [scaffoldStub()], buildTasks: () => [build] });
+    const runs = await readdir(join(dir, '.aipso', 'runs'));
+    const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runs.at(-1)!, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ status: 'done', tokensIn: 67598, tokensOut: 23434 });
   });
 
   it('không yêu cầu build: chỉ một pha, dừng ở khung', async () => {

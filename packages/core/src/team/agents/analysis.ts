@@ -1,5 +1,4 @@
 import {
-  Acceptance,
   ARTIFACT_PATHS,
   Confirmed,
   DomainModel,
@@ -11,6 +10,7 @@ import {
   type Question,
   type Extracted,
   SpecDoc,
+  SpecRequirement,
   type AgentChoice,
   type KnowledgeSystem,
   type Answers,
@@ -20,9 +20,11 @@ import {
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
 import { askStructured, llmTask } from '../llm-task';
-import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, shapeProposal, type AskLevel } from './asklevel';
+import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
-import { AwaitUserError, type TeamTask } from '../types';
+import { VAGUE_WORDS } from './vague';
+import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { z } from 'zod';
 
 /** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
 export interface TeamInput {
@@ -30,6 +32,11 @@ export interface TeamInput {
   topic: TopicFile;
   /** Tài liệu yêu cầu đã chuyển sang văn bản có vị trí (Word, PDF, Markdown); không đọc được thì có `problem`. */
   docs: Source[];
+  /**
+   * Kết quả trích xuất lần trước, còn dùng được vì tài liệu không sửa sau đó (extension quyết định). Có thì không trích
+   * lại: nâng cấp cách đọc tài liệu hay prompt Trích xuất không làm Spec, Thiết kế, Dựng khung chạy lại (L-14).
+   */
+  keepExtracted?: Extracted | null;
   /** Bộ chức năng người dùng sửa ở M2. */
   features: FeatureList | null;
   answers: Answers | null;
@@ -55,12 +62,13 @@ export const ANALYSIS_PROMPTS = {
   propose: 'spec-propose.v5',
   clarify: 'spec-clarify.v2',
   coverage: 'spec-coverage.v1',
-  spec: 'spec-requirements.v3',
+  spec: 'spec-requirements.v4',
   domain: 'domain.v3',
-  accept: 'acceptance.v3',
+  /** Bằng ACCEPT_PROMPTS.batch (agents/accept.ts); giữ ở đây cho chỗ dùng cũ. */
+  accept: 'acceptance.v5',
   /** Biến thể khi dự án có bộ tri thức đầy đủ (M10): thêm KB_RULES; dự án cũ giữ phiên bản cũ, không phải chạy lại. */
   proposeKb: 'spec-propose.v5+kb1',
-  specKb: 'spec-requirements.v3+kb1',
+  specKb: 'spec-requirements.v4+kb1',
 } as const;
 
 /** Bộ tri thức (M10): chức năng bắt buộc, vai trò, yêu cầu phi chức năng mặc định là nền để không bỏ sót. */
@@ -69,7 +77,7 @@ const KB_RULES = `KHI CÓ BỘ TRI THỨC (dữ liệu "boTriThuc" gồm chucNan
 - Vai trò lấy từ vaiTroThuongGap trước, chỉ thêm vai trò khác khi đề tài cần.
 - nonFunctional bắt đầu từ phiChucNangMacDinh (giữ nguyên số đo), rồi mới bổ sung.`;
 
-const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
+export const COMMON = `Bạn là một Agent trong AIPSO, đội Agent phân tích yêu cầu phần mềm và dựng khung dự án web.
 - Stack cố định: React, NestJS, Prisma, PostgreSQL, Docker. Không đề xuất hay hỏi về công nghệ.
 - Viết tiếng Việt, ngắn gọn, cụ thể. Mã kỹ thuật (module, tên trường) bằng tiếng Anh.
 - Không dùng từ mơ hồ (nhanh, dễ dùng, thân thiện, phù hợp, hợp lý, tối ưu, hiệu quả, linh hoạt, đẹp, đơn giản, một số, khoảng, v.v., nếu cần): thay bằng số đo hoặc hành vi kiểm chứng được.
@@ -96,7 +104,7 @@ export function bannedIn(data: unknown, path = ''): string[] {
   if (data && typeof data === 'object') return Object.entries(data).flatMap(([k, v]) => bannedIn(v, path ? `${path}.${k}` : k));
   return [];
 }
-const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
+export const bannedGate = (d: unknown) => bannedIn(d).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
 
 /** Đầu vào "Từ tài liệu yêu cầu": Spec Agent đọc yêu cầu Agent Trích xuất đã trích (có dẫn nguồn), không đọc toàn văn. */
 export const fromDocs = (input: TeamInput) => input.topic.source.kind === 'docs';
@@ -218,7 +226,8 @@ ${KB_RULES}` : ''}`,
     run: async (ctx) => {
       const p = await t.run(ctx);
       const x = fromDocs(input) ? ((ctx.inputs.extracted as Extracted | undefined) ?? null) : null;
-      const grounded = { ...p, questions: byImpact(groundQuestions(p.questions, x, ctx.inputs.coverage as Coverage | undefined)) };
+      // FR tách đôi: gộp bằng code trước khi chấm cổng F-SRS, khỏi một lượt AI viết lại (L-20).
+      const grounded = { ...mergeSplitFr(p, x), questions: byImpact(groundQuestions(p.questions, x, ctx.inputs.coverage as Coverage | undefined)) };
       return shapeProposal(grounded, level);
     },
   };
@@ -312,9 +321,19 @@ ${DOC_RULES}`,
   };
 }
 
+/**
+ * Quy tắc phòng lỗ hổng ngay khi viết (L-16): các lỗi Phản biện hay bắt nhất ở chạy thật (thiếu lỗi trạng thái, thao tác
+ * hàng loạt không rõ, từ mơ hồ G1 chấm) được nói trước cho Spec, để bớt một vòng phiếu và một lượt Phản biện.
+ */
+const SPEC_PREVENT = `- KHÔNG dùng các từ (code chấm là mơ hồ): ${VAGUE_WORDS.map((w) => `"${w}"`).join(', ')}. Thay bằng số đo hoặc hành vi cụ thể.
+- Requirement thao tác trên một bản ghi có sẵn (sửa, xóa, duyệt, ẩn, gỡ, hủy, xuất bản, đánh dấu…) PHẢI có trong errors: bản ghi không tồn tại; trạng thái hiện tại không cho phép thao tác (nêu trạng thái được phép). Thông báo nguyên văn.
+- Thao tác hàng loạt nêu số phần tử tối đa và cách xử lý khi có phần tử không hợp lệ (mặc định: từ chối cả lô, thông báo nêu mã phần tử lỗi).
+- Chuyển trạng thái nêu trong flow phải giống nhau ở mọi requirement nói về cùng đối tượng: requirement nào cho chuyển (ví dụ gỡ bài về Nháp) thì requirement mô tả vòng đời của đối tượng đó cũng có chuyển này.
+- Dữ liệu hệ thống tự đặt (người tạo là người đang đăng nhập, thời điểm, trạng thái khởi tạo) thì ghi rõ là hệ thống đặt, không nhận từ người dùng, không viết lỗi kiểm tra giá trị người dùng gửi lên.`;
+
 /** Spec Agent, lượt 2: requirements và yêu cầu phi chức năng (FR-03, FR-48). */
 export function specTask(input: TeamInput): TeamTask<SpecDoc> {
-  return llmTask({
+  const t = llmTask<SpecDoc>({
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
@@ -323,6 +342,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
     promptVersion: kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec,
+    version: `${kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec}+${SPEC_FIX_PROMPT}`,
     maxTokens: 48_000,
     pick: (i) => {
       const p = i.proposal as Proposal;
@@ -339,7 +359,8 @@ NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu
 - story: "Là <vai trò>, tôi muốn <việc> để <lợi ích>".
 - preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
 - fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
-- Chỗ mơ hồ tự chọn mặc định hợp lý và ghi vào constraints dạng "Mặc định: …".
+- Chỗ mơ hồ tự chọn mặc định nhỏ nhất làm được và ghi vào constraints dạng "Mặc định: …".
+${SPEC_PREVENT}
 - nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
 - Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
 
@@ -347,12 +368,57 @@ ${DOC_RULES}${kbOf(input) ? `
 
 ${KB_RULES}` : ''}`,
   });
+  /** Bản của lần thử trước trong lần chạy này: làm lại theo phiếu hay cổng thì chỉ sửa requirement được nêu (L-21). */
+  let last: SpecDoc | null = null;
+  return {
+    ...t,
+    run: async (ctx) => {
+      if (last && ctx.feedback.length) {
+        const fixed = await patchSpec(ctx, last).catch(() => null);
+        if (fixed) return (last = fixed);
+      }
+      return (last = await t.run(ctx));
+    },
+  };
+}
+
+/** Phiên bản prompt lượt sửa requirements theo phản hồi (đổi prompt thì tăng). */
+export const SPEC_FIX_PROMPT = 'spec-fix.v1';
+
+const SpecPatch = z.object({ requirements: z.array(SpecRequirement).default([]) });
+
+/**
+ * Lượt sửa Spec: phản hồi nêu mã requirement (R02…) thì AI chỉ viết lại các requirement đó, code thay theo mã. Phản hồi
+ * không nêu mã nào (lỗi chung, NFR) hoặc phần sửa hỏng thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: lượt làm
+ * lại cả đặc tả khoảng 94 nghìn token vào, 63 nghìn ra.
+ */
+async function patchSpec(ctx: AgentContext, cur: SpecDoc): Promise<SpecDoc | null> {
+  const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
+  const target = cur.requirements.filter((r) => named.has(r.id));
+  if (!target.length) return null;
+  const p = await askStructured(ctx, {
+    promptVersion: SPEC_FIX_PROMPT,
+    system: `${COMMON}
+
+VAI TRÒ: Spec Agent, lượt sửa requirement theo phản hồi.
+NHIỆM VỤ: viết lại các requirement trong "canSua" để hết các lỗi trong <phan_hoi>; giữ nguyên id, featureId và mọi phần không bị nêu.
+- Trả "requirements" chỉ gồm các requirement trong "canSua", mỗi requirement viết đầy đủ mọi trường.
+- Giữ cách viết như các requirement khác (mã vai trò, thông báo lỗi nguyên văn tiếng Việt, ràng buộc có số).
+${SPEC_PREVENT}`,
+    schema: SpecPatch,
+    data: { canSua: target, tatCaRequirement: cur.requirements.map((r) => ({ id: r.id, title: r.title, roles: r.roles })) },
+    maxTokens: 16_000,
+  });
+  const byId = new Map(p.requirements.filter((r) => named.has(r.id)).map((r) => [r.id, r]));
+  if (!byId.size) return null;
+  const ok = SpecDoc.safeParse({ ...cur, requirements: cur.requirements.map((r) => byId.get(r.id) ?? r) });
+  return ok.success ? ok.data : null;
 }
 
 /** Agent Mô hình nghiệp vụ (FR-47). */
 export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
   const docs = !!input && fromDocs(input);
-  return llmTask({
+  const t = llmTask<DomainModel>({
     id: 'domain',
     agent: 'domain',
     step: 'analyze',
@@ -361,6 +427,7 @@ export function domainTask(input?: TeamInput): TeamTask<DomainModel> {
     output: { kind: 'domain', path: ARTIFACT_PATHS.domain, schema: DomainModel },
     gate: bannedGate,
     promptVersion: ANALYSIS_PROMPTS.domain,
+    version: `${ANALYSIS_PROMPTS.domain}+${DOMAIN_FIX_PROMPT}`,
     maxTokens: 32_000,
     pick: (i) => ({
       chucNang: (i.confirmed as Confirmed).features,
@@ -380,28 +447,73 @@ NHIỆM VỤ: từ requirements, lập mô hình nghiệp vụ có mã chuẩn.
 
 ${DOC_RULES}`,
   });
+  /** Bản của lần thử trước trong lần chạy này: làm lại theo phiếu hay cổng thì chỉ sửa phần được nêu (L-21). */
+  let last: DomainModel | null = null;
+  return {
+    ...t,
+    run: async (ctx) => {
+      if (last && ctx.feedback.length) {
+        const fixed = await patchDomain(ctx, last, ctx.inputs.spec as SpecDoc).catch(() => null);
+        if (fixed) return (last = fixed);
+      }
+      return (last = await t.run(ctx));
+    },
+  };
 }
 
-/** Agent Tiêu chí chấp nhận (FR-50). */
-export function acceptTask(): TeamTask<Acceptance> {
-  return llmTask({
-    id: 'accept',
-    agent: 'accept',
-    step: 'analyze',
-    inputs: ['spec', 'domain'],
-    output: { kind: 'acceptance', path: ARTIFACT_PATHS.acceptance, schema: Acceptance },
-    gate: bannedGate,
-    promptVersion: ANALYSIS_PROMPTS.accept,
-    maxTokens: 48_000,
-    pick: (i) => ({ requirements: (i.spec as SpecDoc).requirements, vaiTro: (i.domain as DomainModel).roles, quyTac: (i.domain as DomainModel).rules }),
+/** Phiên bản prompt lượt sửa Mô hình nghiệp vụ theo phiếu (đổi prompt thì tăng). */
+export const DOMAIN_FIX_PROMPT = 'domain-fix.v1';
+
+const DomainPatch = z.object({
+  roles: DomainModel.shape.roles.element.array().optional(),
+  entities: DomainModel.shape.entities.element.array().optional(),
+  rules: DomainModel.shape.rules.unwrap().element.array().optional(),
+  states: DomainModel.shape.states.unwrap().element.array().optional(),
+  /** Thay cả ma trận quyền khi có. */
+  permissions: DomainModel.shape.permissions.unwrap().optional(),
+  /** Mã ROLE-/ENT-/BR-/ST- cần bỏ. */
+  removed: z.array(z.string()).default([]),
+});
+
+/**
+ * Lượt sửa: AI nhận mô hình hiện tại và phản hồi, trả CHỈ phần cần sửa (thay theo mã, thêm mới, bỏ mã); code ghép.
+ * Ghép xong không hợp lệ thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: viết lại cả mô hình khoảng 88 nghìn
+ * token vào, 44 nghìn ra cho một phiếu nêu một mã.
+ */
+async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
+  const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
+  const p = await askStructured(ctx, {
+    promptVersion: DOMAIN_FIX_PROMPT,
     system: `${COMMON}
 
-VAI TRÒ: Agent Tiêu chí chấp nhận.
-NHIỆM VỤ: viết kịch bản Given/When/Then đủ trường hợp.
-- MỖI requirement có ít nhất: 1 kịch bản happy (luồng thuận), 1 kịch bản error cho mỗi lỗi trong errors (Then chứa đúng thông báo nguyên văn), 1 kịch bản edge (giá trị biên theo constraints).
-- id dạng AC-R01-1, AC-R01-2…; given/when/then cụ thể, có dữ liệu mẫu (email, số lượng, giá).
-- Dữ liệu mẫu (mã, số điện thoại, giờ, số tiền) đúng định dạng ghi trong constraints của requirement và rule của entity; không tự đặt định dạng khác.
-- Không viết kịch bản cho hành vi requirement không có.
-- flows: mỗi vai trò một luồng màn hình dạng khung chữ (trang → thao tác → trang).`,
+VAI TRÒ: Agent Mô hình nghiệp vụ, lượt sửa theo phản hồi.
+NHIỆM VỤ: sửa "moHinhHienTai" đúng các lỗi trong <phan_hoi>, giữ nguyên mọi phần khác.
+- Trả CHỈ phần thay đổi: roles, entities, rules, states là danh sách mục viết lại đầy đủ (mỗi mục thay mục cùng mã hoặc thêm mới); permissions chỉ trả khi đổi ma trận quyền và khi đó trả cả ma trận; removed là các mã cần bỏ.
+- Không trả mục không đổi. Giữ đúng mã chuẩn đang có (ROLE-, ENT-, BR-, ST-); mã mới đánh tiếp số.
+- "requirements" là các requirement được nhắc trong phản hồi; "tatCaRequirement" để đối chiếu mã.`,
+    schema: DomainPatch,
+    data: {
+      moHinhHienTai: cur,
+      requirements: spec.requirements.filter((r) => named.has(r.id)),
+      tatCaRequirement: spec.requirements.map((r) => ({ id: r.id, title: r.title, roles: r.roles })),
+    },
+    maxTokens: 16_000,
   });
+  const gone = new Set(p.removed);
+  const merge = <T,>(old: T[], add: T[] | undefined, key: (x: T) => string) => {
+    const byKey = new Map(old.filter((x) => !gone.has(key(x))).map((x) => [key(x), x]));
+    for (const x of add ?? []) byKey.set(key(x), x);
+    return [...byKey.values()];
+  };
+  const next = {
+    ...cur,
+    roles: merge(cur.roles, p.roles, (x) => x.code),
+    entities: merge(cur.entities, p.entities, (x) => x.code),
+    rules: merge(cur.rules, p.rules, (x) => x.code),
+    states: merge(cur.states, p.states, (x) => x.code),
+    permissions: (p.permissions ?? cur.permissions).filter((x) => !gone.has(x.role)),
+  };
+  const ok = DomainModel.safeParse(next);
+  return ok.success ? ok.data : null;
 }
+

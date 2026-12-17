@@ -18,7 +18,7 @@ const brief: UiBrief = {
 };
 const html = (extra = '') => `<!doctype html><html lang="vi"><head><title>Đặt món · Quán cà phê Mộc</title></head><body><header>Quán cà phê Mộc</header><h1>Đặt món</h1><ul data-req="R02"><li><svg></svg>Cà phê 29.000đ</li></ul><button data-primary>Đặt</button>${extra}</body></html>`;
 
-function setup(failFirst: boolean) {
+function setup(failFirst: boolean, autoUi = false) {
   const uiDir = mkdtempSync(join(tmpdir(), 'ux-dir-'));
   const calls: CallRequest[] = [];
   const ctx: AgentContext = {
@@ -42,7 +42,7 @@ function setup(failFirst: boolean) {
     const fixed = readFileSync(o.htmlPath, 'utf8').includes('da sua');
     return { shots: [{ w: 1440, path: join(o.outDir, 'desktop-fold.jpg') }, { w: 390, path: join(o.outDir, 'mobile-fold.jpg') }], fails: failFirst && !fixed ? ['edge-text: chữ sát mép'] : [], warns: [], primaryAboveFold: true, consoleErrors: [] };
   };
-  const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir, browser: 'edge.exe', inspect });
+  const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi }, skillsDir: SKILLS, uiDir, browser: 'edge.exe', inspect });
   return { uiDir, calls, ctx, task, inspect };
 }
 
@@ -70,6 +70,17 @@ describe('uxDirectionTask (FR-68)', () => {
     // Lịch sử draw.mjs nằm trong thư mục dự án, không ghi vào thư mục người dùng.
     expect(existsSync(join(s.uiDir, 'work', 'history.json'))).toBe(true);
     expect(s.task.gate?.(d, { uiBrief: brief })).toEqual([]);
+  }, 120_000);
+
+  it('"Tự dùng giao diện đề xuất": chỉ vẽ trang đại diện của hướng đề xuất (vẫn liệt kê đủ các hướng để đổi ở M11)', async () => {
+    const s = setup(false, true);
+    const d = await s.task.run(s.ctx);
+    expect(d.directions.length).toBeGreaterThanOrEqual(1);
+    expect(d.pages.map((p) => p.direction)).toEqual([d.recommended]);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(1);
+    expect(s.task.gate?.(d, { uiBrief: brief })).toEqual([]);
+    // Bật/tắt tự dùng đề xuất là đầu vào của việc: đổi thì vẽ lại theo đúng chế độ.
+    expect(s.task.userInput).toEqual({ autoUi: true });
   }, 120_000);
 
   it('cổng trượt thì gửi ảnh 1440 + 390 và danh sách lỗi cho AI sửa, tối đa 2 vòng', async () => {

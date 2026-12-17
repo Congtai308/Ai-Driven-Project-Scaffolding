@@ -22,7 +22,7 @@ LLM (model chọn riêng)
 
 1. Code rút bản tóm tắt giao diện (ui-brief) từ spec, mô hình nghiệp vụ, tiêu chí chấp nhận: vai trò, luồng màn hình, trường, trạng thái, tên dự án. Chỉ chạy khi phân tích đã ổn định (G1 đạt, không còn phiếu mở) và Phản biện đã kiểm sức chịu kiến trúc. Đổi câu chữ requirement không đổi ui-brief nên không vẽ lại.
 2. Code chia 3 hướng bằng draw.mjs của taste và tra ui-ux-pro-max (bảng màu, cặp font, quy tắc UX theo loại sản phẩm) bằng TypeScript; AI viết ý tưởng mỗi hướng và chọn hướng đề xuất kèm một câu lý do.
-3. Vẽ trang đại diện ở 3 hướng (song song): nguyên văn skill bước vẽ + 12 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.
+3. Vẽ trang đại diện ở 3 hướng (song song; bật "Tự dùng giao diện đề xuất" thì chỉ vẽ hướng đề xuất): nguyên văn skill bước vẽ + 12 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.
 4. Code chụp 390, 768, 1440 px và đo bằng inspect.mjs + cổng AIPSO (tên dự án, hình từng đối tượng, nút chính trong màn đầu, đủ requirement của trang, số liệu khớp). Trượt thì gửi ảnh + báo cáo đo cho AI sửa (bước tự rà chỉ nạp skill rà soát), tối đa 2 vòng.
 5. Dừng ở M11: người dùng xem ảnh trong webview hoặc mở trình duyệt, chọn hướng hoặc gõ yêu cầu sửa (yêu cầu là dữ liệu, không bỏ quy tắc); vẽ các trang còn lại theo hướng đã chọn, sửa theo phần đổi (gửi HTML cũ + thay đổi).
 

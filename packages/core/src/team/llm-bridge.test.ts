@@ -68,7 +68,7 @@ describe('createTeamLlm', () => {
     expect(f.calls).toHaveLength(4);
   });
 
-  it('bị cắt thì gọi lại ngay với trần gấp đôi (L-13): 16 → 32 nghìn là xong, không trượt lần thử, có lưu cache', async () => {
+  it('bị cắt thì gọi lại ngay với trần gấp đôi (L-24): 16 → 32 nghìn là xong, không trượt lần thử, có lưu cache', async () => {
     const f = fakeProviders(async (_m, r) => (r.maxTokens < 30_000 ? { text: '{"a":', inputTokens: 5, outputTokens: 16_000, truncated: true } : { text: '{"a":1}', inputTokens: 5, outputTokens: 20_000 }));
     const records: LlmCallRecord[] = [];
     const cache = new MemoryCache();

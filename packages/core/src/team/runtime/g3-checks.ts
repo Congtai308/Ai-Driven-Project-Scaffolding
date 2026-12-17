@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { G3_STEPS, type G3Step, type G3StepId } from '@aipco/contracts';
 import type { Shell } from './shell';
@@ -37,6 +38,52 @@ const COMMANDS: Record<Exclude<G3StepId, 'install' | 'health'>, string[]> = {
   build: ['run', 'build'],
   test: ['test'],
 };
+
+/**
+ * Cài thư viện: dùng cache npm trước, bỏ audit/fund (gọi mạng, không dùng ở G3). Đo 17/12 trên manifest khung Tin Tức: không
+ * khác biệt rõ so với npm ci thường (43–62 giây cả hai, phần lớn là giải nén ra đĩa); lợi chính là bỏ qua cài khi không đổi.
+ */
+const INSTALL_FLAGS = ['--prefer-offline', '--no-audit', '--no-fund'];
+/** Dấu "đã cài đúng bộ thư viện này" (trong node_modules, không vào git). */
+const INSTALL_MARK = join('node_modules', '.aipso-install');
+const MANIFESTS = ['package.json', 'package-lock.json', join('backend', 'package.json'), join('frontend', 'package.json')];
+
+/** Mã băm package.json (gốc, backend, frontend) và lockfile; chưa có lockfile thì null (phải cài). */
+function installKey(dir: string): string | null {
+  if (!existsSync(join(dir, 'package-lock.json'))) return null;
+  const h = createHash('sha256');
+  for (const f of MANIFESTS) h.update(`${f}\0${existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : ''}\0`);
+  return h.digest('hex');
+}
+const markOf = (dir: string) => {
+  try {
+    return readFileSync(join(dir, INSTALL_MARK), 'utf8').trim();
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Bước cài: bộ thư viện không đổi từ lần cài thành công trước (Chạy tiếp sau khi máy chưa sẵn sàng, dựng lại khung cùng
+ * thư viện) thì bỏ qua, vì npm ci luôn xóa node_modules cài lại từ đầu. Cài xong ghi dấu.
+ */
+async function install(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3Step> {
+  const key = installKey(dir);
+  if (key && markOf(dir) === key && existsSync(join(dir, 'node_modules'))) {
+    return { id: 'install', ok: true, ms: 0, tail: 'Thư viện đã cài khớp package.json và package-lock.json: bỏ qua cài lại.' };
+  }
+  const args = [key ? 'ci' : 'install', ...INSTALL_FLAGS];
+  const r = await shell.run('npm', args, { cwd: dir, timeoutMs: INSTALL_MS, logFile: o.logDir ? join(o.logDir, 'install.log') : undefined, signal: o.signal });
+  checkAborted(o.signal);
+  if (r.code === 0) {
+    const after = installKey(dir);
+    if (after) {
+      mkdirSync(join(dir, 'node_modules'), { recursive: true });
+      writeFileSync(join(dir, INSTALL_MARK), after);
+    }
+  }
+  return { id: 'install', ok: r.code === 0, ms: r.ms, tail: r.tail };
+}
 
 function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Đã hủy G3 theo yêu cầu.');
@@ -97,9 +144,9 @@ export async function runG3Checks(dir: string, shell: Shell, o: G3CheckOptions =
     checkAborted(o.signal);
     let step: G3Step;
     if (id === 'health') step = await health(dir, shell, o);
+    else if (id === 'install') step = await install(dir, shell, o);
     else {
-      const args = id === 'install' ? [existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install'] : COMMANDS[id];
-      const r = await shell.run('npm', args, { cwd: dir, timeoutMs: id === 'install' ? INSTALL_MS : STEP_MS, logFile: o.logDir ? join(o.logDir, `${id}.log`) : undefined, signal: o.signal });
+      const r = await shell.run('npm', COMMANDS[id], { cwd: dir, timeoutMs: STEP_MS, logFile: o.logDir ? join(o.logDir, `${id}.log`) : undefined, signal: o.signal });
       checkAborted(o.signal);
       step = { id, ok: r.code === 0, ms: r.ms, tail: r.tail };
     }

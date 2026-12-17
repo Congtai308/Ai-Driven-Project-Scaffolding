@@ -136,7 +136,7 @@ describe('Build Agent trong Agent tổng', () => {
     expect(readFileSync(join(s.khung, 'docs/TASKS.md'), 'utf8').match(/- \[x\]/g)).toHaveLength(7);
   });
 
-  it('preflight: đo ổ chứa khung (L-16); ổ đó < 3 GB thì dừng "Máy chưa sẵn sàng", không phải chờ duyệt', async () => {
+  it('preflight: đo ổ chứa khung (L-27); ổ đó < 3 GB thì dừng "Máy chưa sẵn sàng", không phải chờ duyệt', async () => {
     const s = await setup('sequential');
     const asked: string[] = [];
     s.rt.sys = { freeDiskGb: async (dir: string) => { asked.push(dir); return 1; }, freeRamGb: async () => 8 };

@@ -17,7 +17,22 @@ export type HostDeps = {
   notify: (m: string) => void;
   /** Lần chạy kết thúc (done, paused, failed): sao lưu .aipso/, cập nhật hạn mức. */
   onDone?: (status: TeamRunStatus, cmd: Extract<RunnerCommand, { type: 'start' }>) => void;
+  /** Một màn chờ duyệt (M2, M11, M3) đã sẵn sàng trong lúc đội Agent vẫn làm việc khác; báo một lần mỗi màn mỗi lần chạy. */
+  onAwait?: (screen: string, detail: string) => void;
 };
+
+/**
+ * Người dùng duyệt (M2, M3, M11) khi đội Agent còn chạy việc không phụ thuộc (việc chờ duyệt đứng chờ, xem engine):
+ * - 'run': không có lần chạy nào, chạy ngay;
+ * - 'restart': giữ lựa chọn, tự chạy tiếp khi lần chạy này dừng (không hủy G3 hay việc AI đang làm dở);
+ * - 'pause-restart': đổi hướng ở M11 khi Agent UX/UI đang vẽ theo hướng cũ: tạm dừng ngay rồi chạy lại (L-02).
+ */
+export type ChoiceAction = 'run' | 'restart' | 'pause-restart';
+export function choiceAction(running: boolean, snap: TeamSnapshot, stopUx: boolean): ChoiceAction {
+  if (!running) return 'run';
+  const uxBusy = Object.entries(snap.tasks).some(([id, t]) => id.startsWith('ux-') && (t.state === 'running' || t.state === 'retrying'));
+  return stopUx && uxBusy ? 'pause-restart' : 'restart';
+}
 
 /** Phía extension của bộ chạy: fork tiến trình con, gộp sự kiện thành snapshot cho M3. */
 export class RunnerHost {
@@ -25,6 +40,9 @@ export class RunnerHost {
   #snapshot: TeamSnapshot = emptySnapshot();
   #finished = false;
   #cmd: Extract<RunnerCommand, { type: 'start' }> | null = null;
+  #awaited = new Set<string>();
+  /** Thư mục dự án của trạng thái đang hiện (lần chạy hoặc bản dựng lại từ đĩa); null khi chưa hiện dự án nào. */
+  #dir: string | null = null;
 
   constructor(private readonly d: HostDeps) {}
 
@@ -36,9 +54,16 @@ export class RunnerHost {
     return this.#snapshot;
   }
 
-  /** Hiện lần chạy dựng lại từ đĩa (mở dự án đang dở). Đang có lần chạy thật thì giữ nguyên. */
-  show(s: TeamSnapshot): boolean {
+  /** Trạng thái đang hiện có phải của dự án ở thư mục này không (so không phân biệt hoa thường, kiểu gạch chéo). */
+  isFor(dir: string): boolean {
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    return this.#dir !== null && norm(this.#dir) === norm(dir);
+  }
+
+  /** Hiện lần chạy dựng lại từ đĩa (mở dự án đang dở) của dự án ở `dir`. Đang có lần chạy thật thì giữ nguyên. */
+  show(s: TeamSnapshot, dir: string | null = null): boolean {
     if (this.#child) return false;
+    this.#dir = dir;
     this.#snapshot = s;
     this.d.post(s);
     return true;
@@ -53,6 +78,8 @@ export class RunnerHost {
     this.#child = child;
     this.#finished = false;
     this.#cmd = cmd;
+    this.#dir = cmd.projectDir;
+    this.#awaited.clear();
     this.#snapshot = emptySnapshot();
     this.d.post(this.#snapshot);
     child.on('message', (raw) => this.#onMessage(raw));
@@ -102,6 +129,10 @@ export class RunnerHost {
     if (m.type === 'event') {
       this.#snapshot = reduceTeam(this.#snapshot, m.event);
       this.d.post(this.#snapshot);
+      if (m.event.kind === 'await' && !this.#awaited.has(m.event.screen)) {
+        this.#awaited.add(m.event.screen);
+        this.d.onAwait?.(m.event.screen, m.event.detail);
+      }
     } else if (m.type === 'done') {
       this.#finished = true;
       if (this.#cmd) this.d.onDone?.(m.status, this.#cmd);

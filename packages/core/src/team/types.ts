@@ -129,7 +129,11 @@ export class AiUnavailableError extends Error {
  * Việc cần người dùng quyết (FR-42, M2 xác nhận chức năng, điểm duyệt thiết kế): Agent tổng tạm dừng với lý do review,
  * không tính lần thử. Người dùng xác nhận xong thì chạy tiếp từ việc này.
  */
-/** Máy chưa sẵn sàng (cổng bận, Docker tắt): làm lại không khỏi, dừng báo người dùng sửa máy rồi Chạy tiếp (L-15). */
+/**
+ * Máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đĩa hoặc RAM thiếu): dừng với lý do "env" kèm lời nhắn. Khác AwaitUserError
+ * (chờ người dùng duyệt ở một màn): trước đây dùng AwaitUserError nên màn hình hiện "Duyệt và chạy tiếp", người dùng bấm
+ * mãi mà không biết phải tắt cổng hay dọn ổ đĩa (L-19).
+ */
 export class EnvBlockedError extends Error {
   constructor(message: string) {
     super(message);
@@ -137,7 +141,7 @@ export class EnvBlockedError extends Error {
   }
 }
 
-/** Agent chưa làm xong sau các vòng sửa (G3, task build, G4, ghép module): dừng, người dùng xem lỗi rồi Chạy tiếp (L-17). */
+/** Agent chưa làm xong sau các vòng sửa (G3, task build, G4, ghép module): dừng, người dùng xem lỗi rồi Chạy tiếp (L-28). */
 export class NeedsFixError extends Error {
   constructor(message: string) {
     super(message);

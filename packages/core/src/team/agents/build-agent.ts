@@ -47,7 +47,7 @@ const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
 
 function nodeSys() {
   return {
-    // Đo ổ chứa khung (nơi cài thư viện, build), không phải ổ đang chạy extension (L-16).
+    // Đo ổ chứa khung (nơi cài thư viện, build), không phải ổ đang chạy extension (L-27).
     freeDiskGb: async (dir: string) => {
       try {
         const s = statfsSync(dir);
@@ -127,7 +127,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
       if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
-      // Máy chưa sẵn sàng (ổ đĩa, RAM, Docker): lý do "env", không phải chờ duyệt (L-15, L-16).
+      // Máy chưa sẵn sàng (ổ đĩa, RAM, Docker): lý do "env", không phải chờ duyệt (L-26, L-27).
       const disk = await sys.freeDiskGb(khung);
       if (disk < MIN_DISK_GB) throw new EnvBlockedError(`Ổ chứa dự án (${khung.slice(0, 3)}) còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);
       const ram = await sys.freeRamGb();

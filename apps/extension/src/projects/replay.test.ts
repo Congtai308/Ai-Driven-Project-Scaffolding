@@ -50,4 +50,20 @@ describe('replaySnapshot – mở lại M3 của dự án đang dở', () => {
     expect(s?.tokens).toBe(609083 + 146779);
     expect(s?.status).toBe('paused');
   });
+
+  it('có events.jsonl nhưng lần chạy cuối chỉ là pha build: bước đã xong theo project.json vẫn hiện xong, không "chưa"', async () => {
+    await writeFile(join(dir, '.aipso', 'project.json'), JSON.stringify({ schemaVersion: 1, id: '8323f835-100f-43d9-87d2-d830a117b7e0', name: 'WEB Tin Tức', description: 'Website tin tức Sông Xanh', aipsoVersion: '0.1.0', createdAt: at, steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } }));
+    await writeFile(join(runDir(), 'run.json'), JSON.stringify({ id: RUN, startedAt: at, finishedAt: at, status: 'done', fromStep: 'build', tokensIn: 1, tokensOut: 1 }));
+    const ev = [
+      { kind: 'run.start', runId: RUN, at, untilStep: 'build' },
+      { kind: 'task.start', runId: RUN, at, taskId: 'build-integration', agent: 'build', step: 'build', attempt: 1, level: 'normal' },
+      { kind: 'task.done', runId: RUN, at, taskId: 'build-integration', durationMs: 1000, hash: 'b'.repeat(64) },
+      { kind: 'step', runId: RUN, at, step: 'build', state: 'done' },
+    ];
+    await writeFile(join(runDir(), 'events.jsonl'), ev.map((e, i) => JSON.stringify({ seq: i + 1, ...e })).join('\n'));
+    const s = await replaySnapshot(dir);
+    expect(s?.status).toBe('done');
+    expect(s?.steps).toEqual({ analyze: 'done', design: 'done', scaffold: 'done', build: 'done' });
+  });
 });
+

@@ -309,7 +309,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
         for (const r of allowed) sharedOk.add(r.path);
         extra.push(`Được phép sửa file chung: ${allowed.map((r) => r.path).join(', ')} (sửa tối thiểu, không đổi hành vi module khác).`);
       }
-      // Đề nghị sửa file cấm (schema.prisma, docs/…): không làm, ghi vào giả định để người duyệt xem; không coi task là chưa đạt (L-17).
+      // Đề nghị sửa file cấm (schema.prisma, docs/…): không làm, ghi vào giả định để người duyệt xem; không coi task là chưa đạt (L-28).
       for (const r of refused) {
         const a = `Đề nghị sửa ${r.path} | AIPSO không sửa (file cấm) | ${r.why}`;
         if (!assumptions.includes(a)) assumptions.push(a);

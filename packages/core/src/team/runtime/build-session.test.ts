@@ -122,7 +122,7 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     expect((await s.git.raw(['show', '--name-only', '--format=', 'HEAD'])).split('\n')).toContain('backend/src/modules/orders/dang-do.ts');
   });
 
-  it('hết vòng: review → NeedsFixError (Cần bạn xem lỗi, L-17); auto → vòng 3 dùng model mạnh hơn', async () => {
+  it('hết vòng: review → NeedsFixError (Cần bạn xem lỗi, L-28); auto → vòng 3 dùng model mạnh hơn', async () => {
     const fail = { results: { 'npm run lint': { code: 1, tail: 'lỗi mãi' } } };
     const s = await setup([() => undefined], fail);
     await expect(runBuildSession(s.input)).rejects.toBeInstanceOf(NeedsFixError);
@@ -234,7 +234,7 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     await expect(runBuildSession(s.input)).rejects.toThrow(/T01 chưa xong sau 2 vòng/);
   });
 
-  it('L-17: task xong nhưng đề nghị sửa file cấm (schema.prisma) → vẫn tính là xong, sang task kế, đề nghị ghi vào giả định', async () => {
+  it('L-28: task xong nhưng đề nghị sửa file cấm (schema.prisma) → vẫn tính là xong, sang task kế, đề nghị ghi vào giả định', async () => {
     const s = await setup([
       () => ({ text: '{"done":true,"assumptions":[],"needShared":[{"path":"backend/prisma/schema.prisma","why":"thêm @@unique theo DATABASE.md"}]}' }),
       () => undefined,

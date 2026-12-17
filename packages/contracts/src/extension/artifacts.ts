@@ -47,7 +47,16 @@ export type ExtractedItem = z.infer<typeof ExtractedItem>;
 export const Extracted = z.object({
   items: z.array(ExtractedItem),
   conflicts: z.array(z.object({ items: z.array(z.string()).min(1), note: Text })).default([]),
-  sources: z.array(z.object({ file: Text, blocks: z.number().int().nonnegative(), parts: z.number().int().nonnegative(), problem: z.string().optional() })),
+  sources: z.array(
+    z.object({
+      file: Text,
+      blocks: z.number().int().nonnegative(),
+      parts: z.number().int().nonnegative(),
+      problem: z.string().optional(),
+      /** Mục không giao AI đọc vì không chứa yêu cầu (thuật ngữ, lịch sử phiên bản…); dự án cũ không có. */
+      skipped: z.array(z.string()).optional(),
+    }),
+  ),
 });
 export type Extracted = z.infer<typeof Extracted>;
 
@@ -405,6 +414,11 @@ export const BuildRequest = z.object({
   rescaffoldOk: z.boolean().default(false),
 });
 export type BuildRequest = z.infer<typeof BuildRequest>;
+
+/** Từ bấy nhiêu module trở lên thì mặc định build song song; đề nhỏ phần nền tảng chiếm phần lớn thời gian nên lần lượt. */
+export const PARALLEL_MIN_MODULES = 4;
+/** Cách build mặc định khi người dùng chưa chọn (M4, "Xong khung thì build luôn"). */
+export const defaultBuildMode = (modules: number): BuildRequest['mode'] => (modules >= PARALLEL_MIN_MODULES ? 'parallel' : 'sequential');
 
 /** Cổng G4 sau mỗi phần build: lint, typecheck, build, test; tích hợp thêm health + docs/HDSD.md đủ mục. */
 export const G4Report = z.object({ passed: z.boolean(), steps: z.array(G3Step), hdsdMissing: z.array(z.string()) });

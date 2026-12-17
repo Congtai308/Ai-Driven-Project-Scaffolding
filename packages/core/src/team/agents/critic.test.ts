@@ -198,6 +198,30 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
     expect(tickets).toEqual([]);
   });
 
+  it('duyệt lại sau khi sửa: chỉ gọi AI cho lô từng có lỗi nặng, lô khác giữ kết quả lượt đầu (bớt token)', async () => {
+    const s = sample();
+    const base = s.spec.requirements[1]!;
+    s.spec.requirements = Array.from({ length: 31 }, (_, k) => ({ ...base, id: `R${String(k + 1).padStart(2, '0')}` }));
+    s.acceptance.scenarios = s.spec.requirements.map((r) => ({ id: `AC-${r.id}-1`, requirement: r.id, kind: 'happy' as const, given: 'g', when: 'w', then: 't' }));
+    const first = (data: { phanCanDoc: { id: string }[] }) => {
+      const ids = data.phanCanDoc.map((r) => r.id);
+      if (ids.includes('R20')) return { issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 lệch BR-01' })] };
+      if (ids.includes('R02')) return { issues: [issue({ target: 'R02', kind: 'missing', severity: 'major', message: 'R02 thiếu lỗi trạng thái' })] };
+      return { issues: [] };
+    };
+    const t = criticTask();
+    const one = fakeCtx(inputsOf(s), (_, d) => first(d as never));
+    const r1 = await t.run(one.ctx);
+    expect(one.calls).toHaveLength(3);
+    expect(r1.ticketsOpened).toBe(1);
+    const two = fakeCtx(inputsOf(s), () => ({ issues: [] }));
+    two.ctx.pass = 1;
+    const r2 = await t.run(two.ctx);
+    expect(two.calls.map((c) => (c.data.phanCanDoc as { id: string }[]).map((r) => r.id).includes('R20'))).toEqual([true]);
+    expect(r2.issues.map((x) => x.target)).toEqual(['R02']);
+    expect(r2.ticketsOpened).toBe(0);
+  });
+
   it('có tài liệu yêu cầu: AI nhận phần trích (dẫn nguồn) để bắt chỗ trái tài liệu', async () => {
     const extracted = { items: [{ id: 'X01', role: 'Khách hàng', action: 'Đặt đơn không cần tài khoản', data: [], constraints: [], source: { file: 'SRS.docx', loc: 'đoạn 14' }, flags: [], note: '' }], conflicts: [] };
     const { ctx, calls } = fakeCtx({ ...inputsOf(), extracted }, () => ({ issues: [] }));

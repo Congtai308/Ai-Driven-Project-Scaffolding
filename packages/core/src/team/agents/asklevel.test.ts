@@ -3,7 +3,7 @@ import type { Coverage, Extracted, Proposal, Question } from '@aipco/contracts';
 import { sha256, stableJson } from '../../util';
 import type { AgentContext } from '../types';
 import { answersBefore, clarifyTask, groundQuestions, levelOf, proposeTask, type TeamInput } from './analysis';
-import { coverageScore, fixCoverage, frGate, MAX_BASIC_QUESTIONS, shapeProposal, srsCodes } from './asklevel';
+import { coverageScore, fixCoverage, frGate, MAX_BASIC_QUESTIONS, mergeSplitFr, shapeProposal, srsCodes } from './asklevel';
 import { aipsoTasks } from './index';
 import { sample } from './fixtures';
 
@@ -22,6 +22,20 @@ describe('cổng F-SRS: đủ chức năng FR của tài liệu', () => {
   it('lấy mã FR từ yêu cầu trích, chuẩn hóa hai chữ số', () => {
     expect(srsCodes(extracted)).toEqual(['FR-01', 'FR-02', 'FR-03']);
     expect(srsCodes({ ...extracted, items: [item('X01', 'FR1 và FR-12')] })).toEqual(['FR-01', 'FR-12']);
+  });
+
+  it('FR bị tách thành nhiều chức năng: code gộp về chức năng đầu (không gọi AI viết lại cả đề xuất, L-20)', () => {
+    const p = proposal({ features: [f('F01', '(FR-01) Khách đặt món', { priority: 'Should' }), f('F02', '(FR-02) Nhân viên xử lý đơn'), f('F03', '(FR-01) Khách sửa món trong giỏ', { priority: 'Must' })] });
+    const merged = mergeSplitFr(p, extracted);
+    expect(merged.features.map((x) => x.id)).toEqual(['F01', 'F02']);
+    expect(merged.features[0]).toMatchObject({ description: '(FR-01) Khách đặt món; Khách sửa món trong giỏ', priority: 'Must' });
+    expect(frGate(merged, extracted)).toEqual([]);
+    // Một chức năng nhắc FR-01 hai lần không bị coi là tách đôi.
+    expect(frGate(proposal({ features: [f('F01', '(FR-01) Khách đặt món theo FR-01'), f('F02', '(FR-02) b')] }), extracted)).toEqual([]);
+    // Thiếu FR thì không tự thêm (có thể thuộc lộ trình): để cổng trượt, AI quyết.
+    expect(mergeSplitFr(proposal({ features: [f('F01', '(FR-01) a')] }), extracted).features).toHaveLength(1);
+    // Không có tài liệu: giữ nguyên.
+    expect(mergeSplitFr(p, null)).toBe(p);
   });
 
   it('đủ FR-01, FR-02 trong chức năng và FR-03 trong lộ trình thì đạt; thiếu hoặc tách đôi thì trượt', () => {

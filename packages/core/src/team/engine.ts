@@ -173,9 +173,14 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
 
   let stop: PauseReason | null = null;
   let aiDetail: string | undefined;
+  let envDetail: string | undefined;
   let aiResumeAt: string | undefined;
   let awaiting: AwaitUserError | undefined;
-  let envDetail: string | undefined;
+  /**
+   * Việc đang chờ người dùng duyệt ở bước phân tích/thiết kế: đứng chờ (cùng việc phụ thuộc), việc khác vẫn chạy để thời
+   * gian người dùng xem M2/M11/M3 trùng thời gian AI làm việc. Hết việc chạy được thì dừng với lý do review.
+   */
+  const parked = new Set<string>();
   let fatal = false;
   const checkBudget = () => {
     if (budget.maxTokens !== undefined && tokensIn + tokensOut > budget.maxTokens) stop ??= 'budget';
@@ -183,6 +188,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   };
 
   const repend = (id: string) => {
+    // Dữ liệu phía trước đổi (phiếu): việc chờ duyệt hỏi lại theo bản mới khi dữ liệu xong.
+    parked.delete(id);
     const r = st(id);
     if (r.status === 'running') r.stale = true;
     else if (r.status === 'done') {
@@ -211,6 +218,16 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         for (const d of downstreamOf(tasks, owner.id)) repend(d);
       } else settleExhausted(tk); // Hết vòng: phiếu nghiêm trọng có thể chặn việc phía sau (G1 không đạt).
     }
+  };
+
+  /** Có việc phía sau đã ghi kết quả dựa trên đúng bản `hash` của dữ liệu `kind` (đã được dùng). */
+  const consumed = async (kind: string, hash: string): Promise<boolean> => {
+    for (const c of tasks) {
+      if (!inputsIn(c, prod).includes(kind)) continue;
+      const a = await store.read(c.output.path, artifactOf(c.output.schema)).catch(() => null);
+      if (a?.meta.inputs[kind] === hash) return true;
+    }
+    return false;
   };
 
   const afterDone = (t: TeamTask) => {
@@ -250,7 +267,14 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       // gọi AI lại cả đội khi cập nhật AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) rẻ nên vẫn kiểm lại (L-01).
       const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
       const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
-      const fresh = !!prev && stableJson(prev.meta.inputs) === stableJson(want) && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
+      const intact = !!prev && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
+      let fresh = intact && stableJson(prev!.meta.inputs) === stableJson(want);
+      // Nâng cấp AIPSO chỉ đổi phiên bản prompt (đầu vào khác giữ nguyên) mà bước sau đã dùng đúng kết quả này: giữ kết quả,
+      // không gọi AI lại và không kéo cả đội chạy lại (L-15). Chưa bước nào dùng thì làm lại theo prompt mới.
+      if (!fresh && intact && t.version !== undefined && '@version' in prev!.meta.inputs) {
+        const sameButVersion = stableJson({ ...prev!.meta.inputs, '@version': want['@version'] }) === stableJson(want);
+        if (sameButVersion) fresh = await consumed(kind, prev!.meta.hash);
+      }
       if (prev && fresh && (!t.stillValid || (await t.stillValid(prev.data)))) {
         data.set(kind, prev.data);
         hashes.set(kind, prev.meta.hash);
@@ -365,12 +389,16 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         return;
       }
       if (e instanceof AwaitUserError) {
-        // Chờ người dùng: dừng nhận việc mới, không tính lần thử.
+        // Chờ người dùng, không tính lần thử. Phân tích/thiết kế: chỉ việc này (và việc phụ thuộc) đứng chờ, báo ngay.
+        // Dựng khung, build dùng chung thư mục code (G3, Build sửa file): dừng nhận việc mới như cũ.
         r.attempt--;
         await Promise.all(writes);
         awaiting ??= e;
-        stop ??= 'review';
         r.status = 'pending';
+        if (t.step === 'analyze' || t.step === 'design') {
+          parked.add(t.id);
+          emit({ kind: 'await', taskId: t.id, screen: e.screen, detail: e.message });
+        } else stop ??= 'review';
         return;
       }
       problems = [message(e)];
@@ -450,7 +478,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const ready = () =>
     order
       .map((id) => byId.get(id)!)
-      .filter((t) => st(t.id).status === 'pending' && inputsIn(t, prod).every((k) => st(prod.get(k)!.id).status === 'done'));
+      .filter((t) => st(t.id).status === 'pending' && !parked.has(t.id) && inputsIn(t, prod).every((k) => st(prod.get(k)!.id).status === 'done'));
 
   for (;;) {
     if (o.control?.paused) stop ??= 'user';
@@ -474,7 +502,12 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   }
 
   await Promise.all(ticketWrites.values());
+  // Hết việc chạy được mà còn việc chờ duyệt: dừng chờ người dùng.
+  if (parked.size) stop ??= 'review';
   if (fatal) return end('failed', null);
+  // Bấm Tạm dừng (hoặc chạm ngân sách) đúng lúc việc cuối đang chạy rồi việc đó vẫn xong: không còn gì để chạy tiếp,
+  // nên lần chạy là xong, không ghi "tạm dừng" (L-13).
+  if (stop && tasks.every((t) => st(t.id).status === 'done')) stop = null;
   if (stop) return end('paused', stop);
   if (ticketsBlocked) return end('paused', 'tickets');
   return end('done', null);
