@@ -1,7 +1,7 @@
 import { fork, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, statfs, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
 import { resolveInside } from './projects/files.js';
@@ -481,7 +481,11 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     if (activeDir) await syncTeam(activeDir);
-    const view = activeDir ? await readProjectView(activeDir) : null;
+    const read = activeDir ? await readProjectView(activeDir) : null;
+    // Nút Chạy/Tạm dừng cần biết đội Agent đang chạy chính dự án này hay dự án khác.
+    const rd = runner.runningDir;
+    const busy = read && rd ? { here: sameDir(rd, read.dir), name: sameDir(rd, read.dir) ? read.name : ((await registry.list()).find((p) => sameDir(p.dir, rd))?.name ?? basename(rd)) } : null;
+    const view = read ? { ...read, busy } : null;
     const hen = autoResume.pending;
     send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
   };
@@ -833,7 +837,8 @@ export function activate(context: vscode.ExtensionContext): void {
     await postView();
     // Còn yêu cầu bổ sung dở (chờ, tạm dừng, lỗi): Chạy tiếp chạy đúng yêu cầu đó, không chạy luồng chính (S2-75).
     const cr = await openChange(dir).catch(() => null);
-    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills'), ...(cr ? { cr: cr.id } : {}) });
+    // Đang chạy dự án khác thì không đổi dự án đang xem sang trạng thái của dự án kia.
+    if (runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills'), ...(cr ? { cr: cr.id } : {}) })) await postView();
   };
   /**
    * "Chạy tiếp" ở M3: chạy dự án đang xem. Chưa chọn dự án (vừa tải lại cửa sổ, mở M3 từ Dashboard) thì lấy dự án duy nhất

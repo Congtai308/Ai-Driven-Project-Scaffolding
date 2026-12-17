@@ -585,3 +585,29 @@ lần chạy nào đang chạy và trạng thái đang hiện là của dự án
 
 **Cùng kiểu, cần để ý.** Trạng thái hiển thị dựng từ bộ nhớ phải có nguồn trên đĩa và biết thuộc dự án nào. Nhánh mở lâu
 không vào develop thì bản vsix đóng từ nhánh đó và từ develop khác nhau: đóng vsix chỉ từ develop.
+
+## L-30 · Bắt duyệt kiến trúc hai lần; nút Chạy tiếp vẫn sáng khi đang chạy (17/12/2026)
+
+**Triệu chứng.** Chế độ "Có điểm duyệt": đã duyệt kiến trúc (hoặc bấm "Chọn mẫu này") rồi mà đội Agent lại dừng ở M3 bắt
+duyệt lần nữa. Ở màn Đội Agent, nút "Tạm dừng" và "Chạy tiếp" không theo trạng thái: xong cả 4 bước vẫn có "Chạy tiếp" màu
+nhấn; chờ bạn ở M2/M11 thì "Chạy tiếp" chỉ dừng lại chỗ cũ; bấm Tạm dừng xong nút vẫn bấm lại được trong lúc việc dở chạy
+nốt; M4 vẫn cho bấm "Build" khi đội Agent đang chạy; đội Agent chạy dự án khác thì màn dự án này vẫn có nút chạy.
+
+**Nguyên nhân gốc.** Duyệt gắn với mã băm cả bản thiết kế (API, trang do AI viết). Thiết kế chạy lại vì phiếu G3, vì yêu cầu
+đổi nghiệp vụ ở M11, hay vì "Chọn mẫu này" (kiến trúc và thiết kế làm lại) thì mã băm đổi, nên bị hỏi lại dù người dùng
+duyệt kiến trúc chứ không duyệt từng dòng API. Nút chạy chỉ xét `status === 'running'`, không xét xong, chờ màn nào, đang dừng
+hay đang chạy dự án nào.
+
+**Cách sửa.** Duyệt ghi kèm mã băm kiến trúc (`approvals.design.arch`); `approve-design` cho qua khi mã băm thiết kế khớp,
+hoặc kiến trúc khớp bản đã duyệt, hoặc mẫu kiến trúc đúng mẫu người dùng vừa chọn (`archChoice`, khai trong `userInput`).
+Màn Đội Agent có một ô nút theo trạng thái (`runButton`): đang chạy chỉ có Tạm dừng; đã bấm Tạm dừng thì "Đang dừng…" tắt
+(`TeamSnapshot.stopping`, `RunnerHost.pause` đặt, `run.end` xóa); chờ M2/M3/M11 là nút mở đúng màn; tạm dừng "Chạy tiếp",
+lỗi "Chạy lại", chưa chạy "Bắt đầu chạy"; xong thì không còn nút chạy. `ProjectView.busy` (extension điền theo
+`RunnerHost.runningDir`) cho M3 và M4 biết đội Agent đang chạy dự án này hay dự án khác: M4 tắt nút Build kèm lý do.
+
+**Test.** `approve-design.test.ts`, `view.test.ts` (duyệt ghi mã băm kiến trúc), `team-view.test.ts` (nút theo từng trạng
+thái), `m2-view.test.ts` (M4 tắt Build khi đang chạy), `host.test.ts` (đang dừng).
+
+**Cùng kiểu, cần để ý.** Điểm duyệt phải gắn với đúng thứ người dùng nhìn thấy khi duyệt (mẫu và module), không gắn với dữ
+liệu AI sinh lại được. Dự án cũ: duyệt chỉ có mã băm thiết kế vẫn khớp như trước; `approve-design` chạy lại một lần (không
+gọi AI) vì `userInput` thêm `archChoice`.

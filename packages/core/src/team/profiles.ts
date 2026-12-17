@@ -164,7 +164,10 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     flow: [
       'Nạp bộ ngữ cảnh của kiểu bài toán của module (quản lý dữ liệu, luồng có trạng thái, báo cáo, phân quyền, …).',
       'Bảng dữ liệu lấy đúng từ điển dữ liệu của Mô hình nghiệp vụ (không thiết kế lại), chỉ thêm phần đăng nhập còn thiếu; tài khoản dùng thử mỗi vai trò một tài khoản.',
-      'Thiết kế endpoint, trang của module chỉ trên phần module sở hữu.',
+      'Lượt nền (một lời gọi nhỏ): quy ước API, mặc định nghiệp vụ, phần chung giao diện, hợp đồng và trang đăng nhập.',
+      'API từng module: mỗi module một lời gọi, nhận requirement, bảng, quy tắc của chính module và danh sách gọn endpoint đã có; module cùng tầng phụ thuộc chạy song song (tối đa 4 lời gọi cùng lúc). Không lời gọi nào chạm trần token dù đề lớn.',
+      'Trang từng module: mỗi module một lời gọi, thấy endpoint của mọi module; code ghép, bỏ endpoint/route trùng, ghép thành một bản thiết kế như trước.',
+      'Cổng G2 trượt: code gán từng lỗi về module (id endpoint, route, mã requirement, vị trí trang) và chỉ hỏi lại module đó; module khác dùng kết quả đã có. Yêu cầu bổ sung chỉ thiết kế lại module bị ảnh hưởng và module mới.',
       'Ghi plan của module.',
     ],
     gate: ['G2: mỗi module chỉ dùng phần mình sở hữu, đúng quy tắc phụ thuộc của mẫu kiến trúc, mỗi bảng ứng với một entity của mô hình nghiệp vụ.'],

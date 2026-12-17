@@ -75,4 +75,22 @@ describe('Yêu cầu bổ sung: gửi, mở, duyệt, hủy', () => {
     expect((await listChanges(dir))[0]!.status).toBe('cancelled');
     expect(await openChange(dir)).toBeNull();
   });
+
+  it('hủy khi build song song đã ghép nhánh module (commit ghép): khung vẫn về đúng nội dung trước CR', async () => {
+    const a = await submitChange(dir, 'Thêm bình luận', now, { backupRoot });
+    git('checkout', '-q', '-b', 'mod/comments');
+    await writeFile(join(khung, 'comments.ts'), 'module mới\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'feat(comments): T06');
+    git('checkout', '-q', '-');
+    await writeFile(join(khung, 'a.ts'), 'sửa trên nhánh chính\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'feat: CR-01 file chung');
+    git('merge', '-q', '--no-ff', '-m', 'merge: module comments (T06)', 'mod/comments');
+    await cancelChange(dir, a.id, now);
+    expect(await readFile(join(khung, 'a.ts'), 'utf8')).toBe('cũ\n');
+    expect(git('ls-files')).toBe('a.ts');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('log', '-1', '--format=%s')).toBe('revert: hủy yêu cầu bổ sung CR-01');
+  });
 });

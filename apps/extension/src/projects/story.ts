@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, ProjectFile, RunFile, ScaffoldReport, STEP_LABEL, StepRecord, STORE_PATHS, type StoryEvent, type StoryRun, type StoryView } from '@aipco/contracts';
+import { listChanges } from './changes.js';
 import { AipsoStore } from '../store/aipso-store.js';
 import { readDashboard } from './dashboard.js';
 
@@ -41,15 +42,19 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   const ev = (e: Omit<StoryEvent, 'runId' | 'needsYou' | 'step'> & Partial<Pick<StoryEvent, 'runId' | 'needsYou' | 'step'>>) => events.push({ runId: null, needsYou: false, step: null, ...e });
   /** Phút từng bước: lần chạy mới nhất có bước đó thắng (chạy lại không cộng dồn). */
   const stepMs: Partial<Record<StepRecord['step'], { at: string; ms: number }>> = {};
+  const crs = new Map((await listChanges(dir)).map((c) => [c.id, c]));
   for (const id of await subdirs(join(store.root, 'runs'))) {
     const r = await store.readJson(STORE_PATHS.run(id), RunFile).catch(() => null);
     if (!r) continue;
     const minutes = r.finishedAt ? Math.max(0, (Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 60_000) : null;
     runs.push({ id: r.id, n: 0, startedAt: r.startedAt, finishedAt: r.finishedAt ?? null, status: r.status, pauseReason: r.pauseReason ?? null, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut });
-    ev({ at: r.startedAt, kind: 'run', title: 'Bắt đầu', detail: `Từ bước ${STEP_LABEL[r.fromStep]}`, tone: 'muted', runId: r.id, step: r.fromStep });
+    // Lần chạy của yêu cầu bổ sung (S2-77): mốc ghi mã CR, nội dung và phần chênh.
+    const cr = r.cr ? crs.get(r.cr) : undefined;
+    const delta = cr?.summary ? [cr.summary.added.length ? `thêm ${cr.summary.added.join(', ')}` : '', cr.summary.modified.length ? `sửa ${cr.summary.modified.join(', ')}` : '', cr.summary.modules.length ? `module ${cr.summary.modules.join(', ')}` : ''].filter(Boolean).join(' · ') : '';
+    ev({ at: r.startedAt, kind: 'run', title: r.cr ? `Bắt đầu yêu cầu bổ sung ${r.cr}` : 'Bắt đầu', detail: r.cr ? (cr?.text ?? '') : `Từ bước ${STEP_LABEL[r.fromStep]}`, tone: 'muted', runId: r.id, step: r.fromStep });
     if (r.finishedAt && minutes !== null) {
       const spent = `${num(minutes)} phút · ${num(r.tokensIn + r.tokensOut)} token`;
-      if (r.status === 'done') ev({ at: r.finishedAt, kind: 'run', title: 'Lần chạy xong', detail: spent, tone: 'pos', runId: r.id });
+      if (r.status === 'done') ev({ at: r.finishedAt, kind: 'run', title: r.cr ? `Yêu cầu bổ sung ${r.cr} xong` : 'Lần chạy xong', detail: delta ? `${spent} · ${delta}` : spent, tone: 'pos', runId: r.id });
       else if (r.status === 'paused') ev({ at: r.finishedAt, kind: 'pause', title: `Tạm dừng: ${PAUSE[r.pauseReason ?? ''] ?? 'đội Agent dừng'}`, detail: spent, tone: 'warn', runId: r.id, needsYou: NEEDS_YOU.has(r.pauseReason ?? '') });
       else if (r.status === 'failed') ev({ at: r.finishedAt, kind: 'pause', title: 'Lần chạy lỗi', detail: spent, tone: 'neg', runId: r.id });
     }

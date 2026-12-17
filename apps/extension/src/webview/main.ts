@@ -611,6 +611,11 @@ function teamView(): HTMLElement {
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else if (b.dataset.action?.startsWith('change.')) return;
     else vscode.postMessage({ type: b.dataset.action });
+    // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
+    if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'design.choosePattern') {
+      b.disabled = true;
+      if (b.dataset.action === 'run.pause') b.textContent = 'Đang dừng…';
+    }
   });
   return box;
 }
@@ -630,7 +635,7 @@ document.addEventListener('click', (e) => {
 /** M3: phím Space (khi không gõ trong ô nhập) = Tạm dừng lúc đội Agent đang chạy (bản vẽ v4: dock ghi "Space tạm dừng"). */
 document.addEventListener('keydown', (e) => {
   if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running') return;
+  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running' || team.stopping) return;
   const t = e.target as HTMLElement;
   if (t.closest('input, textarea, select, button, [contenteditable="true"], summary, a')) return;
   e.preventDefault();
@@ -759,6 +764,13 @@ function m11View(): HTMLElement {
     e.preventDefault();
     const text = (new FormData(e.target as HTMLFormElement).get('ui-request') ?? '').toString().trim();
     if (text.length < 3) return;
+    const f0 = e.target as HTMLFormElement;
+    if (f0.dataset.form === 'change.submit') {
+      post({ type: 'change.submit', text: `Trang "${f0.dataset.page ?? ''}": ${text}` });
+      f0.reset();
+      f0.after(el('p', { class: 'note', role: 'status' }, `Đã gửi yêu cầu bổ sung "${text.slice(0, 80)}". Đội Agent chỉ sửa khối liên quan rồi build lại phần đó.`));
+      return;
+    }
     post({ type: 'ui.request', text });
     // Báo ngay là đã nhận (Agent UX/UI sửa từ bản gốc + mọi yêu cầu; xong thì màn tự cập nhật).
     const form = e.target as HTMLFormElement;
@@ -962,8 +974,10 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
     else if (b?.dataset.action === 'build.start') {
+      if (b.disabled) return;
       const mode = box.querySelector<HTMLInputElement>('input[name="buildMode"]:checked')?.value === 'parallel' ? 'parallel' : 'sequential';
       post({ type: 'build.start', mode });
+      b.disabled = true;
     } else if (b?.dataset.action === 'build.rescaffold') post({ type: 'build.rescaffold' });
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
     else if (b?.dataset.action === 'options.save') {

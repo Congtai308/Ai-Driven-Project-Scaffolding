@@ -24,7 +24,7 @@ export async function crFixture() {
     const seen: CallRequest[] = [];
     const ctx = {
       runId: 'r', taskId: 't', attempt: 1, pass: 0, inputs: i, feedback: [], level: 'normal', progress: () => {}, usage: () => {}, openTicket: () => {},
-      call: async (r: CallRequest) => { seen.push(r); const x = extra[r.promptVersion] ?? replies[r.promptVersion]; return { text: JSON.stringify(x), tokensIn: 1, tokensOut: 1, cacheHit: false }; },
+      call: async (r: CallRequest) => { seen.push(r); const raw = extra[r.promptVersion] ?? replies[r.promptVersion]; const x = typeof raw === 'function' ? (raw as (u: string) => unknown)(r.user) : raw; return { text: JSON.stringify(x), tokensIn: 1, tokensOut: 1, cacheHit: false }; },
     } as unknown as AgentContext;
     return { ctx, seen };
   };

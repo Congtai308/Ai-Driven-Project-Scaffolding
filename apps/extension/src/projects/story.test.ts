@@ -57,6 +57,17 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     expect(v.stepMinutes).toEqual({ design: 5, build: 14 });
   });
 
+  it('lần chạy của yêu cầu bổ sung: mốc ghi mã CR, nội dung yêu cầu và tóm tắt phần chênh (A2)', async () => {
+    const a = join(dir, '.aipso');
+    await put(join(a, 'project.json'), { schemaVersion: 1, id: '11111111-1111-4111-8111-111111111111', name: 'Tin tức', description: 'Web tin tức cho trường', aipsoVersion: '0.1.0', createdAt: '2026-12-06T00:00:00.000Z', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } });
+    await put(join(a, 'requests', 'CR-01.json'), { id: 'CR-01', text: 'Thêm bình luận', createdAt: '2026-12-17T00:00:00.000Z', status: 'done', summary: { added: ['R42'], modified: [], removed: [], modules: ['comments'], pages: [], parts: [], files: [], notes: [] } });
+    await put(join(a, 'runs', 'r9', 'run.json'), { id: 'r9', startedAt: '2026-12-17T01:00:00.000Z', finishedAt: '2026-12-17T01:30:00.000Z', status: 'done', fromStep: 'build', tokensIn: 1000, tokensOut: 200, cr: 'CR-01' });
+    const v = (await readStory(dir))!;
+    const titles = v.events.filter((e) => e.runId === 'r9').map((e) => `${e.title} | ${e.detail}`);
+    expect(titles.some((t) => t.startsWith('Bắt đầu yêu cầu bổ sung CR-01 | Thêm bình luận'))).toBe(true);
+    expect(titles.some((t) => t.startsWith('Yêu cầu bổ sung CR-01 xong') && t.includes('1.200 token') && t.includes('thêm R42'))).toBe(true);
+  });
+
   it('thư mục không có dự án AIPSO: null', async () => {
     expect(await readStory(dir)).toBeNull();
   });

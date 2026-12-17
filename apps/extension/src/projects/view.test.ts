@@ -1,7 +1,7 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Answers, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION } from '@aipco/contracts';
+import { Answers, Approvals, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION } from '@aipco/contracts';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
@@ -51,6 +51,13 @@ describe('readProjectView, saveM2, approveDesign', () => {
     expect((await readProjectView(dir))?.designApproved).toBe(false);
     await approveDesign(dir, now);
     expect(await readProjectView(dir)).toMatchObject({ designHash: H('c'), designApproved: true });
+  });
+
+  it('duyệt thiết kế ghi kèm mã băm kiến trúc: thiết kế chạy lại mà kiến trúc giữ nguyên thì không hỏi lại (L-30)', async () => {
+    await store.writeJson(ARTIFACT_PATHS.design, { meta: meta('design', H('c')), data: {} });
+    await store.writeJson(ARTIFACT_PATHS.architecture, { meta: meta('architecture', H('d')), data: {} });
+    await approveDesign(dir, now);
+    expect(await store.readJson(ARTIFACT_PATHS.approvals, Approvals)).toMatchObject({ design: { hash: H('c'), arch: H('d') } });
   });
 });
 

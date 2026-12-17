@@ -1,3 +1,4 @@
+import { DESIGN_PROMPTS } from '../design/by-module';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,7 +69,11 @@ describe('Kế hoạch yêu cầu bổ sung dùng chính việc của luồng ch
       : batch);
     const ep = { ...design.iface.endpoints.find((e) => e.id === 'reviews.list')!, id: 'comments.list', module: 'comments', path: '/comments', requirements: ['R42'] };
     const page = { ...design.iface.pages.find((p) => p.route === '/products/:code')!, route: '/binh-luan', name: 'Bình luận', apis: ['comments.list'], requirements: ['R42'] };
-    replies[CHANGE_PROMPTS.design] = { endpoints: [ep], pages: [page] };
+    // Thiết kế theo module: chỉ module mới comments được hỏi (module khác giữ nguyên).
+    const apiOf = replies[DESIGN_PROMPTS.api] as (u: string) => unknown;
+    const uiOf = replies[DESIGN_PROMPTS.ui] as (u: string) => unknown;
+    replies[DESIGN_PROMPTS.api] = (u: string) => (u.includes('"module":{"id":"comments"') ? { endpoints: [ep] } : apiOf(u));
+    replies[DESIGN_PROMPTS.ui] = (u: string) => (u.includes('"module":{"id":"comments"') ? { pages: [page] } : uiOf(u));
 
     const plan = changeRunsFor({
       input: input2, cr, intake, prevBp,
@@ -80,7 +85,8 @@ describe('Kế hoạch yêu cầu bổ sung dùng chính việc của luồng ch
     expect(crRun.res.status).toBe("done");
     // Chỉ lượt vá, không viết lại cả đặc tả hay cả thiết kế.
     expect(calls).toContain(CHANGE_PROMPTS.spec);
-    expect(calls).toContain(CHANGE_PROMPTS.design);
+    expect(calls.filter((c) => c === DESIGN_PROMPTS.api)).toHaveLength(1);
+    expect(calls).not.toContain(DESIGN_PROMPTS.core);
     expect(calls).not.toContain(ANALYSIS_PROMPTS.spec);
     expect(calls).not.toContain(ANALYSIS_PROMPTS.domain);
     expect(calls.some((c) => c.startsWith('team-interface'))).toBe(false);

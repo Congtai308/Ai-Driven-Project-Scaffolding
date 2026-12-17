@@ -5,4 +5,5 @@ export * from './patch-analysis';
 export * from './patch-build';
 export * from './patch-design';
 export * from './plan';
+export * from './tasks-md';
 export * from './ui-parts';
