@@ -25,6 +25,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
       'Trước mỗi việc so mã băm đầu vào và phiên bản prompt với artifact cũ; khớp thì bỏ qua (checkpoint).',
       'Sau mỗi việc kiểm cổng (schema, hàm kiểm riêng); đạt thì ghi artifact kèm mã băm, trượt thì giao làm lại theo nấc; trượt mà việc đã mở phiếu thì chờ Agent sở hữu sửa, không tự làm lại.',
       'Chuyển phiếu cho Agent sở hữu sửa, rồi chạy lại phần phụ thuộc.',
+      'Việc chờ người dùng duyệt ở phân tích, thiết kế (M2, M11, M3): chỉ việc đó và phần phụ thuộc đứng chờ, báo người dùng ngay; việc không phụ thuộc vẫn chạy. Hết việc chạy được mới tạm dừng chờ duyệt. Dựng khung, build chờ người dùng thì dừng nhận việc mới ngay (dùng chung thư mục code).',
     ],
     gate: ['Mọi cổng của các bước đã chạy đều đạt; không còn phiếu nghiêm trọng mở.'],
     onFail: ['Lỗi kế hoạch hoặc lỗi kho dữ liệu: dừng lần chạy, báo lỗi.', 'Chạm ngân sách người dùng đặt: tạm dừng, chạy tiếp được.', 'Hết hạn mức gói Claude hoặc mất mạng: tạm dừng ngay, không tính lần thử; biết giờ mở lại thì extension tự chạy tiếp lúc đó (khi cửa sổ còn mở).'],
@@ -179,7 +180,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     flow: [
       'Code rút bản tóm tắt giao diện (ui-brief) từ spec, mô hình nghiệp vụ, tiêu chí chấp nhận: vai trò, luồng màn hình, trường, trạng thái, tên dự án. Chỉ chạy khi phân tích đã ổn định (G1 đạt, không còn phiếu mở) và Phản biện đã kiểm sức chịu kiến trúc. Đổi câu chữ requirement không đổi ui-brief nên không vẽ lại.',
       'Code chia 3 hướng bằng draw.mjs của taste và tra ui-ux-pro-max (bảng màu, cặp font, quy tắc UX theo loại sản phẩm) bằng TypeScript; AI viết ý tưởng mỗi hướng và chọn hướng đề xuất kèm một câu lý do.',
-      'Vẽ trang đại diện ở 3 hướng (song song): nguyên văn skill bước vẽ + 12 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.',
+      'Vẽ trang đại diện ở 3 hướng (song song; bật "Tự dùng giao diện đề xuất" thì chỉ vẽ hướng đề xuất): nguyên văn skill bước vẽ + 12 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.',
       'Code chụp 390, 768, 1440 px và đo bằng inspect.mjs + cổng AIPSO (tên dự án, hình từng đối tượng, nút chính trong màn đầu, đủ requirement của trang, số liệu khớp). Trượt thì gửi ảnh + báo cáo đo cho AI sửa (bước tự rà chỉ nạp skill rà soát), tối đa 2 vòng.',
       'Dừng ở M11: người dùng xem ảnh trong webview hoặc mở trình duyệt, chọn hướng hoặc gõ yêu cầu sửa (yêu cầu là dữ liệu, không bỏ quy tắc); vẽ các trang còn lại theo hướng đã chọn, sửa theo phần đổi (gửi HTML cũ + thay đổi).',
     ],

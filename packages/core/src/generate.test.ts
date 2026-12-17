@@ -21,6 +21,10 @@ describe('golden: web bán hàng (S1)', () => {
     expect([...again.files.entries()]).toEqual([...result.files.entries()]);
   });
 
+  it('.gitignore chặn file upload (ảnh do test, server tạo ra không thành file ngoài vùng sở hữu, kéo thêm vòng sửa build)', () => {
+    expect(result.files.get('.gitignore')!.split('\n')).toContain('backend/uploads/');
+  });
+
   it('checksum .lock khớp từng file test', () => {
     const lock = JSON.parse(result.files.get('acceptance/.lock')!) as { files: Record<string, string> };
     expect(Object.keys(lock.files)).toContain('playwright.config.ts');

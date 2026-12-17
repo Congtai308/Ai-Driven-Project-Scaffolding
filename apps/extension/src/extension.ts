@@ -28,7 +28,7 @@ import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
-import { RunnerHost } from './runner/host.js';
+import { choiceAction, RunnerHost } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
@@ -95,15 +95,15 @@ export function activate(context: vscode.ExtensionContext): void {
       saveLimits: (l) => saveLimits(l),
       confirmM2: (features, answers, skills) => withActive(async (dir) => {
         await saveM2(dir, features, answers, new Date(), skills);
-        await runProject(dir);
+        await afterChoice(dir);
       }),
       approveDesign: () => withActive(async (dir) => {
         await approveDesign(dir, new Date());
-        await runProject(dir);
+        await afterChoice(dir);
       }),
       choosePattern: (pattern) => withActive(async (dir) => {
         await chooseArch(dir, pattern);
-        await runProject(dir);
+        await afterChoice(dir);
       }),
       ui: (action, value, scope) => withActive(async (dir) => {
         if (action === 'openBrowser') {
@@ -129,13 +129,9 @@ export function activate(context: vscode.ExtensionContext): void {
         if (action === 'choose') await chooseUi(dir, value!);
         else if (action === 'request') await requestUi(dir, value!, new Date(), scope);
         else await approveUi(dir, new Date());
-        // Ở lại M11 (không nhảy sang Đội Agent). Đội Agent đang chạy (vd. đang vẽ theo hướng cũ): tạm dừng rồi tự chạy lại
-        // với lựa chọn mới, thay vì báo "đang chạy" và bỏ mất lựa chọn (L-02).
-        if (runner.running) {
-          restartAfter = dir;
-          runner.pause();
-          await postView();
-        } else await runProject(dir, { stay: true });
+        // Ở lại M11 (không nhảy sang Đội Agent). Agent UX/UI đang vẽ theo hướng cũ: tạm dừng rồi tự chạy lại với lựa chọn
+        // mới (L-02); đội Agent đang làm việc khác: giữ lựa chọn, tự chạy tiếp khi xong.
+        await afterChoice(dir, { stay: true, stopUx: action !== 'approve' });
       }),
       kb: (action, id, system) => kbAction(action, id, system),
       exportStory: () => exportStory(),
@@ -256,6 +252,12 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     log: (m) => log.appendLine(m),
     notify: (m) => void vscode.window.showWarningMessage(m),
+    // Màn chờ duyệt đã sẵn sàng trong lúc đội Agent vẫn làm phần khác: báo ngay, bấm để mở đúng màn.
+    onAwait: (screen, detail) => {
+      void vscode.window.showInformationMessage(`AIPSO: ${detail} Đội Agent vẫn làm tiếp phần không cần chờ.`, `Mở ${screen}`).then((pick) => {
+        if (pick && (screen === 'M2' || screen === 'M11' || screen === 'M3')) open(screen);
+      });
+    },
     // Sau mỗi lần chạy: sao lưu .aipso/ của dự án thật (mục 6.2), cập nhật hạn mức và M0.
     onDone: (status, cmd) => {
       void (async () => {
@@ -423,8 +425,20 @@ export function activate(context: vscode.ExtensionContext): void {
   let activeDir: string | null = null;
   /** Dự án đang xem trên Dashboard (M8); null = tất cả. */
   let dashSelected: string | null = null;
-  /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (đổi hướng / yêu cầu sửa ở M11 trong lúc đang chạy). */
+  /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (duyệt M2, M3, M11 trong lúc đội Agent còn làm việc khác). */
   let restartAfter: string | null = null;
+  /**
+   * Sau khi người dùng duyệt: chạy ngay, hoặc (đội Agent còn làm phần không phụ thuộc) giữ lựa chọn và tự chạy tiếp khi
+   * lần chạy dừng, thay vì báo "đang chạy" rồi bỏ qua. Xem choiceAction.
+   */
+  const afterChoice = async (dir: string, o: { stay?: boolean; stopUx?: boolean } = {}) => {
+    const act = choiceAction(runner.running, runner.snapshot, o.stopUx ?? false);
+    if (act === 'run') return runProject(dir, { stay: o.stay ?? false });
+    restartAfter = dir;
+    if (act === 'pause-restart') runner.pause();
+    else void vscode.window.showInformationMessage('AIPSO: đã lưu lựa chọn. Đội Agent đang làm nốt phần khác, xong sẽ tự chạy tiếp theo lựa chọn của bạn.');
+    await postView();
+  };
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     const view = activeDir ? await readProjectView(activeDir) : null;
     const hen = autoResume.pending;

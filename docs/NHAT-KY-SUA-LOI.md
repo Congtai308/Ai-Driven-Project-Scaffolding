@@ -412,3 +412,47 @@ ghép và kiểm schema. Ghép hỏng, phản hồi không nêu mã requirement 
 
 **Cùng kiểu, cần để ý.** Lượt viết đầu của Spec vẫn là một lượt cho cả đề (189 nghìn vào, 80 nghìn ra): chia lô cần giữ
 nhất quán mã vai trò, tên trạng thái giữa các lô; chỉ làm khi có chạy AI thật để đo chất lượng.
+
+## L-22 · Chờ người dùng duyệt thì cả đội Agent đứng yên; G3 cài lại thư viện mỗi lần chạy tiếp (17/12/2026)
+
+**Triệu chứng.** Chế độ "Có điểm duyệt": lúc chờ chọn hướng giao diện (M11), Agent Kiến trúc và thiết kế module không
+chạy dù không cần lựa chọn đó; duyệt xong mới bắt đầu, nên người dùng chờ hai lần. G3 đề Tin Tức: cài thư viện 125 trên 187
+giây, và bấm Chạy tiếp sau khi máy chưa sẵn sàng (L-19) hay dựng lại khung thì `npm ci` xóa `node_modules` cài lại từ đầu.
+
+**Nguyên nhân gốc.** Engine gặp `AwaitUserError` là đặt `stop = 'review'` cho cả lần chạy. Bước cài của G3 không biết bộ
+thư viện đã cài đúng.
+
+**Cách sửa.** `engine.ts`: việc chờ duyệt ở phân tích, thiết kế đứng chờ (`parked`), việc phụ thuộc nó chưa sẵn sàng nên
+cũng chờ; việc khác chạy tiếp; phát sự kiện `await` ngay để extension báo "Mở M11"; hết việc chạy được mới dừng `review`.
+Dựng khung và build vẫn dừng ngay (dùng chung thư mục code). Phiếu kéo việc phía trước chạy lại thì việc chờ duyệt được hỏi
+lại theo bản mới. Extension: duyệt M2, M3, M11 khi đội Agent còn chạy thì giữ lựa chọn và tự chạy tiếp lúc lần chạy dừng
+(`choiceAction`); trước đây M2, M3 báo "đang chạy" và không chạy tiếp; M11 chỉ tạm dừng ngay khi Agent UX/UI đang vẽ theo hướng
+cũ (L-02), không hủy G3 đang chạy. `g3-checks.ts`: cài bằng `--prefer-offline --no-audit --no-fund`; cài xong ghi dấu
+`node_modules/.aipso-install` (băm package.json gốc, backend, frontend và lockfile), lần sau khớp thì bỏ qua cài.
+
+**Test.** `engine.test.ts`, `host.test.ts`, `g3-checks.test.ts`. Đo 17/12 (bản sao manifest khung Tin Tức, `--ignore-scripts`,
+cache ấm): `npm ci` 44, 49, 62 giây; có thêm cờ 58, 43, 61 giây, tức cờ không tăng tốc rõ. Phần tiết kiệm thật là bỏ qua cài
+(0 giây thay vì cả lần cài, G3 thật 125 giây) khi Chạy tiếp hoặc dựng lại khung mà thư viện không đổi.
+
+**Cùng kiểu, cần để ý.** Việc mới ném `AwaitUserError` ở phân tích, thiết kế mà có tác dụng phụ ngoài `.aipso/` (ghi thư mục
+khung) phải đặt `step` là `scaffold` hoặc `build`, nếu không sẽ chạy song song với việc khác trong lúc chờ duyệt.
+
+## L-23 · Tự dùng giao diện đề xuất vẫn vẽ cả 3 hướng; file upload kéo thêm vòng sửa build (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: Agent UX/UI 12 lượt hướng giao diện, 14 phút. Module `articles` 2 vòng sửa; Agent tổng hoàn
+tác 3 file `backend/uploads/*.jpg` (ngoài vùng sở hữu), chính commit của module phải thêm `backend/uploads/` vào `.gitignore`.
+
+**Nguyên nhân gốc.** `uxDirectionTask` luôn vẽ trang đại diện ở mọi hướng, kể cả khi bật "Tự dùng giao diện đề xuất" (không
+ai xem các hướng kia). `.gitignore` của khung không chặn thư mục upload, nên ảnh do test hay server ghi ra thành file chưa
+theo dõi ngoài vùng sở hữu: kiểm vùng hoàn tác và mở thêm một vòng sửa.
+
+**Cách sửa.** `ux.ts`: bật tự dùng đề xuất thì chỉ vẽ hướng đề xuất (vẫn liệt kê đủ hướng; đổi hướng ở M11 thì `ux-pages`
+vẽ đủ trang của hướng mới); `autoUi` là `userInput` của việc, dự án cũ giữ kết quả nhờ luật legacy. `render/project.ts`: thêm
+`backend/uploads/` vào `.gitignore` của khung (chỉ khung dựng mới; dựng khung không gắn phiên bản mẫu nên dự án cũ không bị
+dựng lại).
+
+**Test.** `ux.test.ts`, `generate.test.ts`.
+
+**Cùng kiểu, cần để ý.** 6,72 trên 6,89 triệu token vào của `articles` là đọc cache (phần mới khoảng 170 nghìn), nên số token
+build lớn chủ yếu do `--resume` đọc lại phiên. Vòng sửa còn lại của `articles` không rõ nguyên nhân vì log G4 các vòng trước
+bị ghi đè bởi lần đạt cuối; nên giữ log từng vòng (`g4/round-<n>/`) để lần sau phân tích được.

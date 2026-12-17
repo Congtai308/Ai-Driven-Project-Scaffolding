@@ -20,7 +20,7 @@ describe('runG3Checks: 6 bước G3 chạy thật trên khung', () => {
     expect(steps.map((s) => [s.id, s.ok])).toEqual([['install', true], ['lint', true], ['typecheck', true], ['build', true], ['test', true], ['health', true]]);
     expect(sh.calls).toEqual([
       'docker info',
-      'npm install',
+      'npm install --prefer-offline --no-audit --no-fund',
       'npm run lint',
       'npm run typecheck',
       'npm run build',
@@ -35,7 +35,31 @@ describe('runG3Checks: 6 bước G3 chạy thật trên khung', () => {
     writeFileSync(join(dir, 'package-lock.json'), '{}');
     const sh = fakeShell();
     await runG3Checks(dir, sh, fast);
-    expect(sh.calls[1]).toBe('npm ci');
+    expect(sh.calls[1]).toBe('npm ci --prefer-offline --no-audit --no-fund');
+  });
+
+  it('cài xong ghi dấu: lần sau package.json và lockfile không đổi thì bỏ qua cài (npm ci không xóa node_modules cài lại)', async () => {
+    writeFileSync(join(dir, 'package.json'), '{"name":"khung"}');
+    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}');
+    await runG3Checks(dir, fakeShell(), fast);
+    const again = fakeShell();
+    const steps = await runG3Checks(dir, again, fast);
+    expect(again.calls.filter((c) => c.startsWith('npm ci') || c.startsWith('npm install'))).toEqual([]);
+    expect(steps[0]).toMatchObject({ id: 'install', ok: true });
+    expect(steps[0]!.tail).toMatch(/bỏ qua/);
+    // Đổi thư viện (package.json khác): cài lại.
+    writeFileSync(join(dir, 'package.json'), '{"name":"khung","dependencies":{"a":"1.0.0"}}');
+    const changed = fakeShell();
+    await runG3Checks(dir, changed, fast);
+    expect(changed.calls[1]).toBe('npm ci --prefer-offline --no-audit --no-fund');
+  });
+
+  it('cài lỗi: không ghi dấu, lần sau cài lại', async () => {
+    writeFileSync(join(dir, 'package-lock.json'), '{}');
+    await runG3Checks(dir, fakeShell({ results: { 'npm ci --prefer-offline --no-audit --no-fund': { code: 1, tail: 'ERR' } } }), fast);
+    const again = fakeShell();
+    await runG3Checks(dir, again, fast);
+    expect(again.calls[1]).toBe('npm ci --prefer-offline --no-audit --no-fund');
   });
 
   it('Docker chưa chạy: dừng, báo bật Docker', async () => {

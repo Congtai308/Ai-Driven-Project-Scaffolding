@@ -21,7 +21,7 @@ const run = promisify(execFile);
 export const UX_FIX_ROUNDS = 2;
 
 export interface UxOptions {
-  topic: Pick<TopicFile, 'name' | 'uiStyle'>;
+  topic: Pick<TopicFile, 'name' | 'uiStyle'> & { autoUi?: boolean };
   /** Thư mục skill đóng gói (apps/extension/skills). */
   skillsDir: string;
   /** Thư mục tuyệt đối .aipso/design/ui của dự án: mockup, ảnh, thư mục làm việc của draw/inspect. */
@@ -159,7 +159,8 @@ export function uiPagesGate(uiDir: string, brief: UiBrief, pages: UiPage[]): str
 
 /**
  * Agent UX/UI bước chia hướng (FR-68): code chia tối đa 3 hướng bằng draw.mjs và tra ui-ux-pro-max, AI viết ý tưởng
- * và chọn hướng đề xuất, rồi vẽ trang đại diện ở mỗi hướng song song, chụp + đo + tự sửa.
+ * và chọn hướng đề xuất, rồi vẽ trang đại diện ở mỗi hướng song song, chụp + đo + tự sửa. Bật "Tự dùng giao diện đề
+ * xuất" thì chỉ vẽ trang đại diện của hướng đề xuất (không ai xem các hướng kia; đổi hướng ở M11 thì ux-pages vẽ đủ trang).
  */
 export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
   return {
@@ -167,6 +168,8 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
     agent: 'ux',
     step: 'design',
     version: [UX_PROMPTS.direction, UX_PROMPTS.page, UX_PROMPTS.fix].join('+'),
+    // Dự án cũ (artifact chưa có '@input') giữ kết quả nhờ luật legacy của engine, không vẽ lại.
+    userInput: { autoUi: o.topic.autoUi ?? false },
     inputs: ['uiBrief'],
     output: { kind: 'uiDirection', path: ARTIFACT_PATHS.uiDirection, schema: UiDirections },
     gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages),
@@ -186,7 +189,8 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const directions = dealt.map((d) => ({ ...d.direction, idea: ideaOf.get(d.id) ?? d.direction.name }));
       const recommended = dealt.some((d) => d.id === ai.recommended) ? ai.recommended : dealt[0]!.id;
       const page = brief.pages[0]!;
-      const pages = await mapLimit(dealt, UX_CONCURRENCY, (d) => drawPage(ctx, o, brief, page, d, kbText));
+      const draw = o.topic.autoUi ? dealt.filter((d) => d.id === recommended) : dealt;
+      const pages = await mapLimit(draw, UX_CONCURRENCY, (d) => drawPage(ctx, o, brief, page, d, kbText));
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
     },
   };
