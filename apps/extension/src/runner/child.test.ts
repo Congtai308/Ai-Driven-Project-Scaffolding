@@ -151,6 +151,16 @@ describe('startRun đội Agent thật (POC)', () => {
     expect(sent.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('Chưa cấu hình AI') });
   });
 
+  it('yêu cầu bổ sung khi dự án chưa có khung (chưa xong 4 bước): báo lỗi, không ghi gì vào input/', async () => {
+    await seed('auto');
+    await mkdir(join(dir, '.aipso', 'requests'), { recursive: true });
+    await writeFile(join(dir, '.aipso', 'requests', 'CR-01.json'), JSON.stringify({ id: 'CR-01', text: 'Thêm bình luận', createdAt: '2026-12-17T00:00:00.000Z', status: 'queued' }));
+    const sent: RunnerMessage[] = [];
+    await startRun({ ...realCmd(), ai: ai(), cr: 'CR-01' }, { send: (m) => sent.push(m), control: { paused: false } });
+    expect(sent.at(-1)).toMatchObject({ type: 'error' });
+    await expect(readFile(join(dir, '.aipso', 'input', 'changes.json'), 'utf8')).rejects.toThrow();
+  });
+
   it('"Có điểm duyệt": Spec Agent đề xuất rồi tạm dừng chờ bạn ở M2', async () => {
     await seed('review');
     const sent: RunnerMessage[] = [];

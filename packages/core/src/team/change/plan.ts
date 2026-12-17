@@ -46,7 +46,7 @@ export interface ChangeRunsInput {
     g3?: G3Report;
   };
   prevBp: Blueprint;
-  ux?: UxOptions;
+  ux?: Omit<UxOptions, 'topic'>;
   khung: Omit<Parameters<typeof scaffoldChangeRun>[0], 'input' | 'prevBp'>;
 }
 

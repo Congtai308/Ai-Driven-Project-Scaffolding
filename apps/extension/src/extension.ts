@@ -17,6 +17,7 @@ import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { replaySnapshot } from './projects/replay.js';
 import { approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
+import { openChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
@@ -267,6 +268,11 @@ export function activate(context: vscode.ExtensionContext): void {
         await screenData('M0');
         void refreshSidebar();
         if (cmd.demo) return;
+        // Yêu cầu bổ sung xong mà còn yêu cầu đang chờ: chạy yêu cầu kế tiếp (một yêu cầu một lúc).
+        if (status === 'done' && cmd.cr && (await openChange(cmd.projectDir).catch(() => null))) {
+          await runProject(cmd.projectDir, { stay: true });
+          return;
+        }
         // Người dùng đổi lựa chọn ở M11 khi đang chạy: chạy lại ngay với lựa chọn mới.
         if (restartAfter && sameDir(restartAfter, cmd.projectDir)) {
           const d = restartAfter;
@@ -802,7 +808,9 @@ export function activate(context: vscode.ExtensionContext): void {
     activeDir = dir;
     if (!o.stay) open('M3');
     await postView();
-    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills') });
+    // Còn yêu cầu bổ sung dở (chờ, tạm dừng, lỗi): Chạy tiếp chạy đúng yêu cầu đó, không chạy luồng chính (S2-75).
+    const cr = await openChange(dir).catch(() => null);
+    runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills'), ...(cr ? { cr: cr.id } : {}) });
   };
   /**
    * "Chạy tiếp" ở M3: chạy dự án đang xem. Chưa chọn dự án (vừa tải lại cửa sổ, mở M3 từ Dashboard) thì lấy dự án duy nhất
