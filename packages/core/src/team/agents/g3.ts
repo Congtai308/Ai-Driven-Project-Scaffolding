@@ -8,7 +8,7 @@ import type { CodeAgent } from '../runtime/code-agent';
 import { applyPatch, diffSnapshots, fixViolations, parseFixVerdict, restore, snapshot, type FileChange } from '../runtime/fix-guard';
 import { G3Blocked, runG3Checks } from '../runtime/g3-checks';
 import type { Shell } from '../runtime/shell';
-import { AiUnavailableError, AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, type AgentContext, type TeamTask } from '../types';
 import type { TeamInput } from './analysis';
 import { AIPSO_TEMPLATE_TAG } from './build';
 
@@ -135,7 +135,7 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
         try {
           return await runG3Checks(khung, rt.shell, { from, logDir, signal: ctx.signal });
         } catch (e) {
-          if (e instanceof G3Blocked) throw new AwaitUserError('M3', e.message);
+          if (e instanceof G3Blocked) throw new EnvBlockedError(e.message);
           throw e;
         }
       };

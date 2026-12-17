@@ -363,3 +363,52 @@ thiếu edge thì hỏi lại đúng lô; phản hồi chung gửi mọi lô. `t
 
 **Cùng kiểu, cần để ý.** Nghiệp vụ sửa theo phiếu mà đổi quy tắc hay vòng đời dùng chung thì các lô dùng phần đó viết lại
 (đúng, vì dữ liệu đổi). Spec vẫn là một lượt cho cả đề (khoảng 190 nghìn token, đầu ra 80 nghìn): chỗ tốn nhất còn lại.
+
+## L-19 · Cổng bận, ổ đĩa đầy mà màn hình báo "Chờ bạn duyệt", bấm Chạy tiếp mãi vẫn dừng (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức ngày 16/12: 3 lần chạy dừng sau 0,5 giây ở M3 (08:18), 3 lần dừng sau 0,3 giây ở M4
+(08:35–08:38). Danh sách dự án và màn Đội Agent hiện "Chờ bạn xác nhận", có nút "Duyệt và chạy tiếp".
+
+**Nguyên nhân gốc.** Chặn do máy (G3: Docker tắt, cổng 4000 bận; bước kiểm trước build: ổ đĩa dưới 3 GB, RAM thiếu) ném
+`AwaitUserError('M3'|'M4')` nên Agent tổng dừng với lý do `review`. Lời nhắn thật ("Cổng 4000 đang bận…", "Ổ đĩa còn
+1.2 GB…") chỉ nằm trong sự kiện, `run.json` không lưu, danh sách dự án và dashboard không thấy.
+
+**Cách sửa.** `EnvBlockedError` (types.ts); Agent tổng dừng với lý do `env` kèm lời nhắn (engine.ts). G3, phiên build và
+bước kiểm trước build dùng lỗi này. `PauseReason` thêm `env`; `run.json` lưu `pauseDetail`; danh sách dự án ghi "Máy chưa
+sẵn sàng: <lời nhắn>", dashboard, Story, Đội Agent có nhãn; VS Code hiện thông báo lời nhắn ngay khi dừng.
+
+**Test.** `engine.test.ts`, `g3.test.ts`, `build-agent.test.ts`, `review-fixes.test.ts`, `child.test.ts`,
+`projects-view.test.ts`.
+
+**Cùng kiểu, cần để ý.** `AwaitUserError` chỉ dùng khi người dùng phải quyết ở một màn (M2, M3, M11). Việc người dùng phải
+làm ngoài AIPSO (tắt chương trình, bật Docker, dọn ổ đĩa) dùng `EnvBlockedError`.
+
+## L-20 · Cổng F-SRS bắt AI viết lại cả đề xuất khi một FR bị tách đôi; đếm nhầm khi mô tả nhắc mã hai lần (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức 14/12 07:59–08:00: lượt đề xuất 59 nghìn token rồi lượt làm lại 43 nghìn token.
+
+**Nguyên nhân gốc.** FR tách thành nhiều chức năng thì cổng trượt và AI viết lại cả đề xuất, trong khi gộp là việc làm
+được bằng code. Cổng đếm số lần nhắc mã chứ không đếm số chức năng, nên mô tả "(FR-01) … theo FR-01" bị coi là tách đôi.
+
+**Cách sửa.** `asklevel.ts`: `mergeSplitFr` gộp về chức năng đầu (mô tả nối, ưu tiên cao nhất) trước khi chấm cổng;
+`frGate` đếm theo chức năng. Thiếu FR vẫn để AI quyết (có thể thuộc lộ trình).
+
+**Test.** `asklevel.test.ts`. Khoảng trống 4–19 phút sau lượt đề xuất ở các lần chạy 14/12 chưa rõ nguyên nhân (không có
+nhật ký sự kiện của các lần đó); cần một lần chạy thật để quan sát.
+
+## L-21 · Nghiệp vụ và Spec viết lại toàn bộ khi chỉ một mã bị phiếu nêu (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: Nghiệp vụ sửa theo phiếu 82 nghìn token (viết lại cả mô hình); Spec lượt làm lại 94 nghìn
+vào, 63 nghìn ra.
+
+**Nguyên nhân gốc.** Làm lại theo phiếu hay cổng là một lượt viết đầy đủ, dù phản hồi chỉ nêu một vài mã.
+
+**Cách sửa.** `analysis.ts`: trong cùng lần chạy, khi có phản hồi và đã có bản trước, Nghiệp vụ trả chỉ phần thay đổi
+(`domain-fix.v1`: mục theo mã ROLE/ENT/BR/ST, mã cần bỏ), Spec viết lại chỉ requirement được nêu (`spec-fix.v1`); code
+ghép và kiểm schema. Ghép hỏng, phản hồi không nêu mã requirement (Spec) hoặc lần chạy mới chưa có bản trước thì viết lại
+đầy đủ như cũ. Dự án cũ không chạy lại nhờ L-15.
+
+**Test.** `domain.test.ts`.
+
+**Cùng kiểu, cần để ý.** Lượt viết đầu của Spec vẫn là một lượt cho cả đề (189 nghìn vào, 80 nghìn ra): chia lô cần giữ
+nhất quán mã vai trò, tên trạng thái giữa các lô; chỉ làm khi có chạy AI thật để đo chất lượng.

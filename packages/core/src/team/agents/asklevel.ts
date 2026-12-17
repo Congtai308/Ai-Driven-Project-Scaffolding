@@ -32,6 +32,32 @@ export function srsCodes(x: Extracted | null | undefined): string[] {
   return [...new Set(x.items.flatMap((i) => frOf(`${i.source.section} ${i.quote} ${i.action} ${i.note}`)))];
 }
 
+const RANK = { Must: 0, Should: 1, Could: 2 } as const;
+
+/**
+ * Một mã FR bị tách thành nhiều chức năng: gộp bằng code về chức năng đầu tiên (mô tả nối bằng "; ", ưu tiên cao nhất),
+ * thay vì để cổng F-SRS trượt rồi AI viết lại cả đề xuất (chạy thật 14/12: lượt làm lại khoảng 43 nghìn token, L-20).
+ * Thiếu FR thì không tự thêm (có thể thuộc lộ trình): để cổng trượt cho AI quyết. Người dùng vẫn sửa được ở M2.
+ */
+export function mergeSplitFr(p: Proposal, x: Extracted | null | undefined): Proposal {
+  const codes = srsCodes(x);
+  if (!codes.length) return p;
+  let features = p.features;
+  for (const c of codes) {
+    const hit = features.filter((f) => frOf(`${f.name} ${f.description}`).includes(c));
+    if (hit.length < 2) continue;
+    const [head, ...rest] = hit;
+    const drop = new Set(rest.map((f) => f.id));
+    const merged = {
+      ...head!,
+      description: [head!.description, ...rest.map((f) => f.description.replace(new RegExp(`\\(?\\b${c}\\b\\)?\\s*`, 'gi'), '').trim())].join('; '),
+      priority: [head!, ...rest].reduce((best, f) => (RANK[f.priority] < RANK[best] ? f.priority : best), head!.priority),
+    };
+    features = features.filter((f) => !drop.has(f.id)).map((f) => (f.id === head!.id ? merged : f));
+  }
+  return features === p.features ? p : { ...p, features };
+}
+
 /**
  * Cổng F-SRS: mỗi mã FR của tài liệu phải có đúng một chức năng (mô tả có "(FR-xx)") hoặc nằm trong lộ trình
  * (phần giai đoạn sau). Thiếu thì trượt, Spec làm lại kèm phản hồi.
@@ -39,7 +65,8 @@ export function srsCodes(x: Extracted | null | undefined): string[] {
 export function frGate(p: Proposal, x: Extracted | null | undefined): string[] {
   const codes = srsCodes(x);
   if (!codes.length) return [];
-  const inFeatures = p.features.flatMap((f) => frOf(`${f.name} ${f.description}`));
+  // Đếm số chức năng chứa mã (không đếm số lần nhắc): một chức năng nhắc FR-01 hai lần không phải "tách đôi" (L-20).
+  const inFeatures = p.features.flatMap((f) => [...new Set(frOf(`${f.name} ${f.description}`))]);
   const inRoadmap = new Set(p.roadmap.flatMap((r) => frOf(`${r.name} ${r.description}`)));
   const out: string[] = [];
   for (const c of codes) {

@@ -11,7 +11,7 @@ import { runG4 } from '../runtime/g4';
 import { gitAt } from '../runtime/git';
 import type { Shell } from '../runtime/shell';
 import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/worktree';
-import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { AwaitUserError, EnvBlockedError, type AgentContext, type TeamTask } from '../types';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -127,9 +127,9 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     run: async (ctx) => {
       if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new AwaitUserError('M4', 'Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
       const disk = await sys.freeDiskGb();
-      if (disk < MIN_DISK_GB) throw new AwaitUserError('M4', `Ổ đĩa còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);
+      if (disk < MIN_DISK_GB) throw new EnvBlockedError(`Ổ đĩa còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);
       const ram = await sys.freeRamGb();
-      if (ram < MIN_RAM_GB) throw new AwaitUserError('M4', `RAM trống còn ${ram.toFixed(1)} GB, cần ít nhất ${MIN_RAM_GB} GB. Đóng bớt ứng dụng rồi bấm Chạy tiếp.`);
+      if (ram < MIN_RAM_GB) throw new EnvBlockedError(`RAM trống còn ${ram.toFixed(1)} GB, cần ít nhất ${MIN_RAM_GB} GB. Đóng bớt ứng dụng rồi bấm Chạy tiếp.`);
       const docker = await rt.shell.run('docker', ['info'], { cwd: khung, timeoutMs: 60_000, signal: ctx.signal });
       if (docker.code !== 0) throw new AwaitUserError('M4', 'Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
       let gitInitialized = false;

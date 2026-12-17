@@ -123,6 +123,13 @@ describe('M0 thẻ lớn (bản 4)', () => {
     const html = renderProjects([p({ status: 'paused', pauseReason: 'user', stats, steps: { analyze: 'done', design: 'running', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '' }, now);
     expect(html).not.toContain('fx-');
   });
+  it('dừng vì máy chưa sẵn sàng: ghi "Máy chưa sẵn sàng" kèm lời nhắn, không phải "Tạm dừng" hay "chờ duyệt" (L-19)', () => {
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'env', pauseDetail: 'Cổng 4000 đang bận.', stats, steps: { analyze: 'done', design: 'done', scaffold: 'paused', build: 'pending' } })], { filter: 'all', query: '' }, now);
+    expect(html).toContain('Máy chưa sẵn sàng');
+    expect(html).toContain('Cổng 4000 đang bận.');
+    expect(html).not.toContain('Tạm dừng ở bước');
+  });
+
   it('steps null: vẫn vẽ thẻ, ghi không đọc được tiến độ', () => {
     expect(renderProjects([p({ status: 'running', steps: null })], { filter: 'all', query: '' }, now)).toContain('Không đọc được tiến độ.');
   });

@@ -14,7 +14,7 @@ const SHOW_ASSUMPTIONS = 5;
 /** Số lần chạy mở sẵn (mới nhất trước); các lần cũ hơn gập lại. */
 const OPEN_RUNS = 3;
 const RUN_STATUS: Record<StoryRun['status'], [string, string]> = { done: ['pos', 'Xong'], running: ['blue', 'Đang chạy'], paused: ['warn', 'Tạm dừng'], failed: ['neg', 'Lỗi'] };
-const PAUSE: Record<string, string> = { review: 'Chờ bạn duyệt', tickets: 'Còn phiếu', user: 'Bạn tạm dừng', ai: 'AI chưa sẵn sàng', budget: 'Hết ngân sách' };
+const PAUSE: Record<string, string> = { review: 'Chờ bạn duyệt', tickets: 'Còn phiếu', user: 'Bạn tạm dừng', ai: 'AI chưa sẵn sàng', budget: 'Hết ngân sách', env: 'Máy chưa sẵn sàng' };
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const hm = (iso: string) => { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };

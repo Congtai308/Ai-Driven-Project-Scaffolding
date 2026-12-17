@@ -58,9 +58,11 @@ export const RunFile = z.object({
   tokensIn: Int,
   tokensOut: Int,
   /** Lý do tạm dừng (giống PauseReason); lần chạy cũ không có. Chạy tiếp sau "tickets" là người dùng chấp nhận phiếu còn lại. */
-  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review']).nullable().optional(),
+  pauseReason: z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env']).nullable().optional(),
   /** Màn người dùng cần mở để chạy tiếp (M2, M3, M11) khi pauseReason = review; lần chạy cũ không có. */
   pauseScreen: z.string().nullable().optional(),
+  /** Lời nhắn kèm lý do tạm dừng (máy chưa sẵn sàng, AI chưa dùng được); lần chạy cũ không có (L-19). */
+  pauseDetail: z.string().nullable().optional(),
 });
 export type RunFile = z.infer<typeof RunFile>;
 

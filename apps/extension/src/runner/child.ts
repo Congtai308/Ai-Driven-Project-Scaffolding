@@ -175,6 +175,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     const steps = { ...project.steps };
     // Có cấu hình AI thì nối cầu nối AI; mỗi lời gọi một dòng calls.jsonl (NFR-04).
     let pauseScreen: string | null = null;
+    let pauseDetail: string | null = null;
     let scaffoldRan = false;
     const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
     const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number, phaseBudget = budget) => runTeam({
@@ -191,7 +192,10 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });
-        if (e.kind === 'pause') pauseScreen = e.screen ?? null;
+        if (e.kind === 'pause') {
+          pauseScreen = e.screen ?? null;
+          pauseDetail = e.detail ?? null;
+        }
         if (e.kind === 'task.done' && e.taskId === 'scaffold') scaffoldRan = true;
         if (e.kind === 'step') {
           steps[e.step] = e.state;
@@ -221,7 +225,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     }
     if (scaffoldRan) await clearRescaffoldOk(store);
     await queue;
-    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: totals.tokensIn, tokensOut: totals.tokensOut, pauseReason: res.pauseReason, pauseScreen });
+    await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: totals.tokensIn, tokensOut: totals.tokensOut, pauseReason: res.pauseReason, pauseScreen, ...(res.status === 'paused' && pauseDetail ? { pauseDetail } : {}) });
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {

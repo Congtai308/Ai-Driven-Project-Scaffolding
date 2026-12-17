@@ -140,6 +140,7 @@ export class ProjectRegistry {
       detail: await detailOf(store),
       pauseReason: last?.status === 'paused' ? (last.pauseReason ?? null) : null,
       pauseScreen: last?.status === 'paused' ? (last.pauseScreen ?? null) : null,
+      pauseDetail: last?.status === 'paused' ? (last.pauseDetail ?? null) : null,
       stats: await statsOf(e, store, project.createdAt),
     };
   }
