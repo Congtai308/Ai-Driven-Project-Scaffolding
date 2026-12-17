@@ -1,6 +1,7 @@
 import type { Blueprint, Entity, EntityField, Lifecycle, Module, Page } from '@aipco/blueprint';
 import type { ComposedPack } from '../packs';
 import { themeTokens } from '../render/design';
+import { fontFamilyOf, fontPackage, onPrimary, renderFontsTs } from '../render/fonts';
 import { envOf, lifecycleFile } from '../render/docs';
 import { stableJson } from '../util';
 
@@ -10,7 +11,11 @@ import { stableJson } from '../util';
  * dữ liệu seed, khung router + trang rỗng) để Coding Agent bắt đầu thẳng vào nghiệp vụ.
  */
 
-const FE_RUNTIME = ['react', 'react-dom', 'react-router', '@tanstack/react-query', 'axios', 'react-hook-form', 'zod', '@hookform/resolvers'];
+const FE_RUNTIME = [
+  'react', 'react-dom', 'react-router', '@tanstack/react-query', 'axios', 'react-hook-form', 'zod', '@hookform/resolvers',
+  // Bộ component dùng chung (S2-81): kiểu shadcn/ui trên radix-ui, icon lucide-react, thông báo sonner.
+  'radix-ui', 'class-variance-authority', 'clsx', 'tailwind-merge', 'lucide-react', 'sonner',
+];
 const BE_RUNTIME = [
   '@nestjs/common', '@nestjs/core', '@nestjs/platform-express', '@nestjs/jwt', 'class-validator', 'class-transformer',
   'bcryptjs', 'reflect-metadata', 'rxjs', '@prisma/client', '@prisma/adapter-pg', 'pg', 'dotenv',
@@ -180,7 +185,9 @@ export function renderIndexCss(bp: Blueprint): string {
     '/* Token DO AIPSO SINH từ docs/DESIGN.md – dùng class bg-primary, text-muted, border-border… không viết mã màu trong component */',
     '@theme {',
     ...preset.colors.map(([name, value]) => `  ${name}: ${value};`),
-    `  --font-sans: ${preset.font};`,
+    // Chữ trên nút chính đủ tương phản với màu nhấn (S2-81).
+    `  --color-on-primary: ${onPrimary(preset.colors.find(([n]) => n === '--color-primary')?.[1] ?? '', bp.design.theme?.colors.accentInk)};`,
+    `  --font-sans: "${fontFamilyOf(preset.font)}", system-ui, sans-serif;`,
     `  --radius-control: ${preset.radius.control}px;`,
     `  --radius-card: ${preset.radius.card}px;`,
     `  --radius-modal: ${preset.radius.modal}px;`,
@@ -293,6 +300,7 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
   const files = new Map<string, string>();
   const fe = pack.versions.Frontend ?? {};
   const be = { ...(pack.versions.Backend ?? {}), ...(pack.versions.Database ?? {}) };
+  const font = fontPackage(pack, fontFamilyOf(themeTokens(bp).font));
 
   files.set('frontend/package.json', stableJson({
     name: 'frontend', private: true, version: '0.1.0', type: 'module',
@@ -303,7 +311,7 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
       lint: 'eslint .',
       preview: `vite preview --port ${pack.ports.frontend} --strictPort`,
     },
-    dependencies: pick(fe, FE_RUNTIME),
+    dependencies: { ...pick(fe, FE_RUNTIME), ...(font ? { [font.pkg]: font.version } : {}) },
     devDependencies: pick(fe, Object.keys(fe).filter((k) => !FE_RUNTIME.includes(k))),
   }));
 
@@ -337,6 +345,7 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
   files.set('backend/prisma/seed-data.ts', renderSeedData(bp));
   files.set('frontend/src/router.tsx', renderRouter(bp));
   files.set('frontend/src/styles/index.css', renderIndexCss(bp));
+  files.set('frontend/src/styles/fonts.ts', renderFontsTs(font));
   for (const p of bp.pages) files.set(`frontend/src/features/${p.group}/${pageComponent(p.route)}.tsx`, renderStubPage(p));
   files.set('backend/src/app.module.ts', renderAppModule(bp));
   for (const m of bp.modules) files.set(`backend/src/modules/${m.id}/${m.id}.module.ts`, renderModule(bp, m));

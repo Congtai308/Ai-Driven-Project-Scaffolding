@@ -85,6 +85,22 @@ async function install(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3
   return { id: 'install', ok: r.code === 0, ms: r.ms, tail: r.tail };
 }
 
+/**
+ * Cài lại sau khi AIPSO đổi package.json của khung (S2-81: gói font theo giao diện M11 lúc build). Luôn `npm install`
+ * (npm ci lỗi khi package.json lệch lockfile), cập nhật lockfile và ghi dấu như bước cài của G3.
+ */
+export async function installChanged(dir: string, shell: Shell, o: { logDir?: string; signal?: AbortSignal } = {}): Promise<{ ok: boolean; tail: string }> {
+  const r = await shell.run('npm', ['install', ...INSTALL_FLAGS], { cwd: dir, timeoutMs: INSTALL_MS, logFile: o.logDir ? join(o.logDir, 'install.log') : undefined, signal: o.signal });
+  if (r.code === 0) {
+    const after = installKey(dir);
+    if (after) {
+      mkdirSync(join(dir, 'node_modules'), { recursive: true });
+      writeFileSync(join(dir, INSTALL_MARK), after);
+    }
+  }
+  return { ok: r.code === 0, tail: r.tail };
+}
+
 function checkAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new Error('Đã hủy G3 theo yêu cầu.');
 }

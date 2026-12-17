@@ -26,7 +26,12 @@
 - Text hiển thị (nhãn trạng thái, thông báo, EmptyState) đúng nguyên văn.
 
 ## Giao diện
-- Chỉ dùng token DESIGN.md (class Tailwind ánh xạ từ CSS variables); không viết mã màu trực tiếp.
+- Làm giống trang mẫu đã duyệt (`docs/mockups/`, Bộ nhận diện `docs/mockups/bo-nhan-dien.html` + `shared.css`).
+- **Dùng component có sẵn trong `src/components/ui/`**: `Button` (primary/secondary/ghost/danger/link), `Input`, `Textarea`, `Select`, `Checkbox`, `Label`, `Field` (nhãn + lỗi), `Card`, `Badge` (tone theo trạng thái), `Table`, `Dialog`, `Tabs`, `DropdownMenu`, `Skeleton`, `EmptyState`, `Toaster`/`toast`. Thiếu biến thể thì thêm vào component đó, không viết nút/ô nhập mới trong trang.
+- Icon từ `lucide-react` (`import { Search } from 'lucide-react'`), không vẽ SVG tay, không đặt icon trong ô màu.
+- Thông báo thành công/lỗi bằng `toast.success(...)` / `toast.error(...)` (đã gắn `<Toaster />` ở `main.tsx`).
+- Font đã đóng gói sẵn (`src/styles/fonts.ts`, `@fontsource`), không link Google Fonts. AIPSO đổi gói font theo giao diện duyệt và tự cài trước khi build.
+- Chỉ dùng token DESIGN.md (class Tailwind ánh xạ từ CSS variables: `bg-primary`, `text-on-primary`, `bg-surface`, `border-border`, `text-muted`, `rounded-control`, `rounded-card`); không viết mã màu trực tiếp.
 - Mỗi trang có đủ 4 trạng thái: Skeleton · EmptyState · lỗi (toast-error + "Thử lại") · dữ liệu.
 - Tiền và ngày chỉ hiển thị qua `formatVND`, `formatDate`.
 - Responsive theo breakpoint DESIGN.md; kiểm tra ở 360px không tràn ngang.

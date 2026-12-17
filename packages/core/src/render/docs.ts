@@ -2,6 +2,7 @@ import { ROLE_KIND_LABEL, type Blueprint, type Endpoint, type Entity, type Entit
 import type { ComposedPack } from '../packs';
 import { anchor, code, table } from '../util';
 import { themeTokens } from './design';
+import { fontFamilyOf, fontPackage } from './fonts';
 
 export interface DocCtx {
   bp: Blueprint;
@@ -261,12 +262,14 @@ export function renderDesign({ bp }: Pick<DocCtx, 'bp'>): string {
 }
 
 /* ============================================================ STACK */
-export function renderStack({ pack }: DocCtx): string {
+export function renderStack({ bp, pack }: DocCtx): string {
   const rows: unknown[][] = [];
   rows.push(['Runtime', 'node', `${pack.toolchain.node}.x (.nvmrc)`]);
   rows.push(['Runtime', 'package manager', pack.toolchain.packageManager]);
+  // Nhóm Font chốt bản cho mọi font tiếng Việt; khung chỉ cài font của giao diện (S2-81).
+  const font = fontPackage(pack, fontFamilyOf(themeTokens(bp).font));
   for (const [group, pkgs] of Object.entries(pack.versions)) {
-    for (const [name, v] of Object.entries(pkgs)) rows.push([group, name, v]);
+    for (const [name, v] of Object.entries(pkgs)) if (group !== 'Font' || name === font?.pkg) rows.push([group, name, v]);
   }
   const notes = pack.layerManifests.flatMap((m) => m.versionNotes.map((n) => ({ ...n, layer: m.id })));
   return [

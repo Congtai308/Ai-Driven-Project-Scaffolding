@@ -1,16 +1,23 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode, Suspense } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { queryClient } from './lib/query';
 import { router } from './router';
+import './styles/fonts';
 import './styles/index.css';
+
+// Thông báo tải sau (bundle chính < 300 kB, rules/frontend.md); trang gọi toast từ components/ui/toaster.
+const Toaster = lazy(() => import('./components/ui/toaster').then((m) => ({ default: m.Toaster })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <Suspense fallback={null}>
         <RouterProvider router={router} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Toaster />
       </Suspense>
     </QueryClientProvider>
   </StrictMode>,

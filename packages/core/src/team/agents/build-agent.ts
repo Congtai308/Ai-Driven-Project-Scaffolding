@@ -12,6 +12,7 @@ import { gitAt } from '../runtime/git';
 import type { Shell } from '../runtime/shell';
 import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/worktree';
 import { EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
+import { installChanged } from '../runtime/g3-checks';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -36,6 +37,8 @@ export interface BuildOptions {
   runMode: 'auto' | 'review';
   /** Yêu cầu bổ sung đã áp (S2-75): có thì mọi việc build khai trong userInput, để kế hoạch CR và luồng chính khớp mã băm. */
   changes?: AppliedChange[];
+  /** Thư mục stack-packs (bản chốt font khi áp giao diện M11, S2-81). */
+  packsDir?: string;
 }
 
 export const MIN_DISK_GB = 3;
@@ -178,7 +181,12 @@ export function buildKit(o: BuildOptions): BuildKit {
       }
       // Gói ngữ cảnh từng phần + trang mẫu đã duyệt (M11): ghi trước commit để mọi phiên (cả worktree) đọc được.
       const parts = [plan.foundation, ...plan.modules, plan.integration].map((part) => ({ part, dir: partDir(part) }));
-      writeBuildContext({ khung, aipsoDir: rt.aipsoDir, parts, g3: ctx.inputs.g3 as G3Report });
+      const written = writeBuildContext({ khung, aipsoDir: rt.aipsoDir, parts, g3: ctx.inputs.g3 as G3Report, ...(o.packsDir ? { packsDir: o.packsDir } : {}) });
+      // Giao diện M11 đổi gói font (S2-81): Build Agent bị cấm npm install nên AIPSO cài ở đây, trước commit khung.
+      if (written.includes('frontend/package.json')) {
+        const r = await installChanged(khung, rt.shell, { logDir: join(rt.aipsoDir, 'tmp', 'install') });
+        if (!r.ok) throw new EnvBlockedError(`Chưa cài được font giao diện đã duyệt (cần mạng tới npm): ${r.tail.slice(-300) || 'npm install lỗi'}. Kiểm tra mạng rồi bấm Chạy tiếp.`);
+      }
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },

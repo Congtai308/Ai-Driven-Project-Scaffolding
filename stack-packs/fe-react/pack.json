@@ -24,7 +24,57 @@
       "@eslint/js": "10.0.1",
       "typescript-eslint": "8.73.0",
       "eslint-plugin-react-hooks": "7.1.1",
-      "globals": "17.14.0"
+      "globals": "17.14.0",
+      "radix-ui": "1.9.0",
+      "class-variance-authority": "0.7.1",
+      "clsx": "2.1.1",
+      "tailwind-merge": "3.7.3",
+      "lucide-react": "1.94.0",
+      "sonner": "2.0.8"
+    },
+    "Font": {
+      "@fontsource/anton": "5.3.1",
+      "@fontsource/archivo": "5.3.1",
+      "@fontsource/barlow": "5.3.1",
+      "@fontsource/barlow-condensed": "5.3.1",
+      "@fontsource/be-vietnam-pro": "5.3.1",
+      "@fontsource/big-shoulders": "5.3.1",
+      "@fontsource/bricolage-grotesque": "5.3.2",
+      "@fontsource/chivo": "5.3.1",
+      "@fontsource/eb-garamond": "5.3.1",
+      "@fontsource/epilogue": "5.3.1",
+      "@fontsource/fraunces": "5.3.2",
+      "@fontsource/geist": "5.3.1",
+      "@fontsource/hanken-grotesk": "5.3.1",
+      "@fontsource/ibm-plex-sans": "5.3.1",
+      "@fontsource/imbue": "5.3.1",
+      "@fontsource/inter": "5.3.2",
+      "@fontsource/josefin-sans": "5.3.1",
+      "@fontsource/league-spartan": "5.3.1",
+      "@fontsource/lexend": "5.3.1",
+      "@fontsource/libre-franklin": "5.3.1",
+      "@fontsource/literata": "5.3.1",
+      "@fontsource/lora": "5.3.1",
+      "@fontsource/manrope": "5.3.2",
+      "@fontsource/montserrat": "5.3.1",
+      "@fontsource/mulish": "5.3.1",
+      "@fontsource/newsreader": "5.3.1",
+      "@fontsource/noto-sans": "5.3.1",
+      "@fontsource/noto-serif": "5.3.1",
+      "@fontsource/nunito": "5.3.1",
+      "@fontsource/onest": "5.3.2",
+      "@fontsource/playfair-display": "5.3.1",
+      "@fontsource/plus-jakarta-sans": "5.3.1",
+      "@fontsource/public-sans": "5.3.1",
+      "@fontsource/roboto": "5.3.1",
+      "@fontsource/roboto-slab": "5.3.1",
+      "@fontsource/rokkitt": "5.3.1",
+      "@fontsource/source-serif-4": "5.3.2",
+      "@fontsource/space-grotesk": "5.3.1",
+      "@fontsource/stix-two-text": "5.3.1",
+      "@fontsource/tiktok-sans": "5.3.1",
+      "@fontsource/unbounded": "5.3.1",
+      "@fontsource/work-sans": "5.3.1"
     }
   },
   "permissions": {
@@ -70,6 +120,18 @@
       ],
       "message": "Không viết mã màu trong component (dùng token DESIGN.md)",
       "correct": "class Tailwind ánh xạ CSS variable"
+    },
+    {
+      "id": "google-fonts",
+      "pattern": "fonts\\.(googleapis|gstatic)\\.com",
+      "files": [
+        ".ts",
+        ".tsx",
+        ".css",
+        ".html"
+      ],
+      "message": "Font đã đóng gói sẵn (@fontsource trong src/styles/fonts.ts); web không tải font từ Google lúc chạy",
+      "correct": "import '@fontsource/<font>/400.css' (AIPSO sinh ở src/styles/fonts.ts)"
     }
   ],
   "versionNotes": [

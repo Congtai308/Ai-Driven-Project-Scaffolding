@@ -150,6 +150,38 @@ describe('Build Agent trong Agent tổng', () => {
     expect(asked).toEqual([s.khung]);
   });
 
+  it('preflight: giao diện M11 đổi font thì AIPSO tự cài (Build bị cấm npm install) rồi commit; cài lỗi thì báo máy chưa sẵn sàng (S2-81)', async () => {
+    const { assembleBlueprint, ecommerceFixture } = await import('@aipco/blueprint');
+    const { generatePackage } = await import('../../generate');
+    const gen = generatePackage(assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' }));
+    const prep = async (fail: boolean) => {
+      const s = await setup('sequential');
+      for (const f of ['blueprint.json', 'docs/DESIGN.md', 'frontend/src/styles/index.css', 'frontend/src/styles/fonts.ts', 'frontend/package.json']) {
+        mkdirSync(join(s.khung, f, '..'), { recursive: true });
+        writeFileSync(join(s.khung, f), gen.files.get(f)!);
+      }
+      await s.git.commitAll('khung');
+      const ui = join(s.rt.aipsoDir, 'design', 'ui');
+      mkdirSync(ui, { recursive: true });
+      const meta = { kind: 'x', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-18T00:00:00.000Z' };
+      const direction = { id: 'framed', name: 'Framed', idea: 'x', seed: 1, kind: 'page', tokens: { colors: { accent: '#1b6c80' }, font: 'Lora', radius: 8, gap: 12 } };
+      writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { directions: [direction], recommended: 'framed', reason: 'r', pages: [], chosen: 'framed' } }));
+      writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
+      const shell = fakeShell(fail ? { results: { 'npm install --prefer-offline --no-audit --no-fund': { code: 1, tail: 'ENOTFOUND registry.npmjs.org' } } } : {});
+      s.rt.shell = shell;
+      const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
+      const out = await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never).catch((e: unknown) => e);
+      return { s, shell, out };
+    };
+    const ok = await prep(false);
+    expect(ok.shell.calls).toContain('npm install --prefer-offline --no-audit --no-fund');
+    expect(JSON.parse(readFileSync(join(ok.s.khung, 'frontend/package.json'), 'utf8')).dependencies['@fontsource/lora']).toBe('5.3.1');
+    expect(await ok.s.git.dirty()).toBe(false);
+    const bad = await prep(true);
+    expect(bad.out).toBeInstanceOf(EnvBlockedError);
+    expect(String((bad.out as Error).message)).toMatch(/font/);
+  });
+
   it('preflight: khung chưa là repo git thì git init + commit khung', async () => {
     const s = await setup('sequential');
     const plain = join(tempDir(), 'khung');

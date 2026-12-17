@@ -86,6 +86,6 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     scaffoldTask(o.input, o.writer, o.packsDir, o.rescaffold, o.skills),
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
     // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).
-    ...(o.build && o.runtime ? buildTeamTasks({ ...o.build, runMode: o.input.runMode, changes: o.input.changes }) : []),
+    ...(o.build && o.runtime ? buildTeamTasks({ ...o.build, runMode: o.input.runMode, changes: o.input.changes, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
   ] as TeamTask[];
 }

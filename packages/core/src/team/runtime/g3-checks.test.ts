@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeShell } from './fake-shell';
-import { G3Blocked, runG3Checks } from './g3-checks';
+import { G3Blocked, installChanged, runG3Checks } from './g3-checks';
 
 let dir: string;
 beforeEach(() => {
@@ -131,5 +131,19 @@ describe('runG3Checks: 6 bước G3 chạy thật trên khung', () => {
     const ac = new AbortController();
     const sh = fakeShell({ http: [null], onRun: (l) => l === 'npm run db:up' && ac.abort() });
     await expect(runG3Checks(dir, sh, { ...fast, signal: ac.signal })).rejects.toThrow('Đã hủy');
+  });
+});
+
+describe('installChanged (S2-81: build đổi gói font theo giao diện M11)', () => {
+  it('đã có lockfile vẫn npm install (npm ci lỗi khi package.json lệch lockfile), ghi dấu để G4 không cài lại', async () => {
+    writeFileSync(join(dir, 'package.json'), '{"name":"khung"}');
+    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3}');
+    const sh = fakeShell();
+    const r = await installChanged(dir, sh);
+    expect(r.ok).toBe(true);
+    expect(sh.calls).toEqual(['npm install --prefer-offline --no-audit --no-fund']);
+    const again = fakeShell();
+    await runG3Checks(dir, again, fast);
+    expect(again.calls.filter((c) => c.startsWith('npm ci') || c.startsWith('npm install'))).toEqual([]);
   });
 });
