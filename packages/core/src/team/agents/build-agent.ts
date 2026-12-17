@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, buildPartPath, STORE_PATHS, type BuildRequest, type G3Report } from '@aipco/contracts';
+import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, buildPartPath, STORE_PATHS, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
 import type { BuildPart, buildPlan } from '../../assemble/modules';
 import { sha256 } from '../../util';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
@@ -34,6 +34,8 @@ export interface BuildOptions {
   plan: ReturnType<typeof buildPlan>;
   rt: BuildRuntime;
   runMode: 'auto' | 'review';
+  /** Yêu cầu bổ sung đã áp (S2-75): có thì mọi việc build khai trong userInput, để kế hoạch CR và luồng chính khớp mã băm. */
+  changes?: AppliedChange[];
 }
 
 export const MIN_DISK_GB = 3;
@@ -97,7 +99,21 @@ const scopeOf = (p: BuildPart) => (p.key === 'foundation' ? 'nen-tang' : p.key =
  * Mỗi việc là một phiên Claude Code có công cụ, kiểm vùng sở hữu, G4, commit; chạy tiếp bỏ qua phần đã có commit.
  */
 export function buildTeamTasks(o: BuildOptions): TeamTask[] {
+  return buildKit(o).tasks;
+}
+
+/** Bộ việc build và cách chạy một phần (phiên build có câu lệnh riêng dùng cho yêu cầu bổ sung). */
+export interface BuildKit {
+  tasks: TeamTask[];
+  /** Phần build theo mã việc (build-foundation, build-module:<m>, build-integration). */
+  parts: Map<string, BuildPart>;
+  /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
+  runPart(p: BuildPart, prompt?: string): (ctx: AgentContext) => Promise<BuildPartResult>;
+}
+
+export function buildKit(o: BuildOptions): BuildKit {
   const { rt, plan, request } = o;
+  const cr = o.changes?.length ? { userInput: { changes: o.changes } } : {};
   const khung = rt.khungDir;
   const sys = rt.sys ?? nodeSys();
   const git = gitAt(khung);
@@ -123,6 +139,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     id: 'build-preflight',
     agent: 'build',
     step: 'build',
+    ...cr,
     inputs: ['g3'],
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
@@ -155,20 +172,11 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
       const parts = [plan.foundation, ...plan.modules, plan.integration].map((part) => ({ part, dir: partDir(part) }));
       writeBuildContext({ khung, aipsoDir: rt.aipsoDir, parts, g3: ctx.inputs.g3 as G3Report });
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
-      return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10 };
+      return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },
   };
 
-  const partTask = (p: BuildPart, inputs: string[]): TeamTask<BuildPartResult> => ({
-    id: p.key.startsWith('mod:') ? `build-module:${p.moduleId}` : `build-${p.key}`,
-    agent: 'build',
-    step: 'build',
-    inputs,
-    version: sha256(p.taskIds.map((id) => taskBlock(md, id)).join('\n') + JSON.stringify(p.zone)),
-    output: { kind: kindOf(p), path: buildPartPath(partDir(p)), schema: BuildPartResult },
-    gateId: 'G4',
-    stillValid: async (r) => git.isAncestor(r.commit),
-    run: async (ctx) => {
+  const runPart = (p: BuildPart, prompt?: string) => async (ctx: AgentContext): Promise<BuildPartResult> => {
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
       const integration = p.key === 'integration';
@@ -188,6 +196,7 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
         onTokens: (tin: number, tout: number) => ctx.usage(tin, tout),
         // Bước kiểm trước khi build của lần chạy cũ (trước khi có gói ngữ cảnh) không ghi file: phiên tự đọc tài liệu như trước.
         brief: existsSync(join(khung, briefPath(partDir(p)))) ? briefPath(partDir(p)) : null,
+        ...(prompt ? { prompt } : {}),
       };
       if (parallel && p.key.startsWith('mod:')) {
         return runModuleParallel(
@@ -216,13 +225,29 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
           g4: (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal }),
         });
       });
-    },
+  };
+  const taskIdOf = (p: BuildPart) => (p.key.startsWith('mod:') ? `build-module:${p.moduleId}` : `build-${p.key}`);
+  const partTask = (p: BuildPart, inputs: string[]): TeamTask<BuildPartResult> => ({
+    id: taskIdOf(p),
+    agent: 'build',
+    step: 'build',
+    ...cr,
+    inputs,
+    version: sha256(p.taskIds.map((id) => taskBlock(md, id)).join('\n') + JSON.stringify(p.zone)),
+    output: { kind: kindOf(p), path: buildPartPath(partDir(p)), schema: BuildPartResult },
+    gateId: 'G4',
+    stillValid: async (r) => git.isAncestor(r.commit),
+    run: runPart(p),
   });
 
   const mods = plan.modules;
+  // Có yêu cầu bổ sung: mọi phần đọc thêm bước kiểm trước khi build (mang mã CR) để kế hoạch CR quyết từng phần chạy hay
+  // giữ; phần giữ trả đúng kết quả cũ nên chuỗi lần lượt không tự kéo phần sau chạy lại. Luồng chính không đổi đầu vào.
+  const withCr = (xs: string[]) => (o.changes?.length ? [...xs, 'buildPreflight'] : xs);
   const modTasks = mods.map((m, i) =>
-    partTask(m, parallel ? ['build:foundation', ...m.dependsOn.filter((d) => mods.some((x) => x.moduleId === d)).map((d) => `build:${d}`)] : [i ? kindOf(mods[i - 1]!) : 'build:foundation']),
+    partTask(m, withCr(parallel ? ['build:foundation', ...m.dependsOn.filter((d) => mods.some((x) => x.moduleId === d)).map((d) => `build:${d}`)] : [i ? kindOf(mods[i - 1]!) : 'build:foundation'])),
   );
-  const integrationInputs = !mods.length ? ['build:foundation'] : parallel ? mods.map(kindOf) : [kindOf(mods.at(-1)!)];
-  return [preflight, partTask(plan.foundation, ['buildPreflight', 'g3']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
+  const integrationInputs = withCr(!mods.length ? ['build:foundation'] : parallel ? mods.map(kindOf) : [kindOf(mods.at(-1)!)]);
+  const tasks = [preflight, partTask(plan.foundation, ['buildPreflight', 'g3']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
+  return { tasks, parts: new Map([plan.foundation, ...plan.modules, plan.integration].map((p) => [taskIdOf(p), p])), runPart };
 }

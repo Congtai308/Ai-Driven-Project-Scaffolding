@@ -12,8 +12,10 @@ import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
 import { UX_PROMPTS, uxSystem } from '../ux/prompts';
-import type { TeamInput } from './analysis';
+import { withChanges, type TeamInput } from './analysis';
 import { pageGates } from './ux-gates';
+import { CHANGE_PROMPTS } from '../change/intake';
+import { ensureParts, outline, partHtml, replaceParts } from '../change/ui-parts';
 
 const run = promisify(execFile);
 
@@ -240,12 +242,12 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
 }
 
 /** Vẽ các trang còn lại theo hướng đã chọn, áp yêu cầu sửa bằng lời (sửa trên HTML cũ), ghi ui.json và trang tổng. */
-export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>): TeamTask<UiDoc> {
+export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 'changes'>): TeamTask<UiDoc> {
   return {
     id: 'ux-pages',
     agent: 'ux',
     step: 'design',
-    userInput: { uiRequests: input.uiRequests ?? [] },
+    userInput: withChanges({ uiRequests: input.uiRequests ?? [] }, input.changes),
     version: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.revise].join('+'),
     inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
     output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
@@ -270,6 +272,97 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests'>):
       return doc;
     },
   };
+}
+
+/** Đích sửa giao diện của một yêu cầu bổ sung: trang (route hoặc mã trang) và các khối (data-part). */
+export interface UiTarget {
+  page: string;
+  parts: string[];
+  wholePage: boolean;
+}
+
+const PartsOut = z.object({
+  parts: z.array(z.object({ id: z.string().min(1), html: z.string().min(1), after: z.string().optional() })).min(1),
+  note: z.string().default(''),
+});
+
+const PARTS_SYSTEM = (projectName: string) => `Bạn là Agent UX/UI của AIPSO, lượt SỬA THEO KHỐI một trang mockup đã duyệt của "${projectName}".
+NHIỆM VỤ: chỉ viết lại các khối trong "khoi" theo yêu cầu (và sửa lỗi trong "loiLanTruoc" nếu có); giữ phong cách, màu, chữ, lớp CSS của trang.
+- Mỗi khối trả HTML đầy đủ của chính phần tử đó, giữ nguyên data-part, data-req, data-primary và testid đang có.
+- Cần thêm khối mới thì trả khối mới với id mới (data-part trùng id) và "after" là mã khối đứng trước nó.
+- Không trả khối không cần đổi. "danY" chỉ để biết bố cục cả trang.`;
+
+/**
+ * Agent UX/UI trong yêu cầu bổ sung: trang mới vẽ như thường theo hướng đã chọn; trang người dùng chỉ định sửa thì chỉ vẽ
+ * lại các khối được nêu (AI nhận dàn ý + HTML đúng các khối đó, phần còn lại giữ nguyên từng byte), sửa cả trang khi
+ * wholePage; trang khác giữ nguyên (trừ khi bản thiết kế mới làm trang trượt cổng: khi đó sửa khối theo lỗi cổng).
+ */
+export function uxPagesChangeRun(o: UxOptions, prev: UiDoc, targets: UiTarget[], request: string): (ctx: AgentContext) => Promise<UiDoc> {
+  return async (ctx) => {
+    const brief = ctx.inputs.uiBrief as UiBrief;
+    const dirs = ctx.inputs.uiDirection as UiDirections;
+    const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
+    const dealt = (await deal(o, brief, chosen))[0];
+    if (!dealt) throw new Error(`Không chia lại được hướng ${chosen}`);
+    const kbText = kbBrief(recommend(kbOf(o.skillsDir), { systemType: brief.systemType, uiStyle: brief.uiStyle }));
+    const old = new Map(prev.pages.filter((p) => p.direction === chosen).map((p) => [p.id, p]));
+    const pages = await mapLimit(brief.pages, UX_CONCURRENCY, async (page) => {
+      const before = old.get(page.id);
+      if (!before) return drawPage(ctx, o, brief, page, dealt, kbText);
+      const target = targets.find((t) => t.page === page.id || (!!page.route && t.page === page.route));
+      const htmlPath = join(o.uiDir, before.html);
+      const html = ensureParts(readFileSync(htmlPath, 'utf8'));
+      const errs = pageGates(html, page, brief, before.check);
+      if (!target && !errs.length) return before;
+      if (target?.wholePage || (target && !target.parts.length)) {
+        const out = await drawPage(ctx, o, brief, page, dealt, kbText, { html, request });
+        writeFileSync(baseOf(htmlPath), readFileSync(htmlPath, 'utf8'));
+        return out;
+      }
+      return patchParts(ctx, o, brief, page, dealt, before, html, target?.parts ?? [], request, errs);
+    });
+    const doc = UiDoc.parse({ directions: dirs.directions, recommended: dirs.recommended, reason: dirs.reason, chosen, pages: [...pages, ...prev.pages.filter((p) => p.direction !== chosen)] });
+    writeFileSync(join(o.uiDir, 'index.html'), renderUiIndex(brief, doc));
+    return doc;
+  };
+}
+
+async function patchParts(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, before: UiPage, start: string, wanted: string[], request: string, gateErrs: string[]): Promise<UiPage> {
+  const htmlPath = join(o.uiDir, before.html);
+  const inspect = o.inspect ?? inspectPage;
+  const browser = o.browser === undefined ? findBrowser() : o.browser;
+  const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind: 'app', browser, cwd: join(o.uiDir, 'work', dealt.id) });
+  // Không chỉ định khối (trang trượt cổng vì thiết kế mới): gửi mọi khối lớn.
+  const ids = wanted.length ? wanted : outline(start).map((x) => x.id);
+  let html = start;
+  let errs = gateErrs;
+  let check = before.check;
+  let rounds = 0;
+  let note: string;
+  for (;;) {
+    const out = await askStructured(ctx, {
+      promptVersion: CHANGE_PROMPTS.uiParts,
+      system: `${PARTS_SYSTEM(brief.projectName)}\n\n${dealt.sheet}`,
+      schema: PartsOut,
+      data: { trang: page, yeuCau: request, danY: outline(html), khoi: ids.map((id) => ({ id, html: partHtml(html, id) ?? '' })), ...(errs.length ? { loiLanTruoc: errs } : {}) },
+      maxTokens: 16_000,
+    });
+    note = out.note;
+    try {
+      html = replaceParts(html, out.parts);
+    } catch (e) {
+      errs = [(e as Error).message];
+      if (++rounds > UX_FIX_ROUNDS) break;
+      continue;
+    }
+    writeFileSync(htmlPath, html);
+    check = await measure();
+    errs = pageGates(html, page, brief, check);
+    if (!errs.length || ++rounds > UX_FIX_ROUNDS) break;
+  }
+  writeFileSync(baseOf(htmlPath), html);
+  const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
+  return { ...before, check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: note.slice(0, 2000) };
 }
 
 const UiFinal = z.object({ by: z.enum(['user', 'auto']), uiHash: z.string() });

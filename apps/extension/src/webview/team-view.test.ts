@@ -322,3 +322,11 @@ describe('M3 giống bản vẽ v4', () => {
     expect(done).not.toContain('<kbd>Space</kbd>');
   });
 });
+
+describe('renderTeam: yêu cầu bổ sung sau khi xong 4 bước (S2-75)', () => {
+  const view = { name: 'Tin tức', runMode: 'auto', done4: true, changes: [] } as unknown as Parameters<typeof renderTeam>[1];
+  it('đã xong và không chạy: có ô gửi yêu cầu bổ sung; đang chạy thì không', () => {
+    expect(renderTeam({ ...emptySnapshot(), status: 'done' }, view)).toContain('data-action="change.submit"');
+    expect(renderTeam({ ...emptySnapshot(), status: 'running' }, view)).not.toContain('data-action="change.submit"');
+  });
+});

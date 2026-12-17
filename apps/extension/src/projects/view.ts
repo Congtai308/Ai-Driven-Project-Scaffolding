@@ -20,6 +20,7 @@ import {
   Extracted,
   G3Report,
   ProjectFile,
+  ChangeIntake,
   Proposal,
   FollowUps,
   Coverage,
@@ -35,6 +36,7 @@ import {
 import { z } from 'zod';
 import { readCalls } from '../usage/usage.js';
 import { AipsoStore } from '../store/aipso-store.js';
+import { intakeApproved, listChanges } from './changes.js';
 import { khungFiles } from './files.js';
 
 async function followupsOf(store: AipsoStore): Promise<FollowUps | null> {
@@ -114,6 +116,20 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
+    ...(await changesView(dir, store, project)),
+  };
+}
+
+/** Yêu cầu bổ sung (S2-75): đã xong 4 bước chưa, danh sách CR, phần hiểu của CR đang chờ duyệt ở M2. */
+async function changesView(dir: string, store: AipsoStore, project: ProjectFile): Promise<Pick<ProjectView, 'done4' | 'changes' | 'changeIntake'>> {
+  const changes = await listChanges(dir);
+  const open = changes.find((c) => c.status === 'queued' || c.status === 'running' || c.status === 'paused' || c.status === 'failed');
+  const intake = open ? await store.readJson(STORE_PATHS.intake(open.id), artifactOf(ChangeIntake)).catch(() => null) : null;
+  const waiting = !!open && !!intake && !(await intakeApproved(dir, open.id));
+  return {
+    done4: Object.values(project.steps).every((s) => s === 'done'),
+    changes,
+    changeIntake: waiting ? { id: open!.id, intake: intake!.data } : null,
   };
 }
 

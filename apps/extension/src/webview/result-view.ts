@@ -5,6 +5,7 @@ import { box } from './frame.js';
 import { px } from './pixel-icons.js';
 import { folderMark } from './projects-view.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
+import { renderChangeBox } from './change-view.js';
 import { esc } from './team-view.js';
 
 /** Giống ARCH_LABEL và QUALITY_LABEL trong @aipco/contracts (test kiểm). */
@@ -193,7 +194,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '',
   ].filter(Boolean).join('');
   const buildBlock = built || parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : renderBuild(v);
-  return `${switcher(v, others)}${act}<div class="grid-side"><div class="stackv">${metrics}${gates}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
+  return `${switcher(v, others)}${act}<div class="grid-side"><div class="stackv">${renderChangeBox(v, !!v.busy)}${metrics}${gates}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */

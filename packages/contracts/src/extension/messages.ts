@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ChangeIntake, ChangeRequest } from './change.js';
 import { DashboardView, StoryView } from './dashboard.js';
 import { SidebarState } from './sidebar.js';
 import { KnowledgeSystem } from './knowledge.js';
@@ -70,6 +71,10 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('design.approve') }),
   /** M3: chọn mẫu kiến trúc khác mẫu code chấm cao nhất; Agent Kiến trúc và Thiết kế làm lại theo mẫu đó. */
   z.object({ type: z.literal('design.choosePattern'), pattern: z.string().regex(/^[a-z][a-z-]{1,40}$/) }),
+  /** Yêu cầu bổ sung sau khi xong 4 bước (S2-75): gửi, duyệt phần AIPSO hiểu (M2), hủy. */
+  z.object({ type: z.literal('change.submit'), text: z.string().trim().min(1).max(4000) }),
+  z.object({ type: z.literal('change.approve'), id: z.string().regex(/^CR-\d{2,}$/) }),
+  z.object({ type: z.literal('change.cancel'), id: z.string().regex(/^CR-\d{2,}$/) }),
   /** M8: chọn dự án xem trên Dashboard (null = tất cả). */
   z.object({ type: z.literal('dashboard.select'), id: z.string().nullable() }),
   /** M5: bật/tắt công tắc Cấu hình GitHub. */
@@ -234,5 +239,11 @@ export const ProjectView = z.object({
   businessTerms: z.array(z.string()).optional(),
   /** Đội Agent đang chạy (extension điền): here = chạy chính dự án này; name = tên dự án đang chạy. Không chạy thì null. */
   busy: z.object({ here: z.boolean(), name: z.string() }).nullable().optional(),
+  /** Đã xong cả 4 bước (khung qua G3, build xong phần tích hợp): mở ô "Yêu cầu bổ sung" (S2-75). */
+  done4: z.boolean().optional(),
+  /** Các yêu cầu bổ sung của dự án, theo mã. */
+  changes: z.array(ChangeRequest).optional(),
+  /** Phần AIPSO hiểu của yêu cầu đang chờ duyệt ở M2 ("Có điểm duyệt"). */
+  changeIntake: z.object({ id: z.string(), intake: ChangeIntake }).nullable().optional(),
 });
 export type ProjectView = z.infer<typeof ProjectView>;

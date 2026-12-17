@@ -12,7 +12,7 @@ export interface BlueprintParts {
   tests: z.input<typeof TestPlan>;
   packVersion: string;
   /** Đội Agent extension: kiến trúc đã chọn, cấu hình từ NFR, vòng đời trạng thái. */
-  extra?: { architecture?: ArchitectureChoice; runtimeConfig?: z.input<typeof RuntimeConfig>; nfrTrace?: NfrTrace[]; lifecycles?: Lifecycle[]; roadmap?: RoadmapPlan[]; businessRules?: BusinessRule[] };
+  extra?: { architecture?: ArchitectureChoice; runtimeConfig?: z.input<typeof RuntimeConfig>; nfrTrace?: NfrTrace[]; lifecycles?: Lifecycle[]; roadmap?: RoadmapPlan[]; businessRules?: BusinessRule[]; layoutPin?: Blueprint['layoutPin'] };
   /** Giao diện đã duyệt ở M11: thay token của preset. */
   theme?: DesignTheme;
 }

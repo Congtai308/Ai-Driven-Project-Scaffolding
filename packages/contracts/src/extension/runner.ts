@@ -26,7 +26,9 @@ export const RunnerCommand = z.discriminatedUnion('type', [
     /** Giữ bấy nhiêu lần chạy mới nhất trong runs/ (dự án chạy thử trong globalStorage, theo aipso.backup.maxRuns). */
     keepRuns: z.number().int().min(1).optional(),
     /** Thư mục stack-packs đóng gói kèm .vsix (đội Agent thật cần để dựng khung). */
-    packsDir: z.string().min(1).optional() }),
+    packsDir: z.string().min(1).optional(),
+    /** Chạy yêu cầu bổ sung CR-xx thay luồng chính (chỉ làm phần chênh). */
+    cr: z.string().regex(/^CR-\d{2,}$/).optional() }),
   z.object({ type: z.literal('pause') }),
   /** Thử kết nối AI: 1 lời gọi ngắn bằng model của Agent Trích xuất. */
   z.object({ type: z.literal('probe'), ai: AiRunConfig }),

@@ -609,6 +609,7 @@ function teamView(): HTMLElement {
     if (b.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
     else if (b.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
+    else if (b.dataset.action?.startsWith('change.')) return;
     else vscode.postMessage({ type: b.dataset.action });
     // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
     if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'design.choosePattern') {
@@ -618,6 +619,18 @@ function teamView(): HTMLElement {
   });
   return box;
 }
+
+/** Yêu cầu bổ sung (S2-75) ở mọi màn: gửi nội dung ô nhập gần nhất, duyệt, hủy theo mã CR. Bấm một lần là tắt nút. */
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action^="change."]');
+  if (!b || b.disabled) return;
+  if (b.dataset.action === 'change.submit') {
+    const text = b.closest('section, .box, form, div')?.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]')?.value.trim() ?? '';
+    if (!text) return;
+    post({ type: 'change.submit', text });
+  } else post({ type: b.dataset.action, id: b.dataset.id });
+  b.disabled = true;
+});
 
 /** M3: phím Space (khi không gõ trong ô nhập) = Tạm dừng lúc đội Agent đang chạy (bản vẽ v4: dock ghi "Space tạm dừng"). */
 document.addEventListener('keydown', (e) => {

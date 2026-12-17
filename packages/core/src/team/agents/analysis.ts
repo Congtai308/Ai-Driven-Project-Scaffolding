@@ -16,6 +16,7 @@ import {
   type Answers,
   type FeatureList,
   type TopicFile,
+  type AppliedChange,
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
@@ -55,6 +56,21 @@ export interface TeamInput {
   knowledge?: KnowledgeSystem | null;
   /** Mức hỏi của Spec ở M1 (S2-26); không có = Cơ bản. */
   askLevel?: AskLevel;
+  /** Yêu cầu bổ sung đã áp (input/changes.json, S2-75); dự án chưa có CR thì không có hoặc rỗng. */
+  changes?: AppliedChange[];
+}
+
+/**
+ * Thêm danh sách CR vào userInput/dữ liệu chỉ khi có CR: dự án chưa có CR giữ nguyên mã băm của mọi việc (L-15), sau một
+ * CR thì luồng chính thấy đúng mã băm kế hoạch CR đã ghi và bỏ qua hết (S2-75).
+ */
+export function withChanges<T extends object>(base: T, changes?: readonly AppliedChange[]): T & { changes?: AppliedChange[] } {
+  return changes?.length ? { ...base, changes: [...changes] } : base;
+}
+
+/** Dữ liệu gửi AI: các yêu cầu bổ sung đã áp (ưu tiên hơn đề gốc), chỉ khi có. */
+export function changeData(input: Pick<TeamInput, 'changes'>): { yeuCauBoSung?: string[] } {
+  return input.changes?.length ? { yeuCauBoSung: input.changes.map((c) => c.text) } : {};
 }
 
 /** Phiên bản prompt các Agent phân tích (đổi prompt thì tăng). */
@@ -337,7 +353,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     id: 'spec',
     agent: 'spec',
     step: 'analyze',
-    userInput: topicInput(input),
+    userInput: withChanges(topicInput(input), input.changes),
     inputs: ['proposal', 'confirmed', ...(fromDocs(input) ? ['extracted'] : [])],
     output: { kind: 'spec', path: ARTIFACT_PATHS.spec, schema: SpecDoc },
     gate: bannedGate,
@@ -347,7 +363,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     pick: (i) => {
       const p = i.proposal as Proposal;
       const c = i.confirmed as Confirmed;
-      return { ...topicData(input, i), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap };
+      return { ...topicData(input, i), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap, ...changeData(input) };
     },
     system: `${COMMON}
 
@@ -480,7 +496,7 @@ const DomainPatch = z.object({
  * Ghép xong không hợp lệ thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: viết lại cả mô hình khoảng 88 nghìn
  * token vào, 44 nghìn ra cho một phiếu nêu một mã.
  */
-async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
+export async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
   const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
   const p = await askStructured(ctx, {
     promptVersion: DOMAIN_FIX_PROMPT,
