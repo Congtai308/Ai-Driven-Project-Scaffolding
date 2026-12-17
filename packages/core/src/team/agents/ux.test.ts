@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { PageCheck, UiBrief } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import type { AgentContext, CallRequest } from '../types';
+import { hasVietnamese } from '../ux/fonts';
 import { UX_PROMPTS } from '../ux/prompts';
 import { approveUiTask, drawKind, protoScript, screenOf, uxDirectionTask, uxPagesTask } from './ux';
 
@@ -245,6 +246,8 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     const dirs = await uxDirectionTask(t.opts).run(t.ctx);
     expect(dirs.directions.every((d) => d.kind === 'page')).toBe(true);
     expect(dirs.directions[0]!.tokens.colors.accent).toMatch(/^#[0-9a-f]{3,8}$/i);
+    // Font của mọi hướng có dấu tiếng Việt (S2-80).
+    for (const d of dirs.directions) expect(hasVietnamese(d.tokens.font), d.tokens.font).toBe(true);
     const first = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
     expect(first.system).toContain('<skill file="taste/references/imagery.md">');
     expect(first.system).not.toContain('<skill file="taste/references/app-screens.md">');

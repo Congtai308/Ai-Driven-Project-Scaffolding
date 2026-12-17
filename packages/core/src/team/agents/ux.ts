@@ -11,6 +11,7 @@ import { AiUnavailableError, AwaitUserError, type AgentContext, type TeamTask } 
 import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
 import { askHtml } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
+import { fontNote, viFont } from '../ux/fonts';
 import { productProfile, toneFor, type ProductProfile } from '../ux/profile';
 import { SHARED_CSS, UX_PROMPTS, uxSystem } from '../ux/prompts';
 import { withChanges, type TeamInput } from './analysis';
@@ -128,14 +129,26 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
       const d = JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as { seed: number; style: { name: string; tokens: Record<string, unknown> & { font?: { family?: string }; radius?: { card?: number }; gap?: number } } };
       const t = d.style.tokens;
       const colors = Object.fromEntries(Object.entries(t).filter(([, v]) => hex(v))) as Record<string, string>;
-      out.push({ id, sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: t.font?.family ?? 'system-ui', radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } });
+      const family = t.font?.family ?? 'Be Vietnam Pro';
+      const note = fontNote([family]);
+      out.push({ id, sheet: note ? `${note}\n\n${sheet}` : sheet, direction: { id, name: d.style.name, seed: d.seed, kind: 'app', tokens: { colors, font: viFont(family), radius: t.radius?.card ?? 8, gap: t.gap ?? 12 } } });
       continue;
     }
-    const sheet = await exec([...pageBase, '--direction', id, '--out', dir]);
-    const d = JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as { seed: number; direction: { name: string }; palette?: Record<string, unknown>; type?: { display?: { family?: string }; text?: { family?: string } } };
+    type PageDir = { seed: number; direction: { name: string }; palette?: Record<string, unknown>; type?: { display?: { family?: string }; text?: { family?: string } } };
+    const read = () => JSON.parse(readFileSync(join(dir, 'direction.json'), 'utf8')) as PageDir;
+    const families = (x: PageDir) => [x.type?.display?.family, x.type?.text?.family].filter((f): f is string => !!f);
+    let sheet = await exec([...pageBase, '--direction', id, '--out', dir]);
+    let d = read();
+    // Font thiếu dấu tiếng Việt (26/49 họ font của taste): chia lại font, vẫn thiếu thì ghi chú thay font cùng dáng.
+    for (let i = 0; i < 6 && fontNote(families(d)); i++) {
+      sheet = await exec(['--redraw', 'type', '--out', dir]);
+      d = read();
+    }
+    const note = fontNote(families(d));
+    if (note) sheet = `${note}\n\n${sheet}`;
     const pal = d.palette ?? {};
     const colors = Object.fromEntries(([['ground', pal.bg], ['surface', pal.surface], ['text', pal.ink], ['muted', pal.muted], ['accent', pal.accent], ['accentInk', pal.accentInk]] as const).filter(([, v]) => hex(v))) as Record<string, string>;
-    const font = d.type?.text?.family ?? d.type?.display?.family ?? 'system-ui';
+    const font = viFont(d.type?.text?.family ?? d.type?.display?.family ?? 'Be Vietnam Pro');
     let app: string | undefined;
     let radius = 8;
     if (appPages.length) {
