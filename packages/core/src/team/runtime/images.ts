@@ -1,0 +1,69 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Tải một ảnh; null khi lỗi (mất mạng, 404). */
+export type FetchImage = (url: string) => Promise<Buffer | null>;
+
+/** Chỉ ảnh của bộ ảnh taste (picsum.photos/id/<id>/<rộng>/<cao>, ảnh Unsplash): không tải link lạ có trong mockup. */
+const PICSUM = /https:\/\/picsum\.photos\/id\/(\d{1,5})\/(\d{2,4})\/(\d{2,4})/g;
+const MAX_IMAGES = 80;
+
+/** Tải ảnh qua fetch có sẵn của Node, tối đa 20 giây mỗi ảnh. */
+export const fetchImageDefault: FetchImage = async (url) => {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+    if (!r.ok || !/^image\//.test(r.headers.get('content-type') ?? '')) return null;
+    return Buffer.from(await r.arrayBuffer());
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Ảnh trong mockup đã duyệt tải về `frontend/public/images/` (S2-81, người dùng chốt: web chạy offline như thiết kế
+ * chuyên nghiệp). README ghi bảng đổi URL → đường dẫn `/images/...` cho trang và dữ liệu mẫu, kèm nguồn và giấy phép.
+ * Ảnh đã có thì không tải lại; ảnh lỗi thì bỏ qua (trang dùng link gốc), không chặn build.
+ */
+export async function fetchMockupImages(khung: string, fetchImage: FetchImage = fetchImageDefault): Promise<{ saved: string[]; failed: number }> {
+  const dir = join(khung, 'docs', 'mockups');
+  if (!existsSync(dir)) return { saved: [], failed: 0 };
+  const urls = new Map<string, string>();
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.html')).sort()) {
+    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(PICSUM)) urls.set(m[0], `p${m[1]}-${m[2]}x${m[3]}.jpg`);
+  }
+  if (!urls.size) return { saved: [], failed: 0 };
+  const out = join(khung, 'frontend', 'public', 'images');
+  mkdirSync(out, { recursive: true });
+  const rows: [string, string][] = [];
+  let failed = 0;
+  for (const [url, file] of [...urls].slice(0, MAX_IMAGES)) {
+    if (!existsSync(join(out, file))) {
+      const buf = await fetchImage(url);
+      if (!buf) {
+        failed++;
+        continue;
+      }
+      writeFileSync(join(out, file), buf);
+    }
+    rows.push([url, `/images/${file}`]);
+  }
+  rows.sort((a, b) => a[1].localeCompare(b[1]));
+  writeFileSync(
+    join(out, 'README.md'),
+    [
+      '# Ảnh của giao diện (DO AIPSO TẢI)',
+      '',
+      'Ảnh trong trang mẫu đã duyệt (`docs/mockups/`) tải sẵn về đây để web chạy không cần mạng. Trang và dữ liệu mẫu (seed)',
+      'dùng đường dẫn `/images/...` ở cột phải thay cho link gốc. Nguồn: Lorem Picsum (picsum.photos), ảnh từ Unsplash theo',
+      'giấy phép Unsplash (https://unsplash.com/license): dùng miễn phí, kể cả thương mại; thông tin tác giả ở',
+      '`https://picsum.photos/id/<số>/info`.',
+      '',
+      '| Link gốc trong mockup | Đường dẫn trong web |',
+      '|---|---|',
+      ...rows.map(([u, p]) => `| ${u} | ${p} |`),
+      ...(failed ? ['', `Chưa tải được ${failed} ảnh (mạng): trang dùng link gốc cho các ảnh đó.`] : []),
+      '',
+    ].join('\n'),
+  );
+  return { saved: rows.map(([, p]) => p), failed };
+}

@@ -14,7 +14,7 @@ describe('formFromDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.topic.name).toBe('Quán Cà Phê Online');
-    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, agents: { accept: true, critic: true, ux: true }, askLevel: 'basic' });
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, compareUi: true, agents: { accept: true, critic: true, ux: true }, askLevel: 'basic' });
     expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
   });

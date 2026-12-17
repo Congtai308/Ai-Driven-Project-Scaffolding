@@ -189,7 +189,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const store = new AipsoStore(dir);
         const cur = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
         if (!cur) return void vscode.window.showWarningMessage('AIPSO: dự án chưa có cấu hình chạy (.aipso/input/run-options.json).');
-        await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold });
+        await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold, ...(o.compareUi === undefined ? {} : { compareUi: o.compareUi }) });
         void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
         await postView();
       }),

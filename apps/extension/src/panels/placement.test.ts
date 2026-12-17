@@ -76,7 +76,7 @@ function deps(trusted = true) {
     dashboard: (id) => { calls.push(`dash:${id ?? 'all'}`); },
     ghOption: (k, v) => { calls.push(`ghopt:${k}:${v}`); },
     openFile: (f) => { calls.push(`file:${f}`); },
-    saveOptions: (o) => { calls.push(`opts:${o.runMode}:${o.workers}:${o.buildAfterScaffold}`); },
+    saveOptions: (o) => { calls.push(`opts:${o.runMode}:${o.workers}:${o.buildAfterScaffold}${o.compareUi === undefined ? '' : `:${o.compareUi}`}`); },
     sidebarCommand: (c) => { calls.push(`side:${c}`); },
     ghConfig: (c) => { calls.push(`ghcfg:${c.repoName ?? '-'}:${c.topics.join(',')}:${c.branch ?? '-'}`); },
     settings: (p) => { calls.push(`set:${p.key}:${'value' in p ? String(p.value) : ''}`); },
@@ -276,9 +276,10 @@ describe('tab dự án, công tắc GitHub, khung bên', () => {
     const ok = deps(true);
     await routeMessage({ type: 'gh.option', key: 'autoPush', value: true }, ok.d);
     await routeMessage({ type: 'project.options', runMode: 'review', workers: 4, buildAfterScaffold: true }, ok.d);
+    await routeMessage({ type: 'project.options', runMode: 'review', workers: 4, buildAfterScaffold: true, compareUi: false }, ok.d);
     await routeMessage({ type: 'file.open', path: 'docs/TASKS.md' }, ok.d);
     await routeMessage({ type: 'sidebar.command', cmd: 'settings' }, ok.d);
-    expect(ok.calls).toEqual(['ghopt:autoPush:true', 'opts:review:4:true', 'file:docs/TASKS.md', 'side:settings']);
+    expect(ok.calls).toEqual(['ghopt:autoPush:true', 'opts:review:4:true', 'opts:review:4:true:false', 'file:docs/TASKS.md', 'side:settings']);
     const no = deps(false);
     await routeMessage({ type: 'gh.option', key: 'autoPush', value: true }, no.d);
     await routeMessage({ type: 'project.options', runMode: 'auto', workers: 2, buildAfterScaffold: false }, no.d);

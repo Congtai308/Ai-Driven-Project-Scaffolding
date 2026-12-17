@@ -14,7 +14,7 @@ export async function loadBuildRequest(store: AipsoStore, now: () => Date): Prom
   const run = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
   if (!run?.buildAfterScaffold) return null;
   const sc = await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport)).catch(() => null);
-  const req: BuildRequest = { mode: defaultBuildMode(sc?.data.counts.modules ?? 0), workers: run.workers, requestedAt: now().toISOString(), rescaffoldOk: false };
+  const req: BuildRequest = { mode: defaultBuildMode(sc?.data.counts.modules ?? 0), workers: run.workers, requestedAt: now().toISOString(), rescaffoldOk: false, compareUi: run.compareUi !== false };
   await store.writeJson(STORE_PATHS.buildRequest, req);
   return req;
 }

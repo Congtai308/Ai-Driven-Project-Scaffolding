@@ -18,6 +18,8 @@ export interface NewProjectDraft {
   budgetMinutes: string;
   workers: string;
   buildAfterScaffold: boolean;
+  /** So web với mockup sau build (S2-81), mặc định bật. */
+  compareUi: boolean;
   /** Skill muốn thêm cho khung (mỗi dòng một ý), AIPSO tìm trên skills.sh. */
   skillWishes: string;
   /** Agent tick thêm (mặc định bật cả ba). */
@@ -83,7 +85,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
     name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, runMode: 'auto', askLevel: 'basic',
-    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, skillWishes: '', agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
+    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
   };
 }
 
@@ -219,6 +221,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <div class="sum-skills" data-sum-skills><span class="l">Skill thêm</span><span class="v">${skills.length ? skills.map(esc).join(' · ') : 'Chưa chọn'}</span></div>
 <span class="l">Máy</span>${machine}
 <span class="l">Sau khi dựng khung</span><label class="tg-line">${toggle('buildAfterScaffold', 'Xong khung thì build luôn đủ chức năng', d.buildAfterScaffold)}<span>Build luôn đủ chức năng</span></label>
+<label class="tg-line">${toggle('compareUi', 'So web với mockup sau build', d.compareUi)}<span>So web với mockup sau build</span></label>
 <button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng <kbd>Ctrl ⏎</kbd></button>
 <p class="note4">${d.buildAfterScaffold ? 'Xong khung thì build tiếp đủ chức năng.' : 'Dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.'}</p></aside>`;
 

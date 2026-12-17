@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, buildPartPath, STORE_PATHS, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
+import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, BuildVisual, buildPartPath, STORE_PATHS, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
 import type { BuildPart, buildPlan } from '../../assemble/modules';
+import { z } from 'zod';
 import { sha256 } from '../../util';
+import { askStructured } from '../llm-task';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
 import { fileProgress, runBuildSession } from '../runtime/build-session';
 import type { CodeAgent } from '../runtime/code-agent';
@@ -13,6 +15,8 @@ import type { Shell } from '../runtime/shell';
 import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/worktree';
 import { EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 import { installChanged } from '../runtime/g3-checks';
+import { fetchMockupImages, type FetchImage } from '../runtime/images';
+import { compareWithMockups, type CompareFn, type ShootFn } from '../runtime/visual';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -28,6 +32,10 @@ export interface BuildRuntime {
   sys?: { freeDiskGb(dir: string): Promise<number>; freeRamGb(): Promise<number> };
   /** Chuẩn bị worktree (mặc định: prisma generate trong backend của worktree). */
   prepare?(wt: string): Promise<void>;
+  /** Tải ảnh mockup về khung (test thay bằng hàm giả; mặc định fetch của Node). */
+  fetchImage?: FetchImage;
+  /** Chụp web để so với mockup (S2-81); không có (máy không có Edge/Chrome) thì bỏ bước so. */
+  visual?: { shoot: ShootFn };
 }
 
 export interface BuildOptions {
@@ -97,6 +105,45 @@ function titleOf(md: string, id: string): string {
 }
 
 const kindOf = (p: BuildPart) => (p.key.startsWith('mod:') ? `build:${p.moduleId}` : `build:${p.key}`);
+
+/** Prompt so web với mockup (S2-81). */
+export const BUILD_VISUAL_PROMPT = 'build-visual.v1';
+const VISUAL_SYSTEM = `Bạn là art director của AIPSO, so trang web đã build với mockup người dùng đã duyệt.
+Ảnh theo thứ tự: mockup 1440 px, web 1440 px, mockup 390 px, web 390 px.
+Chấm mức giống 0–10 về bố cục, thứ tự khối, màu, chữ (font, cỡ, đậm), khoảng cách, bo góc, ảnh và khung ảnh, thành phần (thẻ, nút, thanh, badge). 7 là đạt: người dùng nhìn ra đúng giao diện đã duyệt.
+Không trừ điểm vì nội dung chữ, số liệu, ảnh khác do dữ liệu thật. Nêu tối đa 6 chỗ lệch nặng nhất, mỗi chỗ một câu: chỗ nào, mockup thế nào, web đang thế nào, sửa thành gì.`;
+const VisualVerdict = z.object({ score: z.number().min(0).max(10), issues: z.array(z.string().min(1)).max(6).default([]) });
+
+/** Việc build-visual: chụp web, so với mockup, lệch nặng thì Build sửa giao diện một vòng (phiên có G4, commit). */
+function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['runPart']): TeamTask<BuildVisual> {
+  const { rt } = o;
+  return {
+    id: 'build-visual',
+    agent: 'build',
+    step: 'build',
+    inputs: [kindOf(integration)],
+    output: { kind: 'buildVisual', path: ARTIFACT_PATHS.buildVisual, schema: BuildVisual },
+    run: async (ctx) => {
+      const ask: CompareFn = (t, images) =>
+        askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
+      const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
+      ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
+      if (!report.needsFix.length) return { pages: report.pages, fixed: [], ...(report.skipped ? { skipped: report.skipped } : {}) };
+      const prompt = [
+        'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
+        'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
+        ...report.needsFix.flatMap((f) => [
+          '',
+          `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
+          ...f.issues.map((i) => `- ${i}`),
+        ]),
+      ].join('\n');
+      const ids = integration.taskIds;
+      await runPart(integration, prompt, ids[ids.length - 1])(ctx);
+      return { pages: report.pages, fixed: report.needsFix.map((f) => f.route) };
+    },
+  };
+}
 const partDir = (p: BuildPart) => (p.key.startsWith('mod:') ? p.moduleId! : `_${p.key}`);
 const scopeOf = (p: BuildPart) => (p.key === 'foundation' ? 'nen-tang' : p.key === 'integration' ? 'tich-hop' : p.moduleId!);
 
@@ -187,6 +234,9 @@ export function buildKit(o: BuildOptions): BuildKit {
         const r = await installChanged(khung, rt.shell, { logDir: join(rt.aipsoDir, 'tmp', 'install') });
         if (!r.ok) throw new EnvBlockedError(`Chưa cài được font giao diện đã duyệt (cần mạng tới npm): ${r.tail.slice(-300) || 'npm install lỗi'}. Kiểm tra mạng rồi bấm Chạy tiếp.`);
       }
+      // Ảnh của trang mẫu tải về frontend/public/images (S2-81: web chạy offline); lỗi mạng thì bỏ qua ảnh đó.
+      const images = await fetchMockupImages(khung, rt.fetchImage);
+      if (images.saved.length || images.failed) ctx.progress(`Ảnh giao diện: tải ${images.saved.length} ảnh về frontend/public/images${images.failed ? `, chưa tải được ${images.failed} ảnh` : ''}.`);
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },
@@ -266,5 +316,7 @@ export function buildKit(o: BuildOptions): BuildKit {
   );
   const integrationInputs = withCr(!mods.length ? ['build:foundation'] : parallel ? mods.map(kindOf) : [kindOf(mods.at(-1)!)]);
   const tasks = [preflight, partTask(plan.foundation, ['buildPreflight', 'g3']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
+  // So web với mockup (S2-81, tùy chọn ở M1): sau tích hợp; lệch nặng thì một phiên sửa giao diện rồi G4 như mọi phần.
+  if (request.compareUi && rt.visual) tasks.push(visualTask(o, plan.integration, runPart) as TeamTask);
   return { tasks, parts: new Map([plan.foundation, ...plan.modules, plan.integration].map((p) => [taskIdOf(p), p])), runPart };
 }

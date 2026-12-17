@@ -25,7 +25,7 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, cdpShooter, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, findBrowser, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
 import { intakeApproved } from '../projects/changes.js';
 import { applyChangeInput, changeSummary, finishChange, intakePages, isApplied, loadPrev, snapshotPrev } from './change-run.js';
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
@@ -86,8 +86,11 @@ export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConf
 }
 
 /** Phần chạy thật của Build Agent (UC-19): Claude Code có công cụ trong khung, model theo cài đặt Agent build. */
-export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: string, ai: AiRunConfig): BuildRuntime {
+export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: string, ai: AiRunConfig, ui: { skillsDir?: string; browser?: string | null } = {}): BuildRuntime {
+  // So web với mockup (S2-81): chụp bằng Edge/Chrome có sẵn qua cdp.mjs của taste; không có trình duyệt thì bỏ bước so.
+  const browser = ui.browser === undefined ? findBrowser() : ui.browser;
   return {
+    ...(ui.skillsDir && browser ? { visual: { shoot: cdpShooter(ui.skillsDir, browser) } } : {}),
     shell: nodeShell(),
     codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
     projectDir,
@@ -205,7 +208,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             const ch = changedRequirements(prev.spec, spec);
             const touched = [...ch.added, ...ch.modified, ...ch.removed];
             affected = affectedParts(prev.blueprint, newBp, { requirements: touched, uiPages: intake.uiTargets.map((t) => t.page) });
-            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai), runMode: next.input.runMode, changes: next.input.changes });
+            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai, { skillsDir: cmd.skillsDir }), runMode: next.input.runMode, changes: next.input.changes });
             const report = (await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport))).data;
             const conflicts = report.validator.issues.filter((x) => x.startsWith('Xung đột ghép: ')).map((x) => x.slice('Xung đột ghép: '.length));
             const layout = moduleLayout(newBp);
@@ -236,7 +239,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
           // Tìm skill trên skills.sh theo ý người dùng ở M1, lấy về thư mục tạm của dự án (S2-24).
           skills: cliSkillSource(join(store.root, 'tmp', 'skills')),
           // Build Agent (UC-19): chỉ khi người dùng yêu cầu và khung đã có blueprint.json.
-          ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai) } } : {}),
+          ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai, { skillsDir: cmd.skillsDir }) } } : {}),
           // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
           ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
       };

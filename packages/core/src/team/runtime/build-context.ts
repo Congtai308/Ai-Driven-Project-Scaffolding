@@ -134,6 +134,7 @@ export function buildBrief(i: BriefInput): string {
       '- Đoạn mô tả bố cục bằng chữ trong FRONTEND.md khác mẫu thì theo MẪU.',
       '- Route, `data-testid`, thông báo nguyên văn, hành vi, dữ liệu thật: theo FRONTEND.md và API (test nghiệm thu dùng). Mẫu có mục không có trong đặc tả thì bỏ mục đó.',
       '- Dữ liệu trong mẫu chỉ là ví dụ. Token màu, chữ, bo góc ở `docs/DESIGN.md` (đã theo giao diện này).',
+      '- Ảnh trong mẫu có bản tải sẵn ở `frontend/public/images/` (bảng đổi link trong `README.md` ở đó): trang và dữ liệu mẫu (seed) dùng đường dẫn `/images/...`, không để link ngoài.',
       '- `docs/mockups/bo-nhan-dien.html` là Bộ nhận diện (nếu có): biến CSS, nút, ô nhập, thẻ, bảng, badge, thanh trên, chân trang trong `docs/mockups/shared.css` dùng chung mọi trang; logo ở `docs/mockups/logo.svg`. Dựng các thành phần dùng chung của frontend theo bộ này trước rồi mới ráp trang.',
     );
     out.push(...pages.map((m) => `- \`${m.path}\`${m.route ? ` → trang \`${m.route}\`` : ''}: ${m.name}${m.requirements.length ? ` (${m.requirements.join(', ')})` : ''}`));
