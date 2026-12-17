@@ -754,6 +754,13 @@ function m11View(): HTMLElement {
     e.preventDefault();
     const text = (new FormData(e.target as HTMLFormElement).get('ui-request') ?? '').toString().trim();
     if (text.length < 3) return;
+    const f0 = e.target as HTMLFormElement;
+    if (f0.dataset.form === 'change.submit') {
+      post({ type: 'change.submit', text: `Trang "${f0.dataset.page ?? ''}": ${text}` });
+      f0.reset();
+      f0.after(el('p', { class: 'note', role: 'status' }, `Đã gửi yêu cầu bổ sung "${text.slice(0, 80)}". Đội Agent chỉ sửa khối liên quan rồi build lại phần đó.`));
+      return;
+    }
     post({ type: 'ui.request', text });
     // Báo ngay là đã nhận (Agent UX/UI sửa từ bản gốc + mọi yêu cầu; xong thì màn tự cập nhật).
     const form = e.target as HTMLFormElement;
