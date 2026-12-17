@@ -23,4 +23,5 @@ export * from './runtime/zones';
 export * from './runtime/g4';
 export * from './runtime/build-session';
 export * from './runtime/worktree';
-export { buildPlan, moduleLayout, type BuildPart } from '../assemble/modules';
+export { buildPlan, moduleLayout, pinOf, type BuildPart } from '../assemble/modules';
+export * from './change';

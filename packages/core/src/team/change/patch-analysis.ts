@@ -55,6 +55,8 @@ function mergeSpec(prev: SpecDoc, patch: SpecPatch, intake: ChangeIntake): { doc
  */
 export function patchSpecRun(prev: SpecDoc, intake: ChangeIntake, cr: ChangeRequest): (ctx: AgentContext) => Promise<SpecDoc> {
   return async (ctx) => {
+    // Chỉ sửa giao diện: đặc tả không đổi, không gọi AI.
+    if (!intake.features.length && !intake.removeRequirements.length && !ctx.feedback.length) return prev;
     const touched = new Set(intake.features.map((f) => f.id));
     const data = {
       yeuCau: cr.text,

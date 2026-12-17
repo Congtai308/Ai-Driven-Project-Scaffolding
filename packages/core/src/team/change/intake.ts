@@ -1,4 +1,4 @@
-import { ChangeIntake, STORE_PATHS, type ChangeRequest, type Confirmed, type SpecDoc } from '@aipco/contracts';
+import { ChangeIntake, STORE_PATHS, type Answers, type ChangeRequest, type Confirmed, type Feature, type FeatureList, type SpecDoc } from '@aipco/contracts';
 import { z } from 'zod';
 import { COMMON } from '../agents/analysis';
 import { askStructured } from '../llm-task';
@@ -102,4 +102,20 @@ export function intakeApprovalTask(o: { cr: ChangeRequest; runMode: 'auto' | 're
       throw new AwaitUserError('M2', `AIPSO đã hiểu yêu cầu bổ sung ${o.cr.id}. Xem phần thay đổi ở màn "Chức năng & hỏi lại" rồi bấm Duyệt để chạy tiếp.`);
     },
   };
+}
+
+/**
+ * Áp phần hiểu yêu cầu vào đầu vào của luồng chính: chức năng sửa thay đúng mã, chức năng mới nối cuối; câu trả lời M2
+ * gắn với đề xuất hiện tại (dự án "Agent tự quyết" chưa có thì tạo, câu nào chưa trả lời vẫn để Agent quyết) để bước
+ * chốt dùng bộ chức năng mới. Không đổi câu trả lời người dùng đã chọn.
+ */
+export function applyIntake(o: { features: Feature[]; intake: ChangeIntake; answers: Answers | null; proposalHash: string; now: Date }): { features: FeatureList; answers: Answers } {
+  const byId = new Map(o.intake.features.map((f) => [f.id, f]));
+  const kept = o.features.map((f) => byId.get(f.id) ?? f);
+  const known = new Set(o.features.map((f) => f.id));
+  const features = { features: [...kept, ...o.intake.features.filter((f) => !known.has(f.id))] };
+  const answers: Answers = o.answers && o.answers.proposalHash === o.proposalHash
+    ? o.answers
+    : { answers: o.answers?.answers ?? {}, stackLocked: true, proposalHash: o.proposalHash, confirmedAt: o.now.toISOString(), ...(o.answers?.skills ? { skills: o.answers.skills } : {}) };
+  return { features, answers };
 }

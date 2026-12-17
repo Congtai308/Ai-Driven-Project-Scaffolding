@@ -1,7 +1,7 @@
 import type { ChangeIntake, ChangeRequest, Confirmed, SpecDoc } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { AwaitUserError, type AgentContext, type CallRequest } from '../types';
-import { CHANGE_PROMPTS, intakeApprovalTask, intakeTask, resolveQuestions, type IntakePage } from './intake';
+import { applyIntake, CHANGE_PROMPTS, intakeApprovalTask, intakeTask, resolveQuestions, type IntakePage } from './intake';
 
 const cr: ChangeRequest = { id: 'CR-01', text: 'Thêm bình luận có duyệt cho bài viết; nút Đọc tiếp to hơn', createdAt: '2026-12-17T00:00:00.000Z', status: 'running' };
 const f = (id: string, name: string, module: string) => ({ id, name, description: name, module, priority: 'Must' as const });
@@ -77,5 +77,18 @@ describe('Duyệt phần hiểu yêu cầu (cr-intake-approve)', () => {
   it('đã duyệt hoặc "Agent tự quyết": đi tiếp', async () => {
     await expect(run({ cr, runMode: 'review', approved: true })).resolves.toMatchObject({ by: 'user' });
     await expect(run({ cr, runMode: 'auto', approved: false })).resolves.toMatchObject({ by: 'auto' });
+  });
+});
+
+describe('applyIntake', () => {
+  const now = new Date('2026-12-17T01:00:00.000Z');
+  it('chức năng sửa thay đúng mã, mới nối cuối; chưa có câu trả lời thì tạo gắn với đề xuất', () => {
+    const r = applyIntake({ features: confirmed.features, intake: { ...good, features: [{ ...f('F02', 'Quản lý bài (sửa)', 'posts') }, good.features[0]!] }, answers: null, proposalHash: 'h', now });
+    expect(r.features.features.map((x) => [x.id, x.name])).toEqual([['F01', 'Xem bài viết'], ['F02', 'Quản lý bài (sửa)'], ['F03', 'Bình luận bài viết']]);
+    expect(r.answers).toEqual({ answers: {}, stackLocked: true, proposalHash: 'h', confirmedAt: now.toISOString() });
+  });
+  it('câu trả lời đã có và khớp đề xuất: giữ nguyên', () => {
+    const answers = { answers: { Q1: 'Có' }, stackLocked: true, proposalHash: 'h', confirmedAt: '2026-12-01T00:00:00.000Z' };
+    expect(applyIntake({ features: confirmed.features, intake: good, answers, proposalHash: 'h', now }).answers).toBe(answers);
   });
 });
