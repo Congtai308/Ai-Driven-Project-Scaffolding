@@ -367,6 +367,11 @@ export const Blueprint = z.object({
   roadmap: z.array(RoadmapPlan).default([]),
   /** Đội Agent extension: quy tắc nghiệp vụ BR-xx (vắng ở gói CLI, giữ golden không đổi). */
   businessRules: z.array(BusinessRule).optional(),
+  /**
+   * Yêu cầu bổ sung (S2-75): ghim thứ tự module và chủ trang của bản trước để mã task (T04…) và vùng sở hữu của module
+   * cũ không đổi khi thêm module mới. Vắng ở dự án chưa có CR (golden không đổi).
+   */
+  layoutPin: z.object({ order: z.array(z.string()), pageOwner: z.record(z.string(), z.string().nullable()) }).optional(),
 });
 
 export type Blueprint = z.infer<typeof Blueprint>;

@@ -49,7 +49,12 @@ export function moduleLayout(bp: Blueprint): ModuleLayout {
   const publicModules = bp.modules.filter((m) => !m.internal && bp.endpoints.some((e) => e.module === m.id));
   const all = topoModules(publicModules, bp.modules);
   const auth = all.find((m) => m.id === authId) ?? null;
-  const ordered = all.filter((m) => m !== auth);
+  const pin = bp.layoutPin;
+  const rest = all.filter((m) => m !== auth);
+  // Có ghim (yêu cầu bổ sung): module cũ giữ đúng thứ tự (mã task) của bản trước, module mới xếp sau theo phụ thuộc.
+  const ordered = pin
+    ? [...pin.order.map((id) => rest.find((m) => m.id === id)).filter((m): m is Module => !!m), ...rest.filter((m) => !pin.order.includes(m.id))]
+    : rest;
   // Module nội bộ gắn vào module công khai đầu tiên dùng nó (hoặc chung entity); thứ tự: đăng nhập trước.
   const hosts = auth ? [auth, ...ordered] : ordered;
   const attach = new Map<string, Module[]>();
@@ -72,9 +77,17 @@ export function moduleLayout(bp: Blueprint): ModuleLayout {
       if (owner && rank.has(owner)) count.set(owner, (count.get(owner) ?? 0) + 1);
     }
     const best = [...count].sort((x, y) => y[1] - x[1] || rank.get(x[0])! - rank.get(y[0])!)[0]?.[0] ?? null;
-    pageOwner.set(p.route, best === auth?.id ? null : best);
+    // Trang cũ giữ chủ cũ khi chủ đó còn (trang thêm API của module mới không làm đổi vùng sở hữu, S2-75).
+    const kept = pin && p.route in pin.pageOwner ? pin.pageOwner[p.route]! : undefined;
+    pageOwner.set(p.route, kept !== undefined && (kept === null || rank.has(kept)) ? kept : best === auth?.id ? null : best);
   }
   return { auth, ordered, attach, pageOwner };
+}
+
+/** Bố cục hiện tại của bản thiết kế, để ghim vào bản sau (yêu cầu bổ sung). */
+export function pinOf(bp: Blueprint): NonNullable<Blueprint['layoutPin']> {
+  const layout = moduleLayout(bp);
+  return { order: layout.ordered.map((m) => m.id), pageOwner: Object.fromEntries(layout.pageOwner) };
 }
 
 const beZone = (ids: string[]) => ids.map((id) => `backend/src/modules/${id}/**`);
