@@ -436,3 +436,23 @@ cache ấm): `npm ci` 44, 49, 62 giây; có thêm cờ 58, 43, 61 giây, tức c
 
 **Cùng kiểu, cần để ý.** Việc mới ném `AwaitUserError` ở phân tích, thiết kế mà có tác dụng phụ ngoài `.aipso/` (ghi thư mục
 khung) phải đặt `step` là `scaffold` hoặc `build`, nếu không sẽ chạy song song với việc khác trong lúc chờ duyệt.
+
+## L-23 · Tự dùng giao diện đề xuất vẫn vẽ cả 3 hướng; file upload kéo thêm vòng sửa build (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức: Agent UX/UI 12 lượt hướng giao diện, 14 phút. Module `articles` 2 vòng sửa; Agent tổng hoàn
+tác 3 file `backend/uploads/*.jpg` (ngoài vùng sở hữu), chính commit của module phải thêm `backend/uploads/` vào `.gitignore`.
+
+**Nguyên nhân gốc.** `uxDirectionTask` luôn vẽ trang đại diện ở mọi hướng, kể cả khi bật "Tự dùng giao diện đề xuất" (không
+ai xem các hướng kia). `.gitignore` của khung không chặn thư mục upload, nên ảnh do test hay server ghi ra thành file chưa
+theo dõi ngoài vùng sở hữu: kiểm vùng hoàn tác và mở thêm một vòng sửa.
+
+**Cách sửa.** `ux.ts`: bật tự dùng đề xuất thì chỉ vẽ hướng đề xuất (vẫn liệt kê đủ hướng; đổi hướng ở M11 thì `ux-pages`
+vẽ đủ trang của hướng mới); `autoUi` là `userInput` của việc, dự án cũ giữ kết quả nhờ luật legacy. `render/project.ts`: thêm
+`backend/uploads/` vào `.gitignore` của khung (chỉ khung dựng mới; dựng khung không gắn phiên bản mẫu nên dự án cũ không bị
+dựng lại).
+
+**Test.** `ux.test.ts`, `generate.test.ts`.
+
+**Cùng kiểu, cần để ý.** 6,72 trên 6,89 triệu token vào của `articles` là đọc cache (phần mới khoảng 170 nghìn), nên số token
+build lớn chủ yếu do `--resume` đọc lại phiên. Vòng sửa còn lại của `articles` không rõ nguyên nhân vì log G4 các vòng trước
+bị ghi đè bởi lần đạt cuối; nên giữ log từng vòng (`g4/round-<n>/`) để lần sau phân tích được.

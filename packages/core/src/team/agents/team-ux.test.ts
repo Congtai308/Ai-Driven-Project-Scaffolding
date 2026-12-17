@@ -92,6 +92,8 @@ describe('đội Agent có Agent UX/UI (FR-68, FR-69)', () => {
     expect(a.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
     const dirs = JSON.parse(store.files.get('design/ui/directions.json')!).data;
     expect(a.calls.filter((c) => c === UX_PROMPTS.direction)).toHaveLength(1);
-    expect(a.calls.filter((c) => c === UX_PROMPTS.page).length).toBe(dirs.directions.length + JSON.parse(store.files.get('design/ui/brief.json')!).data.pages.length - 1);
+    // Tự dùng đề xuất: chỉ vẽ trang đại diện của hướng đề xuất (L-23), rồi các trang còn lại của hướng đó.
+    expect(dirs.pages.map((p: { direction: string }) => p.direction)).toEqual([dirs.recommended]);
+    expect(a.calls.filter((c) => c === UX_PROMPTS.page).length).toBe(JSON.parse(store.files.get('design/ui/brief.json')!).data.pages.length);
   }, 300_000);
 });

@@ -1,6 +1,6 @@
 # Quality gates
 
-> Trạng thái: **phản ánh code** (2026-12-17, nhánh `perf/S2-73-cho-duyet-van-chay`, chờ duyệt vẫn chạy việc độc lập + G3 bỏ qua cài lại). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
+> Trạng thái: **phản ánh code** (2026-12-17, nhánh `perf/S2-73-cho-duyet-van-chay`, chờ duyệt vẫn chạy việc độc lập + G3 bỏ qua cài lại + UX chỉ vẽ hướng đề xuất khi tự dùng). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
 
 | # | Gate | Lệnh | Local (2026-12-17) | CI |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@
 | 2 | Format | — | Chưa có công cụ (chỉ `.editorconfig`) | — |
 | 3 | Lint + ranh giới package | `npm run lint` | PASS – thoát 0 | Có |
 | 4 | Typecheck | `npm run typecheck` | PASS – thoát 0 | Có |
-| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 112 file, 961/961 test; độ phủ 91,33% câu lệnh / 80,25% nhánh / 90,35% hàm / 94,47% dòng | Có |
+| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 112 file, 963/963 test; độ phủ 91,33% câu lệnh / 80,26% nhánh | Có |
 | 6 | Gói mẫu + validator | `npm run golden` | PASS – 313 file, Validator 0 lỗi, 0 cảnh báo | Có |
 | 7 | Build package | `npm run build:packages` | PASS – thoát 0 | Có |
 | 7b | Đóng gói extension | `npm run package:ext` | PASS – `dist/aipso.vsix` 234 file, 3,2 MB | Có |
