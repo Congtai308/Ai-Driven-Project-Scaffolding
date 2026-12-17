@@ -298,6 +298,9 @@ meter { width: 100%; min-width: 120px; height: 10px; }
 .m11-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .m11-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; margin-top: 16px; align-items: start; }
 .m11 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+/* S2-82: nhiều trang thì nhóm tab theo khu, mỗi nhóm một hàng có nhãn */
+.m11 .tabs .tab-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; flex-basis: 100%; }
+.m11 .tabs .tg-l { font-size: 12px; color: var(--vscode-descriptionForeground); min-width: 96px; }
 .m11 .tab { border-radius: 999px; padding: 4px 14px; }
 .m11 .tab.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 .m11-shots { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; align-items: start; }

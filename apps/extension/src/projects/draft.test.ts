@@ -26,6 +26,13 @@ describe('formFromDraft', () => {
     expect(none.ok && 'skillWishes' in none.form.topic).toBe(false);
   });
 
+  it('vẽ đủ trang (mặc định) không ghi vào topic; tắt thì uiPages "main" (S2-82)', () => {
+    const all = formFromDraft(draft(), 'D:/p', []);
+    expect(all.ok && 'uiPages' in all.form.topic).toBe(false);
+    const main = formFromDraft(draft({ uiPagesAll: false }), 'D:/p', []);
+    expect(main.ok && main.form.topic.uiPages).toBe('main');
+  });
+
   it('mức hỏi: advanced giữ nguyên, giá trị khác hoặc thiếu là basic', () => {
     const adv = formFromDraft(draft({ askLevel: 'advanced' }), 'D:/p', []);
     expect(adv.ok && adv.form.run.askLevel).toBe('advanced');

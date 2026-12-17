@@ -90,7 +90,13 @@ export function renderM11(v: ProjectView | null, tab: string | null, preview: st
     : v.uiApproved ? '<span class="chip ok">Đã duyệt</span>' : ui.chosen ? '<span class="chip warn">Chờ bạn duyệt</span>' : '<span class="chip warn">Chờ bạn chọn hướng</span>';
   const chosenName = ui.directions.find((d) => d.id === chosen)?.name ?? chosen;
   const redrawNote = redrawing ? `<p class="note" role="status">Agent UX/UI vẽ các trang theo hướng ${esc(chosenName ?? '')}. Xong thì màn này tự cập nhật để bạn duyệt; trong lúc chờ vẫn xem thử được các hướng.</p>` : '';
-  const tabs = pages.map((p) => `<button type="button" class="tab${p === cur ? ' on' : ''}" data-tab="${esc(p.id)}" aria-pressed="${p === cur}">${esc(p.name || p.id)}</button>`).join('');
+  const tabBtn = (p: (typeof pages)[number]) => `<button type="button" class="tab${p === cur ? ' on' : ''}" data-tab="${esc(p.id)}" aria-pressed="${p === cur}">${esc(p.name || p.id)}</button>`;
+  // Nhiều trang (S2-82): nhóm theo khu để dễ duyệt; dữ liệu cũ không có kind thì một hàng như trước.
+  const grouped = pages.some((p) => p.kind);
+  const group = (label: string, xs: typeof pages) => (xs.length ? `<div class="tab-group" role="group" aria-label="${label}"><span class="tg-l">${label} · ${xs.length}</span>${xs.map(tabBtn).join('')}</div>` : '');
+  const tabs = grouped
+    ? [pages.filter((p) => p.id === GUIDE_ID).map(tabBtn).join(''), group('Trang web', pages.filter((p) => p.kind === 'page')), group('Quản trị', pages.filter((p) => p.kind === 'app'))].join('')
+    : pages.map(tabBtn).join('');
   // R3 (duyệt 12/12/2026): giao diện chiếm phần lớn màn (máy tính + điện thoại xem trọn), phong cách ở dưới, rồi yêu cầu sửa và tự kiểm.
   return `<div class="m11 r3">
 <div class="m11-head"><h2>${esc(v.name)} · Duyệt giao diện ${status}</h2>
