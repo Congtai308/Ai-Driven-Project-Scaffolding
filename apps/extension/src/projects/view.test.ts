@@ -2,9 +2,10 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Answers, Approvals, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION } from '@aipco/contracts';
+import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
-import { approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './view.js';
+import { addUiPage, approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './view.js';
 
 let dir: string;
 let store: AipsoStore;
@@ -138,5 +139,21 @@ describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa,
     const b = JSON.parse((await (await import('node:fs/promises')).readFile(join(store.root, ARTIFACT_PATHS.approvals), 'utf8')));
     expect(b.ui.hash).toBe(H('c'));
     expect((await readProjectView(dir))?.uiApproved).toBe(true);
+  });
+});
+
+describe('M11 vẽ thêm trang (C3)', () => {
+  it('trang của thiết kế chưa vẽ hiện ở danh sách; bấm Vẽ thêm thì ghi vào input/ui-extra-pages.json và không hiện nữa', async () => {
+    const pg = (route: string, layout = 'shop') => ({ route, name: `Trang ${route}`, layout, requirements: ['R01'] });
+    await store.writeJson(ARTIFACT_PATHS.design, { meta: meta('design', H('c')), data: { iface: { pages: [pg('/menu'), pg('/don-hang'), pg('/login', 'auth'), pg('*')] } } });
+    await store.writeJson(ARTIFACT_PATHS.uiBrief, { meta: meta('uiBrief', H('d')), data: { pages: [{ route: '/menu' }] } });
+    const d1 = { id: 'achromatic-ledger', name: 'Sổ cái', idea: 'Dải giờ lấy', seed: 1, kind: 'app', tokens: { colors: { ground: '#f4f3f1' }, font: 'Geist', radius: 8, gap: 12 } };
+    const p1 = { id: 'menu', direction: 'achromatic-ledger', html: 'mockups/achromatic-ledger/menu.html', check: { shots: [], fails: [], warns: [], primaryAboveFold: true, consoleErrors: [] }, rounds: 0, notes: '' };
+    await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('e')), data: { directions: [d1], recommended: 'achromatic-ledger', reason: 'r', chosen: 'achromatic-ledger', pages: [p1] } });
+    expect((await readProjectView(dir))?.uiMorePages).toEqual([{ route: '/don-hang', name: 'Trang /don-hang' }]);
+    await addUiPage(dir, '/don-hang');
+    await addUiPage(dir, '/don-hang');
+    expect(await store.readJson(STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) }))).toEqual({ pages: ['/don-hang'] });
+    expect((await readProjectView(dir))?.uiMorePages).toEqual([]);
   });
 });

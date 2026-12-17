@@ -82,7 +82,7 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     designTask(o.input, o.packsDir),
     approveDesignTask(o.input, o.approvals),
     // Agent UX/UI song song nhánh Kiến trúc; dựng khung chờ giao diện được duyệt (uiFinal là đầu vào không bắt buộc của dựng khung).
-    ...(ux ? [uiBriefTask(o.input.topic), uxDirectionTask(ux), approveUiTask(o.input), uxPagesTask(ux, o.input), approveUiFinalTask(o.input, o.approvals)] : []),
+    ...(ux ? [uiBriefTask(o.input.topic, o.input.uiExtraPages ?? []), uxDirectionTask(ux), approveUiTask(o.input), uxPagesTask(ux, o.input), approveUiFinalTask(o.input, o.approvals)] : []),
     scaffoldTask(o.input, o.writer, o.packsDir, o.rescaffold, o.skills),
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
     // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).

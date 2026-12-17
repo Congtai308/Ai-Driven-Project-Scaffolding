@@ -2,6 +2,7 @@
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Confirmed, DomainModel, Proposal, SpecDoc } from '@aipco/contracts';
 import { DESIGN_PROMPTS } from '../design/by-module';
+import { DOMAIN_BATCH_PROMPTS } from './domain-batch';
 import { ACCEPT_PROMPTS, ANALYSIS_PROMPTS, CRITIC_PROMPTS } from './index';
 
 /** Dữ liệu gửi AI (giữa <du_lieu>) của một lời gọi. */
@@ -79,7 +80,27 @@ export function shopvn() {
   const replies: Record<string, unknown> = {
     [ANALYSIS_PROMPTS.propose]: proposal,
     [ANALYSIS_PROMPTS.spec]: spec,
+    // Spec chia lô (đề lớn, S2-79): trả requirement của đúng chức năng trong lô.
+    [`${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`]: (u: string) => {
+      const d = JSON.parse(u.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as { chucNang: { id: string }[]; vietPhiChucNang: boolean };
+      const mine = new Set(d.chucNang.map((f) => f.id));
+      return { requirements: spec.requirements.filter((r) => mine.has(r.featureId)), nonFunctional: d.vietPhiChucNang ? spec.nonFunctional : [] };
+    },
     [ANALYSIS_PROMPTS.domain]: domain,
+    // Mô hình nghiệp vụ theo module (đề lớn, S2-79): lượt nền và lượt từng module trả đúng phần của mẫu.
+    [DOMAIN_BATCH_PROMPTS.core]: { roles: domain.roles, catalog: domain.entities.map((e) => ({ code: e.code, name: e.name, module: e.module, description: e.description })) },
+    [DOMAIN_BATCH_PROMPTS.module]: (u: string) => {
+      const d = JSON.parse(u.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as { module: string; requirements: { id: string }[] };
+      const mine = new Set(d.requirements.map((r) => r.id));
+      const ents = domain.entities.filter((e) => e.module === d.module);
+      const codes = new Set(ents.map((e) => e.code));
+      return {
+        entities: ents,
+        permissions: domain.permissions.filter((p) => mine.has(p.requirement)),
+        rules: domain.rules.filter((b) => b.requirements.some((r) => mine.has(r))),
+        states: domain.states.filter((x) => codes.has(x.entity)),
+      };
+    },
     // Tiêu chí chia lô (L-18): lô kịch bản lọc theo requirement của lô; luồng màn hình một lượt riêng.
     [ACCEPT_PROMPTS.batch]: { scenarios: acceptance.scenarios },
     [ACCEPT_PROMPTS.flows]: { flows: acceptance.flows },

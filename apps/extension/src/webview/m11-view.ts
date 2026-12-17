@@ -54,6 +54,16 @@ function confirmBox(c: M11Confirm): string {
 </div>`;
 }
 
+/** Trang của thiết kế chưa có mockup (C3): bấm "Vẽ thêm" thì Agent UX/UI chỉ vẽ trang đó, trang đã vẽ dùng lại. */
+function morePages(v: ProjectView): string {
+  const list = v.uiMorePages ?? [];
+  // Web đã build: vẽ thêm sẽ đổi giao diện đã duyệt và kéo theo dựng lại khung; sửa giao diện lúc này là yêu cầu bổ sung.
+  if (!list.length || v.done4) return '';
+  return `<section class="card m11-more"><h3>Trang chưa vẽ (${list.length})</h3><p class="small muted">AIPSO vẽ sẵn tối đa 6 trang đại diện để tiết kiệm token; trang khác Build làm theo bộ màu đã duyệt. Muốn chốt mắt trang nào thì bấm Vẽ thêm.</p><ul>${list
+    .map((p) => `<li><span>${esc(p.name)} <code>${esc(p.route)}</code></span> <button type="button" class="sm" data-action="ui.addPage" data-route="${esc(p.route)}">Vẽ thêm</button></li>`)
+    .join('')}</ul></section>`;
+}
+
 export function renderM11(v: ProjectView | null, tab: string | null, preview: string | null = null, confirm: M11Confirm | null = null): string {
   const ui = v?.ui;
   if (!v || !ui) return '<p class="card muted">Agent UX/UI chưa vẽ giao diện. Bấm Chạy tiếp ở màn Đội Agent; giao diện được vẽ sau khi phân tích yêu cầu qua cổng G1.</p>';
@@ -91,5 +101,5 @@ ${confirm ? confirmBox(confirm) : v.done4
     ? `<form class="m11-request" data-form="change.submit" data-page="${esc(cur?.name ?? '')}"><label>Sửa giao diện trang ${esc(cur?.name ?? '')} (gửi thành yêu cầu bổ sung)<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút Đặt món to hơn, khối tin nổi bật thành 3 cột"></textarea></label><button type="submit">Gửi yêu cầu</button></form>`
     : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
-<aside class="m11-side">${selfCheck(cur?.check)}</aside></div></div>`;
+<aside class="m11-side">${selfCheck(cur?.check)}${morePages(v)}</aside></div></div>`;
 }

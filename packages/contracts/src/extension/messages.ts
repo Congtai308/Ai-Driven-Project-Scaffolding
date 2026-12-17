@@ -99,6 +99,8 @@ export const ToExtension = z.discriminatedUnion('type', [
    * Không có scope: extension kiểm, giống đổi nghiệp vụ thì hỏi lại (ui.confirmBusiness) thay vì ghi.
    * 'business': người dùng xác nhận đổi nghiệp vụ → mở phiếu cho Spec và Mô hình nghiệp vụ; 'ui': chỉ sửa giao diện.
    */
+  /** M11: vẽ thêm một trang (route) ngoài trang đại diện. */
+  z.object({ type: z.literal('ui.addPage'), route: z.string().trim().min(1).max(200).startsWith('/') }),
   z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000), scope: z.enum(['ui', 'business']).optional() }),
   z.object({ type: z.literal('ui.approve') }),
   z.object({ type: z.literal('ui.openBrowser') }),
@@ -212,6 +214,8 @@ export const ProjectView = z.object({
   uiShots: z.record(z.string(), z.string()).optional(),
   /** Hướng người dùng vừa chọn ở M11 (input/ui-choice.json); khác ui.chosen nghĩa là Agent UX/UI đang/sẽ vẽ lại. */
   uiChoice: z.string().nullable().optional(),
+  /** Trang của thiết kế chưa có mockup (route, tên): M11 cho bấm "Vẽ thêm". */
+  uiMorePages: z.array(z.object({ route: z.string(), name: z.string() })).optional(),
   /** Người dùng đã bấm "Duyệt giao diện" cho bản ui.json hiện tại. */
   uiApproved: z.boolean().optional(),
   designHash: z.string().nullable(),

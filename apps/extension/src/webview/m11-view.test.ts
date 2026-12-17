@@ -54,6 +54,16 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).not.toContain('style=');
   });
 
+  it('trang chưa vẽ (C3): danh sách kèm nút "Vẽ thêm" theo route (thoát HTML); không có thì không hiện', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [page('menu', 'a')] }, uiMorePages: [{ route: '/don-hang', name: 'Đơn <hàng>' }] };
+    const h = renderM11(v, 'menu');
+    expect(h).toContain('Trang chưa vẽ');
+    expect(h).toContain('data-action="ui.addPage" data-route="/don-hang"');
+    expect(h).toContain('Đơn &lt;hàng&gt;');
+    expect(renderM11({ ...v, uiMorePages: [] }, 'menu')).not.toContain('Trang chưa vẽ');
+    expect(renderM11({ ...v, done4: true }, 'menu')).not.toContain('data-action="ui.addPage"');
+  });
+
   it('đã xong 4 bước: ô sửa gửi thành yêu cầu bổ sung, kèm trang đang xem; chưa build vẫn là yêu cầu sửa giao diện', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [page('menu', 'a')] } };
     const after = renderM11({ ...v, done4: true }, 'menu');

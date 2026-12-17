@@ -61,6 +61,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     reads: ['extracted'],
     writes: ['spec'],
     flow: [
+      'Đề lớn (trên 24 chức năng): viết requirements theo lô chức năng (giữ chức năng cùng module trong một lô), các lô chạy song song; code đánh mã R liên tục, chỉ lô 1 viết phi chức năng, lô quên chức năng thì hỏi lại lô đó. Đề nhỏ một lượt như cũ.',
       'Đọc đề tài, bộ tri thức của loại hệ thống và yêu cầu trích từ tài liệu (nếu có).',
       'Câu hỏi sinh từ chỗ tài liệu còn hở (cờ Mơ hồ, Mâu thuẫn, Còn thiếu của Agent Trích xuất), không theo khuôn cố định, không giới hạn cứng số câu; mỗi câu có mức ảnh hưởng (Cao, Vừa, Thấp) và dạng trả lời (chọn một, chọn nhiều, số, viết ngắn). Code bỏ câu không trỏ về yêu cầu có cờ và xếp câu mức Cao lên trước.',
       'Mức hỏi chọn ở M1. Cơ bản: tối đa 5 câu mức Cao, 1 vòng, đúng các chức năng của tài liệu, chỗ hở còn lại ghi thành mặc định Agent tự chọn. Nâng cao: chấm bao phủ 10 khía cạnh (vai trò, dữ liệu, trạng thái, điều hướng, danh sách, thông báo, quản trị, giao diện, phi chức năng, vận hành), hỏi khía cạnh tài liệu chưa quyết, đề xuất chức năng bổ trợ (Ngoài SRS, không bao giờ Must).',
@@ -84,6 +85,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     reads: ['spec'],
     writes: ['domain'],
     flow: [
+      'Đề lớn (từ 6 module): lượt nền (vai trò, danh mục bảng có mã ENT- và module) rồi mỗi module một lượt song song (trường, quyền, quy tắc, trạng thái của module); code ghép, đánh mã BR liên tục, module quên bảng thì hỏi lại module đó. Đề nhỏ một lượt như cũ.',
       'Đọc chức năng đã duyệt và requirements.',
       'Lập từ điển dữ liệu (entity, trường, kiểu nghiệp vụ, ràng buộc), ma trận vai trò và quyền, quy tắc nghiệp vụ, vòng đời trạng thái.',
       'Gán mã chuẩn ROLE-, ENT-, BR-, ST- cho từng phần tử và tính glossaryHash.',
@@ -182,6 +184,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
     reads: ['proposal', 'spec', 'domain', 'acceptance', 'review', 'uiBrief', 'uiApproval'],
     writes: ['uiBrief', 'uiDirection', 'ui'],
     flow: [
+      'Vẽ sẵn tối đa 6 trang đại diện; người dùng bấm "Vẽ thêm" ở M11 thì chỉ vẽ trang đó, trang đã vẽ dùng lại (không gọi AI) khi trang, hướng và phong cách không đổi.',
       'Code rút bản tóm tắt giao diện (ui-brief) từ spec, mô hình nghiệp vụ, tiêu chí chấp nhận: vai trò, luồng màn hình, trường, trạng thái, tên dự án. Chỉ chạy khi phân tích đã ổn định (G1 đạt, không còn phiếu mở) và Phản biện đã kiểm sức chịu kiến trúc. Đổi câu chữ requirement không đổi ui-brief nên không vẽ lại.',
       'Code chia 3 hướng bằng draw.mjs của taste và tra ui-ux-pro-max (bảng màu, cặp font, quy tắc UX theo loại sản phẩm) bằng TypeScript; AI viết ý tưởng mỗi hướng và chọn hướng đề xuất kèm một câu lý do.',
       'Vẽ trang đại diện ở 3 hướng (song song; bật "Tự dùng giao diện đề xuất" thì chỉ vẽ hướng đề xuất): nguyên văn skill bước vẽ + 12 quy tắc AIPSO; AI trả HTML trong khối code, trần 64k token ra.',

@@ -20,9 +20,10 @@ LLM (model chọn riêng)
 
 ## Luồng xử lý
 
-1. Đọc chức năng đã duyệt và requirements.
-2. Lập từ điển dữ liệu (entity, trường, kiểu nghiệp vụ, ràng buộc), ma trận vai trò và quyền, quy tắc nghiệp vụ, vòng đời trạng thái.
-3. Gán mã chuẩn ROLE-, ENT-, BR-, ST- cho từng phần tử và tính glossaryHash.
+1. Đề lớn (từ 6 module): lượt nền (vai trò, danh mục bảng có mã ENT- và module) rồi mỗi module một lượt song song (trường, quyền, quy tắc, trạng thái của module); code ghép, đánh mã BR liên tục, module quên bảng thì hỏi lại module đó. Đề nhỏ một lượt như cũ.
+2. Đọc chức năng đã duyệt và requirements.
+3. Lập từ điển dữ liệu (entity, trường, kiểu nghiệp vụ, ràng buộc), ma trận vai trò và quyền, quy tắc nghiệp vụ, vòng đời trạng thái.
+4. Gán mã chuẩn ROLE-, ENT-, BR-, ST- cho từng phần tử và tính glossaryHash.
 
 ## Cổng kiểm
 

@@ -136,6 +136,23 @@ describe('uxPagesTask và trang tổng', () => {
   }, 180_000);
 });
 
+describe('Vẽ thêm trang (C3): trang đã vẽ dùng lại, chỉ vẽ trang mới', () => {
+  it('thêm một trang vào bản tóm tắt: chạy lại chỉ gọi AI vẽ đúng trang mới', async () => {
+    const s = setup(false);
+    const two: UiBrief = { ...brief, pages: [...brief.pages, { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '' }] };
+    const three: UiBrief = { ...two, pages: [...two.pages, { id: 'lich-su', name: 'Lịch sử', role: 'ROLE-CUSTOMER', purpose: 'Xem lịch sử', requirements: ['R02'], fields: [], route: '', spec: '' }] };
+    const directions = await s.task.run({ ...s.ctx, inputs: { uiBrief: two } });
+    const approval = { direction: directions.recommended, by: 'user', requests: 0 };
+    const pagesTask = uxPagesTask({ topic: { name: two.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }, { uiRequests: [] } as never);
+    await pagesTask.run({ ...s.ctx, inputs: { uiBrief: two, uiDirection: directions, uiApproval: approval } });
+    s.calls.length = 0;
+    const ui = await pagesTask.run({ ...s.ctx, inputs: { uiBrief: three, uiDirection: directions, uiApproval: approval } });
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(1);
+    expect(s.calls[0]!.user).toContain('Lịch sử');
+    expect(ui.pages.filter((p) => p.direction === directions.recommended).map((p) => p.id).sort()).toEqual(['don-cua-toi', 'lich-su', 'menu']);
+  }, 180_000);
+});
+
 describe('sửa theo yêu cầu ở M11 (rà soát: không áp chồng)', () => {
   it('lần sửa thứ hai đi từ bản gốc + mọi yêu cầu, không từ bản đã sửa', async () => {
     const s = setup(false);

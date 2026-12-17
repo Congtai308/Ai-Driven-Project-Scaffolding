@@ -22,6 +22,15 @@ function setup(o: { autoUi: boolean; uiChoice?: string | null; approvals?: objec
     const spec = replies[ANALYSIS_PROMPTS.spec] as { requirements: { description: string }[] };
     let n = 0;
     replies[ANALYSIS_PROMPTS.spec] = () => (n++ === 0 ? spec : { ...spec, requirements: spec.requirements.map((r, i) => (i === 1 ? { ...r, description: `${r.description} (viết lại)` } : r)) });
+    // Đề lớn chia lô (S2-79): lô chứa R02 viết lại từ lần thứ hai.
+    const key = `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`;
+    const batch = replies[key] as (u: string) => { requirements: { id: string; description: string }[] };
+    let b = 0;
+    replies[key] = (u: string) => {
+      const out = batch(u);
+      if (!out.requirements.some((r) => r.id === 'R02')) return out;
+      return b++ === 0 ? out : { ...out, requirements: out.requirements.map((r) => (r.id === 'R02' ? { ...r, description: `${r.description} (viết lại)` } : r)) };
+    };
     let k = 0;
     replies[CRITIC_PROMPTS.review] = () => (k++ === 0 ? { issues: [{ target: 'R02', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'R02 mâu thuẫn BR-01', suggestion: '' }] } : { issues: [] });
   }
@@ -89,7 +98,8 @@ describe('đội Agent có Agent UX/UI (FR-68, FR-69)', () => {
     const a = setup({ autoUi: true, ticketRound: true });
     const run = await go(a, store);
     expect(run.res.status).toBe('done');
-    expect(a.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
+    // Spec chạy hai lần, mỗi lần 2 lô (đề 41 chức năng).
+    expect(a.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
     const dirs = JSON.parse(store.files.get('design/ui/directions.json')!).data;
     expect(a.calls.filter((c) => c === UX_PROMPTS.direction)).toHaveLength(1);
     // Tự dùng đề xuất: chỉ vẽ trang đại diện của hướng đề xuất (L-23), rồi các trang còn lại của hướng đó.

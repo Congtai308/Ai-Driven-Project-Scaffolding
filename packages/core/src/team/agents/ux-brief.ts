@@ -74,7 +74,7 @@ export function pageSpec(p: DesignPage): string {
  * Bỏ trang 404, trang chuyển hướng "/", trang đăng nhập (khu auth) vì Build làm theo bộ màu là đủ. Trang có nhiều
  * requirement nhất đứng đầu (vẽ ở bước chia hướng).
  */
-export function pagesFromDesign(pages: DesignPage[], domain: DomainModel): UiBrief['pages'] {
+export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, extra: readonly string[] = []): UiBrief['pages'] {
   const out = pages
     .filter((p) => p.route !== '*' && p.route !== '/' && p.layout !== 'auth')
     .map((p) => ({ p, reqs: p.requirements.filter((r) => /^R\d+$/.test(r)) }))
@@ -83,7 +83,11 @@ export function pagesFromDesign(pages: DesignPage[], domain: DomainModel): UiBri
   const seen = new Set<string>();
   const uniq = out.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
   const top = uniq.reduce((a, b) => (b.requirements.length > a.requirements.length ? b : a), uniq[0]!);
-  return uniq.length ? [top, ...uniq.filter((p) => p !== top)].slice(0, MAX_PAGES) : [];
+  if (!uniq.length) return [];
+  const base = [top, ...uniq.filter((p) => p !== top)].slice(0, MAX_PAGES);
+  // Trang người dùng bấm "Vẽ thêm" ở M11 (C3): nối sau trang đại diện, theo thứ tự đã chọn.
+  const more = extra.map((r) => uniq.find((p) => p.route === r)).filter((p): p is NonNullable<typeof p> => !!p && !base.includes(p));
+  return [...base, ...more];
 }
 
 /** Giá trị mẫu theo kiểu trường của mô hình nghiệp vụ (tiền 35.000đ, giờ 24h, enum lấy giá trị đầu). */
@@ -100,8 +104,8 @@ function sampleValue(f: DomainModel['entities'][number]['fields'][number]): stri
 }
 
 /** Phần giao diện cần, rút từ phân tích. Không chứa câu chữ dài của requirement nên đổi câu chữ không làm vẽ lại. */
-export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposal: Proposal, spec: SpecDoc, domain: DomainModel, acc: Acceptance, design?: Pick<InterfaceDesign, 'pages'>): UiBrief {
-  const fromDesign = design ? pagesFromDesign(design.pages, domain) : [];
+export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposal: Proposal, spec: SpecDoc, domain: DomainModel, acc: Acceptance, design?: Pick<InterfaceDesign, 'pages'>, extra: readonly string[] = []): UiBrief {
+  const fromDesign = design ? pagesFromDesign(design.pages, domain, extra) : [];
   return UiBrief.parse({
     projectName: topic.name,
     systemType: proposal.systemType,
@@ -117,12 +121,13 @@ export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposa
  * Phần code của Agent UX/UI: bản tóm tắt giao diện. Đọc `review` và `archReview` nên chỉ chạy khi phân tích đã qua G1, kiến trúc đã kiểm sức chịu và hết vòng phiếu
  * (Agent tổng định tuyến phiếu ngay khi Phản biện xong, kéo các việc phía sau về chờ).
  */
-export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTask<UiBrief> {
+export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>, extraPages: readonly string[] = []): TeamTask<UiBrief> {
   return {
     id: 'ui-brief',
     agent: 'ux',
     step: 'design',
-    userInput: { name: topic.name, uiStyle: topic.uiStyle },
+    // Trang vẽ thêm (C3) chỉ vào userInput khi có: dự án cũ giữ mã băm.
+    userInput: { name: topic.name, uiStyle: topic.uiStyle, ...(extraPages.length ? { extraPages: [...extraPages] } : {}) },
     // Chờ cả Phản biện kiến trúc: phiếu của bước đó gửi Mô hình nghiệp vụ sẽ kéo phân tích chạy lại; vẽ trước thì phí lượt vẽ (chạy thật 05/12: 158k token).
     // Chờ Thiết kế module: trang vẽ đúng route, khối, testid của FRONTEND.md (người dùng chốt 07/12: mockup theo đặc tả).
     inputs: ['proposal', 'spec', 'domain', 'review', 'design'],
@@ -131,7 +136,7 @@ export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>): TeamTas
     run: async (ctx) => {
       const i = ctx.inputs as { proposal: Proposal; spec: SpecDoc; domain: DomainModel; acceptance?: Acceptance; design: { iface: Pick<InterfaceDesign, 'pages'> } };
       // Không bật Tiêu chí chấp nhận: không có luồng màn hình, mỗi vai trò một trang.
-      return buildUiBrief(topic, i.proposal, i.spec, i.domain, i.acceptance ?? { scenarios: [], flows: [] }, i.design.iface);
+      return buildUiBrief(topic, i.proposal, i.spec, i.domain, i.acceptance ?? { scenarios: [], flows: [] }, i.design.iface, extraPages);
     },
   };
 }
