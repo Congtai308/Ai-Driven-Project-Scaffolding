@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { G3Report, type BuildPartResult, type BuildRequest, type TeamEvent } from '@aipco/contracts';
@@ -51,9 +52,9 @@ async function setup() {
   return { khung, rt, request, prompts };
 }
 
-async function go(tasks: TeamTask[], store: MemoryStore) {
+async function go(tasks: TeamTask[], store: MemoryStore, concurrency = 1) {
   const events: TeamEvent[] = [];
-  const res = await runTeam({ runId: `r${Math.random()}`, tasks, store, clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, onEvent: (e) => events.push(e) });
+  const res = await runTeam({ runId: `r${Math.random()}`, tasks, store, clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency, onEvent: (e) => events.push(e) });
   const ids = (k: TeamEvent['kind']) => events.filter((e) => e.kind === k).map((e) => (e as { taskId: string }).taskId);
   return { res, started: ids("task.start"), skipped: ids("task.skip") };
 }
@@ -111,5 +112,29 @@ describe('Build của yêu cầu bổ sung', () => {
     expect(s.prompts[1]).toContain('T06');
     expect(s.prompts[1]).not.toContain('Yêu cầu bổ sung');
     expect(s.prompts.some((p) => p.includes('module menu') || p.includes('module orders'))).toBe(false);
+  });
+
+  it('song song (A4): CR đụng menu và orders thì hai phiên chạy trong worktree, ghép vào nhánh chính; tích hợp sau cùng', async () => {
+    const s = await setup();
+    const par: BuildRequest = { ...s.request, mode: 'parallel', workers: 2 };
+    const store = new MemoryStore();
+    expect((await go([g3Stub, ...buildKit({ request: par, plan: PLAN, rt: s.rt, runMode: 'auto' }).tasks], store, 2)).res.status).toBe('done');
+    const prevByKind = new Map<string, unknown>();
+    const prevById = new Map<string, BuildPartResult>();
+    for (const [id, dir] of [['build-foundation', '_foundation'], ['build-module:menu', 'menu'], ['build-module:orders', 'orders']] as const) {
+      const d = JSON.parse(store.files.get(`modules/${dir}/module.json`)!).data as BuildPartResult;
+      prevByKind.set(id === 'build-foundation' ? 'build:foundation' : `build:${dir}`, d);
+      prevById.set(id, d);
+    }
+    s.prompts.length = 0;
+    const changes = [{ id: 'CR-03', text: 'Đổi giá và trạng thái đơn', kind: 'feature' as const }];
+    const kit = buildKit({ request: par, plan: PLAN, rt: s.rt, runMode: 'auto', changes });
+    const runs = changeBuildRuns({ kit, cr: changes[0]!, affected: { modules: ['menu', 'orders'], newModules: [], pages: [], sharedFiles: false }, moduleReqs: { menu: ['R02'], orders: ['R07'] }, uiParts: [], conflicts: [], conflictDir: 'docs/build/CR-03/xung-dot', pageOwner: {}, prev: prevById });
+    const cr = await go([g3Stub, ...changeTasks(kit.tasks, runs, prevByKind)], store, 2);
+    expect(cr.res.status).toBe('done');
+    expect(s.prompts.filter((p) => p.includes('Yêu cầu bổ sung CR-03')).map((p) => /module (\w+)/.exec(p)?.[1]).sort()).toEqual(['menu', 'orders']);
+    const merges = execFileSync('git', ['log', '--merges', '--format=%s'], { cwd: s.khung, encoding: 'utf8' }).split('\n').filter(Boolean);
+    expect(merges.filter((m) => /menu|orders/.test(m)).length).toBeGreaterThanOrEqual(4);
+    expect(cr.started.at(-1)).toBe('build-integration');
   });
 });

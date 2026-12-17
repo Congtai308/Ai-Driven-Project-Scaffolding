@@ -196,7 +196,7 @@ export function buildKit(o: BuildOptions): BuildKit {
         onTokens: (tin: number, tout: number) => ctx.usage(tin, tout),
         // Bước kiểm trước khi build của lần chạy cũ (trước khi có gói ngữ cảnh) không ghi file: phiên tự đọc tài liệu như trước.
         brief: existsSync(join(khung, briefPath(partDir(p)))) ? briefPath(partDir(p)) : null,
-        ...(prompt ? { prompt } : {}),
+        ...(prompt ? { taskPrompt: prompt } : {}),
       };
       if (parallel && p.key.startsWith('mod:')) {
         return runModuleParallel(

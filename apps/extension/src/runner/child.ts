@@ -144,7 +144,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     /** Việc của đội Agent; withBuild: thêm bước build (pha 2) khi khung đã có blueprint.json. */
     let planTasks: (withBuild: boolean) => Promise<TeamTask[]>;
     /** Chạy một yêu cầu bổ sung thay luồng chính (lệnh start có cr). */
-    let crRun: ((phase: (ts: TeamTask[], untilStep: PipelineStep) => Promise<TeamResult>, runId: string) => Promise<TeamResult>) | null = null;
+    let crRun: ((phase: (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number) => Promise<TeamResult>, runId: string) => Promise<TeamResult>) | null = null;
     if (cmd.demo) {
       const base = deps.tasks ?? demoTasks({ delayMs: deps.delayMs });
       planTasks = async (withBuild) => (withBuild && deps.buildTasks ? [...base, ...deps.buildTasks()] : base);
@@ -202,7 +202,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             const ch = changedRequirements(prev.spec, spec);
             const touched = [...ch.added, ...ch.modified, ...ch.removed];
             affected = affectedParts(prev.blueprint, newBp, { requirements: touched, uiPages: intake.uiTargets.map((t) => t.page) });
-            const kit = buildKit({ request: { ...request, mode: 'sequential' }, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai), runMode: next.input.runMode, changes: next.input.changes });
+            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai), runMode: next.input.runMode, changes: next.input.changes });
             const report = (await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport))).data;
             const conflicts = report.validator.issues.filter((x) => x.startsWith('Xung đột ghép: ')).map((x) => x.slice('Xung đột ghép: '.length));
             const layout = moduleLayout(newBp);
@@ -214,7 +214,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             });
             const prevKinds = new Map<string, unknown>(plan1.prev);
             for (const [tid, r] of prev.build) prevKinds.set(tid === 'build-foundation' ? 'build:foundation' : tid === 'build-integration' ? 'build:integration' : `build:${tid.slice('build-module:'.length)}`, r);
-            res = add(await phase(changeTasks([...main, ...kit.tasks], new Map([...plan1.runs, ...buildRuns]), prevKinds), 'build'));
+            res = add(await phase(changeTasks([...main, ...kit.tasks], new Map([...plan1.runs, ...buildRuns]), prevKinds), 'build', request.mode === 'parallel' ? request.workers : undefined));
           }
           const spec = (await store.readJson(ARTIFACT_PATHS.spec, artifactOf(SpecDoc))).data;
           await finishChange(store, id, res.status === 'done' ? 'done' : res.status === 'failed' ? 'failed' : 'paused', runId, changeSummary(prev.spec, spec, intake, affected));
@@ -291,7 +291,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       for (const t of ts) stepOf.set(t.id, t.step);
       return ts;
     };
-    let res: TeamResult = crRun ? await crRun((ts, until) => phase(trackSteps(ts), until), runId) : await phase(tasks, cmd.untilStep);
+    let res: TeamResult = crRun ? await crRun((ts, until, conc) => phase(trackSteps(ts), until, conc), runId) : await phase(tasks, cmd.untilStep);
     const totals = { tokensIn: res.tokensIn, tokensOut: res.tokensOut };
     // Pha 2 (UC-19): khung xong và người dùng yêu cầu build → thêm bước build; việc đã xong được bỏ qua theo checkpoint.
     if (!crRun && res.status === 'done' && request && cmd.untilStep !== 'build') {
