@@ -22,6 +22,7 @@ import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
 import { askStructured, llmTask } from '../llm-task';
 import { mapLimit } from '../ux/limit';
+import { domainByModule, DOMAIN_MODULES } from './domain-batch';
 import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
@@ -559,7 +560,10 @@ ${DOC_RULES}`,
         const fixed = await patchDomain(ctx, last, ctx.inputs.spec as SpecDoc).catch(() => null);
         if (fixed) return (last = fixed);
       }
-      return (last = await t.run(ctx));
+      // Đề lớn (nhiều module): lượt nền + mỗi module một lượt song song (S2-79); đề nhỏ một lượt như cũ.
+      const c = ctx.inputs.confirmed as Confirmed;
+      const many = new Set(c.features.map((f) => f.module)).size >= DOMAIN_MODULES;
+      return (last = many ? await domainByModule(ctx, { confirmed: c, spec: ctx.inputs.spec as SpecDoc, ...(docs ? { extracted: ctx.inputs.extracted as Extracted } : {}) }) : await t.run(ctx));
     },
   };
 }
