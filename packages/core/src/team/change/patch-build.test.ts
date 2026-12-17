@@ -11,7 +11,8 @@ import { fakeAgent } from '../runtime/build-fakes';
 import { fakeShell } from '../runtime/fake-shell';
 import { cleanupTemp, tempRepo } from '../runtime/temp-repo';
 import type { TeamTask } from '../types';
-import { changeBuildRuns } from './patch-build';
+import { changeBuildPlan, changeBuildRuns } from './patch-build';
+import { writeCrTasks } from './tasks-md';
 import { changeTasks } from './plan';
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -74,7 +75,9 @@ describe('Build của yêu cầu bổ sung', () => {
     s.prompts.length = 0;
     const changes = [{ id: 'CR-01', text: 'Nút đặt hàng to hơn', kind: 'ui' as const }];
     const kit = buildKit({ request: s.request, plan: PLAN, rt: s.rt, runMode: 'auto', changes });
-    const runs = changeBuildRuns({ kit, cr: changes[0]!, affected: { modules: ['orders'], newModules: [], pages: ['/dat-hang'], sharedFiles: false }, moduleReqs: {}, uiParts: [{ page: '/dat-hang', parts: ['main-2'] }], conflicts: [], conflictDir: 'docs/build/CR-01/xung-dot', pageOwner: { '/dat-hang': 'orders' }, prev: prevById });
+    const { runs, items } = changeBuildPlan({ kit, cr: changes[0]!, affected: { modules: ['orders'], newModules: [], pages: ['/dat-hang'], sharedFiles: false }, moduleReqs: {}, uiParts: [{ page: '/dat-hang', parts: ['main-2'] }], conflicts: [], conflictDir: 'docs/build/CR-01/xung-dot', pageOwner: { '/dat-hang': 'orders' }, prev: prevById });
+    expect(items).toEqual([{ code: 'CR01-orders', title: 'Module orders' }]);
+    writeCrTasks(s.khung, changes[0]!, items);
     const cr = await go([g3Stub, ...changeTasks(kit.tasks, runs, prevByKind)], store);
     expect(cr.res.status).toBe('done');
     expect(s.prompts).toHaveLength(2);
@@ -84,7 +87,11 @@ describe('Build của yêu cầu bổ sung', () => {
     expect(s.prompts[1]).toContain('T06');
     const again = await go([g3Stub, ...buildKit({ request: s.request, plan: PLAN, rt: s.rt, runMode: 'auto', changes }).tasks], store);
     expect(again.started).toEqual([]);
-    expect(readFileSync(join(s.khung, 'docs/TASKS.md'), 'utf8').match(/- \[x\]/g)).toHaveLength(6);
+    const tasksMd = readFileSync(join(s.khung, 'docs/TASKS.md'), 'utf8');
+    expect(tasksMd.match(/- \[x\] \*\*T/g)).toHaveLength(6);
+    expect(tasksMd).toContain('## Yêu cầu bổ sung CR-01');
+    expect(tasksMd).toContain('- [x] **CR01-orders – Module orders**');
+    expect(execFileSync('git', ['log', '--format=%s'], { cwd: s.khung, encoding: 'utf8' })).toContain('CR01-orders');
   });
 
   it('thêm module có bảng mới: phiên file chung chạy trước, module mới build như thường với mã kế tiếp; module cũ giữ', async () => {

@@ -25,7 +25,7 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { affectedParts, aipsoTasks, buildKit, changeBuildRuns, changedRequirements, changeRunsFor, changeTasks, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
 import { intakeApproved } from '../projects/changes.js';
 import { applyChangeInput, changeSummary, finishChange, intakePages, isApplied, loadPrev, snapshotPrev } from './change-run.js';
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
@@ -186,7 +186,10 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
           const prev = await loadPrev(store, id);
           const intake = resolveQuestions((await store.readJson(STORE_PATHS.intake(id), artifactOf(ChangeIntake))).data);
           const next = await loadTeamInput(store, project!);
-          const done = [...prev.build.values()].flatMap((b) => b.tasks).filter((t) => !prev.build.get('build-integration')?.tasks.includes(t));
+          // Task Txx đã tick trong TASKS.md hiện tại: giữ tick khi vá khung (trừ task tích hợp, có thể đổi mã khi thêm module).
+          const tasksFile = join(khungDir, 'docs', 'TASKS.md');
+          const integ = prev.build.get('build-integration')?.tasks ?? [];
+          const done = existsSync(tasksFile) ? doneTaskIds(readFileSync(tasksFile, 'utf8')).filter((t) => !integ.includes(t)) : [];
           const plan1 = changeRunsFor({
             input: next.input, cr, intake, prevBp: prev.blueprint, ...(ux ? { ux } : {}),
             prev: { spec: prev.spec, domain: prev.domain, acceptance: prev.acceptance, criticReview: prev.criticReview, archReview: prev.archReview, architecture: prev.architecture, design: prev.design, uiDirection: prev.uiDirection, ui: prev.ui, g3: prev.g3 },
@@ -206,12 +209,14 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             const report = (await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport))).data;
             const conflicts = report.validator.issues.filter((x) => x.startsWith('Xung đột ghép: ')).map((x) => x.slice('Xung đột ghép: '.length));
             const layout = moduleLayout(newBp);
-            const buildRuns = changeBuildRuns({
+            const { runs: buildRuns, items } = changeBuildPlan({
               kit, cr, affected, conflicts, conflictDir: `docs/build/${id}/xung-dot`, prev: prev.build,
               moduleReqs: Object.fromEntries(newBp.modules.map((m) => [m.id, m.requirements.filter((r) => touched.includes(r))])),
               uiParts: intake.uiTargets.map((t) => ({ page: t.page, parts: t.wholePage ? [] : t.parts })),
               pageOwner: Object.fromEntries(layout.pageOwner),
             });
+            // Mục "## Yêu cầu bổ sung CR-xx" trong TASKS.md: bước kiểm trước khi build commit cùng khung, phiên đạt thì tick.
+            writeCrTasks(bpNow.khungDir, cr, items);
             const prevKinds = new Map<string, unknown>(plan1.prev);
             for (const [tid, r] of prev.build) prevKinds.set(tid === 'build-foundation' ? 'build:foundation' : tid === 'build-integration' ? 'build:integration' : `build:${tid.slice('build-module:'.length)}`, r);
             res = add(await phase(changeTasks([...main, ...kit.tasks], new Map([...plan1.runs, ...buildRuns]), prevKinds), 'build', request.mode === 'parallel' ? request.workers : undefined));

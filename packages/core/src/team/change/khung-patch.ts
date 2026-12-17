@@ -8,6 +8,7 @@ import type { TeamInput } from '../agents/analysis';
 import { generateKhung, ticketKhungErrors, type ScaffoldWriter } from '../agents/build';
 import type { SkillSource } from '../runtime/skills';
 import type { AgentContext } from '../types';
+import { keepCrSections } from './tasks-md';
 
 /** Ghép 3 bên: base = khung sinh từ bản trước, ours = file hiện có (người dùng/Build đã sửa), theirs = khung sinh từ bản mới. */
 export type Merge3 = (base: string, ours: string, theirs: string) => Promise<{ text: string; conflict: boolean }>;
@@ -60,7 +61,7 @@ export async function planKhungPatch(o: {
     const old = o.oldFiles.get(p);
     const cur = o.read(p);
     if (p === TASKS) {
-      const next = retick(nw, o.done ?? []);
+      const next = keepCrSections(retick(nw, o.done ?? []), cur);
       if (next !== cur) writes.set(p, next);
       continue;
     }
