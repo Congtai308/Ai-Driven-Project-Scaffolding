@@ -476,7 +476,8 @@ export const buildPartPath = (part: string) => `modules/${part}/module.json`;
 
 /** input/approvals.json: điểm duyệt ở chế độ "Có điểm duyệt" (FR-42). */
 export const Approvals = z.object({
-  design: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional(),
+  /** hash: mã băm design/design.json; arch: mã băm architecture.json lúc duyệt (thiết kế chạy lại mà kiến trúc giữ nguyên thì không hỏi lại, L-30). */
+  design: z.object({ hash: z.string(), arch: z.string().optional(), approvedAt: z.iso.datetime() }).optional(),
   /** Duyệt giao diện ở M11 (FR-69): mã băm của design/ui/ui.json. */
   ui: z.object({ hash: z.string(), approvedAt: z.iso.datetime() }).optional(),
 });

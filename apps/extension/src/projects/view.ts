@@ -148,16 +148,18 @@ export async function saveM2(dir: string, features: Feature[], answers: Record<s
 
 /** Duyệt thiết kế hiện tại (điểm duyệt FR-42). */
 /** Ghi một mục duyệt, giữ nguyên các mục khác (duyệt thiết kế không xóa duyệt giao diện và ngược lại). */
-async function approve(store: AipsoStore, key: 'design' | 'ui', hash: string, now: Date): Promise<void> {
+async function approve(store: AipsoStore, key: 'design' | 'ui', hash: string, now: Date, extra: { arch?: string } = {}): Promise<void> {
   const prev = (await store.readJson(ARTIFACT_PATHS.approvals, Approvals).catch(() => null)) ?? {};
-  await store.writeJson(ARTIFACT_PATHS.approvals, { ...prev, [key]: { hash, approvedAt: now.toISOString() } });
+  await store.writeJson(ARTIFACT_PATHS.approvals, { ...prev, [key]: { hash, ...extra, approvedAt: now.toISOString() } });
 }
 
 export async function approveDesign(dir: string, now: Date): Promise<void> {
   const store = new AipsoStore(dir);
   const design = await store.readJson(ARTIFACT_PATHS.design, artifactOf(z.unknown())).catch(() => null);
   if (!design) throw new Error('Chưa có thiết kế để duyệt.');
-  await approve(store, 'design', design.meta.hash, now);
+  // Ghi kèm mã băm kiến trúc: thiết kế chạy lại mà kiến trúc giữ nguyên thì không hỏi duyệt lần nữa (L-30).
+  const arch = await store.readJson(ARTIFACT_PATHS.architecture, artifactOf(z.unknown())).catch(() => null);
+  await approve(store, 'design', design.meta.hash, now, arch ? { arch: arch.meta.hash } : {});
 }
 
 /** M11 "Duyệt giao diện": gắn với bản ui.json đang xem (mã băm artifact). */

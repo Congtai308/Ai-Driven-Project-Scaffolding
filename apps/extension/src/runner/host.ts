@@ -50,6 +50,11 @@ export class RunnerHost {
     return this.#child !== null;
   }
 
+  /** Thư mục dự án của lần chạy đang có (null: không chạy). */
+  get runningDir(): string | null {
+    return this.#child ? (this.#cmd?.projectDir ?? null) : null;
+  }
+
   get snapshot(): TeamSnapshot {
     return this.#snapshot;
   }
@@ -116,7 +121,11 @@ export class RunnerHost {
   }
 
   pause(): void {
-    this.#child?.send({ type: 'pause' } satisfies RunnerCommand);
+    if (!this.#child) return;
+    this.#child.send({ type: 'pause' } satisfies RunnerCommand);
+    // Việc đang dở làm xong mới dừng (có khi vài phút): M3 hiện "Đang dừng…" thay vì nút Tạm dừng bấm lại được.
+    this.#snapshot = { ...this.#snapshot, stopping: true };
+    this.d.post(this.#snapshot);
   }
 
   #onMessage(raw: unknown): void {

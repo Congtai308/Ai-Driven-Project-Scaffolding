@@ -174,13 +174,17 @@ export function approveDesignTask(input: TeamInput, approvals: Approvals): TeamT
     id: 'approve-design',
     agent: 'orchestrator',
     step: 'design',
-    userInput: { runMode: input.runMode },
+    userInput: { runMode: input.runMode, archChoice: input.archChoice ?? null },
     inputs: ['design', 'architecture'],
     output: { kind: 'designApproval', path: ARTIFACT_PATHS.designApproval, schema: DesignApproval },
     run: async (ctx) => {
       const designHash = sha256(stableJson(ctx.inputs.design));
       if (input.runMode === 'auto') return { by: 'auto', designHash };
-      if (approvals.design?.hash === designHash) return { by: 'user', designHash };
+      // Người dùng duyệt kiến trúc (mẫu + module), không duyệt từng dòng API do AI viết: thiết kế chạy lại vì phiếu G3
+      // hay yêu cầu M11 mà kiến trúc giữ nguyên thì không hỏi lại. Bấm "Chọn mẫu này" cũng là đã chọn (L-30).
+      const archHash = sha256(stableJson(ctx.inputs.architecture));
+      const chosen = !!input.archChoice && (ctx.inputs.architecture as { pattern?: string }).pattern === input.archChoice;
+      if (approvals.design?.hash === designHash || approvals.design?.arch === archHash || chosen) return { by: 'user', designHash };
       throw new AwaitUserError('M3', 'Thiết kế xong. Xem mẫu kiến trúc và các module rồi bấm "Duyệt thiết kế" để dựng khung.');
     },
   };

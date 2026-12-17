@@ -79,6 +79,18 @@ describe('RunnerHost', () => {
     child.emit('message', { type: 'error', message: 'hỏng' });
     expect(d.notify).toHaveBeenCalledWith('AIPSO: hỏng');
   });
+
+  it('bấm Tạm dừng: trạng thái "đang dừng" tới khi lần chạy kết thúc (việc đang dở làm xong mới dừng)', () => {
+    const { child, host } = setup();
+    host.start(startCmd);
+    child.emit('message', { type: 'event', event: { kind: 'run.start', untilStep: 'scaffold', seq: 1, runId: 'r', at: '2026-12-17T00:00:00.000Z' } });
+    host.pause();
+    expect(host.snapshot.stopping).toBe(true);
+    child.emit('message', { type: 'event', event: { kind: 'step', step: 'analyze', state: 'running', seq: 2, runId: 'r', at: '2026-12-17T00:00:01.000Z' } });
+    expect(host.snapshot.stopping).toBe(true);
+    child.emit('message', { type: 'event', event: { kind: 'run.end', status: 'paused', tokensIn: 0, tokensOut: 0, durationMs: 1, seq: 3, runId: 'r', at: '2026-12-17T00:00:02.000Z' } });
+    expect(host.snapshot.stopping).toBeFalsy();
+  });
 });
 
 describe('RunnerHost.probe', () => {

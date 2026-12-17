@@ -181,7 +181,7 @@ function designWait(view: ProjectView): string {
   return `<div class="cols wide-side"><div>
 <div class="say">${avatar('arch', 44)}<section class="panel"><b>@arch: dữ kiện mình dùng để chọn kiến trúc</b>
 <ul class="facts">${[`${a.modules.length} module`, `${entities} bảng dữ liệu`, `${a.roadmap.length} chức năng lộ trình chừa chỗ`].map((f) => `<li class="chip line">${esc(f)}</li>`).join('')}</ul>
-<ol class="options">${cards}</ol><p class="small muted">Điểm do code chấm theo yêu cầu phi chức năng và quy mô; mặc định chọn mẫu điểm cao nhất. Bấm "Chọn mẫu này" để đổi: Agent Kiến trúc và Thiết kế làm lại theo mẫu đó (mất vài phút), rồi bạn duyệt lại.</p>
+<ol class="options">${cards}</ol><p class="small muted">Điểm do code chấm theo yêu cầu phi chức năng và quy mô; mặc định chọn mẫu điểm cao nhất. Bấm "Chọn mẫu này" để đổi: Agent Kiến trúc và Thiết kế làm lại theo mẫu đó (mất vài phút) rồi dựng khung luôn, không hỏi duyệt lần nữa.</p>
 ${a.roadmap.length ? `<details><summary>Lộ trình giai đoạn sau (chừa chỗ)</summary><ul>${a.roadmap.map((r) => `<li><b>${esc(r.name)}</b> <span class="muted">${esc(r.plan)}</span></li>`).join('')}</ul></details>` : ''}</section></div>
 <label class="ask"><span class="sr-only">Hỏi lại Agent Kiến trúc</span><input type="text" disabled placeholder="Hỏi lại hoặc yêu cầu sửa kiến trúc… (chưa có)" title="Chưa có: hỏi lại Agent Kiến trúc bằng lời"><button type="button" class="cta sm" disabled>Gửi</button></label>
 </div><div>
@@ -334,6 +334,21 @@ function dock(s: TeamSnapshot, series: number[]): string {
   return `<div class="dock">${ask}${eta}${chart ? `<span class="burn">${chart}<span class="small muted">token/phút</span></span>` : ''}<span class="sp"></span>${key}${res}</div>`;
 }
 
+/**
+ * Một ô nút chạy theo đúng trạng thái: đang chạy chỉ có Tạm dừng; tạm dừng/lỗi/chưa chạy có nút chạy màu nhấn; chờ bạn
+ * ở M2/M3/M11 thì nút mở đúng màn (Chạy tiếp lúc đó chỉ dừng lại chỗ cũ); xong thì không còn nút chạy.
+ */
+function runButton(s: TeamSnapshot, view: ProjectView | null, w: { waitDesign: boolean; waitM2: boolean; waitM11: boolean }): string {
+  if (s.status === 'running' && s.stopping) return `<button type="button" data-action="run.pause" disabled title="Đội Agent làm nốt việc đang dở rồi dừng">${icon('pause')}Đang dừng…</button>`;
+  if (s.status === 'running') return `<button type="button" class="danger" data-action="run.pause">${icon('pause')}Tạm dừng</button>`;
+  if (w.waitDesign) return `<button type="button" class="cta" data-action="design.approve">${icon('check')}Duyệt và chạy tiếp</button>`;
+  if (w.waitM2) return `<button type="button" class="cta" data-screen="M2">${icon('check')}Mở Chức năng &amp; hỏi lại</button>`;
+  if (w.waitM11) return `<button type="button" class="cta" data-screen="M11">${icon('check')}Mở Duyệt giao diện</button>`;
+  if (s.status === 'done' || !view) return '';
+  const label = s.status === 'failed' ? 'Chạy lại' : s.status === 'idle' && !Object.keys(s.tasks).length ? 'Bắt đầu chạy' : 'Chạy tiếp';
+  return `<button type="button" class="cta" data-action="run.resume">${icon('play')}${label}</button>`;
+}
+
 /** view: dự án thật đang chạy (điểm duyệt, điểm chất lượng); không có khi chạy thử bằng Agent giả. */
 export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, series: number[] = []): string {
   const waitM2 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M2';
@@ -352,18 +367,17 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
     s.startedAt && s.status === 'running' ? `bắt đầu ${new Date(s.startedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : null,
   ].filter(Boolean).join(' · ');
   const running = s.status === 'running';
+  const elsewhere = view?.busy && !view.busy.here ? view.busy.name : null;
   const acts = [
     view?.scaffold ? '<button type="button" data-action="result.prompt">Xem PROMPT.md</button>' : '',
     view?.scaffold ? `<button type="button" class="ic" data-action="result.folder" aria-label="Mở thư mục khung" title="Mở thư mục khung">${icon('folder')}</button>` : '',
     // Chạy thử bằng Agent giả chỉ cho màn chạy thử hoặc dự án chưa chạy lần nào.
-    !view || !tasks.length ? '<button type="button" data-action="run.demo">Chạy thử (Agent giả)</button>' : '',
-    waitDesign ? `<button type="button" class="cta" data-action="design.approve">${icon('check')}Duyệt và chạy tiếp</button>` : '',
-    running ? `<button type="button" class="danger" data-action="run.pause">${icon('pause')}Tạm dừng</button>` : '<button type="button" data-action="run.pause" disabled title="Đội Agent đang không chạy">Tạm dừng</button>',
-    !running && !waitDesign ? `<button type="button" class="cta" data-action="run.resume">${icon('play')}Chạy tiếp</button>` : '',
+    (!view || !tasks.length) && !running && !elsewhere ? '<button type="button" data-action="run.demo">Chạy thử (Agent giả)</button>' : '',
+    elsewhere ? '' : runButton(s, view, { waitDesign, waitM2, waitM11 }),
   ].join('');
   const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
   const pause = s.status === 'paused' && s.pauseReason && !waitDesign
-    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}${waitM2 ? ' <button type="button" class="cta sm" data-screen="M2">Mở Chức năng &amp; hỏi lại</button>' : ''}${waitM11 ? ' <button type="button" class="cta sm" data-screen="M11">Mở Duyệt giao diện</button>' : ''}</p>`
+    ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}</p>`
     : '';
   const doneNote = s.status === 'done' && view?.scaffold ? '<p class="note ok" role="status">Đã dựng xong khung project. <button type="button" class="cta sm" data-screen="M4">Xem kết quả</button></p>' : '';
   const rows = Object.entries(s.tasks)
@@ -404,7 +418,7 @@ ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', righ
   return `<div class="team flow">
 <div class="hd"><div><h1>${esc(view?.name ?? 'Chạy thử đội Agent')} ${pill}</h1>${tasks.length && view ? '' : `<p class="sub">${esc(sub)}</p>`}</div><div class="acts">${acts}</div></div>
 ${meta}
-${pause}${doneNote}${view ? renderChangeBox(view, running) : ''}
+${elsewhere ? `<p class="note" role="status">Đội Agent đang chạy dự án ${esc(elsewhere)}. Dự án này chạy được khi dự án đó xong hoặc bạn tạm dừng nó ở màn Đội Agent của dự án đó.</p>` : `${pause}${doneNote}${view ? renderChangeBox(view, running) : ''}`}
 <section class="box pad mb flowtop">${ribbon(s, buildEta(s), view?.review?.score ?? null)}</section>
 ${body}
 ${dock(s, series)}
