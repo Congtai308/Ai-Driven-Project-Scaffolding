@@ -282,6 +282,49 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
   }, 180_000);
 });
 
+describe('Vòng sửa của drawPage (S2-80 sau chạy thật)', () => {
+  it('hết 2 vòng sửa lỗi cổng vẫn được chấm thẩm mỹ một lần; sửa thẩm mỹ làm trượt cổng thì giữ bản trước', async () => {
+    const s = setup(false, true);
+    let fixes = 0;
+    const real = s.ctx.call;
+    critiqueReply = () => ({ score: 5, issues: ['Thanh Lưu đè dòng tác giả ở 390 px'] });
+    s.ctx.call = async (r) => {
+      if (r.promptVersion !== UX_PROMPTS.fix) return real(r);
+      fixes++;
+      // Hai lượt đầu sửa lỗi cổng; lượt thẩm mỹ trả bản mất data-req (trượt cổng 6).
+      const text = r.user.includes('Thẩm mỹ (5/10)') ? html('<!-- da sua -->').replace(' data-req="R02"', '') : html('<!-- da sua -->');
+      return { text: `<notes>f</notes>\n\`\`\`html\n${text}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
+    };
+    let n = 0;
+    const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
+      mkdirSync(o.outDir, { recursive: true });
+      writeFileSync(join(o.outDir, 'desktop-fold.jpg'), 'JPG');
+      n++;
+      return { shots: [{ w: 1440, path: join(o.outDir, 'desktop-fold.jpg') }], fails: n <= 2 ? ['edge-text: chữ sát mép'] : [], warns: [], primaryAboveFold: true, consoleErrors: [] };
+    };
+    const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect });
+    const d = await task.run(s.ctx);
+    expect(fixes).toBe(3);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(1);
+    const page = d.pages[0]!;
+    expect(page.score).toBe(5);
+    expect(page.rounds).toBe(3);
+    // Bản cuối là bản đã qua cổng (trước lượt sửa thẩm mỹ hỏng).
+    expect(readFileSync(join(s.uiDir, page.html), 'utf8')).toContain('data-req="R02"');
+    expect(task.gate?.(d, { uiBrief: brief })).toEqual([]);
+  }, 120_000);
+
+  it('bước tự sửa gửi bản lượt trước làm gốc để AI trả khối vá', async () => {
+    const s = setup(true, true);
+    const real = s.ctx.call;
+    s.ctx.call = async (r) => (r.promptVersion === UX_PROMPTS.fix ? { text: '<notes>v</notes><replace><old><button data-primary>Đặt</button></old><new><button data-primary>Đặt món</button><!-- da sua --></new></replace>', tokensIn: 1, tokensOut: 1, cacheHit: false } : real(r));
+    const d = await uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }).run(s.ctx);
+    const out = readFileSync(join(s.uiDir, d.pages[0]!.html), 'utf8');
+    expect(out).toContain('<button data-primary>Đặt món</button>');
+    expect(out).toContain('<title>Đặt món · Quán cà phê Mộc</title>');
+  }, 120_000);
+});
+
 describe('protoScript', () => {
   it('route có tham số khớp mọi giá trị, trang chủ khớp "/"', () => {
     const s = protoScript([{ route: '/', id: 'trang-chu' }, { route: '/bai-viet/:slug', id: 'bai-viet-slug' }, { route: '*', id: 'x' }, { route: '', id: 'y' }]);

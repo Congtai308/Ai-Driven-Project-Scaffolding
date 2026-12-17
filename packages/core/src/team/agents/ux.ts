@@ -211,7 +211,7 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
 
   const kitPart = kit ? [kitText(kit)] : [];
   let r = prior
-    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``].join('\n\n') })
+    ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, base: prior.html, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``].join('\n\n') })
     : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: sys('page'), data, ...(kit ? { text: kitText(kit) } : {}) });
   writeFileSync(htmlPath, r.html);
   let check = await measure();
@@ -219,32 +219,44 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
   let errs = gates();
   let rounds = 0;
   let score: number | null = null;
-  // Sửa theo yêu cầu của người dùng thì không chấm lại thẩm mỹ (giữ đúng ý người dùng).
-  let critiqued = !!prior || o.critique === false;
-  while (rounds < UX_FIX_ROUNDS) {
-    let issues = errs;
-    if (!issues.length) {
-      if (critiqued) break;
-      critiqued = true;
-      const images = shotsOf(check);
-      if (!images.length) break;
-      const c = await askStructured(ctx, { promptVersion: UX_PROMPTS.critique, system: sys('critique'), schema: Critique, data: { tomTat: { projectName: brief.projectName, systemType: brief.systemType }, trang: { name: page.name, purpose: page.purpose, kind } }, text: 'Ảnh chụp thật 1440 px và 390 px đính kèm.', images, maxTokens: 4_000 });
-      score = Math.round(c.score * 10) / 10;
-      if (c.score >= CRITIQUE_PASS || !c.issues.length) break;
-      issues = c.issues.map((x) => `Thẩm mỹ (${score}/10): ${x}`);
-    }
+  const log: string[] = [];
+  // Một lượt sửa: AI nhận bản lượt trước làm gốc và trả khối vá (ít token ra), kèm ảnh và danh sách cần sửa.
+  const fix = async (issues: string[]) => {
     rounds++;
+    log.push(`Vòng ${rounds}: ${issues.join(' | ').slice(0, 400)}`);
     r = await askHtml(ctx, {
       promptVersion: UX_PROMPTS.fix,
       system: sys('fix'),
       data,
+      base: r.html,
       text: [...(kit ? [`${SHARED_CSS} (bộ nhận diện, chỉ để tra class):\n\`\`\`css\n${kit.css}\`\`\``] : []), `Bản lượt trước:\n\`\`\`html\n${r.html}\n\`\`\``, `Cần sửa:\n${issues.map((e) => `- ${e}`).join('\n')}`, `Cảnh báo đo: ${check.warns.slice(0, 10).join(' | ') || 'không có'}`, 'Ảnh chụp thật 1440 px và 390 px đính kèm.'].join('\n\n'),
       images: shotsOf(check),
     });
     writeFileSync(htmlPath, r.html);
     check = await measure();
     errs = gates();
+  };
+  // Lỗi cổng (đo được bằng code): tối đa 2 vòng.
+  while (errs.length && rounds < UX_FIX_ROUNDS) await fix(errs);
+  // Qua cổng thì chấm thẩm mỹ một lần (lượt riêng, không ăn vào vòng sửa lỗi cổng; chạy thật 18/12: 2 vòng sửa cổng
+  // dùng hết nên trang không được chấm). Sửa theo yêu cầu của người dùng thì không chấm lại (giữ đúng ý người dùng).
+  const images = shotsOf(check);
+  if (!errs.length && !prior && o.critique !== false && images.length) {
+    const c = await askStructured(ctx, { promptVersion: UX_PROMPTS.critique, system: sys('critique'), schema: Critique, data: { tomTat: { projectName: brief.projectName, systemType: brief.systemType }, trang: { name: page.name, purpose: page.purpose, kind } }, text: 'Ảnh chụp thật 1440 px và 390 px đính kèm.', images, maxTokens: 4_000 });
+    score = Math.round(c.score * 10) / 10;
+    if (c.score < CRITIQUE_PASS && c.issues.length) {
+      const passed = { r, check };
+      await fix(c.issues.map((x) => `Thẩm mỹ (${score}/10): ${x}`));
+      // Sửa cho đẹp mà làm trượt cổng thì giữ bản đã qua cổng.
+      if (errs.length) {
+        ({ r, check } = passed);
+        writeFileSync(htmlPath, r.html);
+        errs = [];
+        log.push('Bản sửa thẩm mỹ trượt cổng: giữ bản trước.');
+      }
+    }
   }
+  if (log.length) r = { ...r, notes: `${r.notes}\n\nTự sửa:\n${log.join('\n')}`.trim() };
   // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
   if (!prior) writeFileSync(baseOf(htmlPath), r.html);
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');

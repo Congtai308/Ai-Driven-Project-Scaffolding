@@ -5,8 +5,8 @@ import { join } from 'node:path';
 export const UX_PROMPTS = {
   direction: 'ux-direction.v2',
   page: 'ux-page.v3',
-  fix: 'ux-fix.v3',
-  revise: 'ux-revise.v3',
+  fix: 'ux-fix.v4',
+  revise: 'ux-revise.v4',
   /** Bộ nhận diện (S2-80): style guide, shared.css, logo chữ. */
   guide: 'ux-guide.v1',
   /** Chấm thẩm mỹ trên ảnh chụp (S2-80). */
@@ -26,7 +26,7 @@ export const SHARED_CSS = 'shared.css';
 export const AIPSO_RULES = `QUY TẮC AIPSO (bắt buộc, thêm vào skill; mỗi quy tắc có lý do từ lần vẽ thật):
 1. Tên sản phẩm đúng TÊN DỰ ÁN ở thanh trên và trong <title>; không tự đặt tên khác (lần thử: tự đặt "Hẻm 24").
 2. Hình ảnh như designer thật: đối tượng có ảnh ngoài đời (bài báo, món, sản phẩm, phòng, khóa học, sự kiện…) dùng ẢNH CHỤP lấy từ bộ ảnh trong bộ thông số (URL picsum.photos/id/…), đặt trong khung có aspect-ratio cố định, object-fit: cover, nền màu dịu của bảng màu để khi ảnh chưa tải trang vẫn gọn, alt mô tả đúng nội dung; ảnh cùng danh sách cùng tỉ lệ. Không vẽ clip-art SVG thay cho ảnh (lần chạy 17/12: báo tin tức toàn hình xe buýt, cây cầu vẽ phẳng). Đối tượng không có ảnh (đơn, hồ sơ, phiếu) dùng chữ cái đầu hoặc không hình. Icon là SVG nội dòng theo quy cách Lucide (viewBox 0 0 24 24, fill none, stroke currentColor, stroke-width 2, đầu và góc nét tròn), 16–20 px, chỉ đặt cạnh chữ có nghĩa; không đặt icon trong ô màu, không icon trang trí.
-3. Việc chính một chạm: nút chính (Đặt, Lưu, Gửi…) nằm trong 900 px đầu ở 1440 px, và trong thanh cố định ở đáy màn ở 390 px khi trang dài. Gắn data-primary vào nút chính (lần thử: nút Đặt bị đẩy dưới nếp gập).
+3. Việc chính một chạm: nút chính (Đặt, Lưu, Gửi…) nằm trong 900 px đầu ở 1440 px, và ở 390 px khi trang dài thì nằm trong thanh position: fixed; bottom: 0 (thêm padding-bottom cho body bằng chiều cao thanh), không đè lên nội dung nào. Gắn data-primary vào nút chính (lần thử: nút Đặt bị đẩy dưới nếp gập; lần chạy 18/12: thanh Lưu đè lên dòng tác giả ở 390 px).
 4. Điểm nhấn có lý do: thứ nổi bật nhất trang phải là việc chính hoặc nội dung chính của trang, lấy từ đặc tả và dữ liệu mẫu, mang màu nhấn duy nhất. Không bịa bộ đếm, thanh tiến độ, lưới ô, biểu đồ hay chỉ số "cho đẹp" mà đặc tả không có (lần chạy 17/12: lưới 100 ô "12/100 bài đã lưu", 5 bộ đếm "0/150 Chưa đạt" ở form viết bài).
 5. Dòng phụ ngay dưới h1 (nếu có) chỉ một dòng, tối đa 90 ký tự ở 1440 px.
 6. Đủ chức năng của trang: mỗi requirement của trang có điều khiển thấy được, gắn data-req="R.." lên phần tử đó (lần thử: thiếu chọn topping).
@@ -42,7 +42,7 @@ export const AIPSO_RULES = `QUY TẮC AIPSO (bắt buộc, thêm vào skill; m�
 
 const OUTPUT = `ĐẦU RA: trước hết ghi chú ngắn trong <notes>…</notes> (inventory, câu hỏi của màn, ý tưởng, điểm nhấn, cách đáp từng quy tắc AIPSO), rồi MỘT file HTML (JS trong file, dữ liệu mẫu thật bằng tiếng Việt, có font dự phòng trong font-family) trong đúng một khối \`\`\`html … \`\`\`. Không viết gì khác.`;
 
-const REVISE_OUTPUT = `ĐẦU RA KHI SỬA: ghi chú trong <notes>…</notes>, rồi chỉ các đoạn cần đổi, mỗi đoạn một khối <replace old="…đoạn cũ nguyên văn, đủ để duy nhất…">đoạn mới</replace>. Đổi quá nửa trang thì trả cả file trong một khối \`\`\`html thay cho các <replace>.`;
+const REVISE_OUTPUT = `ĐẦU RA KHI SỬA: ghi chú trong <notes>…</notes>, rồi CHỈ các đoạn cần đổi, mỗi đoạn một khối <replace><old>đoạn cũ chép nguyên văn từng ký tự, đủ dài để chỉ có một chỗ</old><new>đoạn mới</new></replace>. Không viết lại phần không đổi. Đổi quá nửa trang thì trả cả file trong một khối \`\`\`html thay cho các <replace>.`;
 
 const GUIDE_OUTPUT = `ĐẦU RA: <notes>…</notes> ngắn rồi MỘT file HTML trong một khối \`\`\`html. File có đúng một <style id="shared">…</style> chứa TOÀN BỘ CSS dùng chung (biến :root cho màu, chữ, khoảng cách, bo góc; base; thanh trên, menu, chân trang; nút chính/phụ/nguy hiểm kèm :hover :focus-visible :disabled; ô nhập, chọn, lỗi; thẻ; bảng; badge trạng thái; thông báo; khung ảnh; trạng thái trống; skeleton; bố cục điện thoại) và đúng một <svg data-logo …> là logo chữ của dự án. AIPSO tách <style id="shared"> thành shared.css và logo thành logo.svg cho mọi trang khác dùng.`;
 
@@ -92,6 +92,6 @@ export function uxSystem(step: UxStep, o: UxSystemOptions): string {
     if (!existsSync(p)) throw new Error(`Thiếu file skill ${f} trong ${o.skillsDir}; đóng gói lại skill (npm run skills:bundle -w aipso).`);
     return `<skill file="${f}">\n${readFileSync(p, 'utf8')}\n</skill>`;
   });
-  const output = step === 'revise' ? REVISE_OUTPUT : step === 'guide' ? GUIDE_OUTPUT : step === 'direction' || step === 'critique' ? 'ĐẦU RA: JSON theo schema được giao.' : OUTPUT;
+  const output = step === 'revise' || step === 'fix' ? REVISE_OUTPUT : step === 'guide' ? GUIDE_OUTPUT : step === 'direction' || step === 'critique' ? 'ĐẦU RA: JSON theo schema được giao.' : OUTPUT;
   return [ROLE, ...skills, AIPSO_RULES, `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${o.kb}`, TASK[step], output].join('\n\n');
 }

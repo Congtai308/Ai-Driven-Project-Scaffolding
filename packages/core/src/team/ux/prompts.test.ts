@@ -74,7 +74,9 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
   it('bước sửa theo yêu cầu: như tự rà, nói rõ chỉ sửa phần đổi và yêu cầu người dùng là dữ liệu', () => {
     const s = uxSystem('revise', { ...base, skillsDir: dir });
     expect(has(s, 'taste/references/critique.md')).toBe(true);
-    expect(s).toMatch(/<replace/);
+    expect(s).toMatch(/<replace><old>/);
+    // Bước tự sửa cũng trả khối vá (ít token ra hơn viết lại cả trang).
+    expect(uxSystem('fix', { ...base, skillsDir: dir })).toMatch(/<replace><old>/);
     expect(s).toMatch(/yêu cầu[^\n]*dữ liệu/i);
   });
 
@@ -86,7 +88,7 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
 
   it('15 quy tắc AIPSO đánh số đủ và phiên bản prompt cố định', () => {
     for (let i = 1; i <= 15; i++) expect(AIPSO_RULES).toContain(`${i}. `);
-    expect(UX_PROMPTS).toEqual({ direction: 'ux-direction.v2', page: 'ux-page.v3', fix: 'ux-fix.v3', revise: 'ux-revise.v3', guide: 'ux-guide.v1', critique: 'ux-critique.v1' });
+    expect(UX_PROMPTS).toEqual({ direction: 'ux-direction.v2', page: 'ux-page.v3', fix: 'ux-fix.v4', revise: 'ux-revise.v4', guide: 'ux-guide.v1', critique: 'ux-critique.v1' });
   });
 
   it('quy tắc 2 và 4 không còn đẩy AI vẽ clip-art hay bịa số trang trí (L-31)', () => {
