@@ -251,7 +251,6 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
       if (errs.length) {
         ({ r, check } = passed);
         writeFileSync(htmlPath, r.html);
-        errs = [];
         log.push('Bản sửa thẩm mỹ trượt cổng: giữ bản trước.');
       }
     }
