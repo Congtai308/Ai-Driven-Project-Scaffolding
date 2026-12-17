@@ -8,7 +8,7 @@ import type { CodeAgent } from '../runtime/code-agent';
 import { applyPatch, diffSnapshots, fixViolations, parseFixVerdict, restore, snapshot, type FileChange } from '../runtime/fix-guard';
 import { G3Blocked, runG3Checks } from '../runtime/g3-checks';
 import type { Shell } from '../runtime/shell';
-import { AiUnavailableError, AwaitUserError, EnvBlockedError, type AgentContext, type TeamTask } from '../types';
+import { AiUnavailableError, EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 import type { TeamInput } from './analysis';
 import { AIPSO_TEMPLATE_TAG } from './build';
 
@@ -222,7 +222,7 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
       }
       // Hết vòng sửa: dừng kèm log thay vì để Agent tổng chạy lại cả G3 (cài lại thư viện) nhiều lần.
       if (report.status === 'failed' && !designIssue && rt.codeAgent && rounds >= maxRounds) {
-        throw new AwaitUserError('M3', `Khung chưa qua G3 sau ${rounds} vòng sửa. Xem mục "Chạy thử khung (G3)" trong BAO-CAO-KHUNG.md và log, sửa rồi bấm Chạy tiếp để thử lại.`);
+        throw new NeedsFixError(`Khung chưa qua G3 sau ${rounds} vòng sửa. Xem mục "Chạy thử khung (G3)" trong BAO-CAO-KHUNG.md và log, sửa rồi bấm Chạy tiếp để thử lại.`);
       }
       return report;
     },

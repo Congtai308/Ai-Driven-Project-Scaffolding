@@ -5,7 +5,7 @@ import type { ScaffoldReport } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeShell, type FakeShellScript } from '../runtime/fake-shell';
 import type { CodeAgent, CodeAgentRun } from '../runtime/code-agent';
-import { AwaitUserError, EnvBlockedError, type AgentContext, type TicketDraft } from '../types';
+import { AwaitUserError, EnvBlockedError, NeedsFixError, type AgentContext, type TicketDraft } from '../types';
 import { g3Task, type G3Runtime } from './g3';
 
 let project: string;
@@ -119,7 +119,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
       return '{"fixed":[],"designIssue":null}';
     });
     const rt = runtime({ results: { 'npm run build': { code: 1 } } }, agent);
-    await expect(task(rt).run(ctxOf().ctx)).rejects.toBeInstanceOf(AwaitUserError);
+    await expect(task(rt).run(ctxOf().ctx)).rejects.toBeInstanceOf(NeedsFixError);
     expect(read('docs/API.md')).toBe('# API');
     expect(read('backend/src/main.ts')).toBe('main lỗi');
     expect(read('BAO-CAO-KHUNG.md')).toContain('Hoàn tác: Không được sửa docs/API.md');
@@ -130,8 +130,8 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     const rt = runtime({ results: { 'npm test': { code: 1, tail: 'FAIL src/health' } } }, agent);
     const err = await task(rt).run(ctxOf().ctx).catch((e: unknown) => e);
     expect(agent.runs.map((x) => x.model)).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
-    expect(err).toBeInstanceOf(AwaitUserError);
-    expect((err as AwaitUserError).message).toContain('3 vòng sửa');
+    expect(err).toBeInstanceOf(NeedsFixError);
+    expect((err as NeedsFixError).message).toContain('3 vòng sửa');
     expect(read('BAO-CAO-KHUNG.md')).toContain('Chưa đạt');
   });
 
@@ -142,7 +142,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
 
   it('2 vòng vẫn lỗi ở cách chạy Có điểm duyệt: dừng hỏi ở M3', async () => {
     const rt = runtime({ results: { 'npm test': { code: 1 } } }, agentOf(() => ''));
-    await expect(task(rt, 'review').run(ctxOf().ctx)).rejects.toBeInstanceOf(AwaitUserError);
+    await expect(task(rt, 'review').run(ctxOf().ctx)).rejects.toBeInstanceOf(NeedsFixError);
   });
 
   it('Agent báo lỗi do thiết kế: mở phiếu nghiêm trọng cho Thiết kế, không sửa vòng 2', async () => {
@@ -237,10 +237,11 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect((err as Error).message).toBe('Chưa cài Claude Code CLI.');
   });
 
-  it('Docker tắt: dừng vì máy chưa sẵn sàng (không phải "chờ duyệt"), kèm câu hướng dẫn (L-19)', async () => {
+  it('Docker tắt: dừng "Máy chưa sẵn sàng" (L-26), không phải chờ duyệt, kèm câu hướng dẫn', async () => {
     const rt = runtime({ results: { 'docker info': { code: 1 } } });
     const err = await task(rt).run(ctxOf().ctx).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EnvBlockedError);
+    expect(err).not.toBeInstanceOf(AwaitUserError);
     expect((err as EnvBlockedError).message).toBe('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
     expect(existsSync(join(project, '.aipso/design/g3-fixes'))).toBe(false);
   });

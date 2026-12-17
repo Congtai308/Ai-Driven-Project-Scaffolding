@@ -4,6 +4,8 @@ import { AiUnavailableError, RateLimitError, type CallerInfo, type CallRequest, 
 
 /** Trần token đầu ra mặc định mỗi lời gọi; Agent đặt riêng qua CallRequest.maxTokens. */
 export const DEFAULT_MAX_TOKENS = 32_000;
+/** Trần cao nhất khi tự nới lúc bị cắt. Model 5.5 cho tới 128 nghìn; 64 nghìn đủ cho mọi việc của đội Agent mà không chờ quá lâu. */
+export const MAX_OUTPUT_TOKENS = 64_000;
 
 export interface TeamLlmOptions {
   /** Model đã chốt cho từng Agent (gói nhanh + Settings), đã qua checkModels. */
@@ -39,18 +41,25 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
       return { text: hit.text, tokensIn: 0, tokensOut: 0, cacheHit: true };
     }
 
-    const t0 = now();
+    // Trần token chỉ là mức chặn: model viết đúng độ dài cần, nới trần không tốn thêm token.
+    // Bị cắt thì gọi lại ngay với trần gấp đôi (tới MAX_OUTPUT_TOKENS) thay vì trượt lần thử và làm lại y nguyên (L-24).
+    let limit = Math.min(req.maxTokens ?? DEFAULT_MAX_TOKENS, MAX_OUTPUT_TOKENS);
     let res;
-    try {
-      res = await provider.complete({ system: req.system, user: req.user, maxTokens: req.maxTokens ?? DEFAULT_MAX_TOKENS, ...(req.images?.length ? { images: req.images } : {}) });
-    } catch (e) {
-      if (e instanceof LlmRateLimitError) throw new RateLimitError(e.retryAfterMs);
-      if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message, e.resumeAt?.toISOString());
-      throw e;
+    for (;;) {
+      const t0 = now();
+      try {
+        res = await provider.complete({ system: req.system, user: req.user, maxTokens: limit, ...(req.images?.length ? { images: req.images } : {}) });
+      } catch (e) {
+        if (e instanceof LlmRateLimitError) throw new RateLimitError(e.retryAfterMs);
+        if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message, e.resumeAt?.toISOString());
+        throw e;
+      }
+      record({ tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false, durationMs: Math.max(0, Math.round(now() - t0)) });
+      if (!res.truncated || limit >= MAX_OUTPUT_TOKENS) break;
+      limit = Math.min(limit * 2, MAX_OUTPUT_TOKENS);
     }
-    record({ tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false, durationMs: Math.max(0, Math.round(now() - t0)) });
-    // Bị cắt: không lưu cache, báo trượt lần thử để Agent tổng leo nấc (tới "chia nhỏ") theo NFR-05.
-    if (res.truncated) throw new Error(`Đầu ra của model ${model} bị cắt vì chạm giới hạn token; cần chia nhỏ việc`);
+    // Vẫn bị cắt ở trần cao nhất: không lưu cache, báo trượt lần thử để Agent tổng leo nấc (tới "chia nhỏ") theo NFR-05.
+    if (res.truncated) throw new Error(`Đầu ra của model ${model} vẫn bị cắt ở ${limit} token; cần chia nhỏ việc`);
     await o.cache?.set(key, res);
     return { text: res.text, tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false };
   };

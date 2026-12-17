@@ -60,7 +60,8 @@ export type Ticket = z.infer<typeof Ticket>;
  * ai: lỗi AI không sửa được bằng làm lại (chưa đăng nhập, sai key, model không dùng được).
  * review: chờ người dùng xác nhận hoặc duyệt (M2 chức năng và câu hỏi, điểm duyệt thiết kế, FR-42).
  */
-export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env']);
+/** env: máy chưa sẵn sàng (cổng bận, Docker tắt); fix: Agent chưa làm xong sau các vòng sửa, cần bạn xem lỗi – khác review (chờ duyệt). */
+export const PauseReason = z.enum(['user', 'budget', 'tickets', 'ai', 'review', 'env', 'fix']);
 export type PauseReason = z.infer<typeof PauseReason>;
 
 export const TeamRunStatus = z.enum(['done', 'paused', 'failed']);
@@ -69,7 +70,7 @@ export type TeamRunStatus = z.infer<typeof TeamRunStatus>;
 const base = { seq: z.number().int().min(1), at: IsoDate, runId: z.string().min(1) };
 const ev = <K extends string, S extends z.ZodRawShape>(kind: K, shape: S) => z.object({ ...base, kind: z.literal(kind), ...shape });
 
-/** Sự kiện tiến độ của Agent tổng: chỉ dùng để vẽ M3, không ghi ra file. */
+/** Sự kiện tiến độ của Agent tổng: vẽ M3; bộ chạy ghi ra runs/<id>/events.jsonl (trừ task.progress) để mở lại M3 sau khi tải lại cửa sổ. */
 export const TeamEvent = z.discriminatedUnion('kind', [
   ev('run.start', { untilStep: PipelineStep }),
   ev('plan', { order: z.array(z.string()), concurrency: z.number().int().min(1) }),
@@ -251,6 +252,10 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'run.end':
       next.status = e.status;
+      // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-28).
+      if (e.status !== 'done') {
+        for (const [id, t] of Object.entries(next.tasks)) if (t.state === 'running' || t.state === 'retrying') next.tasks[id] = { ...t, state: 'waiting' };
+      }
       break;
     default:
       break;

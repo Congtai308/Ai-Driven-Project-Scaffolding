@@ -85,7 +85,7 @@ ${k.copiedFrom ? `<span class="chip">sao chép từ ${esc(k.copiedFrom)}</span>`
 <span class="acts"><button type="button" class="cta sm" data-kb="use">${icon('plus')}Dùng cho dự án mới</button><button type="button" class="sm" data-kb="copy">${icon('copy')}Sao chép</button>${isMine ? `<button type="button" class="sm danger" data-kb="remove">${icon('trash')}Xóa</button><button type="button" class="cta sm" data-kb="save"${v.dirty ? '' : ' disabled title="Chưa có thay đổi"'}>${icon('check')}Lưu</button>` : ''}</span></div>
 ${kband([['Chức năng bắt buộc', String(k.features.length)], ['Vai trò', String(k.roles.length)], ['Yêu cầu phi chức năng', String(k.nfr.length)]])}</section>`;
   return `<section class="kb">
-<div class="hd"><div><h1>Bộ tri thức</h1><p class="sub">Chức năng bắt buộc, vai trò và yêu cầu phi chức năng mặc định theo loại hệ thống. Spec Agent dùng để không bỏ sót chức năng.</p></div>
+<div class="hd"><div><h1>Bộ tri thức</h1></div>
 <div class="acts"><button type="button" data-kb="import">${icon('down')}Nhập</button><button type="button" data-kb="export"${v.mine.length ? '' : ' disabled title="Chưa có loại của tôi để xuất"'}>${icon('upload')}Xuất</button><button type="button" class="cta" data-kb="add">${icon('plus')}Thêm loại hệ thống</button></div></div>
 ${v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : ''}
 <div class="kt">${v.builtIn.map((x, i) => tile(x, x.id === sel?.id, false, i)).join('')}${v.mine.map((x, i) => tile(x, x.id === sel?.id, true, i + v.builtIn.length)).join('')}<button type="button" class="kti add" data-kb="add">${icon('plus')}<b>Thêm loại hệ thống</b><span class="small muted">trống hoặc sao chép từ loại có sẵn</span></button></div>

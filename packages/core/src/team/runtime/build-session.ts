@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { BuildProgress, G3_STEP_LABEL, type BuildPartResult, type G4Report } from '@aipco/contracts';
 import type { BuildPart } from '../../assemble/modules';
-import { AiUnavailableError, AwaitUserError, EnvBlockedError, RateLimitError } from '../types';
+import { AiUnavailableError, EnvBlockedError, NeedsFixError, RateLimitError } from '../types';
 import type { CodeAgent } from './code-agent';
 import { fixViolations } from './fix-guard';
 import { G3Blocked } from './g3-checks';
@@ -309,7 +309,11 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
         for (const r of allowed) sharedOk.add(r.path);
         extra.push(`Được phép sửa file chung: ${allowed.map((r) => r.path).join(', ')} (sửa tối thiểu, không đổi hành vi module khác).`);
       }
-      if (refused.length) extra.push(`Không được sửa: ${refused.map((r) => r.path).join(', ')}.`);
+      // Đề nghị sửa file cấm (schema.prisma, docs/…): không làm, ghi vào giả định để người duyệt xem; không coi task là chưa đạt (L-28).
+      for (const r of refused) {
+        const a = `Đề nghị sửa ${r.path} | AIPSO không sửa (file cấm) | ${r.why}`;
+        if (!assumptions.includes(a)) assumptions.push(a);
+      }
     }
 
     // Chưa tới task cuối của phần: xong trọn task (done, không vi phạm) thì mở phiên mới cho task kế; chưa xong thì tiếp
@@ -328,7 +332,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
         continue;
       }
       if (round >= maxRounds) {
-        throw new AwaitUserError('M3', `${part.taskIds[step]} chưa xong sau ${round} vòng. Xem log ở .aipso/runs. Có thể tự sửa rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên của ${part.taskIds[step]}.`);
+        throw new NeedsFixError(`${part.taskIds[step]} chưa xong sau ${round} vòng. Xem log ở .aipso/runs. Có thể tự sửa rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên của ${part.taskIds[step]}.`);
       }
       round++;
       await i.progress.update({ round });
@@ -363,7 +367,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     }
 
     if (round >= maxRounds) {
-      throw new AwaitUserError('M3', `${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
+      throw new NeedsFixError(`${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
     }
     round++;
     await i.progress.update({ round });

@@ -11,7 +11,7 @@ import { runG4 } from '../runtime/g4';
 import { gitAt } from '../runtime/git';
 import type { Shell } from '../runtime/shell';
 import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/worktree';
-import { AwaitUserError, EnvBlockedError, type AgentContext, type TeamTask } from '../types';
+import { EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -24,7 +24,7 @@ export interface BuildRuntime {
   khungDir: string;
   model?: string;
   strongerModel?: string;
-  sys?: { freeDiskGb(): Promise<number>; freeRamGb(): Promise<number> };
+  sys?: { freeDiskGb(dir: string): Promise<number>; freeRamGb(): Promise<number> };
   /** Chuẩn bị worktree (mặc định: prisma generate trong backend của worktree). */
   prepare?(wt: string): Promise<void>;
 }
@@ -47,9 +47,10 @@ const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
 
 function nodeSys() {
   return {
-    freeDiskGb: async () => {
+    // Đo ổ chứa khung (nơi cài thư viện, build), không phải ổ đang chạy extension (L-27).
+    freeDiskGb: async (dir: string) => {
       try {
-        const s = statfsSync(process.cwd());
+        const s = statfsSync(dir);
         return (s.bavail * s.bsize) / 1024 ** 3;
       } catch {
         return Number.POSITIVE_INFINITY;
@@ -125,13 +126,14 @@ export function buildTeamTasks(o: BuildOptions): TeamTask[] {
     inputs: ['g3'],
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
-      if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new AwaitUserError('M4', 'Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
-      const disk = await sys.freeDiskGb();
-      if (disk < MIN_DISK_GB) throw new EnvBlockedError(`Ổ đĩa còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);
+      if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
+      // Máy chưa sẵn sàng (ổ đĩa, RAM, Docker): lý do "env", không phải chờ duyệt (L-26, L-27).
+      const disk = await sys.freeDiskGb(khung);
+      if (disk < MIN_DISK_GB) throw new EnvBlockedError(`Ổ chứa dự án (${khung.slice(0, 3)}) còn ${disk.toFixed(1)} GB, cần ít nhất ${MIN_DISK_GB} GB để build. Dọn ổ đĩa rồi bấm Chạy tiếp.`);
       const ram = await sys.freeRamGb();
       if (ram < MIN_RAM_GB) throw new EnvBlockedError(`RAM trống còn ${ram.toFixed(1)} GB, cần ít nhất ${MIN_RAM_GB} GB. Đóng bớt ứng dụng rồi bấm Chạy tiếp.`);
       const docker = await rt.shell.run('docker', ['info'], { cwd: khung, timeoutMs: 60_000, signal: ctx.signal });
-      if (docker.code !== 0) throw new AwaitUserError('M4', 'Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
+      if (docker.code !== 0) throw new EnvBlockedError('Docker chưa chạy. Bật Docker Desktop rồi bấm Chạy tiếp.');
       let gitInitialized = false;
       // Lần ghép dở từ lần chạy song song trước: hủy trước khi commit, không kết thúc nhầm nó.
       if ((await git.isRepo()) && (await git.mergeInProgress())) await git.abortMerge();

@@ -62,6 +62,14 @@ describe('ClaudeCodeProvider', () => {
     expect(r.truncated).toBe(true);
   });
 
+  it('CLI báo "exceeded the N output token maximum" → bị cắt, không phải lỗi lạ (L-24)', async () => {
+    const msg = "API Error: Claude's response exceeded the 16000 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.";
+    const r = await new ClaudeCodeProvider({ run: fakeRun(okJson({ is_error: true, result: msg, usage: { input_tokens: 9, output_tokens: 16000 } })).run }).complete({ system: 's', user: 'u', maxTokens: 16000 });
+    expect(r).toMatchObject({ text: '', truncated: true, outputTokens: 16000 });
+    const r2 = await new ClaudeCodeProvider({ run: fakeRun('', 1, msg).run }).complete({ system: 's', user: 'u', maxTokens: 16000 });
+    expect(r2.truncated).toBe(true);
+  });
+
   it('mặc định dùng đăng nhập Claude: không truyền ANTHROPIC_API_KEY sang CLI', async () => {
     const saved = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = 'sk-test';

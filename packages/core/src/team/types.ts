@@ -141,6 +141,14 @@ export class EnvBlockedError extends Error {
   }
 }
 
+/** Agent chưa làm xong sau các vòng sửa (G3, task build, G4, ghép module): dừng, người dùng xem lỗi rồi Chạy tiếp (L-28). */
+export class NeedsFixError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NeedsFixError';
+  }
+}
+
 export class AwaitUserError extends Error {
   constructor(readonly screen: string, message: string) {
     super(message);

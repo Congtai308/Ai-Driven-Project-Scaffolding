@@ -136,11 +136,15 @@ describe('Build Agent trong Agent tổng', () => {
     expect(readFileSync(join(s.khung, 'docs/TASKS.md'), 'utf8').match(/- \[x\]/g)).toHaveLength(7);
   });
 
-  it('preflight: ổ đĩa < 3 GB thì dừng vì máy chưa sẵn sàng (không phải "chờ duyệt", L-19)', async () => {
+  it('preflight: đo ổ chứa khung (L-27); ổ đó < 3 GB thì dừng "Máy chưa sẵn sàng", không phải chờ duyệt', async () => {
     const s = await setup('sequential');
-    s.rt.sys = { freeDiskGb: async () => 1, freeRamGb: async () => 8 };
+    const asked: string[] = [];
+    s.rt.sys = { freeDiskGb: async (dir: string) => { asked.push(dir); return 1; }, freeRamGb: async () => 8 };
     const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
-    await expect(pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never)).rejects.toBeInstanceOf(EnvBlockedError);
+    const err = await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EnvBlockedError);
+    expect(err).not.toBeInstanceOf(AwaitUserError);
+    expect(asked).toEqual([s.khung]);
   });
 
   it('preflight: khung chưa là repo git thì git init + commit khung', async () => {

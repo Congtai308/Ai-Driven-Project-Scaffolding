@@ -10,11 +10,12 @@ import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
+import { replaySnapshot } from './projects/replay.js';
 import { approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
@@ -76,7 +77,7 @@ export function activate(context: vscode.ExtensionContext): void {
       log: (m) => log.appendLine(m),
       runDemo: () => runDemo(),
       pauseRun: () => runner.pause(),
-      resumeRun: () => (activeDir ? runProject(activeDir) : runDemo()),
+      resumeRun: () => resumeActive(),
       cancelAutoResume: async () => {
         autoResume.cancel();
         await postView();
@@ -439,7 +440,18 @@ export function activate(context: vscode.ExtensionContext): void {
     else void vscode.window.showInformationMessage('AIPSO: đã lưu lựa chọn. Đội Agent đang làm nốt phần khác, xong sẽ tự chạy tiếp theo lựa chọn của bạn.');
     await postView();
   };
+  /**
+   * Màn Đội Agent hiện đúng dự án đang làm việc: không có lần chạy nào đang chạy mà trạng thái đang hiện là của dự án khác
+   * (hoặc rỗng sau khi mở lại VS Code) thì dựng lại lần chạy gần nhất của dự án này từ đĩa; chưa chạy lần nào thì để trống.
+   * Mọi lối mở dự án (M0, thanh bên, Dự án, Chạy tiếp) đều qua postView nên không còn "Chưa chạy" cho dự án đã xong.
+   */
+  const syncTeam = async (dir: string) => {
+    if (runner.running || runner.isFor(dir)) return;
+    const snap = await replaySnapshot(dir).catch(() => null);
+    runner.show(snap ?? emptySnapshot(), dir);
+  };
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
+    if (activeDir) await syncTeam(activeDir);
     const view = activeDir ? await readProjectView(activeDir) : null;
     const hen = autoResume.pending;
     send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
@@ -760,7 +772,10 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   // Chạy thử bằng Agent giả: dự án nằm trong globalStorage, không ghi vào workspace. Chạy tiếp cũng là lệnh này (checkpoint bỏ qua phần đã đạt).
+  /** Lần chạy gần nhất là chạy thử (Agent giả): chỉ khi đó "Chạy tiếp" mà chưa chọn dự án mới chạy lại bản thử. */
+  let lastDemo = false;
   const runDemo = async () => {
+    lastDemo = true;
     activeDir = null;
     await postView();
     if (!vscode.workspace.isTrusted) {
@@ -783,10 +798,23 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!ai) return;
     // Bấm Chạy tiếp tay (hoặc tới giờ tự chạy) thì bỏ hẹn cũ.
     autoResume.cancel();
+    lastDemo = false;
     activeDir = dir;
     if (!o.stay) open('M3');
     await postView();
     runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills') });
+  };
+  /**
+   * "Chạy tiếp" ở M3: chạy dự án đang xem. Chưa chọn dự án (vừa tải lại cửa sổ, mở M3 từ Dashboard) thì lấy dự án duy nhất
+   * đang dở; nhiều dự án dở thì mở màn Dự án để chọn. Không bao giờ âm thầm chạy dự án thử thay dự án thật.
+   */
+  const resumeActive = async () => {
+    if (activeDir) return runProject(activeDir);
+    if (lastDemo) return runDemo();
+    const open_ = (await registry.summaries()).filter((p) => p.status === 'paused' || p.status === 'failed' || p.status === 'running');
+    if (open_.length === 1) return runProject(open_[0]!.dir);
+    open('M0');
+    void vscode.window.showWarningMessage(open_.length ? 'AIPSO: có nhiều dự án đang dở. Bấm "Chạy tiếp" trên thẻ của dự án cần chạy ở màn Dự án.' : 'AIPSO: chưa chọn dự án để chạy tiếp. Mở màn Dự án và chọn dự án.');
   };
   /** Lần thử kết nối AI gần nhất, hiện trên M9. */
   let aiProbe: AiProbe | null = null;

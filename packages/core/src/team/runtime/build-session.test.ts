@@ -2,7 +2,7 @@ import type { BuildPart } from '../../assemble/modules';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AwaitUserError, RateLimitError } from '../types';
+import { NeedsFixError, RateLimitError } from '../types';
 import { BUILD_SYSTEM, runBuildSession, type BuildSessionInput } from './build-session';
 import { fakeAgent, KHUNG, memoryProgress, ORDERS, type Act } from './build-fakes';
 import { fakeShell, type FakeShellScript } from './fake-shell';
@@ -122,13 +122,13 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     expect((await s.git.raw(['show', '--name-only', '--format=', 'HEAD'])).split('\n')).toContain('backend/src/modules/orders/dang-do.ts');
   });
 
-  it('hết vòng: review → AwaitUserError; auto → vòng 3 dùng model mạnh hơn', async () => {
+  it('hết vòng: review → NeedsFixError (Cần bạn xem lỗi, L-28); auto → vòng 3 dùng model mạnh hơn', async () => {
     const fail = { results: { 'npm run lint': { code: 1, tail: 'lỗi mãi' } } };
     const s = await setup([() => undefined], fail);
-    await expect(runBuildSession(s.input)).rejects.toBeInstanceOf(AwaitUserError);
+    await expect(runBuildSession(s.input)).rejects.toBeInstanceOf(NeedsFixError);
     expect(s.calls).toHaveLength(3);
     const a = await setup([() => undefined], fail, { runMode: 'auto' });
-    await expect(runBuildSession(a.input)).rejects.toBeInstanceOf(AwaitUserError);
+    await expect(runBuildSession(a.input)).rejects.toBeInstanceOf(NeedsFixError);
     expect(a.calls).toHaveLength(4);
     expect(a.calls[3]!.model).toBe('m-manh');
     expect(a.calls[0]!.model).toBe('m-thuong');
@@ -232,6 +232,18 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
   it('task giữa phần chưa xong sau hết vòng: dừng chờ người dùng, nêu đúng task', async () => {
     const s = await setup([() => ({ text: '{"done":false,"assumptions":[],"needShared":[]}' })], {}, { part: FOUNDATION });
     await expect(runBuildSession(s.input)).rejects.toThrow(/T01 chưa xong sau 2 vòng/);
+  });
+
+  it('L-28: task xong nhưng đề nghị sửa file cấm (schema.prisma) → vẫn tính là xong, sang task kế, đề nghị ghi vào giả định', async () => {
+    const s = await setup([
+      () => ({ text: '{"done":true,"assumptions":[],"needShared":[{"path":"backend/prisma/schema.prisma","why":"thêm @@unique theo DATABASE.md"}]}' }),
+      () => undefined,
+      () => undefined,
+    ], {}, { part: FOUNDATION });
+    const r = await runBuildSession(s.input);
+    expect(s.calls[1]!.prompt).toContain('Làm task T02');
+    expect(s.calls[1]!.prompt).not.toContain('Không được sửa');
+    expect(r.assumptions.some((a) => a.startsWith('Đề nghị sửa backend/prisma/schema.prisma'))).toBe(true);
   });
 
   it('lần lượt: xin file chung → được mở vùng cho đúng file đó (không phải file cấm)', async () => {

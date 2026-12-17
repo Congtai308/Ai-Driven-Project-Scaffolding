@@ -1999,14 +1999,14 @@ body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] .me .av { background
    cam chỉ ở nút chính, số thứ tự, vạch thẻ. M1 và thanh bên giữ R3 riêng ở trên. Tương phản cao giữ màu của editor. */
 body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-editor-background: #16110e; --vscode-panel-border: #362a21; --vscode-editorWidget-background: #211a15; --vscode-editorWidget-border: #362a21;
-  --vscode-input-background: #1a1410; --vscode-input-border: #362a21; --vscode-list-hoverBackground: rgba(223, 160, 78, .08); --vscode-list-inactiveSelectionBackground: rgba(223, 160, 78, .14);
-  --vscode-foreground: #efe3d4; --vscode-descriptionForeground: #a89585; --vscode-textLink-foreground: #e8b866; --vscode-focusBorder: #dfa04e;
-  --vscode-button-secondaryBackground: #2a2019; --vscode-button-secondaryForeground: #efe3d4; --vscode-textCodeBlock-background: #1a1410; --vscode-charts-blue: #dfa04e; --vscode-progressBar-background: #dfa04e;
+  --vscode-input-background: #1a1410; --vscode-input-border: #362a21; --vscode-list-hoverBackground: rgba(223, 160, 78, .08); --vscode-list-inactiveSelectionBackground: rgba(255, 197, 77, .16);
+  --vscode-foreground: #efe3d4; --vscode-descriptionForeground: #a89585; --vscode-textLink-foreground: #FFD66E; --vscode-focusBorder: #FFC54D;
+  --vscode-button-secondaryBackground: #2a2019; --vscode-button-secondaryForeground: #efe3d4; --vscode-textCodeBlock-background: #1a1410; --vscode-charts-blue: #FFC54D; --vscode-progressBar-background: #FFC54D;
   --sheet: #211a15; --card: #211a15; --raised: #271f19; --rule: #2c231c; --border: #362a21; --cin: #1a1410;
-  --orange: #dfa04e; --orange-strong: #e8b866; --blue: #e8b866; --blue-soft: rgba(232, 184, 102, .12); --bar: #dfa04e; --brand-orange: #c47a3d;
-  --pos: #4fd06a; --pos-soft: rgba(79, 208, 106, .14); --warn: #dfa04e; --warn-soft: rgba(223, 160, 78, .14); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
-  --a1: #c9976a; --a2: #dfa04e; --a3: #cf6a4f; --tit: linear-gradient(90deg, #d4a77c, #e7b45d 55%, #d98a5a);
-  --btn: linear-gradient(180deg, #e2a34f, #c47a3d); --btn-tx: #1c130d; --shadow: 0 6px 18px rgba(0, 0, 0, .22); --dots: rgba(239, 227, 212, .07); --glow: rgba(214, 160, 90, .075);
+  --orange: #FFC54D; --orange-strong: #FFD66E; --blue: #FFD66E; --blue-soft: rgba(255, 197, 77, .14); --bar: #FFC54D; --brand-orange: #c47a3d;
+  --pos: #4fd06a; --pos-soft: rgba(79, 208, 106, .14); --warn: #FFC54D; --warn-soft: rgba(255, 197, 77, .16); --neg: #e0705a; --neg-soft: rgba(224, 112, 90, .13);
+  --a1: #c9976a; --a2: #FFC54D; --a3: #cf6a4f; --tit: linear-gradient(90deg, #d4a77c, #e7b45d 55%, #d98a5a);
+  --btn: linear-gradient(180deg, #FFD66E, #FF9F1C); --btn-tx: #241503; --shadow: 0 6px 18px rgba(0, 0, 0, .22); --dots: rgba(239, 227, 212, .07); --glow: rgba(214, 160, 90, .075);
 }
 body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   --vscode-editor-background: #f8f1e7; --vscode-panel-border: #e6d6c2; --vscode-editorWidget-background: #fffbf5; --vscode-editorWidget-border: #e6d6c2;
@@ -2433,7 +2433,7 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 .bento8 ul.plist8, .bento8 ul.rlist8, .bento8 ul.leg8 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .bento8 .prow8 { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 4px 10px; align-items: center; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; height: auto; }
 .bento8 .prow8:hover { background: color-mix(in srgb, var(--a2, var(--orange)) 8%, transparent); border-color: var(--border); }
-.bento8 .prow8 > svg { grid-row: span 2; }
+.bento8 .prow8 > svg.fmark { grid-row: span 2; }
 .bento8 .prow8 .seg48 { grid-column: 2 / -1; }
 .bento8 .b-projs > button.link { margin-top: auto; align-self: flex-start; }
 .bento8 .stack8 { display: flex; height: 24px; border-radius: 9px; overflow: hidden; }
@@ -2450,3 +2450,137 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 @media (max-width: 620px) { .dash.r3 .bento8 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'asks' 'r1' 'r2' 'r3' 'projs' 'agents' 'runs'; } }
 
 .bento8 .plan8 { font-size: 13px; padding: 4px 12px; }
+/* Dashboard: thư mục dự án thay hành tinh; hàng dự án đủ số liệu; dải chỉ số tổng */
+.fmark { flex: none; display: block; overflow: visible; }
+.fmark .pl-ini { fill: #fff; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .3); stroke-width: 2px; }
+.bento8 .prow8 { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: auto auto auto; gap: 5px 12px; padding: 10px; border-bottom: 1px solid var(--rule, var(--border)); border-radius: 12px; }
+.bento8 .prow8 > svg.fmark { grid-row: 1 / 4; align-self: start; margin-top: 2px; }
+.bento8 .prow8 .pname8 { font-weight: 600; }
+.bento8 .prow8 .facts8 { grid-column: 2 / -1; }
+.bento8 ul.plist8 { gap: 4px; }
+.dash.r3 .kpi8 dl.kband { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dash.r3 .kpi8 { margin-bottom: 14px; }
+/* Bộ icon thư mục (duyệt 12/12): ô icon thẻ dự án trong suốt; dòng GitHub luôn có để các thẻ thẳng hàng */
+.pcard .proj-ic { background: transparent; border: 0; box-shadow: none; width: auto; height: auto; padding: 0; }
+.pcard .pc-repo { display: flex; min-width: 0; margin: -2px 0 2px; }
+.pcard .pc-repo .chip { max-width: 100%; }
+.pcard .pc-repo .chip.muted { color: var(--vscode-descriptionForeground); background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+.olist .orow { grid-template-columns: 34px minmax(0, 1fr) auto 64px auto auto; }
+.od-head .fmark { flex: none; }
+
+/* ===== M8 Dashboard bản 5 · Bento 2.0 (duyệt 12/12/2026) ===== */
+.dash.r3 .bento8.v5 { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: 'money money live qual' 'projs projs asks rhythm'; }
+.bento8 .b-qual { grid-area: qual; } .bento8 .b-rhythm { grid-area: rhythm; }
+.bento8 svg.area8 { width: 100%; height: 120px; display: block; }
+.bento8 svg.area8 .ar { fill: color-mix(in srgb, var(--a2, var(--orange)) 18%, transparent); }
+.bento8 svg.area8 .ln { fill: none; stroke: var(--a2, var(--orange)); stroke-width: 2.5; }
+.bento8 svg.area8 .fc { fill: none; stroke: var(--a2, var(--orange)); stroke-width: 2; stroke-dasharray: 7 6; opacity: .7; }
+.bento8 .qrow8 { display: flex; justify-content: space-around; gap: 8px; flex: 1; align-items: center; }
+.bento8 .q8 { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.bento8 .q8 .ring8 { width: 70px; height: 70px; }
+.bento8 .b-projs .prow8 { grid-template-columns: 36px minmax(0, 1fr) 90px auto; }
+.bento8 .b-projs .prow8 .seg48 { grid-column: 2 / 3; }
+.bento8 .b-projs .prow8 .facts8 { grid-column: 3 / -1; text-align: right; }
+.bento8 svg.spark8 { width: 90px; height: 22px; } .bento8 svg.spark8 path { fill: none; stroke: var(--a2, var(--orange)); stroke-width: 2; }
+.bento8 .spark8.none { width: 90px; text-align: center; }
+.bento8 .hm8 { display: grid; grid-template-columns: 42px repeat(14, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.bento8 .hm8 i { aspect-ratio: 1; border-radius: 3px; background: var(--rule, var(--border)); }
+.bento8 .hm8 i.a { background: color-mix(in srgb, var(--a2, var(--orange)) 35%, var(--rule, var(--border))); }
+.bento8 .hm8 i.b { background: color-mix(in srgb, var(--a2, var(--orange)) 65%, var(--rule, var(--border))); }
+.bento8 .hm8 i.c { background: var(--a2, var(--orange)); }
+.bento8 .b-rhythm > .small:last-child, .bento8 .b-asks .lights8 { margin-top: auto; }
+@media (max-width: 1100px) { .dash.r3 .bento8.v5 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'money money' 'live qual' 'projs projs' 'asks rhythm'; } }
+@media (max-width: 620px) { .dash.r3 .bento8.v5 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'qual' 'projs' 'asks' 'rhythm'; } }
+.bento8 .b-projs .prow8 > .chip { justify-self: end; }
+/* Thanh bên: mọi ô icon cùng một màu hổ phách (đồng bộ 13/12), không xoay vòng 4 màu */
+body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] nav button.nav:nth-child(n) { --c: var(--gold); }
+
+/* Thử V4 · Hổ phách phát sáng (13/12): nút chính, cột hôm nay, thanh tiến độ phát sáng trên nền cà phê (theme tối) */
+body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled) { box-shadow: 0 0 16px rgba(255, 180, 60, .45); }
+body.vscode-dark:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled):hover { box-shadow: 0 0 22px rgba(255, 180, 60, .6); }
+body.vscode-dark .chart.days .bar.today, body.vscode-dark .bento8 .days8 i.t { background: linear-gradient(180deg, #FFD36B, #FF9F1C); box-shadow: 0 0 14px rgba(255, 170, 50, .5); }
+body.vscode-dark .chart.days .bar:not(.today) { background: linear-gradient(180deg, #FFD36B, #FF9F1C); opacity: .72; }
+body.vscode-dark :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 170, 50, .55); }
+body.vscode-dark .bento8 svg.area8 .ln { filter: drop-shadow(0 0 4px rgba(255, 170, 50, .6)); }
+
+/* M6 Story (13/12): mỗi mốc trong 4 chương đóng khung như chương 2 để dễ tập trung; "Agent tự quyết" thu gọn được */
+.story4.r3 .chp .mo { padding: 7px 9px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); }
+.story4.r3 .chp .mo.you { background: color-mix(in srgb, var(--orange) 10%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--orange) 40%, transparent); }
+.story4.r3 .chp .mo.warn { background: color-mix(in srgb, var(--warn) 8%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--warn) 32%, transparent); }
+.story4.r3 .chp .mo.neg { background: color-mix(in srgb, var(--neg) 8%, var(--cin, transparent)); border-color: color-mix(in srgb, var(--neg) 32%, transparent); }
+.story4.r3 .chp .mo i { margin-top: 5px; }
+.story4.r3 .dchips .dchip.x { display: none; }
+.story4.r3 .dchips.all .dchip.x { display: block; }
+.story4.r3 .dchips button.dchip.more { text-align: center; font-weight: 600; color: var(--vscode-textLink-foreground); }
+body.vscode-light .story4.r3 .story-hero .tbar .scaffold { background: linear-gradient(180deg, #FFD36B, #FF9F1C); }
+body.vscode-dark .story4.r3 .story-hero .tbar .scaffold { background: #c9976a; }
+
+/* V4 · Hổ phách phát sáng cho theme sáng (13/12): nút, thanh, biểu đồ như theme tối; riêng nút "Dự án mới" giữ màu cũ.
+   Chữ nhấn vẫn dùng hổ phách đậm (--orange, --a2) để đọc rõ trên nền kem. */
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) { --btn: linear-gradient(180deg, #FFD66E, #FF9F1C); --btn-tx: #241503; }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled) { box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) :is(button.cta, button.primary):not(:disabled):hover { box-shadow: 0 0 20px rgba(255, 160, 30, .6); }
+body.vscode-light .chart.days .bar.today, body.vscode-light .bento8 .days8 i.t { background: linear-gradient(180deg, #FFD36B, #FF9F1C); box-shadow: 0 0 12px rgba(255, 160, 30, .5); }
+body.vscode-light .chart.days .bar:not(.today) { background: linear-gradient(180deg, #FFD36B, #FF9F1C); opacity: .6; }
+body.vscode-light :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+body.vscode-light .bento8 svg.area8 .ln { stroke: #FF9F1C; filter: drop-shadow(0 0 4px rgba(255, 160, 30, .55)); }
+body.vscode-light .ring8 { --c: #FFA51F; }
+body.vscode-light .story4.r3 .scrub i { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+body.vscode-light .story4.r3 .scrub b { background: #fff; box-shadow: 0 0 0 4px rgba(255, 165, 31, .4), 0 0 10px rgba(255, 160, 30, .5); }
+body.vscode-light .story4.r3 .player .play { box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+body.vscode-light .story4.r3 .river .bed { stroke: #FFA51F; opacity: .9; filter: drop-shadow(0 0 4px rgba(255, 160, 30, .45)); }
+body.vscode-light .story4.r3 .river .flag :is(line, circle) { stroke: #FF9F1C; }
+body.vscode-light .story4.r3 .river .flag path { fill: #FF9F1C; }
+body.vscode-light .bento8 .lim8 .fill, body.vscode-light .bento8 .lim8 .fill[data-w] { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+/* V4 theme sáng (13/12, đợt 2): nút đang chọn ở nhóm lọc / chuyển chế độ / khoảng ngày, công tắc, ô chọn và tiêu đề trang cùng họ V4 */
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
+  --tit: linear-gradient(90deg, #D97706, #F59E0B 55%, #EA580C);
+  & :is(.pill, .seg2 button, .ptabs button)[aria-pressed='true'], & .seg2 button.on { background: linear-gradient(180deg, #FFD66E, #FF9F1C); color: #241503; border-color: transparent; box-shadow: 0 0 12px rgba(255, 160, 30, .4); }
+  & .pill[aria-pressed='true']::before { background: #241503; }
+  & .ptabs button.on { border-bottom-color: #FF9F1C; }
+  & :is(button.switch, .switch).on { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .45); }
+  & input[type='radio'], & input[type='checkbox'] { accent-color: #FF9F1C; }
+  & .hd h1 .ht { filter: drop-shadow(0 0 6px rgba(255, 160, 30, .35)); }
+}
+
+/* 13/12 đợt 3 */
+/* Vòng tiến độ của việc đang xem (M3): S4 · Vàng chanh tươi + ánh sáng */
+body .inspector .dial { background: conic-gradient(from 0deg, #FFF176, #FFE135 calc(var(--p) * 1%), var(--rule) 0); box-shadow: 0 0 18px rgba(255, 230, 60, .35); }
+body .inspector .dial b { text-shadow: 0 0 10px rgba(255, 230, 60, .45); }
+/* M4 Tổng quan: hai cột cao bằng nhau, thẻ cuối của cột ngắn giãn ra lấp khoảng trống */
+.result.r3 .grid-side { align-items: stretch; }
+.result.r3 .grid-side > .stackv > * { flex: 1 1 auto; }
+.result.r3 .grid-side > .stackv > .box { display: flex; flex-direction: column; }
+.result.r3 .grid-side > .stackv > .box > .bb { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
+.result.r3 .pp .fmark { flex: none; }
+.result.r3 .pp.st-warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.result.r3 .pp.st-neg { border-color: color-mix(in srgb, var(--neg) 45%, var(--border)); }
+/* Theme sáng: thanh tiến độ V4 (đặt trong khối R3 để thắng quy tắc màu chung); trang Usage thử S2 · Vàng tươi */
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
+  & :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }
+  & .usage :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFE566, #FFCC00); box-shadow: 0 0 8px rgba(255, 204, 0, .55); }
+  & .usage .chart.days .bar { background: linear-gradient(180deg, #FFE566, #FFCC00); opacity: .65; box-shadow: none; }
+  & .usage .chart.days .bar.today { opacity: 1; box-shadow: 0 0 14px rgba(255, 204, 0, .55); }
+  & .usage :is(.box, .card)::before { background: linear-gradient(180deg, #FFE566, #FFCC00); opacity: 1; box-shadow: 0 0 8px rgba(255, 204, 0, .5); }
+  & .usage :is(button.cta, button.primary):not(:disabled) { background: linear-gradient(180deg, #FFE566, #FFCC00); color: #231a02; box-shadow: 0 0 16px rgba(255, 204, 0, .5); }
+  & .usage .ring8, & .usage .qring { --c: #FFCC00; }
+}
+
+/* 13/12 đợt 4: vòng chất lượng xanh khi đạt ngưỡng; Usage nút Lưu hạn mức về như các nút khác; vạch trái thẻ thử V3 · Mật ong sáng (theme sáng) */
+body:is(.vscode-dark, .vscode-light) .ring8.pos { --c: var(--pos); }
+body:is(.vscode-dark, .vscode-light) .ring8.warn { --c: #FFA51F; }
+body:is(.vscode-dark, .vscode-light) .ring8.none { --c: var(--rule, var(--border)); }
+body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
+  & .usage :is(button.cta, button.primary):not(:disabled) { background: var(--btn); color: var(--btn-tx); box-shadow: 0 0 14px rgba(255, 160, 30, .45); }
+  & :is(.box, .card, .panel.framed)::before, & .usage :is(.box, .card)::before { background: linear-gradient(180deg, #FFC266, #FF9A1F); opacity: 1; box-shadow: 0 0 8px rgba(255, 154, 31, .45); }
+}
+/* M5: dải chọn repo dùng icon thư mục; repo đã đẩy có viền xanh nhẹ; nút tắt bảng bí mật */
+.gh4 .rs .fmark { flex: none; }
+.gh4 .rs.pushed:not(.on) { border-color: color-mix(in srgb, var(--pos) 40%, var(--border)); }
+.gh4 .scanbox > .bh .r button.ic { width: 28px; height: 28px; min-height: 0; padding: 0; display: grid; place-items: center; }
+.gh4 button.link.neg { color: var(--neg); padding: 0; min-height: 0; text-decoration: underline; background: none; border: 0; font: inherit; cursor: pointer; }
+/* Thanh bên: dự án gần đây dùng icon thư mục (pixel) thay chấm tròn */
+button.rp .rp-ic { flex: none; width: 18px; height: 18px; display: inline-flex; border-radius: 50%; }
+button.rp .rp-ic img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* M0: menu "..." ở bảng chi tiết quỹ đạo nằm sát đáy khung bo tròn (overflow: hidden) nên mở lên trên để không bị che */
+.orb-detail details.menu .menu-list { top: auto; bottom: calc(100% + 4px); }

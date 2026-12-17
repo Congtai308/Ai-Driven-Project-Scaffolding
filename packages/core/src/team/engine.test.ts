@@ -390,6 +390,19 @@ describe('runTeam', () => {
     expect(again.res.status).toBe('done');
   });
 
+  it('EnvBlockedError (cổng bận, Docker tắt): tạm dừng "env" kèm lời nhắn, không màn duyệt, không tính lần thử (L-26)', async () => {
+    const store = new MemoryStore();
+    let ok = false;
+    const a = task('a', [], { run: async () => { if (!ok) throw new EnvBlockedError('Cổng 4000 đang bận'); return { v: 1 }; } });
+    const first = await go([a], {}, store);
+    expect(first.res).toMatchObject({ status: 'paused', pauseReason: 'env' });
+    expect(of(first.events, 'pause')).toEqual([expect.objectContaining({ reason: 'env', detail: 'Cổng 4000 đang bận' })]);
+    expect(of(first.events, 'pause')[0]).not.toHaveProperty('screen');
+    expect(of(first.events, 'retry')).toHaveLength(0);
+    ok = true;
+    expect((await go([a], {}, store)).res.status).toBe('done');
+  });
+
   it('chờ duyệt ở phân tích/thiết kế: việc độc lập vẫn chạy, việc phụ thuộc đứng chờ; báo await ngay, hết việc mới dừng review', async () => {
     const ran: string[] = [];
     const mk = (id: string, ins: string[], over: Partial<TeamTask> = {}) => task(id, ins, { step: 'design', run: async () => { ran.push(id); return { v: 1 }; }, ...over });

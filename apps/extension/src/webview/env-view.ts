@@ -58,7 +58,7 @@ ${issues}<div class="inline gap8 env-probe"><button type="button" class="sm" dat
 }
 
 export function renderEnv(env: EnvReport | null, ai: AiStatus | null): string {
-  const head = `<div class="hd"><div><h1>Kiểm tra môi trường</h1><p class="sub">AIPSO cần Claude Code, Git, Node và Docker trên máy để phân tích, dựng khung và build.${env ? ` Kiểm lúc ${hhmm(env.checkedAt)}.` : ''}</p></div>
+  const head = `<div class="hd"><div><h1>Kiểm tra môi trường</h1>${env ? `<p class="sub">Kiểm lúc ${hhmm(env.checkedAt)}</p>` : ''}</div>
 <div class="acts"><button type="button" class="cta" data-action="env.recheck">${icon('refresh')}Kiểm tra lại</button></div></div>`;
   if (!env) return `<section class="env">${head}${box('Thành phần', 'shield', '<p class="muted" role="status">Đang kiểm tra môi trường…</p>')}<div class="mb"></div>${aiBox(ai)}</section>`;
   const n = (s: Check['status']) => env.checks.filter((c) => c.status === s).length;

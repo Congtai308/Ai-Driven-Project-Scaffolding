@@ -201,7 +201,7 @@ export function proposeTask(input: TeamInput): TeamTask<Proposal> {
     // Cổng: chữ cấm của Validator + đủ chức năng FR của tài liệu (F-SRS).
     gate: (d, i) => [...bannedGate(d), ...frGate(d, i.extracted as Extracted | undefined)],
     promptVersion: `${kbOf(input) ? ANALYSIS_PROMPTS.proposeKb : ANALYSIS_PROMPTS.propose}${level === 'advanced' ? '+adv' : ''}`,
-    maxTokens: 16_000,
+    maxTokens: 32_000,
     pick: (i) => ({ ...topicData(input, i), ...(i.coverage ? { baoPhu: (i.coverage as Coverage).aspects } : {}) }),
     system: `${COMMON}
 

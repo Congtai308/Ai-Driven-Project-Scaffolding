@@ -55,16 +55,35 @@ describe('createTeamLlm', () => {
     expect(f.calls).toHaveLength(2);
   });
 
-  it('output bị cắt → lỗi thường (trượt lần thử để leo nấc chia nhỏ), không lưu cache', async () => {
+  it('output vẫn bị cắt ở trần cao nhất → lỗi thường (trượt lần thử để leo nấc chia nhỏ), không lưu cache', async () => {
     const f = fakeProviders(async () => ({ text: '{"a":', inputTokens: 1, outputTokens: 1, truncated: true }));
     const cache = new MemoryCache();
     const llm = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor, cache });
     const e = await llm(req, who()).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(Error);
     expect(e).not.toBeInstanceOf(AiUnavailableError);
-    expect((e as Error).message).toMatch(/bị cắt/);
+    expect((e as Error).message).toMatch(/bị cắt ở 64000 token/);
+    expect(f.calls.map((c) => c.req.maxTokens)).toEqual([32_000, 64_000]);
     await llm(req, who()).catch(() => undefined);
-    expect(f.calls).toHaveLength(2);
+    expect(f.calls).toHaveLength(4);
+  });
+
+  it('bị cắt thì gọi lại ngay với trần gấp đôi (L-24): 16 → 32 nghìn là xong, không trượt lần thử, có lưu cache', async () => {
+    const f = fakeProviders(async (_m, r) => (r.maxTokens < 30_000 ? { text: '{"a":', inputTokens: 5, outputTokens: 16_000, truncated: true } : { text: '{"a":1}', inputTokens: 5, outputTokens: 20_000 }));
+    const records: LlmCallRecord[] = [];
+    const cache = new MemoryCache();
+    const llm = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor, cache, onCall: (r) => records.push(r), now: () => 0 });
+    const res = await llm({ ...req, maxTokens: 16_000 }, who());
+    expect(res.text).toBe('{"a":1}');
+    expect(f.calls.map((c) => c.req.maxTokens)).toEqual([16_000, 32_000]);
+    expect(records.map((r) => r.tokensOut)).toEqual([16_000, 20_000]);
+    expect((await llm({ ...req, maxTokens: 16_000 }, who())).cacheHit).toBe(true);
+  });
+
+  it('trần Agent đặt quá cao được hạ về MAX_OUTPUT_TOKENS', async () => {
+    const f = fakeProviders(ok);
+    await createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor })({ ...req, maxTokens: 200_000 }, who());
+    expect(f.calls[0]?.req.maxTokens).toBe(64_000);
   });
 
   it('429 → RateLimitError của Agent tổng; AI không dùng được → AiUnavailableError', async () => {

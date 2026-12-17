@@ -73,6 +73,8 @@ export function parseResetAt(text: string, now: Date): Date | undefined {
   return d;
 }
 
+/** "Claude's response exceeded the 16000 output token maximum" – CLI dừng vì chạm trần token đầu ra. */
+const OUTPUT_CAP = /exceeded the \d+ output token maximum/i;
 const MODEL = /issue with the selected model|model.{0,40}(not found|not available|not exist|invalid)|not have access|\b404\b/i;
 
 /** Đổi lỗi của CLI thành lỗi có kiểu. CLI chỉ báo bằng chữ nên phải dò mẫu chữ. */
@@ -151,12 +153,17 @@ export class ClaudeCodeProvider implements LlmProvider {
       } catch { /* không phải JSON */ }
       if (!json) {
         const text = (out.stderr || out.stdout).trim();
+        if (OUTPUT_CAP.test(text)) return { text: '', inputTokens: 0, outputTokens: 0, truncated: true };
         const e = classify(text);
         if (e instanceof LlmRateLimitError || e instanceof LlmUnavailableError) throw e;
         throw new Error(`Claude Code lỗi (mã ${out.code}): ${text.slice(0, 300) || 'không có output'}`);
       }
-      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw classify(json.result ?? json.subtype ?? '');
       const u = json.usage ?? {};
+      // CLI tự báo lỗi khi model viết quá CLAUDE_CODE_MAX_OUTPUT_TOKENS: đó là bị cắt, không phải lỗi lạ (L-24).
+      if (json.is_error && OUTPUT_CAP.test(json.result ?? '')) {
+        return { text: '', inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), outputTokens: u.output_tokens ?? 0, truncated: true };
+      }
+      if (json.is_error || (json.subtype && json.subtype !== 'success')) throw classify(json.result ?? json.subtype ?? '');
       return {
         text: json.result ?? '',
         inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),

@@ -3,6 +3,7 @@ import { defaultBuildMode, type ProjectSummary, type ProjectView } from '@aipco/
 import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
+import { folderMark } from './projects-view.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
 import { esc } from './team-view.js';
 
@@ -142,7 +143,7 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 function switcher(v: ProjectView, others: ProjectSummary[]): string {
   const rest = others.filter((p) => p.dir !== v.dir && p.status !== 'missing').slice(0, 4);
   if (!rest.length) return '';
-  return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pp on" aria-current="page"><i class="dot pos"></i>${esc(v.name)}</span>${rest.map((p) => `<button type="button" class="pp" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}"><i class="dot ${p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : 'pos'}"></i>${esc(p.name)}</button>`).join('')}</nav>`;
+  return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pp on" aria-current="page">${folderMark(v.name, 18)}${esc(v.name)}</span>${rest.map((p) => { const st = p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : ''; return `<button type="button" class="pp${st ? ` st-${st}` : ''}" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}${p.status === 'running' ? ' (đang chạy)' : p.status === 'paused' ? ' (tạm dừng)' : ''}">${folderMark(p.name, 18)}${esc(p.name)}</button>`; }).join('')}</nav>`;
 }
 
 function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {

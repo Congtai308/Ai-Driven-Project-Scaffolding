@@ -41,7 +41,8 @@ const PAUSE: Record<string, string> = {
   tickets: 'Còn phiếu nghiêm trọng sau khi hết vòng sửa, cần bạn quyết: xem các phiếu Đang mở bên dưới, bấm Chạy tiếp để chấp nhận phần còn lại và đi tiếp',
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
   review: 'Chờ bạn xác nhận',
-  env: 'Máy chưa sẵn sàng',
+  env: 'Máy chưa sẵn sàng, sửa xong bấm Chạy tiếp',
+  fix: 'Cần bạn xem lỗi',
 };
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -312,7 +313,7 @@ function buildEta(s: TeamSnapshot): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-const PAUSE_SHORT: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', tickets: 'Chờ bạn quyết phiếu', ai: 'AI chưa dùng được', review: 'Chờ bạn duyệt' };
+const PAUSE_SHORT: Record<string, string> = { user: 'Bạn đã tạm dừng', budget: 'Chạm ngân sách', tickets: 'Chờ bạn quyết phiếu', ai: 'AI chưa dùng được', review: 'Chờ bạn duyệt', env: 'Máy chưa sẵn sàng', fix: 'Cần bạn xem lỗi' };
 /** Dock dưới: việc chờ bạn, thời gian còn lại (chỉ khi tính được), đồ thị token, kết quả. */
 function dock(s: TeamSnapshot, series: number[]): string {
   const ask = s.status === 'paused' && s.pauseReason
@@ -336,7 +337,8 @@ function dock(s: TeamSnapshot, series: number[]): string {
 export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, series: number[] = []): string {
   const waitM2 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M2';
   const waitM11 = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M11';
-  const waitDesign = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M3' && !!view?.architecture;
+  const ad = s.tasks['approve-design']?.state;
+  const waitDesign = s.status === 'paused' && s.pauseReason === 'review' && s.pauseScreen === 'M3' && !!view?.architecture && ad !== 'done' && ad !== 'skipped';
   const [tone, stateText] = waitDesign || waitM2 || waitM11 ? ['blue', 'Chờ bạn duyệt'] : RUN_STATE[s.status];
   const tasks = Object.values(s.tasks);
   const done = tasks.filter((t) => t.state === 'done' || t.state === 'skipped').length;

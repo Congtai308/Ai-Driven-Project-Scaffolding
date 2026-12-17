@@ -119,6 +119,7 @@ describe('sửa theo review cuối', () => {
   it('I8: G4 bị chặn bởi môi trường (Docker tắt, cổng bận) → dừng chờ người dùng, không làm lại', async () => {
     const dir = await tempRepo(KHUNG);
     const s = sInput(dir, [() => undefined], { g4: async () => { throw new G3Blocked('Cổng 4000 đang bận.'); } });
+    // L-26: lỗi máy là "Máy chưa sẵn sàng", không phải "Chờ bạn duyệt".
     await expect(runBuildSession(s.i)).rejects.toBeInstanceOf(EnvBlockedError);
   });
 

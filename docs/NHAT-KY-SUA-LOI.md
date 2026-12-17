@@ -456,3 +456,132 @@ dựng lại).
 **Cùng kiểu, cần để ý.** 6,72 trên 6,89 triệu token vào của `articles` là đọc cache (phần mới khoảng 170 nghìn), nên số token
 build lớn chủ yếu do `--resume` đọc lại phiên. Vòng sửa còn lại của `articles` không rõ nguyên nhân vì log G4 các vòng trước
 bị ghi đè bởi lần đạt cuối; nên giữ log từng vòng (`g4/round-<n>/`) để lần sau phân tích được.
+
+## L-24 · Đầu ra bị cắt vì chạm trần token: Trích xuất và Spec làm lại nhiều lần (14/12/2026)
+
+**Triệu chứng.** Chạy thật SRS tin tức 10 chức năng với gói Tiết kiệm (Haiku): `extract-P04` báo "Đầu ra … bị cắt vì chạm
+giới hạn token; cần chia nhỏ việc", làm lại mới qua; `propose` bị cắt lần 1, lần 3 báo "Claude Code lỗi: API Error:
+Claude's response exceeded the 16000 output token maximum". Nhật ký `calls.jsonl`: `extract-P04` lần 1 đọc 46.881 token,
+viết 35.252 token; `propose` đọc 58.990, viết 30.483 (trần 16.000).
+
+**Nguyên nhân gốc.** Trần token đầu ra của Trích xuất và Spec đề xuất là 16 nghìn, trong khi tài liệu dày (mỗi dòng là một
+yêu cầu, Trích xuất chép nguyên văn từng câu, tiếng Việt tốn token) cần nhiều hơn. Khi chạm trần, Claude Code CLI tự viết
+tiếp sang lượt mới (gửi lại cả ngữ cảnh, nên token đọc vào tăng vọt) rồi bị coi là cắt; có lúc CLI báo lỗi chữ "exceeded
+the N output token maximum" và bị xếp là lỗi lạ. Agent tổng làm lại y nguyên đầu vào và trần cũ nên dễ cắt tiếp.
+
+**Cách sửa.** Cầu nối AI (`team/llm-bridge.ts`): bị cắt thì gọi lại ngay với trần gấp đôi, tới `MAX_OUTPUT_TOKENS` = 64
+nghìn (model 5.5 cho tới 128 nghìn); chỉ khi vẫn cắt ở 64 nghìn mới trượt lần thử để leo nấc. Trần chỉ là mức chặn, model
+viết đúng độ dài cần nên nới trần không tốn thêm token. Claude Code CLI (`llm/claude-code.ts`): câu "exceeded the N output
+token maximum" được hiểu là bị cắt. Trần mặc định của Trích xuất và Spec đề xuất nâng lên 32 nghìn. Không đổi cách chia
+tài liệu và phiên bản prompt, nên phần đã xong của lần chạy dở vẫn được bỏ qua khi Chạy tiếp.
+
+**Test.** `llm-bridge.test.ts`: bị cắt ở 16 nghìn thì gọi lại 32 nghìn và xong, có lưu cache; vẫn cắt ở 64 nghìn thì trượt
+lần thử; trần quá cao bị hạ về 64 nghìn. `claude-code.test.ts`: lỗi "exceeded … output token maximum" (JSON và stderr) là
+bị cắt.
+
+**Cùng kiểu, cần để ý.** Đừng đặt trần token thấp để "tiết kiệm": trần không làm model viết ngắn đi, chỉ làm bị cắt. Muốn ít
+token thì sửa prompt (bớt chép nguyên văn, bớt trường thừa) hoặc chia việc nhỏ hơn.
+
+## L-25 · Tải lại cửa sổ giữa lúc chạy: "Chạy tiếp" chạy nhầm dự án thử, dự án thật kẹt "Đang chạy" (14/12/2026)
+
+**Triệu chứng.** Đang chạy đề tin tức thì bấm Ctrl+R (Reload Window). Sau đó Dashboard vẫn hiện "Đang chạy · Phân tích";
+mở M3 bằng "Mở trạm theo dõi" rồi bấm "Chạy tiếp": M3 báo "Xong", 11/11 việc "Đã có, bỏ qua", 0 token; M4 lại nói
+dự án chưa có khung. Thư mục dự án không có lần chạy mới; hai lần chạy mới nằm ở dự án thử trong globalStorage.
+
+**Nguyên nhân gốc.** (1) Tải lại cửa sổ giết bộ chạy, nhưng `run.json` và bước trong `project.json` vẫn "running", nên
+màn Dự án, Dashboard coi như đang chạy. (2) Extension quên dự án đang xem (`activeDir` chỉ nằm trong bộ nhớ); nút "Mở
+trạm theo dõi" ở Dashboard mở M3 mà không chọn dự án. (3) "Chạy tiếp" khi chưa chọn dự án thì chạy dự án thử (Agent giả),
+dự án thử đã xong nên mọi việc được bỏ qua và báo Xong.
+
+**Cách sửa.** `store/stale.ts` `healStaleRun`: run.lock của tiến trình đã chết (hoặc không còn lock) mà `run.json`/bước còn
+"running" thì đổi thành "Tạm dừng" (pauseReason `user`) và xóa lock; lock của tiến trình còn sống thì không đụng.
+Gọi khi đọc danh sách dự án (`registry.ts`) và Dashboard (`dashboard.ts`). "Chạy tiếp" (`extension.ts` `resumeActive`):
+chạy dự án đang xem; chưa chọn thì lấy dự án duy nhất đang dở, nhiều dự án dở thì mở màn Dự án để chọn; chỉ chạy lại dự
+án thử khi lần chạy gần nhất là chạy thử. "Mở trạm theo dõi" ở Dashboard chọn đúng dự án đang chạy rồi mới mở M3.
+
+**Test.** `stale.test.ts`: lock chết thì sửa thành Tạm dừng và xóa lock; lock còn sống thì để nguyên; không còn lock
+cũng sửa; lần chạy đã xong để nguyên. `dashboard-view.test.ts`: nút "Mở trạm theo dõi" mang mã dự án.
+
+**Cùng kiểu, cần để ý.** Trạng thái chỉ nằm trong bộ nhớ extension sẽ mất khi tải lại cửa sổ; nút nào cần "dự án đang
+xem" phải tự tìm lại hoặc hỏi người dùng, không được rơi về mặc định khác (như dự án thử).
+
+## L-26 · (Trùng L-19, sửa song song ở nhánh S2-67) Cổng 4000 bận hiện thành "Chờ bạn duyệt": bấm "Duyệt và chạy tiếp" lặp lại mãi (16/12/2026)
+
+**Triệu chứng.** Đề tin tức tới bước Dựng khung: M3 hiện "Chờ bạn duyệt" kèm nút "Duyệt và chạy tiếp"; bấm thì chạy lại
+và 0,5 giây sau lại dừng y như cũ (3 lần chạy liên tiếp lúc 15:18). Không thấy lý do nào trên màn hình.
+
+**Nguyên nhân gốc.** Cổng 4000 đang bị web của dự án khác giữ (Quán Cà Phê Online bật bằng nút "Mở web", tab terminal
+"AIPSO: website"). G3 báo `G3Blocked`, nhưng `g3.ts`/`build-session.ts` đổi nó thành `AwaitUserError('M3')`, tức lý do
+"review" như lúc chờ duyệt thiết kế. M3 thấy "review + M3 + có kiến trúc" nên hiện nút duyệt thiết kế và giấu dòng lý do
+thật (dòng lý do chỉ hiện khi không phải chờ duyệt thiết kế). Duyệt lại không làm cổng trống, nên lặp.
+
+**Cách sửa.** Lý do tạm dừng mới `env` (Máy chưa sẵn sàng) trong `PauseReason`, `RunFile`, `ProjectSummary`; lỗi
+`EnvBlockedError` (`team/types.ts`): Agent tổng dừng với lý do `env` kèm lời nhắn, không tính lần thử, không mở màn duyệt.
+G3 và G4 bị chặn bởi máy (cổng bận, Docker tắt) ném lỗi này. M3 chỉ hiện "Duyệt và chạy tiếp" khi việc `approve-design`
+chưa xong; các tạm dừng khác hiện lý do và nút Chạy tiếp. Câu báo cổng bận nói rõ thường do web của dự án khác (tab
+"AIPSO: website").
+
+**Test.** `engine.test.ts` (env: tạm dừng, có lời nhắn, không có màn, không tính lần thử, chạy tiếp được), `g3.test.ts`
+(Docker tắt là env), `review-fixes.test.ts` (G4 bị chặn là env), `team-view.test.ts` (không nút duyệt, có lý do).
+
+**Cùng kiểu, cần để ý.** "Chờ người dùng" có nhiều loại (duyệt, sửa máy, quyết phiếu); mỗi loại cần lý do riêng để màn
+hình hiện đúng nút. Đừng dùng chung một loại chỉ vì cùng "dừng chờ".
+
+## L-27 · Build báo "Ổ đĩa còn 1.2 GB" dù ổ chứa dự án còn 40 GB: không build được (16/12/2026)
+
+**Triệu chứng.** Đề tin tức qua G3, bấm "Build đủ chức năng" ở M4 hoặc "Chạy tiếp" ở M3: dừng ngay ở "Kiểm trước khi build"
+với "Chờ bạn xác nhận: Ổ đĩa còn 1.2 GB, cần ít nhất 3 GB để build". Dự án nằm ở `D:\duan\tintuc`, ổ D còn 40 GB; ổ C còn 1,2 GB.
+
+**Nguyên nhân gốc.** `build-agent.ts` đo dung lượng trống bằng `statfsSync(process.cwd())`: thư mục làm việc của bộ chạy
+(tiến trình con của editor, nằm ở ổ C), không phải ổ chứa khung. Lỗi máy lại được báo bằng `AwaitUserError` nên hiện
+"Chờ bạn xác nhận" (cùng kiểu L-26).
+
+**Cách sửa.** Đo ổ của thư mục khung (`sys.freeDiskGb(khung)`). Ổ đĩa, RAM, Docker chưa đạt ở bước kiểm trước khi build
+ném `EnvBlockedError` (lý do "Máy chưa sẵn sàng"), câu báo nêu ổ đang đo.
+
+**Test.** `build-agent.test.ts`: bước kiểm đo đúng thư mục khung; ổ đó dưới 3 GB thì dừng "env", không phải chờ duyệt.
+
+**Cùng kiểu, cần để ý.** Đừng dùng `process.cwd()` để nói về dự án: bộ chạy chạy từ thư mục của editor. Luôn đo, đọc, ghi
+theo đường dẫn dự án hoặc khung.
+
+## L-28 · Build dừng "T02 chưa xong sau 2 vòng" dù T02 đã xong; M3 báo "Chờ bạn duyệt" mà không có gì để duyệt (16/12/2026)
+
+**Triệu chứng.** Build đề tin tức: Nền tảng dừng với "T02 chưa xong sau 2 vòng", M3 vẫn hiện thẻ "Nền tảng" đang chạy (đồng hồ
+tăng mãi) trong khi tiêu đề ghi "Tạm dừng"; thanh bên, màn Dự án ghi "Chờ bạn duyệt kiến trúc", dock "Chờ bạn duyệt · Mở".
+
+**Nguyên nhân gốc.** (1) Phiên Claude Code của T02 làm xong (seed, reseed, migration, lệnh kiểm đều đạt), báo `done: true`
+nhưng kèm đề nghị sửa `backend/prisma/schema.prisma` (thêm `@@unique` theo DATABASE.md). File này cấm sửa; build-session
+coi đề nghị bị từ chối là "chưa đạt" (đưa vào `extra`), nên hỏi lại 2 vòng rồi dừng. (2) Dừng vì chưa xong sau các vòng
+sửa (task build, G3, G4, ghép module) dùng `AwaitUserError('M3')`, tức lý do "review" như chờ duyệt kiến trúc. (3) Khi lần
+chạy dừng, việc đang làm không có sự kiện kết thúc nên M3 giữ trạng thái "đang làm".
+
+**Cách sửa.** Đề nghị sửa file cấm bị từ chối: ghi vào giả định ("Đề nghị sửa … | AIPSO không sửa (file cấm) | lý do"),
+không chặn task. Lý do tạm dừng mới `fix` (Cần bạn xem lỗi) và `NeedsFixError` cho các chỗ dừng vì chưa xong sau vòng sửa
+(`build-session.ts`, `g3.ts`, `worktree.ts`, `build-agent.ts`). `reduceTeam`: sự kiện `run.end` không phải `done` thì việc
+đang làm, đang làm lại chuyển thành "chờ".
+
+**Test.** `build-session.test.ts` (đề nghị sửa schema.prisma không chặn, sang T02→T03, có giả định), `team.test.ts` (tạm dừng thì
+việc dở thành chờ), `g3.test.ts`, `build-session.test.ts` (hết vòng là NeedsFixError).
+
+**Cùng kiểu, cần để ý.** Đề nghị của Agent (needShared) là thông tin, không phải lỗi: chỉ vi phạm thật (sửa file ngoài vùng)
+mới chặn. Lỗ hổng gốc vẫn còn: schema.prisma thiếu `@@unique` mà DATABASE.md ghi – cần sửa ở Scaffold/thiết kế cho khớp.
+
+## L-29 · Dự án đã xong cả 4 bước mở ra màn Đội Agent vẫn báo "Chưa chạy", 0% (17/12/2026)
+
+**Triệu chứng.** WEB Tin Tức đã build xong (project.json 4 bước done) nhưng màn Đội Agent hiện "Chưa có lần chạy", cả 4
+bước "chưa", nút "Chạy thử (Agent giả)".
+
+**Nguyên nhân gốc.** Màn Đội Agent chỉ vẽ trạng thái trong bộ nhớ của bộ chạy (rỗng khi mở lại VS Code). Bản dựng lại từ
+`events.jsonl` (L-25, nhánh S2-67) chỉ gắn ở nút "Duyệt…" của thẻ dự án ở M0 và chưa vào develop; trạng thái trong bộ nhớ cũng
+không biết thuộc dự án nào nên mở dự án khác vẫn thấy số liệu của dự án vừa chạy. Lần chạy cuối chỉ là pha build thì các bước
+trước hiện "chưa".
+
+**Cách sửa.** Gộp develop vào nhánh S2-67 (L-24 đến L-28 là các mục của nhánh đó, đánh số lại). `RunnerHost` nhớ thư mục dự
+án của trạng thái đang hiện (`isFor`); `postView` (mọi lối mở dự án đều qua) dựng lại lần chạy gần nhất từ đĩa khi không có
+lần chạy nào đang chạy và trạng thái đang hiện là của dự án khác; chưa chạy lần nào thì để trống. `replaySnapshot` lấy bước
+đã xong theo project.json khi lần chạy cuối chỉ có một phần.
+
+**Test.** `replay.test.ts`, `host.test.ts`.
+
+**Cùng kiểu, cần để ý.** Trạng thái hiển thị dựng từ bộ nhớ phải có nguồn trên đĩa và biết thuộc dự án nào. Nhánh mở lâu
+không vào develop thì bản vsix đóng từ nhánh đó và từ develop khác nhau: đóng vsix chỉ từ develop.

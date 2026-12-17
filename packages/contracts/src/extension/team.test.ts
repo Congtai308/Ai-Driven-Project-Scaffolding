@@ -22,6 +22,18 @@ const ticket = {
 } as const;
 
 describe('reduceTeam', () => {
+  it('L-28: lần chạy tạm dừng thì việc đang làm thành "chờ", M3 không chạy đồng hồ mãi; việc đã xong giữ nguyên', () => {
+    let s = reduceTeam(emptySnapshot(), ev({ kind: 'run.start', untilStep: 'build' }));
+    s = reduceTeam(s, ev({ kind: 'task.start', taskId: 'build-preflight', agent: 'build', step: 'build', attempt: 1, level: 'normal' }));
+    s = reduceTeam(s, ev({ kind: 'task.done', taskId: 'build-preflight', durationMs: 10, hash: 'a'.repeat(64) }));
+    s = reduceTeam(s, ev({ kind: 'task.start', taskId: 'build-foundation', agent: 'build', step: 'build', attempt: 1, level: 'normal' }));
+    s = reduceTeam(s, ev({ kind: 'run.end', status: 'paused', tokensIn: 1, tokensOut: 1, durationMs: 5 }));
+    expect(s.status).toBe('paused');
+    expect(s.tasks['build-foundation']?.state).toBe('waiting');
+    expect(s.tasks['build-preflight']?.state).toBe('done');
+  });
+
+
   it('M3 "Vừa xong": ghi việc xong, làm lại, phiếu mở, cổng; mới nhất trước, tối đa 6; bỏ qua (đã có) không ghi; nhớ giờ bắt đầu', () => {
     let s = reduceTeam(emptySnapshot(), ev({ kind: 'run.start', untilStep: 'scaffold' }));
     expect(s.startedAt).toBe('2026-12-03T00:00:00.000Z');

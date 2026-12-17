@@ -132,6 +132,21 @@ describe('RunnerHost.onDone', () => {
   });
 });
 
+describe('RunnerHost: trạng thái đang hiện thuộc dự án nào', () => {
+  it('start ghi dự án của lần chạy; show ghi dự án của bản dựng lại; isFor so đúng thư mục (không phân biệt hoa thường, gạch chéo)', () => {
+    const child = fakeChild();
+    const host = new RunnerHost({ fork: () => child, script: 's', post: vi.fn(), log: vi.fn(), notify: vi.fn() });
+    expect(host.isFor('D:/x')).toBe(false);
+    host.start(startCmd);
+    expect(host.isFor('d:\\X')).toBe(true);
+    child.emit('message', { type: 'done', status: 'done' });
+    child.emit('exit', 0);
+    expect(host.show({ ...emptySnapshot(), runId: 'r9' }, 'D:/y')).toBe(true);
+    expect(host.isFor('D:/y')).toBe(true);
+    expect(host.isFor('D:/x')).toBe(false);
+  });
+});
+
 describe('choiceAction: người dùng duyệt (M2, M3, M11) lúc đội Agent còn chạy việc khác', () => {
   const snap = (tasks: Record<string, string>) => ({
     ...emptySnapshot(),

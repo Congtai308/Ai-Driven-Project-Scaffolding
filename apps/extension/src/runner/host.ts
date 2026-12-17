@@ -41,6 +41,8 @@ export class RunnerHost {
   #finished = false;
   #cmd: Extract<RunnerCommand, { type: 'start' }> | null = null;
   #awaited = new Set<string>();
+  /** Thư mục dự án của trạng thái đang hiện (lần chạy hoặc bản dựng lại từ đĩa); null khi chưa hiện dự án nào. */
+  #dir: string | null = null;
 
   constructor(private readonly d: HostDeps) {}
 
@@ -52,6 +54,21 @@ export class RunnerHost {
     return this.#snapshot;
   }
 
+  /** Trạng thái đang hiện có phải của dự án ở thư mục này không (so không phân biệt hoa thường, kiểu gạch chéo). */
+  isFor(dir: string): boolean {
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    return this.#dir !== null && norm(this.#dir) === norm(dir);
+  }
+
+  /** Hiện lần chạy dựng lại từ đĩa (mở dự án đang dở) của dự án ở `dir`. Đang có lần chạy thật thì giữ nguyên. */
+  show(s: TeamSnapshot, dir: string | null = null): boolean {
+    if (this.#child) return false;
+    this.#dir = dir;
+    this.#snapshot = s;
+    this.d.post(s);
+    return true;
+  }
+
   start(cmd: Extract<RunnerCommand, { type: 'start' }>): boolean {
     if (this.#child) {
       this.d.notify('Đội Agent đang chạy, chờ xong hoặc tạm dừng trước');
@@ -61,6 +78,7 @@ export class RunnerHost {
     this.#child = child;
     this.#finished = false;
     this.#cmd = cmd;
+    this.#dir = cmd.projectDir;
     this.#awaited.clear();
     this.#snapshot = emptySnapshot();
     this.d.post(this.#snapshot);

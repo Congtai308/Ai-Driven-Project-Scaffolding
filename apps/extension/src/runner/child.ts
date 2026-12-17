@@ -192,6 +192,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       control: deps.control,
       onEvent: (e) => {
         deps.send({ type: 'event', event: e });
+        // Ghi sự kiện để mở lại M3 sau khi tải lại cửa sổ (replay.ts); dòng tiến độ chữ thì bỏ cho gọn.
+        if (e.kind !== 'task.progress') enqueue(() => store.appendJsonl(STORE_PATHS.events(runId), e));
         if (e.kind === 'pause') {
           pauseScreen = e.screen ?? null;
           pauseDetail = e.detail ?? null;
