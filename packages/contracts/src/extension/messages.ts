@@ -232,5 +232,7 @@ export const ProjectView = z.object({
   extracted: Extracted.nullable().optional(),
   /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */
   businessTerms: z.array(z.string()).optional(),
+  /** Đội Agent đang chạy (extension điền): here = chạy chính dự án này; name = tên dự án đang chạy. Không chạy thì null. */
+  busy: z.object({ here: z.boolean(), name: z.string() }).nullable().optional(),
 });
 export type ProjectView = z.infer<typeof ProjectView>;

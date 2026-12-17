@@ -62,9 +62,69 @@ describe('renderTeam', () => {
     expect(html).not.toContain('lời gọi');
   });
 
-  it('có các nút gửi run.demo, run.pause, run.resume', () => {
+  it('màn chạy thử chưa chạy: chỉ có Chạy thử (Agent giả), không có Chạy tiếp hay Tạm dừng', () => {
     const html = renderTeam(emptySnapshot());
-    for (const a of ['run.demo', 'run.pause', 'run.resume']) expect(html).toContain(`data-action="${a}"`);
+    expect(html).toContain('data-action="run.demo"');
+    expect(html).not.toContain('data-action="run.resume"');
+    expect(html).not.toContain('data-action="run.pause"');
+  });
+});
+
+describe('nút Chạy/Tạm dừng đúng trạng thái', () => {
+  const view = (over = {}) => ({ name: 'Quán', runMode: 'auto', ...over }) as unknown as Parameters<typeof renderTeam>[1];
+  const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } as TeamSnapshot['tasks'][string];
+  const acts = (html: string) => [...html.matchAll(/<div class="acts">([\s\S]*?)<\/div>/g)].map((m) => m[1]).join('');
+  const has = (html: string, a: string) => acts(html).includes(`data-action="${a}"`);
+
+  it('đang chạy: chỉ có Tạm dừng, không có nút Chạy tiếp màu nhấn', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'running', tasks: { spec: task } }, view({ busy: { here: true, name: 'Quán' } }));
+    expect(has(html, 'run.pause')).toBe(true);
+    expect(has(html, 'run.resume')).toBe(false);
+  });
+
+  it('đã bấm Tạm dừng, đang chờ việc dở xong: nút "Đang dừng…" tắt, không có Chạy tiếp', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'running', stopping: true, tasks: { spec: task } }, view());
+    expect(acts(html)).toMatch(/data-action="run.pause" disabled[^>]*>[\s\S]*?Đang dừng…/);
+    expect(has(html, 'run.resume')).toBe(false);
+  });
+
+  it('tạm dừng: nút Chạy tiếp màu nhấn thay chỗ Tạm dừng', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'user', tasks: { spec: task } }, view());
+    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
+    expect(has(html, 'run.pause')).toBe(false);
+  });
+
+  it('lỗi: nút "Chạy lại"', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'failed', tasks: { spec: task } }, view());
+    expect(acts(html)).toMatch(/data-action="run.resume"[^>]*>[\s\S]*?Chạy lại/);
+  });
+
+  it('dự án thật chưa chạy lần nào: "Bắt đầu chạy"', () => {
+    const html = renderTeam(emptySnapshot(), view());
+    expect(acts(html)).toMatch(/data-action="run.resume"[^>]*>[\s\S]*?Bắt đầu chạy/);
+    expect(has(html, 'run.pause')).toBe(false);
+  });
+
+  it('đã xong: không còn Chạy tiếp hay Tạm dừng', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'done', tasks: { spec: task } }, view());
+    expect(has(html, 'run.resume')).toBe(false);
+    expect(has(html, 'run.pause')).toBe(false);
+  });
+
+  it('chờ bạn ở M2 / M11: nút mở đúng màn thay cho Chạy tiếp (bấm Chạy tiếp chỉ dừng lại chỗ cũ)', () => {
+    const m2 = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'review', pauseScreen: 'M2', tasks: { spec: task } }, view());
+    expect(acts(m2)).toContain('data-screen="M2"');
+    expect(has(m2, 'run.resume')).toBe(false);
+    const m11 = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'review', pauseScreen: 'M11', tasks: { spec: task } }, view());
+    expect(acts(m11)).toContain('data-screen="M11"');
+    expect(has(m11, 'run.resume')).toBe(false);
+  });
+
+  it('đội Agent đang chạy dự án khác: không cho Chạy tiếp hay Tạm dừng ở đây, ghi rõ dự án đang chạy', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'running', tasks: { spec: task } }, view({ busy: { here: false, name: 'Tin <tức>' } }));
+    expect(has(html, 'run.resume')).toBe(false);
+    expect(has(html, 'run.pause')).toBe(false);
+    expect(html).toContain('Đội Agent đang chạy dự án Tin &lt;tức&gt;');
   });
 });
 

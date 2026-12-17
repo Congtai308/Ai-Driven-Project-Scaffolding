@@ -160,6 +160,8 @@ export const TeamSnapshot = z.object({
   startedAt: IsoDate.nullable().default(null),
   /** M3 "Vừa xong", mới nhất trước. */
   recent: z.array(RecentItem).default([]),
+  /** Người dùng đã bấm Tạm dừng, đội Agent đang làm nốt việc dở (extension đặt, hết khi lần chạy kết thúc). */
+  stopping: z.boolean().optional(),
 });
 export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
@@ -182,6 +184,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
   };
   switch (e.kind) {
     case 'run.start':
+      delete next.stopping;
       next.status = 'running';
       next.startedAt = e.at;
       next.pauseReason = null;
@@ -251,6 +254,7 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       next.steps[e.step] = e.state;
       break;
     case 'run.end':
+      delete next.stopping;
       next.status = e.status;
       // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-28).
       if (e.status !== 'done') {

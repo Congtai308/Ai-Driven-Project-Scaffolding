@@ -324,6 +324,14 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).not.toContain('data-action="build.start"');
   });
 
+  it('đội Agent đang chạy: nút build tắt, ghi rõ đang chạy (không bấm build chồng lên lần chạy đang có)', () => {
+    const here = renderResult(view({ scaffold, g3, build: { request: null, parts: [], workers: 3 }, busy: { here: true, name: 'Quán' } }));
+    expect(here).toMatch(/data-action="build.start" disabled title="Đội Agent đang chạy[^"]*"/);
+    expect(here).toContain('Đang chạy');
+    const other = renderResult(view({ scaffold, g3, build: { request: null, parts: [], workers: 3 }, busy: { here: false, name: 'Tin tức' } }));
+    expect(other).toMatch(/data-action="build.start" disabled title="Đội Agent đang chạy dự án Tin tức[^"]*"/);
+  });
+
   it('G3 đạt, chưa build: nút "Build đủ chức năng", chọn Lần lượt (mặc định) hoặc Song song N worker', () => {
     const html = renderResult(view({ scaffold, g3, build: { request: null, parts: [], workers: 3 } }));
     expect(html).toContain('data-action="build.start"');

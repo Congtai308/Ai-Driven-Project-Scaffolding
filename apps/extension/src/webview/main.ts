@@ -610,6 +610,11 @@ function teamView(): HTMLElement {
     else if (b.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else vscode.postMessage({ type: b.dataset.action });
+    // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
+    if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'design.choosePattern') {
+      b.disabled = true;
+      if (b.dataset.action === 'run.pause') b.textContent = 'Đang dừng…';
+    }
   });
   return box;
 }
@@ -617,7 +622,7 @@ function teamView(): HTMLElement {
 /** M3: phím Space (khi không gõ trong ô nhập) = Tạm dừng lúc đội Agent đang chạy (bản vẽ v4: dock ghi "Space tạm dừng"). */
 document.addEventListener('keydown', (e) => {
   if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running') return;
+  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running' || team.stopping) return;
   const t = e.target as HTMLElement;
   if (t.closest('input, textarea, select, button, [contenteditable="true"], summary, a')) return;
   e.preventDefault();
@@ -944,8 +949,10 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
     else if (b?.dataset.action === 'build.start') {
+      if (b.disabled) return;
       const mode = box.querySelector<HTMLInputElement>('input[name="buildMode"]:checked')?.value === 'parallel' ? 'parallel' : 'sequential';
       post({ type: 'build.start', mode });
+      b.disabled = true;
     } else if (b?.dataset.action === 'build.rescaffold') post({ type: 'build.rescaffold' });
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
     else if (b?.dataset.action === 'options.save') {

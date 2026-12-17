@@ -267,6 +267,16 @@ function renderParts(v: ProjectView): string {
 }
 
 /** Khối "Build đủ chức năng" trên M4 (UC-19): chọn Lần lượt/Song song rồi bấm build; viền cam như mockup. */
+/** Nút build: đội Agent đang chạy (dự án này hoặc dự án khác) thì tắt và ghi lý do, không cho bấm chồng. */
+function buildButton(v: ProjectView, started: boolean): string {
+  const label = started ? 'Build tiếp' : 'Build đủ chức năng';
+  if (v.busy) {
+    const why = v.busy.here ? 'Đội Agent đang chạy dự án này, chờ xong hoặc tạm dừng ở màn Đội Agent' : `Đội Agent đang chạy dự án ${v.busy.name}, chờ xong hoặc tạm dừng dự án đó`;
+    return `<button type="button" class="big" data-action="build.start" disabled title="${esc(why)}">${icon('play')}${v.busy.here ? 'Đang chạy…' : label}</button>`;
+  }
+  return `<button type="button" class="cta big" data-action="build.start">${icon('play')}${label}</button>`;
+}
+
 export function renderBuild(v: ProjectView): string {
   if (v.g3?.status !== 'passed') {
     return box('Build đủ chức năng', 'rocket', '<p class="muted">Khung cần qua G3 chạy thật trước khi build đủ chức năng.</p>');
@@ -281,7 +291,7 @@ export function renderBuild(v: ProjectView): string {
   const radio = (value: string, label: string, hint: string) =>
     `<label class="opt"><input type="radio" name="buildMode" value="${value}"${mode === value ? ' checked' : ''}><span><b>${label}</b><span class="muted small">${hint}</span></span></label>`;
   return box('Build đủ chức năng', 'rocket', `<fieldset class="build-mode"><legend>Cách build</legend>${radio('sequential', 'Lần lượt', 'Một module mỗi lúc trên nhánh chính')}${radio('parallel', `Song song (${b.workers} worker)`, 'Mỗi module một git worktree, ghép lần lượt')}</fieldset>
-<button type="button" class="cta big" data-action="build.start">${icon('play')}${b.parts.length ? 'Build tiếp' : 'Build đủ chức năng'}</button>
+${buildButton(v, b.parts.length > 0)}
 <p class="small muted">Nền tảng → từng module (BE + FE, G4 + commit; trượt thì hoàn tác) → tích hợp và hướng dẫn sử dụng.</p>`, { cls: 'accent build-card2', right: avatar('build', 24) });
 }
 
