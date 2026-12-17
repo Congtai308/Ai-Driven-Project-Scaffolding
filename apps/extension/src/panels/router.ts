@@ -31,6 +31,8 @@ export type RouteDeps = {
   confirmM2: (features: Feature[], answers: Record<string, string>, skills?: string[]) => void | Promise<void>;
   approveDesign: () => void | Promise<void>;
   choosePattern: (pattern: string) => void | Promise<void>;
+  /** Yêu cầu bổ sung: gửi (nội dung), duyệt phần hiểu, hủy (mã CR). */
+  change: (action: 'submit' | 'approve' | 'cancel', value: string) => void | Promise<void>;
   /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
@@ -128,6 +130,12 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'design.approve':
       if (!trusted(d)) return;
       await d.approveDesign();
+      return;
+    case 'change.submit':
+    case 'change.approve':
+    case 'change.cancel':
+      if (!trusted(d)) return;
+      await d.change(msg.type === 'change.submit' ? 'submit' : msg.type === 'change.approve' ? 'approve' : 'cancel', msg.type === 'change.submit' ? msg.text : msg.id);
       return;
     case 'design.choosePattern':
       if (!trusted(d)) return;

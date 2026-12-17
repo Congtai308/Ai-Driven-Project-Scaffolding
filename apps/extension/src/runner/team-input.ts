@@ -4,6 +4,7 @@ import {
   Answers,
   Approvals,
   ARTIFACT_PATHS,
+  ChangeList,
   artifactOf,
   Extracted,
   FeatureList,
@@ -82,6 +83,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       docs.push(source);
     }
   }
+  const changes = await optional(store, STORE_PATHS.changes, ChangeList);
   return {
     input: {
       projectId: project.id,
@@ -99,6 +101,8 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       uiRequests: await readRequests(store),
       // Bộ tri thức đã chép lúc tạo dự án (M10); dự án cũ không có.
       knowledge: await optional(store, STORE_PATHS.knowledge, KnowledgeSystem),
+      // Yêu cầu bổ sung đã áp (S2-75); chưa có thì không thêm khóa để mã băm dự án cũ không đổi.
+      ...(changes?.changes.length ? { changes: changes.changes } : {}),
     },
     approvals: (await optional(store, ARTIFACT_PATHS.approvals, Approvals)) ?? {},
     budget: {

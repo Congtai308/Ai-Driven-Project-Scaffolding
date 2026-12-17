@@ -1,3 +1,4 @@
+import { renderChangeBox } from './change-view.js';
 // Màn M3 (Đội Agent) vẽ từ TeamSnapshot theo mockup docs/mockups/extension/M3a.png, M3d.png, M3.png.
 // Chỉ import kiểu để webview không phải gộp zod.
 import type { AgentId, BuildPartResult, GateId, PipelineStep, ProjectView, RecentItem, TaskView, TeamSnapshot } from '@aipco/contracts';
@@ -403,7 +404,7 @@ ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', righ
   return `<div class="team flow">
 <div class="hd"><div><h1>${esc(view?.name ?? 'Chạy thử đội Agent')} ${pill}</h1>${tasks.length && view ? '' : `<p class="sub">${esc(sub)}</p>`}</div><div class="acts">${acts}</div></div>
 ${meta}
-${pause}${doneNote}
+${pause}${doneNote}${view ? renderChangeBox(view, running) : ''}
 <section class="box pad mb flowtop">${ribbon(s, buildEta(s), view?.review?.score ?? null)}</section>
 ${body}
 ${dock(s, series)}

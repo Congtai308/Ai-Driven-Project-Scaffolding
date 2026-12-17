@@ -25,8 +25,8 @@ export const Feature = z.object({
   description: z.string(),
   module: z.string().min(1),
   priority: z.enum(['Must', 'Should', 'Could']),
-  /** srs: chức năng có trong tài liệu yêu cầu; extra: chức năng bổ trợ Spec đề xuất ở mức hỏi Nâng cao (không bao giờ là Must). */
-  origin: z.enum(['srs', 'extra']).optional(),
+  /** srs: chức năng có trong tài liệu yêu cầu; extra: chức năng bổ trợ Spec đề xuất ở mức hỏi Nâng cao (không bao giờ là Must); cr: do yêu cầu bổ sung thêm. */
+  origin: z.enum(['srs', 'extra', 'cr']).optional(),
 });
 export type Feature = z.infer<typeof Feature>;
 
@@ -63,6 +63,8 @@ export const RunFile = z.object({
   pauseScreen: z.string().nullable().optional(),
   /** Lời nhắn kèm lý do tạm dừng (máy chưa sẵn sàng, AI chưa dùng được); lần chạy cũ không có (L-19). */
   pauseDetail: z.string().nullable().optional(),
+  /** Lần chạy của một yêu cầu bổ sung (CR-xx); luồng chính không có. */
+  cr: z.string().optional(),
 });
 export type RunFile = z.infer<typeof RunFile>;
 
@@ -112,6 +114,11 @@ export const STORE_PATHS = {
   archChoice: 'input/arch-choice.json',
   /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */
   uiRequests: 'input/ui-requests.jsonl',
+  /** Yêu cầu bổ sung đã áp (ChangeList); là đầu vào của Spec, Thiết kế, UX/UI. */
+  changes: 'input/changes.json',
+  /** Một yêu cầu bổ sung (ChangeRequest) và kết quả tiếp nhận của nó. */
+  request: (id: string) => `requests/${id}.json`,
+  intake: (id: string) => `requests/${id}.intake.json`,
   /** Bản chép loại hệ thống trong bộ tri thức lúc tạo dự án (M10); Spec Agent dùng. */
   knowledge: 'input/knowledge.json',
   /** Repo GitHub đã tạo và lần đẩy gần nhất (M5), không có token. */

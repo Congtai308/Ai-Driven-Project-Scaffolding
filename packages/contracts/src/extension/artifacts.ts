@@ -446,7 +446,14 @@ export const BuildPartResult = z.object({
 export type BuildPartResult = z.infer<typeof BuildPartResult>;
 
 /** design/build-preflight.json: điều kiện trước khi build (FR-41). */
-export const BuildPreflight = z.object({ ok: z.literal(true), gitInitialized: z.boolean(), freeDiskGb: z.number(), freeRamGb: z.number() });
+export const BuildPreflight = z.object({
+  ok: z.literal(true),
+  gitInitialized: z.boolean(),
+  freeDiskGb: z.number(),
+  freeRamGb: z.number(),
+  /** Mã yêu cầu bổ sung đã áp (S2-75): mọi phần build đọc bước này nên chạy lại theo CR; luồng chính không có. */
+  cr: z.array(z.string()).optional(),
+});
 export type BuildPreflight = z.infer<typeof BuildPreflight>;
 
 /** modules/<phần>/progress.json: phần đang dở để chạy tiếp đúng phiên Claude Code. */

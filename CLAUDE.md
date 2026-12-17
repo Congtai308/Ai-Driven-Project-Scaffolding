@@ -167,6 +167,8 @@ Chạy thật đề Cà Phê Mộc (06/12, 2 module): lần lượt 14 phút, so
 
 **Kết quả thật đã ghi nhận:** bản 9 chức năng → Claude Code làm xong 15/15 task, 57/57 test pass, ~30 phút, 1 agent tuần tự.
 
+**Yêu cầu bổ sung (S2-75, 17/12/2026):** dự án đã xong 4 bước gõ thêm yêu cầu ở màn Đội Agent hoặc M4; đội Agent chỉ làm phần chênh (`packages/core/src/team/change/`): tiếp nhận (duyệt ở M2 khi Có điểm duyệt), vá đặc tả/nghiệp vụ/thiết kế, UX/UI sửa theo khối `data-part`, vá khung ghép 3 bên, build chỉ module bị ảnh hưởng; mã task module cũ được ghim (`Blueprint.layoutPin`). Kho: `.aipso/requests/CR-xx.json`, `input/changes.json`. Hủy yêu cầu = commit hoàn tác + khôi phục `.aipso/`. Chưa chạy thật.
+
 **Còn mở:**
 1. 151 test mới (R10–R41) **chưa chạy với reference app** → pack `verified: false`; khi build thật, test fail cần phân loại "code sai" hay "test sai" (số kỳ vọng tính tay từ seed).
 2. Luồng AI thật (Anthropic/OpenAI) chưa chạy với API key thật trên đề lớn.

@@ -13,4 +13,5 @@ export * from './artifacts.js';
 export * from './knowledge.js';
 export * from './github.js';
 export * from './change-request.js';
+export * from './change.js';
 export * from './settings.js';

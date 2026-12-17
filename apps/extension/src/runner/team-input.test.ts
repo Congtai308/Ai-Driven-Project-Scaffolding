@@ -82,6 +82,13 @@ describe('loadTeamInput', () => {
     await store.appendJsonl(STORE_PATHS.uiRequests, { text: 'Thêm ảnh món', at: '2026-12-05T00:01:00.000Z' });
     expect((await loadTeamInput(store, project)).input).toMatchObject({ uiChoice: 'achromatic-ledger', uiRequests: ['Nút đặt to hơn', 'Thêm ảnh món'] });
   });
+
+  it('Yêu cầu bổ sung đã áp (input/changes.json): có thì đọc vào changes; chưa có thì không có khóa', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'knowledge', system: 'Bán hàng' }, uiStyle: 'am-cung', autoUi: false });
+    expect('changes' in (await loadTeamInput(store, project)).input).toBe(false);
+    await store.writeJson(STORE_PATHS.changes, { changes: [{ id: 'CR-01', text: 'Thêm bình luận', kind: 'feature' }] });
+    expect((await loadTeamInput(store, project)).input.changes).toEqual([{ id: 'CR-01', text: 'Thêm bình luận', kind: 'feature' }]);
+  });
 });
 
 describe('fsScaffoldWriter', () => {
