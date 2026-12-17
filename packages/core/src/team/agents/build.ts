@@ -32,7 +32,13 @@ import { mapNfr } from './nfr';
 import { renderScaffoldReport } from './report';
 
 /** Thiết kế module: phần dữ liệu và giao diện của bộ khung, kèm kết quả phân tích đã chuyển dạng. */
-export const DesignBundle = z.object({ analysis: RequirementAnalysis, data: DataDesign, iface: InterfaceDesign });
+export const DesignBundle = z.object({
+  analysis: RequirementAnalysis,
+  data: DataDesign,
+  iface: InterfaceDesign,
+  /** Yêu cầu bổ sung: ghim thứ tự module và chủ trang của bản trước (mã task không đổi); luồng chính không có. */
+  layoutPin: z.object({ order: z.array(z.string()), pageOwner: z.record(z.string(), z.string().nullable()) }).optional(),
+});
 export type DesignBundle = z.infer<typeof DesignBundle>;
 
 export const DesignApproval = z.object({ by: z.enum(['auto', 'user']), designHash: z.string() });
@@ -61,12 +67,12 @@ function viaTeam(ctx: AgentContext): StructuredDeps {
   return { provider };
 }
 
-type DesignInputs = { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; architecture: ArchitectureDoc };
+export type DesignInputs = { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; architecture: ArchitectureDoc };
 
 /** Không bật Agent Tiêu chí chấp nhận: không có kịch bản, không có luồng màn hình. */
 export const NO_ACCEPTANCE: Acceptance = { scenarios: [], flows: [] };
 /** Đầu vào thiết kế với phần của Agent tick thêm có thể vắng. */
-const designInputs = (raw: Record<string, unknown>): DesignInputs => ({ ...(raw as DesignInputs), acceptance: (raw.acceptance as Acceptance | undefined) ?? NO_ACCEPTANCE });
+export const designInputs = (raw: Record<string, unknown>): DesignInputs => ({ ...(raw as DesignInputs), acceptance: (raw.acceptance as Acceptance | undefined) ?? NO_ACCEPTANCE });
 
 /** Quyết định của Agent Kiến trúc dạng bộ sinh khung dùng: mẫu, lý do, các phương án đã xét, ADR. */
 export function architectureChoice(a: ArchitectureDoc): ArchitectureChoice {
@@ -81,7 +87,7 @@ export function architectureChoice(a: ArchitectureDoc): ArchitectureChoice {
   };
 }
 
-function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, packVersion: string): Blueprint {
+export function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, packVersion: string): Blueprint {
   const { config, trace } = mapNfr(i.spec.nonFunctional);
   const { lifecycles } = domainToData(i.domain);
   return assembleBlueprint({
@@ -101,6 +107,7 @@ function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, packVer
       roadmap: i.architecture.roadmap.map((r) => ({ ...r, description: i.proposal.roadmap.find((x) => x.name === r.name)?.description ?? '' })),
       // Quy tắc nghiệp vụ BR-xx vào REQUIREMENTS.md: Build Agent đọc đúng quy tắc của requirement mình làm.
       ...(i.domain.rules.length ? { businessRules: i.domain.rules } : {}),
+      ...(d.layoutPin ? { layoutPin: d.layoutPin } : {}),
     },
   });
 }
