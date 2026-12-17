@@ -47,7 +47,7 @@ function setup(o: { autoUi: boolean; uiChoice?: string | null; approvals?: objec
       return { text: `<notes>n</notes>\n\`\`\`html\n${html}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
     }
     const raw = replies[req.promptVersion];
-    const r = typeof raw === 'function' ? (raw as () => unknown)() : raw;
+    const r = typeof raw === 'function' ? (raw as (u: string) => unknown)(req.user) : raw;
     if (!r) throw new Error(`Không có trả lời giả cho ${req.promptVersion}`);
     return { text: JSON.stringify(r), tokensIn: 1, tokensOut: 1, cacheHit: false };
   };

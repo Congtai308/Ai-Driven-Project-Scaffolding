@@ -1,7 +1,11 @@
 // Dữ liệu SRS dựng ngược từ mẫu ShopVN và câu trả lời AI giả, dùng chung cho test đội Agent (không xuất ra ngoài package).
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Confirmed, DomainModel, Proposal, SpecDoc } from '@aipco/contracts';
+import { DESIGN_PROMPTS } from '../design/by-module';
 import { ACCEPT_PROMPTS, ANALYSIS_PROMPTS, CRITIC_PROMPTS } from './index';
+
+/** Dữ liệu gửi AI (giữa <du_lieu>) của một lời gọi. */
+const dataOf = (u: string): unknown => JSON.parse(u.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!.replace(/\u003c/g, '<'));
 
 /**
  * Dữ liệu SRS dựng ngược từ mẫu ShopVN, để thiết kế module (dùng Agent dữ liệu và giao diện của bộ khung)
@@ -83,6 +87,28 @@ export function shopvn() {
     [CRITIC_PROMPTS.stress]: { items: [{ name: 'Tích điểm thành viên', verdict: 'extend', modules: ['loyalty'], coreChanges: [], note: 'Thêm bảng điểm, đọc đơn hàng' }] },
     'team-interface-api.v4': { defaults, api, endpoints },
     'team-interface-ui.v4': { ui, pages, auth },
+    // Thiết kế theo module (S2-78): trả đúng phần của mẫu theo module trong dữ liệu gửi AI.
+    [DESIGN_PROMPTS.core]: (u: string) => {
+      const d = dataOf(u) as { modules: { id: string; requirements: string[] }[] };
+      const ids = new Set(d.modules.map((m) => m.id));
+      const reqs = new Set(d.modules.flatMap((m) => m.requirements));
+      const authPaths = new Set([auth.loginEndpoint, auth.registerEndpoint, '/auth/refresh', '/auth/me']);
+      return {
+        defaults, api, ui, auth,
+        endpoints: endpoints.filter((e) => authPaths.has(e.path) || !ids.has(e.module)),
+        pages: pages.filter((p) => p.route === auth.loginRoute || p.route === '*' || !(p.requirements ?? []).some((r) => reqs.has(r))),
+      };
+    },
+    [DESIGN_PROMPTS.api]: (u: string) => {
+      const d = dataOf(u) as { module: { id: string }; endpointCo: { id: string }[] };
+      const have = new Set(d.endpointCo.map((e) => e.id));
+      return { endpoints: endpoints.filter((e) => e.module === d.module.id && !have.has(e.id)) };
+    },
+    [DESIGN_PROMPTS.ui]: (u: string) => {
+      const d = dataOf(u) as { requirements: { id: string }[]; routeDaCo: string[] };
+      const mine = new Set(d.requirements.map((r) => r.id));
+      return { pages: pages.filter((p) => !d.routeDaCo.includes(p.route) && (p.requirements ?? []).some((r) => mine.has(r))) };
+    },
   };
   return { proposal, replies };
 }
