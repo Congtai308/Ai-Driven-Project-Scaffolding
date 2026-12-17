@@ -3,6 +3,8 @@ import type { PageCheck, ProjectView } from '@aipco/contracts';
 import { esc } from './team-view.js';
 
 type Ui = NonNullable<ProjectView['ui']>;
+/** Mã trang Bộ nhận diện của Agent UX/UI (GUIDE_ID ở core; webview không nạp core). */
+export const GUIDE_ID = 'bo-nhan-dien';
 
 /** Ô màu bằng SVG fill (CSP của webview cấm style=). */
 const swatches = (colors: Record<string, string>) =>
@@ -74,11 +76,14 @@ export function renderM11(v: ProjectView | null, tab: string | null, preview: st
   const redrawing = !!chosen && chosen !== ui.chosen;
   const dirId = known(preview) ?? chosen ?? ui.recommended;
   const pages = ui.pages.filter((p) => p.direction === dirId);
-  const cur = pages.find((p) => p.id === tab) ?? pages[0];
+  // Bộ nhận diện là tab đầu (S2-80) nhưng mặc định mở trang thật đầu tiên.
+  const cur = pages.find((p) => p.id === tab) ?? pages.find((p) => p.id !== GUIDE_ID) ?? pages[0];
   const shot = (w: number) => {
     const path = cur?.check.shots.find((s) => s.w === w)?.path;
     const src = path ? v.uiShots?.[path] : undefined;
-    return src ? `<img src="${esc(src)}" alt="Trang ${esc(cur!.id)} ở ${w} px">` : `<p class="muted">Chưa có ảnh ${w} px</p>`;
+    if (src) return `<img src="${esc(src)}" alt="Trang ${esc(cur!.id)} ở ${w} px">`;
+    // Có ảnh mà view chưa mang (tải theo nhu cầu, S2-80): webview thấy data-need-shot thì xin extension.
+    return path ? `<p class="muted" data-need-shot="${esc(path)}">Đang tải ảnh ${w} px…</p>` : `<p class="muted">Chưa có ảnh ${w} px</p>`;
   };
   const status = redrawing
     ? '<span class="chip warn">Đang vẽ theo hướng đã chọn</span>'

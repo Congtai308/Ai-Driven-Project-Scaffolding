@@ -250,7 +250,8 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
   const mockups = approvedMockups(o.aipsoDir);
   for (const m of mockups) {
     mkdirSync(dirname(join(o.khung, m.dest)), { recursive: true });
-    copyFileSync(m.src, join(o.khung, m.dest));
+    // Bỏ thẻ prototype (proto.js chỉ để bấm thử ở M11), Build Agent chỉ đọc giao diện.
+    writeFileSync(join(o.khung, m.dest), readFileSync(m.src, 'utf8').replace(/<script[^>]*data-aipso-proto[^>]*>[\s\S]*?<\/script>/g, ''));
     written.push(m.dest);
   }
   // Bộ nhận diện của hướng đã duyệt (S2-80): các trang mẫu link shared.css nằm cạnh chúng.

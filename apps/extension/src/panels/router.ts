@@ -35,6 +35,8 @@ export type RouteDeps = {
   change: (action: 'submit' | 'approve' | 'cancel', value: string) => void | Promise<void>;
   /** M11: chọn hướng, yêu cầu sửa, duyệt giao diện (đều chạy tiếp), mở trang tổng bằng trình duyệt. */
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser' | 'addPage', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
+  /** M11: đọc ảnh chụp của tab vừa mở rồi gửi lại webview. */
+  uiShots: (paths: string[]) => void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
@@ -154,6 +156,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'ui.openBrowser':
       await d.ui('openBrowser');
+      return;
+    case 'ui.shots':
+      // Chỉ đọc ảnh trong .aipso/design/ui của dự án đang mở (đường dẫn kiểm ở readUiShots).
+      await d.uiShots(msg.paths);
       return;
     case 'kb.add':
     case 'kb.import':

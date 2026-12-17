@@ -186,7 +186,8 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     const ui = join(aipso, 'design', 'ui');
     mkdirSync(join(ui, 'mockups', 'framed'), { recursive: true });
     mkdirSync(join(ui, 'mockups', 'other'), { recursive: true });
-    writeFileSync(join(ui, 'mockups', 'framed', 'menu.html'), '<main>menu</main>');
+    // Thẻ prototype (chỉ để bấm thử ở M11) không chép sang khung.
+    writeFileSync(join(ui, 'mockups', 'framed', 'menu.html'), '<main>menu</main><script src="proto.js" data-aipso-proto></script>');
     writeFileSync(join(ui, 'mockups', 'other', 'menu.html'), '<main>khác</main>');
     // Bộ nhận diện của hướng đã chọn (S2-80): shared.css, logo.svg đi cùng mockup; của hướng khác thì không.
     writeFileSync(join(ui, 'mockups', 'framed', 'shared.css'), ':root{--accent:#a33}');

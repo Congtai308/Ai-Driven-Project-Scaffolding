@@ -190,6 +190,8 @@ describe('sửa theo yêu cầu ở M11 (rà soát: không áp chồng)', () => 
     expect(rev).toHaveLength(1);
     expect(rev[0]!.user).not.toContain(revisedMark);
     expect(rev[0]!.user).toContain('thêm ảnh món');
+    // Bộ nhận diện dựng từ bản gốc của trang đại diện: sửa theo yêu cầu không làm vẽ lại bộ đó (và kéo theo mọi trang).
+    expect(seen.filter((c) => c.promptVersion === UX_PROMPTS.guide)).toHaveLength(0);
   }, 180_000);
 });
 

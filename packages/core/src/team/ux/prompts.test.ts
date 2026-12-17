@@ -56,11 +56,11 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
     expect(s).toContain('data-logo');
   });
 
-  it('bước chấm thẩm mỹ: critique + tells (màn ứng dụng thêm app-screens), trả JSON, không HTML', () => {
+  it('bước chấm thẩm mỹ: chỉ critique + tells (gọn token), trả JSON, không HTML', () => {
     const page = uxSystem('critique', { ...base, kind: 'page', skillsDir: dir });
     for (const f of ['taste/references/critique.md', 'taste/references/tells.md']) expect(has(page, f), f).toBe(true);
     expect(has(page, 'taste/references/app-screens.md')).toBe(false);
-    expect(has(uxSystem('critique', { ...base, skillsDir: dir }), 'taste/references/app-screens.md')).toBe(true);
+    expect(has(uxSystem('critique', { ...base, skillsDir: dir }), 'taste/references/app-screens.md')).toBe(false);
     expect(page).not.toMatch(/```html/);
   });
 

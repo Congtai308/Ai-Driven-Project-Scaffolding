@@ -5,7 +5,7 @@ import { Answers, Approvals, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION }
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
-import { addUiPage, approveDesign, approveUi, chooseUi, readProjectView, requestUi, saveM2 } from './view.js';
+import { addUiPage, approveDesign, approveUi, chooseUi, readProjectView, readUiShots, requestUi, saveM2 } from './view.js';
 
 let dir: string;
 let store: AipsoStore;
@@ -75,6 +75,21 @@ describe('M11: giao diện trong ProjectView, chọn hướng, yêu cầu sửa,
     expect(v?.ui?.chosen).toBe('achromatic-ledger');
     expect(v?.uiShots?.['work/achromatic-ledger/menu/desktop-fold.jpg']).toBe(`data:image/jpeg;base64,${Buffer.from('JPG').toString('base64')}`);
     expect(v?.uiApproved).toBe(false);
+  });
+
+  it('nhiều trang (S2-80): view chỉ mang ảnh trang đầu mỗi hướng; ảnh trang khác đọc khi cần, chặn đường dẫn lạ', async () => {
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const pages = ['menu', 'don', 'gio'].map((id) => ({ ...page, id, html: `mockups/achromatic-ledger/${id}.html`, check: { ...page.check, shots: [{ w: 1440, path: `work/achromatic-ledger/${id}/desktop-fold.jpg` }] } }));
+    for (const p of pages) {
+      await mkdir(join(store.root, `design/ui/work/achromatic-ledger/${p.id}`), { recursive: true });
+      await writeFile(join(store.root, `design/ui/work/achromatic-ledger/${p.id}/desktop-fold.jpg`), Buffer.from(p.id));
+    }
+    await store.writeJson(ARTIFACT_PATHS.ui, { meta: meta('ui', H('c')), data: { ...ui, pages } });
+    const v = await readProjectView(dir);
+    expect(Object.keys(v?.uiShots ?? {})).toEqual(['work/achromatic-ledger/menu/desktop-fold.jpg']);
+    const more = await readUiShots(dir, ['work/achromatic-ledger/gio/desktop-fold.jpg', 'work/../../secret.jpg', 'work/achromatic-ledger/khong-co/desktop-fold.jpg']);
+    expect(Object.keys(more)).toEqual(['work/achromatic-ledger/gio/desktop-fold.jpg']);
+    expect(more['work/achromatic-ledger/gio/desktop-fold.jpg']).toBe(`data:image/jpeg;base64,${Buffer.from('gio').toString('base64')}`);
   });
 
   it('lựa chọn mới ở M11 (ui-choice.json) có trong view; hướng không có trong giao diện thì bỏ qua (L-02)', async () => {

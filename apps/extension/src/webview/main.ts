@@ -38,6 +38,7 @@ type Incoming =
   | { type: 'sidebar.state'; state: SidebarState }
   | { type: 'project.view'; view: ProjectView | null }
   | { type: 'ui.confirmBusiness'; text: string; term: string }
+  | { type: 'ui.shots'; shots: Record<string, string> }
   | { type: string };
 
 declare function acquireVsCodeApi(): { postMessage(msg: unknown): void };
@@ -710,9 +711,25 @@ let m11Tab: string | null = null;
 let m11Preview: string | null = null;
 /** Yêu cầu vừa gửi giống đổi nghiệp vụ: chờ người dùng chọn mở phiếu hay chỉ sửa giao diện. */
 let m11Confirm: M11Confirm | null = null;
+/** Ảnh mockup đã xin thêm (S2-80): view chỉ mang ảnh trang đầu mỗi hướng; xóa khi bộ trang đổi (vẽ lại). */
+let m11Shots: Record<string, string> = {};
+let m11ShotsKey = '';
+const m11Asked = new Set<string>();
 function m11View(): HTMLElement {
   const box = el('section', { class: 'm11-box' });
-  box.innerHTML = renderM11(view, m11Tab, m11Preview, m11Confirm);
+  const key = JSON.stringify(view?.ui?.pages.map((p) => [p.id, p.direction, p.rounds, p.notes.length, p.score ?? null]) ?? []);
+  if (key !== m11ShotsKey) {
+    m11ShotsKey = key;
+    m11Shots = {};
+    m11Asked.clear();
+  }
+  const v = view ? { ...view, uiShots: { ...m11Shots, ...view.uiShots } } : view;
+  box.innerHTML = renderM11(v, m11Tab, m11Preview, m11Confirm);
+  const need = Array.from(box.querySelectorAll<HTMLElement>('[data-need-shot]')).map((n) => n.dataset.needShot!).filter((p) => !m11Asked.has(p));
+  if (need.length) {
+    need.forEach((p) => m11Asked.add(p));
+    post({ type: 'ui.shots', paths: need.slice(0, 8) });
+  }
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tab = t.closest<HTMLButtonElement>('button[data-tab]');
@@ -1149,6 +1166,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     else if (!view?.proposal) m2d = null;
     const cur = document.body.dataset.screen;
     if (cur === 'M2' || cur === 'M3' || cur === 'M4' || cur === 'M11') screen(cur);
+  } else if (m.type === 'ui.shots' && 'shots' in m) {
+    m11Shots = { ...m11Shots, ...m.shots };
+    if (document.body.dataset.screen === 'M11') screen('M11');
   } else if (m.type === 'ui.confirmBusiness' && 'term' in m) {
     // Extension thấy yêu cầu ở M11 giống đổi nghiệp vụ: chưa ghi gì, hỏi lại người dùng.
     m11Confirm = { text: m.text, term: m.term };

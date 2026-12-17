@@ -112,7 +112,13 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
   const pageBase = ['--sector', profile.sector, '--tone', toneFor(profile, brief.uiStyle), '--brief', line, '--seed', seed];
   const base = hasPage ? pageBase : appBase;
   // Chia lại hướng đã chọn: không --options (vì --options bỏ qua các hướng có trong lịch sử của draw.mjs).
-  const ids = only ? [only] : [...(await exec([...base, '--options', '3', '--out', join(work, 'options')])).matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
+  const options = async () => [...(await exec([...base, '--options', '3', '--out', join(work, 'options')])).matchAll(/^## `([a-z-]+)`/gm)].map((m) => m[1]!).slice(0, 3);
+  let ids = only ? [only] : await options();
+  // Lịch sử của draw.mjs loại các hướng vừa dùng; chạy lại nhiều lần có thể hết hướng: bỏ lịch sử rồi chia lại.
+  if (!ids.length && existsSync(env.TASTE_SKILL_HISTORY)) {
+    rmSync(env.TASTE_SKILL_HISTORY);
+    ids = await options();
+  }
   if (!ids.length) throw new Error('draw.mjs không chia được hướng nào cho đề tài này');
   const out: Dealt[] = [];
   for (const id of ids) {
@@ -447,7 +453,9 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
       // Trang đại diện của hướng đã chọn (đã vẽ ở bước chia hướng; "Tự dùng đề xuất" mà đổi hướng thì vẽ bây giờ).
       const first = dirs.pages.find((p) => p.direction === chosen && p.id === rep.id) ?? (await drawPage(ctx, o, brief, rep, dealt, kbText));
       // Bộ nhận diện từ trang đại diện, rồi mọi trang còn lại dùng chung shared.css (S2-80).
-      const guide = await drawGuide(ctx, o, brief, dealt, kbText, readFileSync(join(o.uiDir, first.html), 'utf8'), kindOf(rep));
+      // Bộ nhận diện dựng từ BẢN GỐC trang đại diện (trước mọi yêu cầu sửa): sửa theo yêu cầu không làm vẽ lại bộ đó và mọi trang.
+      const repPath = join(o.uiDir, first.html);
+      const guide = await drawGuide(ctx, o, brief, dealt, kbText, readFileSync(existsSync(baseOf(repPath)) ? baseOf(repPath) : repPath, 'utf8'), kindOf(rep));
       const rest = await mapLimit(brief.pages.filter((p) => p.id !== rep.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText, undefined, guide.kit));
       let pages = [guide.page, first, ...rest];
       const request = (input.uiRequests ?? []).join('\n');

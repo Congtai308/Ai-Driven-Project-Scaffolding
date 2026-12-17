@@ -104,6 +104,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000), scope: z.enum(['ui', 'business']).optional() }),
   z.object({ type: z.literal('ui.approve') }),
   z.object({ type: z.literal('ui.openBrowser') }),
+  /** M11 xin ảnh chụp của tab vừa mở (S2-80: view chỉ mang ảnh trang đầu mỗi hướng). */
+  z.object({ type: z.literal('ui.shots'), paths: z.array(z.string().max(200)).min(1).max(8) }),
   /** M10 Bộ tri thức: thêm, sao chép, lưu, xóa loại của tôi; nhập, xuất file JSON. */
   z.object({ type: z.literal('kb.add') }),
   z.object({ type: z.literal('kb.copy'), id: z.string().max(60) }),
@@ -149,6 +151,8 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('gh.state'), view: GithubView }),
   /** M11: yêu cầu vừa gửi giống đổi nghiệp vụ (term: từ khóa của đề khớp được), hỏi người dùng có mở phiếu không. */
   z.object({ type: z.literal('ui.confirmBusiness'), text: z.string(), term: z.string() }),
+  /** M11: ảnh chụp đã xin (đường dẫn → data URI). */
+  z.object({ type: z.literal('ui.shots'), shots: z.record(z.string(), z.string()) }),
   z.object({ type: z.literal('kb.state'), builtIn: z.array(KnowledgeSystem), mine: z.array(KnowledgeSystem), select: z.string().nullable(), error: z.string().nullable() }),
   /** M12 Cài đặt: bảng model, gói nhanh, Settings hiện tại (AiStatus đi riêng qua ai.status). */
   z.object({ type: z.literal('settings.state'), view: SettingsView }),

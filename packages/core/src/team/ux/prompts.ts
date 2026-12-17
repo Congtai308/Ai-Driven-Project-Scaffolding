@@ -61,7 +61,8 @@ function filesFor(step: UxStep, kind: 'app' | 'page'): string[] {
   const review = ['taste/SKILL.md', 'taste/references/critique.md', 'taste/references/tells.md', 'web-quality/accessibility/SKILL.md'];
   if (step === 'page') return ['taste/SKILL.md', ...draw, 'frontend-design/SKILL.md'];
   if (step === 'guide') return ['taste/SKILL.md', 'taste/references/type.md', 'taste/references/colour.md', 'taste/references/motion.md', 'frontend-design/SKILL.md'];
-  if (step === 'critique') return ['taste/references/critique.md', 'taste/references/tells.md', ...(kind === 'app' ? ['taste/references/app-screens.md'] : [])];
+  // Chấm chỉ cần critique + tells (~5k token); không gửi lại app-screens (~22k token) cho mỗi trang quản trị.
+  if (step === 'critique') return ['taste/references/critique.md', 'taste/references/tells.md'];
   if (step === 'fix' || step === 'revise') return review;
   return [];
 }
