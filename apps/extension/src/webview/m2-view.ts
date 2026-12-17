@@ -1,3 +1,4 @@
+import { renderChangeIntake } from './change-view.js';
 // Màn M2 (Chức năng & hỏi lại, UC-05, UC-06): xem bộ chức năng Spec Agent đề xuất, bỏ hoặc thêm chức năng,
 // trả lời câu hỏi định hướng, khóa stack rồi chạy tiếp. Chỉ import kiểu để webview không phải gộp zod.
 import type { Feature, ProjectView, Question } from '@aipco/contracts';
@@ -191,6 +192,8 @@ ${skippedNote}
 
 export function renderM2(v: ProjectView | null, d: M2Draft | null, mod = 'all', qi = 0): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
+  // Yêu cầu bổ sung chờ duyệt: chỉ hiện phần AIPSO hiểu, không mở lại bộ chức năng cũ (S2-75).
+  if (v.changeIntake) return renderChangeIntake(v);
   if (!v.proposal || !d) {
     return `<p class="muted">Spec Agent chưa đề xuất chức năng cho "${esc(v.name)}". Bấm "Đề xuất chức năng" ở màn Dự án để bắt đầu.</p><button type="button" data-screen="M0">Mở Dự án</button>`;
   }

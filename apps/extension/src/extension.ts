@@ -17,7 +17,7 @@ import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { replaySnapshot } from './projects/replay.js';
 import { approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
-import { openChange } from './projects/changes.js';
+import { approveIntake, cancelChange, openChange, submitChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
@@ -106,6 +106,23 @@ export function activate(context: vscode.ExtensionContext): void {
       choosePattern: (pattern) => withActive(async (dir) => {
         await chooseArch(dir, pattern);
         await afterChoice(dir);
+      }),
+      // Yêu cầu bổ sung (S2-75): gửi thì chạy ngay (đang chạy thì xếp hàng); duyệt thì chạy tiếp; hủy phải xác nhận.
+      change: (action, value) => withActive(async (dir) => {
+        if (action === 'submit') {
+          const cr = await submitChange(dir, value, new Date(), { backupRoot: registry.backupRoot });
+          if (runner.running) void vscode.window.showInformationMessage(`AIPSO: đã nhận ${cr.id}. Đội Agent đang chạy, ${cr.id} chạy ngay khi xong.`);
+          else await runProject(dir);
+        } else if (action === 'approve') {
+          await approveIntake(dir, value, new Date());
+          if (!runner.running) await runProject(dir, { stay: true });
+        } else {
+          if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy yêu cầu này. Bấm Tạm dừng rồi hủy.');
+          const pick = await vscode.window.showWarningMessage(`Hủy ${value}? Khung về đúng trước yêu cầu bằng commit hoàn tác (lịch sử git vẫn còn); dữ liệu .aipso/ về bản trước yêu cầu.`, { modal: true }, 'Hủy yêu cầu');
+          if (pick !== 'Hủy yêu cầu') return;
+          await cancelChange(dir, value, new Date());
+        }
+        await postView();
       }),
       ui: (action, value, scope) => withActive(async (dir) => {
         if (action === 'openBrowser') {

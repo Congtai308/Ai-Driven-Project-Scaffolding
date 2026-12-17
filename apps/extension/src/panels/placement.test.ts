@@ -71,6 +71,7 @@ function deps(trusted = true) {
     confirmM2: (f, a) => { calls.push(`m2:${f.length}:${JSON.stringify(a)}`); },
     approveDesign: () => { calls.push('approve'); },
     choosePattern: (p) => { calls.push(`pattern:${p}`); },
+    change: (a, v) => { calls.push(`change:${a}:${v}`); },
     openResult: (t) => { calls.push(`result:${t}`); },
     dashboard: (id) => { calls.push(`dash:${id ?? 'all'}`); },
     ghOption: (k, v) => { calls.push(`ghopt:${k}:${v}`); },
@@ -162,6 +163,21 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'm1.create', draft: {} }, untrusted.d);
     expect(untrusted.calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
+  it('Yêu cầu bổ sung: gửi, duyệt, hủy cần Workspace Trust; nội dung rỗng hoặc mã sai bị chặn', async () => {
+    const ok = deps(true);
+    await routeMessage({ type: 'change.submit', text: 'Thêm bình luận' }, ok.d);
+    await routeMessage({ type: 'change.approve', id: 'CR-01' }, ok.d);
+    await routeMessage({ type: 'change.cancel', id: 'CR-01' }, ok.d);
+    expect(ok.calls).toEqual(['change:submit:Thêm bình luận', 'change:approve:CR-01', 'change:cancel:CR-01']);
+    const bad = deps(true);
+    await routeMessage({ type: 'change.submit', text: '  ' }, bad.d);
+    await routeMessage({ type: 'change.cancel', id: '../x' }, bad.d);
+    expect(bad.calls.some((c) => c.startsWith('change:'))).toBe(false);
+    const no = deps(false);
+    await routeMessage({ type: 'change.submit', text: 'Thêm bình luận' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:/);
+  });
+
   it('M2 xác nhận và Duyệt thiết kế cần Workspace Trust; M4 mở kết quả thì không', async () => {
     const feature = { id: 'F01', name: 'Đặt món', description: '', module: 'orders', priority: 'Must' };
     const ok = deps(true);
