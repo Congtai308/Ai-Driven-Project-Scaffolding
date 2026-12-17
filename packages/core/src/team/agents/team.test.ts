@@ -11,6 +11,7 @@ import { MemoryStore } from '../memory-store';
 import { validatePlan } from '../plan';
 import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './index';
 import { shopvn } from './team-fixture';
+import { DESIGN_PROMPTS } from '../design/by-module';
 
 
 /** Chép thư mục bằng đọc/ghi từng file: cpSync không chép được vào thư mục tạm có dấu tiếng Việt trên Windows (CI). */
@@ -33,7 +34,7 @@ function setup(runMode: 'auto' | 'review', answers: Answers | null = null, appro
   const llm: TeamOptions['llm'] = async (req) => {
     calls.push(req.promptVersion);
     const raw = replies[req.promptVersion];
-    const r = typeof raw === 'function' ? (raw as () => unknown)() : raw;
+    const r = typeof raw === 'function' ? (raw as (u: string) => unknown)(req.user) : raw;
     if (!r) throw new Error(`Không có trả lời giả cho ${req.promptVersion}`);
     return { text: JSON.stringify(r), tokensIn: 10, tokensOut: 20, cacheHit: false };
   };
@@ -59,6 +60,21 @@ async function go(s: ReturnType<typeof setup>, store: MemoryStore) {
 }
 
 describe('đội Agent POC theo SRS', () => {
+  it('dự án cũ đã dựng khung bằng cách thiết kế cũ (một lượt cho cả web): Chạy tiếp không thiết kế lại, 0 lời gọi AI (S2-78, L-15)', async () => {
+    const store = new MemoryStore();
+    const s = setup('auto');
+    expect((await go(s, store)).res.status).toBe('done');
+    // Giả lập bản cũ: artifact thiết kế ghi phiên bản prompt của cách cũ.
+    const art = JSON.parse(store.files.get('design/modules.json')!);
+    art.meta.inputs['@version'] = sha256('interface-api.v4+interface-ui.v4');
+    store.files.set('design/modules.json', JSON.stringify(art));
+    const again = setup('auto');
+    const r = await go(again, store);
+    expect(r.res.status).toBe('done');
+    expect(again.calls).toEqual([]);
+    expect(r.events.filter((e) => e.kind === 'task.start')).toEqual([]);
+  });
+
   it('lỗi do mẫu của AIPSO (anchor cố định trong stack-pack): không mở phiếu cho Agent nào, G3 đạt kèm cảnh báo [lỗi mẫu AIPSO] (L-07)', async () => {
     const packs = mkdtempSync(join(tmpdir(), 'packs-'));
     copyDir(join(dirname(fileURLToPath(import.meta.url)), '../../../../../stack-packs'), packs);
@@ -135,12 +151,24 @@ describe('đội Agent POC theo SRS', () => {
 
   it('Thiết kế viết chữ bị cấm thì trượt G2 và viết lại ngay, không để lọt tới G3', async () => {
     const s = setup('auto');
-    const ui = s.replies['team-interface-ui.v4'] as { pages: { description: string }[] };
-    const bad = { ...ui, pages: ui.pages.map((p, k) => (k === 0 ? { ...p, description: `${p.description}, v.v.` } : p)) };
-    let n = 0;
-    s.replies['team-interface-ui.v4'] = () => (n++ === 0 ? bad : ui);
+    // Lượt trang của module đầu tiên viết chữ bị cấm ở lần đầu; các module khác đúng.
+    const ui = s.replies[DESIGN_PROMPTS.ui] as (u: string) => { pages: { description: string }[] };
+    let bad: string | null = null;
+    const seen = new Set<string>();
+    s.replies[DESIGN_PROMPTS.ui] = (u: string) => {
+      const out = ui(u);
+      const mod = /"module":\{"id":"([a-z-]+)"/.exec(u)![1]!;
+      seen.add(mod);
+      if (bad !== null || !out.pages.length) return out;
+      bad = mod;
+      return { pages: out.pages.map((p, k) => (k === 0 ? { ...p, description: `${p.description}, v.v.` } : p)) };
+    };
     const { res, events } = await go(s, new MemoryStore());
     expect(res.status).toBe('done');
+    // Lần làm lại chỉ hỏi lại module có lỗi (module khác dùng kết quả lần trước): mỗi module 1 lượt, module lỗi 2 lượt.
+    const ask = s.calls.filter((c) => c === DESIGN_PROMPTS.ui).length;
+    expect(ask).toBe(seen.size + 1);
+    expect(s.calls.filter((c) => c === DESIGN_PROMPTS.core)).toHaveLength(1);
     const retries = events.filter((e) => e.kind === 'retry') as Extract<TeamEvent, { kind: 'retry' }>[];
     expect(retries.map((e) => e.taskId)).toEqual(['design']);
     expect(retries[0]!.reason).toMatch(/Chữ bị cấm/);

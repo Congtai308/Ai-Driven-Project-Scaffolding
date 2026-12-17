@@ -15,9 +15,8 @@ import {
   type SkillCandidates,
 } from '@aipco/contracts';
 import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementAnalysis, type ArchitectureChoice, type Blueprint } from '@aipco/blueprint';
-import type { LlmProvider, StructuredDeps } from '@aipco/llm';
 import { z } from 'zod';
-import { interfaceAgent, PROMPT_VERSIONS } from '../../agents';
+import { designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
@@ -51,21 +50,7 @@ export interface ScaffoldWriter {
 /** Bộ khung S1 (stack cố định). */
 const PACK_ID = findCombo('react', 'nestjs').packId;
 
-const WEB_PROMPT: Record<string, string> = { 'interface-api': PROMPT_VERSIONS.interfaceApi, 'interface-ui': PROMPT_VERSIONS.interfaceUi };
 
-/** Cho Agent thiết kế của bộ khung gọi AI qua cầu nối của Agent tổng (cache, model theo Settings, đếm token). */
-function viaTeam(ctx: AgentContext): StructuredDeps {
-  const provider: LlmProvider = {
-    name: 'claude-code',
-    model: 'aipso-team',
-    complete: async (req) => {
-      const key = req.mockKey ?? 'design';
-      const res = await ctx.call({ promptVersion: `team-${WEB_PROMPT[key] ?? key}`, system: req.system, user: req.user, maxTokens: req.maxTokens });
-      return { text: res.text, inputTokens: res.tokensIn, outputTokens: res.tokensOut };
-    },
-  };
-  return { provider };
-}
 
 export type DesignInputs = { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel; acceptance: Acceptance; architecture: ArchitectureDoc };
 
@@ -117,12 +102,14 @@ export function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, 
  * (spec/domain.json), không thiết kế lại. Cổng G2: Validator Blueprint 0 lỗi + dữ liệu khớp Mô hình nghiệp vụ.
  */
 export function designTask(input: TeamInput, packsDir?: string): TeamTask<DesignBundle> {
+  let memo: DesignMemo & { key?: string } = newDesignMemo();
   return {
     id: 'design',
     agent: 'design',
     step: 'design',
     userInput: withChanges({ ...topicKey(input.topic), uiStyle: input.topic.uiStyle }, input.changes),
-    version: [PROMPT_VERSIONS.interfaceApi, PROMPT_VERSIONS.interfaceUi].join('+'),
+    // Thiết kế theo từng module (S2-78). Dự án cũ đã dựng khung: đổi phiên bản mà thiết kế đã được dùng thì giữ (L-15).
+    version: [DESIGN_PROMPTS.core, DESIGN_PROMPTS.api, DESIGN_PROMPTS.ui].join('+'),
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture'],
     optionalInputs: ['acceptance', 'archReview'],
     output: { kind: 'design', path: ARTIFACT_PATHS.design, schema: DesignBundle },
@@ -147,9 +134,11 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const userAdded = data.entities.some((e) => e.name === 'User');
       if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
       const pi = projectInput(input.topic, i.confirmed);
-      const answers = { ...answerMap(i.confirmed), ...(ctx.feedback.length ? { _loi_lan_truoc: ctx.feedback.join('\n') } : {}) };
       const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows, ...changeData(input) };
-      const iface = await interfaceAgent(viaTeam(ctx), pi, analysis, data, answers, pack.urls, extra);
+      // Kết quả từng module của lần thử trước (cùng đầu vào): lỗi cổng chỉ hỏi lại module có lỗi (S2-78).
+      const key = sha256(stableJson(ctx.inputs));
+      if (memo.key !== key) memo = { key, ...newDesignMemo() };
+      const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra }, memo);
       // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
       iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
       return DesignBundle.parse({ analysis, data, iface });
