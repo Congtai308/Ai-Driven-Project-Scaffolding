@@ -1,6 +1,10 @@
-import { SpecDoc, SpecRequirement, type ChangeIntake, type ChangeRequest } from '@aipco/contracts';
+import { Acceptance, SpecDoc, SpecRequirement, type ArchitectureDoc, type ChangeIntake, type ChangeRequest, type Confirmed, type CriticReview, type DomainModel, type Proposal } from '@aipco/contracts';
 import { z } from 'zod';
-import { COMMON, bannedGate } from '../agents/analysis';
+import { ACCEPT_BATCH, fixFieldTypos, writeBatch, writeFlows } from '../agents/accept';
+import { COMMON, bannedGate, patchDomain } from '../agents/analysis';
+import { planArchitecture } from '../agents/arch';
+import { criticTask } from '../agents/critic';
+import { changedRequirements } from './affected';
 import { askStructured } from '../llm-task';
 import { NeedsFixError, type AgentContext } from '../types';
 import { CHANGE_PROMPTS } from './intake';
@@ -73,5 +77,77 @@ export function patchSpecRun(prev: SpecDoc, intake: ChangeIntake, cr: ChangeRequ
       }
     }
     throw new NeedsFixError(`Vá đặc tả cho ${cr.id} chưa đạt: ${errs.slice(0, 5).join(' ')}`);
+  };
+}
+
+/* ------------------------------------------------------------ Mô hình nghiệp vụ, Tiêu chí, Phản biện, Kiến trúc */
+
+const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, k) => xs.slice(k * n, (k + 1) * n));
+
+/** Requirement thêm/sửa (đầy đủ) và mã bị bỏ, so với đặc tả trước CR. */
+function delta(prevSpec: SpecDoc, spec: SpecDoc) {
+  const ch = changedRequirements(prevSpec, spec);
+  const touched = new Set([...ch.added, ...ch.modified]);
+  return { ...ch, touched, reqs: spec.requirements.filter((r) => touched.has(r.id)), none: !touched.size && !ch.removed.length };
+}
+
+/** Mô hình nghiệp vụ: lượt sửa nhỏ (patchDomain) nêu đúng requirement thêm/sửa/bỏ; không đổi gì thì giữ bản trước. */
+export function patchDomainRun(prev: DomainModel, prevSpec: SpecDoc): (ctx: AgentContext) => Promise<DomainModel> {
+  return async (ctx) => {
+    const spec = ctx.inputs.spec as SpecDoc;
+    const d = delta(prevSpec, spec);
+    if (d.none) return prev;
+    const note = [
+      `Yêu cầu bổ sung: requirement thêm hoặc sửa ${[...d.touched].join(', ') || '(không có)'}${d.removed.length ? `; requirement bỏ ${d.removed.join(', ')}` : ''}.`,
+      'Cập nhật vai trò, bảng, trường, quyền, quy tắc, trạng thái cho khớp; giữ nguyên mọi phần khác.',
+    ].join(' ');
+    const next = await patchDomain({ ...ctx, feedback: [...ctx.feedback, note] }, prev, spec);
+    if (!next) throw new NeedsFixError('Vá Mô hình nghiệp vụ cho yêu cầu bổ sung chưa hợp lệ.');
+    const gone = new Set(d.removed);
+    return {
+      ...next,
+      permissions: next.permissions.filter((p) => !gone.has(p.requirement)),
+      rules: next.rules.map((b) => ({ ...b, requirements: b.requirements.filter((r) => !gone.has(r)) })),
+    };
+  };
+}
+
+/** Tiêu chí chấp nhận: chỉ viết lại lô của requirement thêm/sửa; luồng màn hình chỉ gọi lại khi có requirement mới. */
+export function patchAcceptRun(prev: Acceptance, prevSpec: SpecDoc): (ctx: AgentContext) => Promise<Acceptance> {
+  return async (ctx) => {
+    const spec = ctx.inputs.spec as SpecDoc;
+    const domain = ctx.inputs.domain as DomainModel;
+    const d = delta(prevSpec, spec);
+    if (d.none) return prev;
+    const gone = new Set([...d.removed, ...d.touched]);
+    const keep = prev.scenarios.filter((s) => !gone.has(s.requirement));
+    const [parts, flows] = await Promise.all([
+      Promise.all(chunk(d.reqs, ACCEPT_BATCH).map((b) => writeBatch(ctx, b, domain))),
+      d.added.length ? writeFlows(ctx, spec.requirements, domain).then((x) => x.flows) : Promise.resolve(prev.flows),
+    ]);
+    return fixFieldTypos(Acceptance.parse({ scenarios: [...keep, ...parts.flat()], flows }), spec, domain);
+  };
+}
+
+/** Phản biện: chỉ đọc lô chứa requirement thêm/sửa; giữ phát hiện cũ của requirement khác. */
+export function patchCriticRun(prev: CriticReview, prevSpec: SpecDoc): (ctx: AgentContext) => Promise<CriticReview> {
+  const critic = criticTask();
+  return async (ctx) => {
+    const spec = ctx.inputs.spec as SpecDoc;
+    const d = delta(prevSpec, spec);
+    if (d.none) return prev;
+    const gone = new Set([...d.removed, ...d.touched]);
+    const keep = prev.issues.filter((x) => !gone.has(x.target));
+    if (!d.reqs.length) return { issues: keep, ticketsOpened: 0 };
+    const got = await critic.run({ ...ctx, inputs: { ...ctx.inputs, spec: { ...spec, requirements: d.reqs } } });
+    return { issues: [...keep, ...got.issues], ticketsOpened: got.ticketsOpened };
+  };
+}
+
+/** Kiến trúc (chấm bằng code): xếp lại module theo đặc tả mới nhưng giữ đúng mẫu kiến trúc đã có. */
+export function patchArchRun(prev: ArchitectureDoc): (ctx: AgentContext) => Promise<ArchitectureDoc> {
+  return async (ctx) => {
+    const i = ctx.inputs as { proposal: Proposal; confirmed: Confirmed; spec: SpecDoc; domain: DomainModel };
+    return planArchitecture(i.confirmed, i.spec, i.domain, i.proposal.roadmap, prev.pattern);
   };
 }

@@ -496,7 +496,7 @@ const DomainPatch = z.object({
  * Ghép xong không hợp lệ thì trả null để viết lại đầy đủ như cũ. Chạy thật 14/12: viết lại cả mô hình khoảng 88 nghìn
  * token vào, 44 nghìn ra cho một phiếu nêu một mã.
  */
-async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
+export async function patchDomain(ctx: AgentContext, cur: DomainModel, spec: SpecDoc): Promise<DomainModel | null> {
   const named = new Set(ctx.feedback.flatMap((f) => [...f.matchAll(/\bR\d{2,}\b/g)].map((m) => m[0])));
   const p = await askStructured(ctx, {
     promptVersion: DOMAIN_FIX_PROMPT,

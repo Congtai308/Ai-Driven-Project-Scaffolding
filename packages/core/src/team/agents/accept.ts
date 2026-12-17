@@ -61,7 +61,7 @@ function missingKinds(reqs: SpecDoc['requirements'], scenarios: Acceptance['scen
   });
 }
 
-async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'], domain: DomainModel): Promise<Acceptance['scenarios']> {
+export async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'], domain: DomainModel): Promise<Acceptance['scenarios']> {
   const mine = new Set(reqs.map((r) => r.id));
   const data = {
     requirements: reqs,
@@ -84,6 +84,17 @@ async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'], doma
   return got;
 }
 
+/** Lượt luồng màn hình (một lượt nhỏ cho cả đề); chỉ nhận phản hồi nói về luồng. */
+export function writeFlows(ctx: AgentContext, reqs: SpecDoc['requirements'], domain: DomainModel) {
+  const flowsCtx = { ...ctx, feedback: ctx.feedback.filter((f) => /luồng|flows/i.test(f)) };
+  return askStructured(flowsCtx.feedback.length ? flowsCtx : { ...flowsCtx, level: 'normal' }, {
+    promptVersion: ACCEPT_PROMPTS.flows,
+    system: flowsSystem(),
+    schema: FlowsOut,
+    data: { vaiTro: domain.roles, requirements: reqs.map((r) => ({ id: r.id, title: r.title, roles: r.roles })) },
+  });
+}
+
 /**
  * Agent Tiêu chí chấp nhận (FR-50), chia lô theo requirement (L-18): mỗi lô một lượt AI chạy song song, cộng một lượt nhỏ
  * cho luồng màn hình. Có phiếu thì chỉ lô liên quan nhận phản hồi và viết lại; lô khác trúng cache. Tên trường gõ có
@@ -103,16 +114,7 @@ export function acceptTask(): TeamTask<Acceptance> {
       const domain = ctx.inputs.domain as DomainModel;
       const reqs = spec.requirements;
       const batches = Array.from({ length: Math.ceil(reqs.length / ACCEPT_BATCH) }, (_, k) => reqs.slice(k * ACCEPT_BATCH, (k + 1) * ACCEPT_BATCH));
-      const flowsCtx = { ...ctx, feedback: ctx.feedback.filter((f) => /luồng|flows/i.test(f)) };
-      const [parts, flows] = await Promise.all([
-        Promise.all(batches.map((b) => writeBatch(ctx, b, domain))),
-        askStructured(flowsCtx.feedback.length ? flowsCtx : { ...flowsCtx, level: 'normal' }, {
-          promptVersion: ACCEPT_PROMPTS.flows,
-          system: flowsSystem(),
-          schema: FlowsOut,
-          data: { vaiTro: domain.roles, requirements: reqs.map((r) => ({ id: r.id, title: r.title, roles: r.roles })) },
-        }),
-      ]);
+      const [parts, flows] = await Promise.all([Promise.all(batches.map((b) => writeBatch(ctx, b, domain))), writeFlows(ctx, reqs, domain)]);
       return fixFieldTypos(Acceptance.parse({ scenarios: parts.flat(), flows: flows.flows }), spec, domain);
     },
   };
