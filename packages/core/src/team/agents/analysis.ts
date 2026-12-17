@@ -21,6 +21,7 @@ import {
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
 import { askStructured, llmTask } from '../llm-task';
+import { mapLimit } from '../ux/limit';
 import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
@@ -85,6 +86,8 @@ export const ANALYSIS_PROMPTS = {
   /** Biến thể khi dự án có bộ tri thức đầy đủ (M10): thêm KB_RULES; dự án cũ giữ phiên bản cũ, không phải chạy lại. */
   proposeKb: 'spec-propose.v5+kb1',
   specKb: 'spec-requirements.v4+kb1',
+  /** Spec chia lô khi đề lớn (S2-79). */
+  specBatch: 'spec-batch.v1',
 } as const;
 
 /** Bộ tri thức (M10): chức năng bắt buộc, vai trò, yêu cầu phi chức năng mặc định là nền để không bỏ sót. */
@@ -347,6 +350,26 @@ const SPEC_PREVENT = `- KHÔNG dùng các từ (code chấm là mơ hồ): ${VAG
 - Chuyển trạng thái nêu trong flow phải giống nhau ở mọi requirement nói về cùng đối tượng: requirement nào cho chuyển (ví dụ gỡ bài về Nháp) thì requirement mô tả vòng đời của đối tượng đó cũng có chuyển này.
 - Dữ liệu hệ thống tự đặt (người tạo là người đang đăng nhập, thời điểm, trạng thái khởi tạo) thì ghi rõ là hệ thống đặt, không nhận từ người dùng, không viết lỗi kiểm tra giá trị người dùng gửi lên.`;
 
+/** System prompt lượt viết requirements (dùng chung cho một lượt và chia lô). */
+const specSystem = (input: TeamInput) => `${COMMON}
+
+VAI TRÒ: Spec Agent, lượt viết requirements (theo ISO/IEC/IEEE 29148).
+NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu trả lời làm rõ.
+- id R01, R02… liên tục; featureId là mã F của chức năng; chức năng nào cũng có ít nhất một requirement.
+- Mỗi requirement chỉ một hành vi (tên không chứa "và", "hoặc", dấu phẩy).
+- roles: mã vai trò ROLE-… viết HOA (ROLE-GUEST cho người chưa đăng nhập, ROLE-CUSTOMER, ROLE-STAFF, ROLE-ADMIN hoặc vai trò nghiệp vụ khác). Dùng thống nhất một mã cho một vai trò.
+- story: "Là <vai trò>, tôi muốn <việc> để <lợi ích>".
+- preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
+- fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
+- Chỗ mơ hồ tự chọn mặc định nhỏ nhất làm được và ghi vào constraints dạng "Mặc định: …".
+${SPEC_PREVENT}
+- nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
+- Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
+
+${DOC_RULES}${kbOf(input) ? `
+
+${KB_RULES}` : ''}`;
+
 /** Spec Agent, lượt 2: requirements và yêu cầu phi chức năng (FR-03, FR-48). */
 export function specTask(input: TeamInput): TeamTask<SpecDoc> {
   const t = llmTask<SpecDoc>({
@@ -365,24 +388,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
       const c = i.confirmed as Confirmed;
       return { ...topicData(input, i), loaiHeThong: p.systemType, mucTieu: p.goal, chucNang: c.features, traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap, ...changeData(input) };
     },
-    system: `${COMMON}
-
-VAI TRÒ: Spec Agent, lượt viết requirements (theo ISO/IEC/IEEE 29148).
-NHIỆM VỤ: viết requirements cho MỌI chức năng đã chốt, dùng câu trả lời làm rõ.
-- id R01, R02… liên tục; featureId là mã F của chức năng; chức năng nào cũng có ít nhất một requirement.
-- Mỗi requirement chỉ một hành vi (tên không chứa "và", "hoặc", dấu phẩy).
-- roles: mã vai trò ROLE-… viết HOA (ROLE-GUEST cho người chưa đăng nhập, ROLE-CUSTOMER, ROLE-STAFF, ROLE-ADMIN hoặc vai trò nghiệp vụ khác). Dùng thống nhất một mã cho một vai trò.
-- story: "Là <vai trò>, tôi muốn <việc> để <lợi ích>".
-- preconditions, flow (các bước người dùng làm), result (kết quả quan sát được), errors (mọi trường hợp lỗi kèm thông báo NGUYÊN VĂN tiếng Việt), constraints (độ dài, định dạng, giới hạn bằng số).
-- fe, be, db: phần việc giao diện, API, dữ liệu, mỗi phần một câu.
-- Chỗ mơ hồ tự chọn mặc định nhỏ nhất làm được và ghi vào constraints dạng "Mặc định: …".
-${SPEC_PREVENT}
-- nonFunctional: 4–8 yêu cầu có số đo (security, performance, scale, availability, usability), mã NFR-01…; có tài liệu thì giữ nguyên NFR của tài liệu (số đo, mã) rồi mới bổ sung.
-- Có tài liệu: requirement bám luồng chính, trường hợp lỗi, ràng buộc của tài liệu; errors dùng đúng thông báo nguyên văn của tài liệu; không viết requirement cho hành vi tài liệu không có. Khách không cần tài khoản thì dùng ROLE-GUEST, không tạo vai trò khách có tài khoản.
-
-${DOC_RULES}${kbOf(input) ? `
-
-${KB_RULES}` : ''}`,
+    system: specSystem(input),
   });
   /** Bản của lần thử trước trong lần chạy này: làm lại theo phiếu hay cổng thì chỉ sửa requirement được nêu (L-21). */
   let last: SpecDoc | null = null;
@@ -393,10 +399,91 @@ ${KB_RULES}` : ''}`,
         const fixed = await patchSpec(ctx, last).catch(() => null);
         if (fixed) return (last = fixed);
       }
-      return (last = await t.run(ctx));
+      // Đề lớn: chia lô theo nhóm chức năng (S2-79); đề nhỏ: một lượt như cũ (cùng prompt, trúng cache).
+      const c = ctx.inputs.confirmed as Confirmed;
+      return (last = c.features.length > SPEC_BATCH ? await specBatched(ctx, input) : await t.run(ctx));
     },
   };
 }
+
+/** Số chức năng mỗi lô của Spec: đề lớn hơn thì chia lô, mỗi lô một lời gọi song song (không chạm trần token). */
+export const SPEC_BATCH = 24;
+
+const SpecBatchOut = z.object({ requirements: z.array(SpecRequirement.extend({ id: z.string().min(1) })), nonFunctional: SpecDoc.shape.nonFunctional });
+
+/** Chia chức năng thành lô: giữ chức năng cùng module trong một lô khi được, mỗi lô tối đa SPEC_BATCH. */
+export function specBatches<T extends { module: string }>(features: T[], size = SPEC_BATCH): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const f of features) groups.set(f.module, [...(groups.get(f.module) ?? []), f]);
+  const out: T[][] = [];
+  let cur: T[] = [];
+  for (const g of groups.values()) {
+    // Module vừa một lô: giữ nguyên trong một lô (không vừa chỗ trống thì sang lô mới).
+    if (g.length <= size) {
+      if (cur.length + g.length > size) {
+        out.push(cur);
+        cur = [];
+      }
+      cur.push(...g);
+      continue;
+    }
+    // Module lớn hơn một lô: lấp chỗ trống của lô đang có rồi chia tiếp.
+    for (const x of g) {
+      if (cur.length === size) {
+        out.push(cur);
+        cur = [];
+      }
+      cur.push(x);
+    }
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+const BATCH_RULES = `CHIA LÔ: đề lớn nên chia lô; lần này chỉ viết requirement cho các chức năng trong "chucNang" của lô (chucNangKhac chỉ để biết bối cảnh, KHÔNG viết).
+- id tạm R01, R02… trong lô (AIPSO tự đánh lại mã liên tục cho cả đề).
+- nonFunctional: chỉ lô có "vietPhiChucNang": true viết; lô khác trả mảng rỗng.`;
+
+/** Spec chia lô: mỗi lô một lời gọi song song; code đánh lại mã R liên tục; lô thiếu requirement cho chức năng thì hỏi lại một lần. */
+async function specBatched(ctx: AgentContext, input: TeamInput): Promise<SpecDoc> {
+  const p = ctx.inputs.proposal as Proposal;
+  const c = ctx.inputs.confirmed as Confirmed;
+  const batches = specBatches(c.features);
+  const system = `${specSystem(input)}
+
+${BATCH_RULES}`;
+  const promptVersion = `${kbOf(input) ? ANALYSIS_PROMPTS.specKb : ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`;
+  const outs = await mapLimit(batches, SPEC_CONCURRENCY, async (b, k) => {
+    const mine = new Set(b.map((f) => f.id));
+    const data = {
+      ...topicData(input, ctx.inputs), loaiHeThong: p.systemType, mucTieu: p.goal,
+      lo: { so: k + 1, tong: batches.length }, vietPhiChucNang: k === 0,
+      chucNang: b, chucNangKhac: c.features.filter((f) => !mine.has(f.id)).map((f) => ({ id: f.id, name: f.name, module: f.module })),
+      traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap, ...changeData(input),
+    };
+    const ask = (extra: object = {}) => askStructured({ ...ctx, feedback: [], level: 'normal' }, { promptVersion, system, schema: SpecBatchOut, data: { ...data, ...extra }, maxTokens: 48_000 });
+    let out = await ask();
+    const missing = (o: z.infer<typeof SpecBatchOut>) => b.filter((f) => !o.requirements.some((r) => r.featureId === f.id)).map((f) => f.id);
+    const miss = missing(out);
+    if (miss.length) {
+      const again = await ask({ loiLanTruoc: [`Chức năng ${miss.join(', ')} chưa có requirement nào.`] });
+      if (missing(again).length < miss.length) out = again;
+    }
+    // Chỉ requirement của chức năng trong lô (bỏ phần AI viết nhầm cho lô khác).
+    return { ...out, requirements: out.requirements.filter((r) => mine.has(r.featureId)) };
+  });
+  let n = 0;
+  const requirements: SpecRequirement[] = [];
+  for (const o of outs) {
+    const ids = new Map(o.requirements.map((r) => [r.id, `R${String(++n).padStart(2, '0')}`]));
+    const text = JSON.stringify(o.requirements).replace(/\bR\d{2,}\b/g, (m) => ids.get(m) ?? m);
+    requirements.push(...(JSON.parse(text) as SpecRequirement[]));
+  }
+  return SpecDoc.parse({ requirements, nonFunctional: outs[0]?.nonFunctional ?? [] });
+}
+
+/** Số lô Spec chạy cùng lúc. */
+const SPEC_CONCURRENCY = 4;
 
 /** Phiên bản prompt lượt sửa requirements theo phản hồi (đổi prompt thì tăng). */
 export const SPEC_FIX_PROMPT = 'spec-fix.v1';

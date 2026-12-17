@@ -75,6 +75,12 @@ export function shopvn() {
   const replies: Record<string, unknown> = {
     [ANALYSIS_PROMPTS.propose]: proposal,
     [ANALYSIS_PROMPTS.spec]: spec,
+    // Spec chia lô (đề lớn, S2-79): trả requirement của đúng chức năng trong lô.
+    [`${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`]: (u: string) => {
+      const d = JSON.parse(u.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as { chucNang: { id: string }[]; vietPhiChucNang: boolean };
+      const mine = new Set(d.chucNang.map((f) => f.id));
+      return { requirements: spec.requirements.filter((r) => mine.has(r.featureId)), nonFunctional: d.vietPhiChucNang ? spec.nonFunctional : [] };
+    },
     [ANALYSIS_PROMPTS.domain]: domain,
     // Tiêu chí chia lô (L-18): lô kịch bản lọc theo requirement của lô; luồng màn hình một lượt riêng.
     [ACCEPT_PROMPTS.batch]: { scenarios: acceptance.scenarios },

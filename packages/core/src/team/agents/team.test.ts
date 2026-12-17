@@ -33,7 +33,7 @@ function setup(runMode: 'auto' | 'review', answers: Answers | null = null, appro
   const llm: TeamOptions['llm'] = async (req) => {
     calls.push(req.promptVersion);
     const raw = replies[req.promptVersion];
-    const r = typeof raw === 'function' ? (raw as () => unknown)() : raw;
+    const r = typeof raw === 'function' ? (raw as (u: string) => unknown)(req.user) : raw;
     if (!r) throw new Error(`Không có trả lời giả cho ${req.promptVersion}`);
     return { text: JSON.stringify(r), tokensIn: 10, tokensOut: 20, cacheHit: false };
   };
@@ -48,6 +48,16 @@ function specRevises(s: ReturnType<typeof setup>) {
   s.replies[ANALYSIS_PROMPTS.spec] = () => {
     n++;
     return { ...spec, requirements: spec.requirements.map((r) => (r.id === 'R07' && n > 1 ? { ...r, description: `${r.description} (bản sửa ${n})` } : r)) };
+  };
+  // Đề lớn chia lô (S2-79): lô chứa R07 viết lại từ lần thứ hai.
+  const key = `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`;
+  const batch = s.replies[key] as (u: string) => SpecDoc;
+  let k = 0;
+  s.replies[key] = (u: string) => {
+    const out = batch(u);
+    if (!out.requirements.some((r) => r.id === 'R07')) return out;
+    k++;
+    return { ...out, requirements: out.requirements.map((r) => (r.id === 'R07' && k > 1 ? { ...r, description: `${r.description} (bản sửa ${k})` } : r)) };
   };
 }
 
@@ -186,7 +196,9 @@ describe('đội Agent POC theo SRS', () => {
     const opened = events.filter((e) => e.kind === 'ticket.open') as Extract<TeamEvent, { kind: 'ticket.open' }>[];
     expect(opened.map((e) => [e.ticket.fromAgent, e.ticket.toAgent, e.ticket.severity])).toEqual([['critic', 'spec', 'critical']]);
     expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.route', toTask: 'spec' }));
-    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
+    // Spec chạy hai lần (đề 41 chức năng chia 2 lô mỗi lần).
+    expect(events.filter((e) => e.kind === 'task.start' && e.taskId === 'spec')).toHaveLength(2);
+    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
     // Spec nhận phiếu qua feedback; phiếu đóng khi Spec ghi lại requirements.
     expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.close' }));
     const review = JSON.parse(store.files.get('spec/review.json')!).data;
@@ -205,9 +217,11 @@ describe('đội Agent POC theo SRS', () => {
     s.replies[CRITIC_PROMPTS.review] = { issues: [{ target: 'R07', kind: 'missing', severity: 'critical', owner: 'spec', message: 'Thiếu thời hạn hủy đơn', suggestion: '' }] };
     specRevises(s);
     const store = new MemoryStore();
-    const { res } = await go(s, store);
+    const { res, events } = await go(s, store);
     expect(res.status).toBe('done');
-    expect(s.calls.filter((c) => c === ANALYSIS_PROMPTS.spec)).toHaveLength(2);
+    // Spec chạy hai lần (đề 41 chức năng chia 2 lô mỗi lần).
+    expect(events.filter((e) => e.kind === 'task.start' && e.taskId === 'spec')).toHaveLength(2);
+    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
     expect(JSON.parse(store.files.get('spec/critic.json')!).data).toMatchObject({ ticketsOpened: 0, issues: [expect.objectContaining({ target: 'R07' })] });
     expect(store.files.has('design/modules.json')).toBe(true);
   });
