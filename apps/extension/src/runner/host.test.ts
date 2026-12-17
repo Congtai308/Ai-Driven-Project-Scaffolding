@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RunnerHost, type ChildLike } from './host.js';
+import { emptySnapshot } from '@aipco/contracts';
+import { choiceAction, RunnerHost, type ChildLike } from './host.js';
 
 function fakeChild() {
   const handlers: Record<string, ((x: unknown) => void)[]> = { message: [], exit: [] };
@@ -114,5 +115,37 @@ describe('RunnerHost.onDone', () => {
     host.start(startCmd);
     child.emit('message', { type: 'done', status: 'paused' });
     expect(done).toEqual([['paused', 'D:/x']]);
+  });
+
+  it('việc chờ duyệt mà đội Agent vẫn chạy (await): báo một lần mỗi màn, task hiện "Chờ bạn duyệt"', () => {
+    const child = fakeChild();
+    const onAwait = vi.fn();
+    const host = new RunnerHost({ fork: () => child, script: 's', post: vi.fn(), log: vi.fn(), notify: vi.fn(), onAwait });
+    host.start(startCmd);
+    child.emit('message', { type: 'event', event: { ...ev, seq: 1, kind: 'task.start', taskId: 'approve-ui', agent: 'ux', step: 'design' } });
+    const aw = { ...ev, seq: 2, kind: 'await', taskId: 'approve-ui', screen: 'M11', detail: 'Chọn hướng' };
+    child.emit('message', { type: 'event', event: aw });
+    child.emit('message', { type: 'event', event: { ...aw, seq: 3 } });
+    expect(onAwait).toHaveBeenCalledTimes(1);
+    expect(onAwait).toHaveBeenCalledWith('M11', 'Chọn hướng');
+    expect(host.snapshot.tasks['approve-ui']).toMatchObject({ state: 'waiting', note: 'Chờ bạn duyệt ở M11' });
+  });
+});
+
+describe('choiceAction: người dùng duyệt (M2, M3, M11) lúc đội Agent còn chạy việc khác', () => {
+  const snap = (tasks: Record<string, string>) => ({
+    ...emptySnapshot(),
+    tasks: Object.fromEntries(Object.entries(tasks).map(([id, state]) => [id, { agent: 'ux', step: 'design', state, attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 }])),
+  }) as never;
+  it('không chạy: chạy ngay', () => {
+    expect(choiceAction(false, emptySnapshot(), false)).toBe('run');
+  });
+  it('đang chạy việc khác: giữ lựa chọn, tự chạy tiếp khi lần chạy dừng (không hủy G3 hay việc đang làm)', () => {
+    expect(choiceAction(true, snap({ design: 'running', g3: 'running' }), false)).toBe('restart');
+    expect(choiceAction(true, snap({ 'ux-direction': 'running' }), false)).toBe('restart');
+  });
+  it('đổi hướng ở M11 khi UX đang vẽ theo hướng cũ: tạm dừng rồi chạy lại ngay (L-02)', () => {
+    expect(choiceAction(true, snap({ 'ux-pages': 'running', design: 'done' }), true)).toBe('pause-restart');
+    expect(choiceAction(true, snap({ 'ux-pages': 'done', g3: 'running' }), true)).toBe('restart');
   });
 });

@@ -390,6 +390,33 @@ describe('runTeam', () => {
     expect(again.res.status).toBe('done');
   });
 
+  it('chờ duyệt ở phân tích/thiết kế: việc độc lập vẫn chạy, việc phụ thuộc đứng chờ; báo await ngay, hết việc mới dừng review', async () => {
+    const ran: string[] = [];
+    const mk = (id: string, ins: string[], over: Partial<TeamTask> = {}) => task(id, ins, { step: 'design', run: async () => { ran.push(id); return { v: 1 }; }, ...over });
+    const approve = mk('approve-ui', ['a'], { run: async () => { ran.push('approve-ui'); throw new AwaitUserError('M11', 'Chọn hướng giao diện'); } });
+    const { res, events } = await go([mk('a', []), approve, mk('pages', ['approve-ui']), mk('design', ['a']), mk('approve-design', ['design'])], { concurrency: 1 });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'review' });
+    expect(ran).toEqual(expect.arrayContaining(['a', 'approve-ui', 'design', 'approve-design']));
+    expect(ran).not.toContain('pages');
+    // Báo ngay lúc việc chờ duyệt (trước khi việc độc lập chạy xong), rồi pause cuối lần chạy mang đúng màn đó.
+    const kinds = events.map((e) => (e.kind === 'task.done' ? `done:${e.taskId}` : e.kind));
+    expect(kinds.indexOf('await')).toBeLessThan(kinds.indexOf('done:approve-design'));
+    expect(of(events, 'await')).toMatchObject([{ taskId: 'approve-ui', screen: 'M11', detail: 'Chọn hướng giao diện' }]);
+    expect(of(events, 'pause')).toMatchObject([{ reason: 'review', screen: 'M11' }]);
+    expect(of(events, 'retry')).toHaveLength(0);
+  });
+
+  it('chờ duyệt ở dựng khung hoặc build: dừng nhận việc mới ngay như cũ (dùng chung thư mục code)', async () => {
+    const ran: string[] = [];
+    const stop = task('g3', [], { step: 'scaffold', run: async () => { ran.push('g3'); throw new AwaitUserError('M4', 'Khung chưa qua G3'); } });
+    const other = task('ux', [], { step: 'design', run: async () => { ran.push('ux'); return { v: 1 }; } });
+    // g3 có việc phía sau nên đứng đầu thứ tự (đường găng dài hơn).
+    const { res, events } = await go([stop, other, task('after', ['g3'], { step: 'scaffold' })], { concurrency: 1, untilStep: 'scaffold' });
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'review' });
+    expect(ran).toEqual(['g3']);
+    expect(of(events, 'await')).toHaveLength(0);
+  });
+
   it('RateLimitError: chờ retryAfterMs, giảm concurrency, attempt không tăng', async () => {
     const clock = fakeClock();
     let n = 0;

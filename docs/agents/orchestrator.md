@@ -26,6 +26,7 @@ Code (không dùng LLM)
 4. Trước mỗi việc so mã băm đầu vào và phiên bản prompt với artifact cũ; khớp thì bỏ qua (checkpoint).
 5. Sau mỗi việc kiểm cổng (schema, hàm kiểm riêng); đạt thì ghi artifact kèm mã băm, trượt thì giao làm lại theo nấc; trượt mà việc đã mở phiếu thì chờ Agent sở hữu sửa, không tự làm lại.
 6. Chuyển phiếu cho Agent sở hữu sửa, rồi chạy lại phần phụ thuộc.
+7. Việc chờ người dùng duyệt ở phân tích, thiết kế (M2, M11, M3): chỉ việc đó và phần phụ thuộc đứng chờ, báo người dùng ngay; việc không phụ thuộc vẫn chạy. Hết việc chạy được mới tạm dừng chờ duyệt. Dựng khung, build chờ người dùng thì dừng nhận việc mới ngay (dùng chung thư mục code).
 
 ## Cổng kiểm
 

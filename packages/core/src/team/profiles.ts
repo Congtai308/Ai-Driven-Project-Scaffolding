@@ -25,6 +25,7 @@ export const AGENT_PROFILES: Record<AgentId, AgentProfile> = {
       'Trước mỗi việc so mã băm đầu vào và phiên bản prompt với artifact cũ; khớp thì bỏ qua (checkpoint).',
       'Sau mỗi việc kiểm cổng (schema, hàm kiểm riêng); đạt thì ghi artifact kèm mã băm, trượt thì giao làm lại theo nấc; trượt mà việc đã mở phiếu thì chờ Agent sở hữu sửa, không tự làm lại.',
       'Chuyển phiếu cho Agent sở hữu sửa, rồi chạy lại phần phụ thuộc.',
+      'Việc chờ người dùng duyệt ở phân tích, thiết kế (M2, M11, M3): chỉ việc đó và phần phụ thuộc đứng chờ, báo người dùng ngay; việc không phụ thuộc vẫn chạy. Hết việc chạy được mới tạm dừng chờ duyệt. Dựng khung, build chờ người dùng thì dừng nhận việc mới ngay (dùng chung thư mục code).',
     ],
     gate: ['Mọi cổng của các bước đã chạy đều đạt; không còn phiếu nghiêm trọng mở.'],
     onFail: ['Lỗi kế hoạch hoặc lỗi kho dữ liệu: dừng lần chạy, báo lỗi.', 'Chạm ngân sách người dùng đặt: tạm dừng, chạy tiếp được.', 'Hết hạn mức gói Claude hoặc mất mạng: tạm dừng ngay, không tính lần thử; biết giờ mở lại thì extension tự chạy tiếp lúc đó (khi cửa sổ còn mở).'],

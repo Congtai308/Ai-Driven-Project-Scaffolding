@@ -89,7 +89,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     const r = await task(rt).run(ctx);
     expect(r).toMatchObject({ status: 'passed', rounds: 1 });
     expect(r.fixes).toEqual([{ round: 1, files: [{ path: 'backend/src/main.ts', origin: 'template' }], summary: 'Đã sửa main.ts', reverted: null }]);
-    expect(rt.shell.calls.filter((c) => c === 'npm install')).toHaveLength(1);
+    expect(rt.shell.calls.filter((c) => c.startsWith('npm install'))).toHaveLength(1);
     expect(agent.runs[0]!.model).toBe('claude-sonnet-5-5');
     expect(agent.runs[0]!.prompt).toContain('main.ts: lỗi');
     expect(agent.runs[0]!.deny).toContain('Edit(docs/**)');
