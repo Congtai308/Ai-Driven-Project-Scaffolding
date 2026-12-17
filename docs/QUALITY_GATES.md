@@ -1,6 +1,6 @@
 # Quality gates
 
-> Trạng thái: **phản ánh code** (2026-12-17, nhánh `perf/S2-73-cho-duyet-van-chay`, chờ duyệt vẫn chạy việc độc lập + G3 bỏ qua cài lại + UX chỉ vẽ hướng đề xuất khi tự dùng). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
+> Trạng thái: **phản ánh code** (2026-12-17, nhánh `feat/S2-75-yeu-cau-bo-sung`, Yêu cầu bổ sung sau khi xong 4 bước). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
 
 | # | Gate | Lệnh | Local (2026-12-17) | CI |
 |---|---|---|---|---|
@@ -8,20 +8,22 @@
 | 2 | Format | — | Chưa có công cụ (chỉ `.editorconfig`) | — |
 | 3 | Lint + ranh giới package | `npm run lint` | PASS – thoát 0 | Có |
 | 4 | Typecheck | `npm run typecheck` | PASS – thoát 0 | Có |
-| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 112 file, 963/963 test; độ phủ 91,33% câu lệnh / 80,26% nhánh | Có |
-| 6 | Gói mẫu + validator | `npm run golden` | PASS – 313 file, Validator 0 lỗi, 0 cảnh báo | Có |
+| 5 | Unit + độ phủ | `npm run test:coverage` | PASS – 129 file, 1052/1052 test ở lần chạy cuối; độ phủ 90,87% câu lệnh. Lần chạy trước có 1–2 test hỏng vì vượt 5 giây khi máy bận (mỗi lần một test khác: `team.test` L-07, `git.test`, `child.test` keepRuns); chạy riêng đều qua | Có |
+| 6 | Gói mẫu + validator | `npm run golden` | PASS – Validator 0 lỗi, 0 cảnh báo (golden không đổi khi chưa có CR) | Có |
 | 7 | Build package | `npm run build:packages` | PASS – thoát 0 | Có |
-| 7b | Đóng gói extension | `npm run package:ext` | PASS – `dist/aipso.vsix` 234 file, 3,2 MB | Có |
+| 7b | Đóng gói extension | `npm run package:ext` | PASS – `dist/aipso.vsix` 234 file, 3,22 MB | Có |
 | 7c | Gọi Claude Code thật với đối số mới | `claude -p --append-system-prompt …`, `--allowedTools "Bash(npm run:*),Bash(tail:*)"` | NOT RUN lần này – không đổi cách gọi Claude Code | tail -n 5` chạy được, không bị từ chối quyền | Không (cần đăng nhập Claude) |
-| 7d | Build thật sau tối ưu | M4 "Build đủ chức năng" | NOT RUN lần này – chưa chạy thật đội Agent sau thay đổi (cần AI + Docker); đo cài thư viện riêng: cờ mới không tăng tốc rõ (43–62 giây cả hai cách) | Không |
+| 7d | Build thật sau tối ưu | M4 "Build đủ chức năng" / Yêu cầu bổ sung | NOT RUN – chưa chạy thật một yêu cầu bổ sung (cần AI, Docker và người dùng đồng ý tốn token) | Không |
 | 7e | Gói ngữ cảnh từ khung thật | sinh từ khung Cà Phê Mộc 06/12 (chỉ đọc) | NOT RUN lần này – không đổi gói ngữ cảnh | — |
 | 8 | Migration lên DB trống | `npm run db:up && npm run db:migrate` | NOT RUN – AIPSO extension không dùng Postgres | — |
-| 9 | Screenshot | xem `SCREENSHOT_POLICY.md` | NOT RUN – không đổi webview (chỉ thêm thông báo VS Code "Mở M11" và ghi chú "Chờ bạn duyệt" của việc ở M3) | — |
+| 9 | Screenshot | xem `SCREENSHOT_POLICY.md` | PASS (một phần) – chụp HTML dựng từ hàm vẽ thật + style.css bằng Chromium không giao diện: Đội Agent 1280 px, M2 chế độ CR 390 px; đã mở ảnh kiểm. NOT RUN: chụp trong VS Code thật | — |
 | 10 | Gói đầu ra build được | giải nén gói mẫu → `npm install && npm run lint && npm run typecheck && npm run build && npm test` | NOT RUN – không đổi gói đầu ra | — |
 | 11 | Dependency audit | `npm audit --omit=dev --audit-level=high` | PASS – `npm audit --omit=dev --audit-level=high`: 0 lỗ hổng | — |
 | 12 | Quét bí mật trước khi đẩy | `node scripts/secret-scan.mjs .` | PASS – sạch | — |
 
 ## Còn thiếu
+- Chạy thật một yêu cầu bổ sung (S2-75) trên bản sao dự án đã build, đo token và thời gian so với chạy lại cả bài.
+- Test vượt 5 giây khi chạy cả bộ kèm độ phủ trên máy bận: cân nhắc tăng `testTimeout`.
 - Chạy thật một đề ở chế độ Có điểm duyệt để đo thời gian chờ giảm nhờ việc độc lập chạy trong lúc chờ duyệt (S2-73).
 - Prettier (`format:check`).
 - Build thật lại một đề để đo token sau tối ưu (7d).
