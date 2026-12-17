@@ -58,6 +58,8 @@ export interface TeamInput {
   knowledge?: KnowledgeSystem | null;
   /** Mức hỏi của Spec ở M1 (S2-26); không có = Cơ bản. */
   askLevel?: AskLevel;
+  /** Trang người dùng bấm "Vẽ thêm" ở M11 (input/ui-extra-pages.json, route); không có thì chỉ vẽ trang đại diện. */
+  uiExtraPages?: string[];
   /** Yêu cầu bổ sung đã áp (input/changes.json, S2-75); dự án chưa có CR thì không có hoặc rỗng. */
   changes?: AppliedChange[];
 }

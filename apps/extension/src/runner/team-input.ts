@@ -84,6 +84,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
     }
   }
   const changes = await optional(store, STORE_PATHS.changes, ChangeList);
+  const extraPages = (await optional(store, STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })))?.pages ?? [];
   return {
     input: {
       projectId: project.id,
@@ -99,6 +100,8 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       uiChoice: (await optional(store, STORE_PATHS.uiChoice, z.object({ direction: z.string() })))?.direction ?? null,
       archChoice: (await optional(store, STORE_PATHS.archChoice, z.object({ pattern: z.string() })))?.pattern ?? null,
       uiRequests: await readRequests(store),
+      // Trang vẽ thêm ở M11 (C3); chưa có thì không thêm khóa (mã băm dự án cũ không đổi).
+      ...(extraPages.length ? { uiExtraPages: extraPages } : {}),
       // Bộ tri thức đã chép lúc tạo dự án (M10); dự án cũ không có.
       knowledge: await optional(store, STORE_PATHS.knowledge, KnowledgeSystem),
       // Yêu cầu bổ sung đã áp (S2-75); chưa có thì không thêm khóa để mã băm dự án cũ không đổi.

@@ -173,6 +173,23 @@ export async function chooseArch(dir: string, pattern: string): Promise<void> {
   await new AipsoStore(dir).writeJson(STORE_PATHS.archChoice, { pattern });
 }
 
+/** M11 "Vẽ thêm" (C3): thêm route vào danh sách trang vẽ thêm (không trùng). */
+export async function addUiPage(dir: string, route: string): Promise<void> {
+  const store = new AipsoStore(dir);
+  const cur = (await store.readJson(STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })).catch(() => null))?.pages ?? [];
+  if (!cur.includes(route)) await store.writeJson(STORE_PATHS.uiExtraPages, { pages: [...cur, route] });
+}
+
+/** Trang của thiết kế chưa có mockup và chưa được yêu cầu vẽ thêm (cùng luật chọn trang với bản tóm tắt giao diện). */
+async function morePages(store: AipsoStore): Promise<{ route: string; name: string }[]> {
+  const design = await store.readJson(ARTIFACT_PATHS.design, artifactOf(z.object({ iface: z.object({ pages: z.array(z.object({ route: z.string(), name: z.string(), layout: z.string(), requirements: z.array(z.string()).default([]) })) }) }))).catch(() => null);
+  if (!design) return [];
+  const brief = await store.readJson(ARTIFACT_PATHS.uiBrief, artifactOf(z.object({ pages: z.array(z.object({ route: z.string().default('') })) }))).catch(() => null);
+  const extra = (await store.readJson(STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })).catch(() => null))?.pages ?? [];
+  const drawn = new Set([...(brief?.data.pages.map((p) => p.route) ?? []), ...extra]);
+  return design.data.iface.pages.filter((p) => p.route !== '*' && p.route !== '/' && p.layout !== 'auth' && p.requirements.some((r) => /^R\d+$/.test(r)) && !drawn.has(p.route)).map((p) => ({ route: p.route, name: p.name }));
+}
+
 /** M11: chọn hướng phong cách. */
 export async function chooseUi(dir: string, direction: string): Promise<void> {
   await new AipsoStore(dir).writeJson(STORE_PATHS.uiChoice, { direction });
@@ -226,5 +243,5 @@ async function uiView(store: AipsoStore, approvals: Approvals | null) {
   }
   const choice = await readFile(join(store.root, STORE_PATHS.uiChoice), 'utf8').then((t) => (JSON.parse(t) as { direction?: unknown }).direction).catch(() => null);
   const uiChoice = typeof choice === 'string' && ui.directions.some((d) => d.id === choice) ? choice : null;
-  return { ui, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash };
+  return { ui, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };
 }

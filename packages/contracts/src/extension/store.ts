@@ -114,6 +114,8 @@ export const STORE_PATHS = {
   archChoice: 'input/arch-choice.json',
   /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */
   uiRequests: 'input/ui-requests.jsonl',
+  /** Trang người dùng bấm "Vẽ thêm" ở M11 ({ pages: route[] }), ngoài 6 trang đại diện. */
+  uiExtraPages: 'input/ui-extra-pages.json',
   /** Yêu cầu bổ sung đã áp (ChangeList); là đầu vào của Spec, Thiết kế, UX/UI. */
   changes: 'input/changes.json',
   /** Một yêu cầu bổ sung (ChangeRequest) và kết quả tiếp nhận của nó. */

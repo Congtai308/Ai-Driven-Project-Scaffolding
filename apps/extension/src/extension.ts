@@ -16,7 +16,7 @@ import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { replaySnapshot } from './projects/replay.js';
-import { approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
+import { addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectView, requestUi, saveM2 } from './projects/view.js';
 import { approveIntake, cancelChange, openChange, submitChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
@@ -125,6 +125,12 @@ export function activate(context: vscode.ExtensionContext): void {
         await postView();
       }),
       ui: (action, value, scope) => withActive(async (dir) => {
+        // M11 "Vẽ thêm" (C3): ghi trang vào danh sách, Agent UX/UI chỉ vẽ trang mới (trang đã vẽ dùng lại).
+        if (action === 'addPage' && value) {
+          await addUiPage(dir, value);
+          await afterChoice(dir, { stay: true });
+          return;
+        }
         if (action === 'openBrowser') {
           const index = join(dir, '.aipso', 'design', 'ui', 'index.html');
           if (!existsSync(index)) {

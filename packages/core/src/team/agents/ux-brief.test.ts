@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { stableJson } from '../../util';
 import { sample } from './fixtures';
-import { buildUiBrief, pagesFromDesign, pickPages } from './ux-brief';
+import { uiBriefTask, buildUiBrief, pagesFromDesign, pickPages } from './ux-brief';
 
 const topic = { name: 'Quán cà phê Mộc', uiStyle: 'am-cung' as const };
 
@@ -76,5 +76,21 @@ describe('pagesFromDesign (trang vẽ đúng thiết kế, như FRONTEND.md)', (
     expect(b.pages.map((p) => p.route)).toEqual(['/menu']);
     expect(b.routes.map((r) => r.route)).toEqual(['/menu', '/login']);
     expect(buildUiBrief(topic, s.proposal, s.spec, s.domain, s.acceptance).pages[0]!.route).toBe('');
+  });
+});
+
+describe('Vẽ thêm trang (C3, S2-79)', () => {
+  const page = (route: string) => ({ route, name: `Trang ${route}`, auth: 'public', group: 'g', requirements: ['R01'], layout: 'shop' as const, description: `Mô tả ${route}`, apis: [], testids: [], messages: [], behaviors: [] });
+  it('tối đa 6 trang đại diện; trang người dùng chọn vẽ thêm nối sau, không trùng', () => {
+    const s = sample();
+    const all = Array.from({ length: 10 }, (_, i) => page(`/trang-${'abcdefghij'[i]}`));
+    expect(pagesFromDesign(all, s.domain)).toHaveLength(6);
+    const more = pagesFromDesign(all, s.domain, ['/trang-i', '/trang-a', '/khong-co']);
+    expect(more.map((p) => p.route)).toEqual(['/trang-a', '/trang-b', '/trang-c', '/trang-d', '/trang-e', '/trang-f', '/trang-i']);
+  });
+  it('userInput của ui-brief chỉ đổi khi có trang vẽ thêm (dự án cũ giữ mã băm)', () => {
+    const topic = { name: 'Quán', uiStyle: 'am-cung' as const };
+    expect(uiBriefTask(topic).userInput).toEqual(uiBriefTask(topic, []).userInput);
+    expect(uiBriefTask(topic, ['/trang-8']).userInput).toMatchObject({ extraPages: ['/trang-8'] });
   });
 });

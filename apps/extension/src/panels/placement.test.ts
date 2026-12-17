@@ -163,6 +163,16 @@ describe('routeMessage', () => {
     await routeMessage({ type: 'm1.create', draft: {} }, untrusted.d);
     expect(untrusted.calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
+  it('M11 "Vẽ thêm" một trang: cần Workspace Trust, route phải bắt đầu bằng "/"', async () => {
+    const ok = deps(true);
+    await routeMessage({ type: 'ui.addPage', route: '/don-hang' }, ok.d);
+    await routeMessage({ type: 'ui.addPage', route: 'khong-gach' }, ok.d);
+    expect(ok.calls.filter((c) => c.startsWith('ui:addPage'))).toEqual(['ui:addPage:/don-hang']);
+    const no = deps(false);
+    await routeMessage({ type: 'ui.addPage', route: '/don-hang' }, no.d);
+    expect(no.calls[0]).toMatch(/^error:/);
+  });
+
   it('Yêu cầu bổ sung: gửi, duyệt, hủy cần Workspace Trust; nội dung rỗng hoặc mã sai bị chặn', async () => {
     const ok = deps(true);
     await routeMessage({ type: 'change.submit', text: 'Thêm bình luận' }, ok.d);

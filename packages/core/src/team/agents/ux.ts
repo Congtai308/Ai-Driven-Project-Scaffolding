@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { loadKb, kbBrief, recommend, type Kb } from '@aipco/design-kb';
@@ -108,6 +108,14 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
   const inspect = o.inspect ?? inspectPage;
   const browser = o.browser === undefined ? findBrowser() : o.browser;
   const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind: 'app', browser, cwd: join(o.uiDir, 'work', dealt.id) });
+  // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng prompt): dùng lại, không gọi AI. Thêm trang
+  // ở M11 ("Vẽ thêm", C3) không làm vẽ lại các trang cũ dù bản tóm tắt đổi.
+  const keyFile = `${htmlPath}.page.json`;
+  const key = sha256(stableJson({ page, dir: dealt.id, sheet: dealt.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, v: [UX_PROMPTS.page, UX_PROMPTS.fix] }));
+  if (!prior && existsSync(htmlPath) && existsSync(keyFile)) {
+    const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
+    if (saved.key === key) return saved.page;
+  }
 
   let r = prior
     ? await askHtml(ctx, { promptVersion: UX_PROMPTS.revise, system: sys('revise'), data, text: `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\`` })
@@ -132,7 +140,11 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
   // Bản gốc (sau tự sửa) cho các lần sửa theo yêu cầu ở M11.
   if (!prior) writeFileSync(baseOf(htmlPath), r.html);
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
-  return { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+  const out: UiPage = { id: page.id, name: page.name, direction: dealt.id, html: htmlRel.split('\\').join('/'), check: { ...check, shots: check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds, notes: r.notes.slice(0, 2000) };
+  // Bản vẽ gốc (không phải bản sửa theo yêu cầu) mới được dùng lại.
+  if (!prior) writeFileSync(keyFile, JSON.stringify({ key, page: out }));
+  else if (existsSync(keyFile)) rmSync(keyFile);
+  return out;
 }
 
 /** Kiểm trình duyệt trước khi gọi AI: thiếu thì tạm dừng ngay với hướng dẫn cài Edge (không vẽ rồi mới báo). */

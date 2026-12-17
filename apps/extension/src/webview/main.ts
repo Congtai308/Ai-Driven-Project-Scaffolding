@@ -748,6 +748,11 @@ function m11View(): HTMLElement {
       screen('M11');
     }
     else if (b?.dataset.action === 'ui.approve') post({ type: 'ui.approve' });
+    else if (b?.dataset.action === 'ui.addPage' && b.dataset.route && !b.disabled) {
+      post({ type: 'ui.addPage', route: b.dataset.route });
+      b.disabled = true;
+      b.textContent = 'Đang vẽ…';
+    }
     else if (b?.dataset.action === 'ui.openBrowser') post({ type: 'ui.openBrowser' });
   });
   box.addEventListener('submit', (e) => {
