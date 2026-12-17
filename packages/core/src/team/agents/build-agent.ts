@@ -82,7 +82,11 @@ function taskBlock(md: string, id: string): string {
   if (start < 0) return id;
   const rest = md.slice(start + 1);
   const next = rest.search(/^- \[[ xX]\] \*\*T\d+ –|^## /m);
-  return (next < 0 ? md.slice(start) : md.slice(start, start + 1 + next)).replace(/^- \[[xX]\]/, '- [ ]');
+  // Mục yêu cầu bổ sung thêm sau task cuối (cách một dòng trống): khối của task cuối giữ đúng như trước khi có mục đó,
+  // để phiên bản việc build không đổi (không build lại phần tích hợp chỉ vì TASKS.md có thêm mục CR).
+  const cr = md.indexOf('\n\n## Yêu cầu bổ sung ', start);
+  const end = next < 0 ? md.length : start + 1 + next;
+  return md.slice(start, cr >= 0 && cr < end ? cr + 1 : end).replace(/^- \[[xX]\]/, '- [ ]');
 }
 
 function titleOf(md: string, id: string): string {
@@ -108,7 +112,8 @@ export interface BuildKit {
   /** Phần build theo mã việc (build-foundation, build-module:<m>, build-integration). */
   parts: Map<string, BuildPart>;
   /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
-  runPart(p: BuildPart, prompt?: string): (ctx: AgentContext) => Promise<BuildPartResult>;
+  /** as: mã dòng riêng trong TASKS.md (yêu cầu bổ sung): tick, tên commit theo mã đó thay cho Txx. */
+  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext) => Promise<BuildPartResult>;
 }
 
 export function buildKit(o: BuildOptions): BuildKit {
@@ -176,7 +181,8 @@ export function buildKit(o: BuildOptions): BuildKit {
     },
   };
 
-  const runPart = (p: BuildPart, prompt?: string) => async (ctx: AgentContext): Promise<BuildPartResult> => {
+  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext): Promise<BuildPartResult> => {
+      const p = as ? { ...owner, taskIds: [as] } : owner;
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
       const integration = p.key === 'integration';
@@ -196,7 +202,7 @@ export function buildKit(o: BuildOptions): BuildKit {
         onTokens: (tin: number, tout: number) => ctx.usage(tin, tout),
         // Bước kiểm trước khi build của lần chạy cũ (trước khi có gói ngữ cảnh) không ghi file: phiên tự đọc tài liệu như trước.
         brief: existsSync(join(khung, briefPath(partDir(p)))) ? briefPath(partDir(p)) : null,
-        ...(prompt ? { prompt } : {}),
+        ...(prompt ? { taskPrompt: prompt } : {}),
       };
       if (parallel && p.key.startsWith('mod:')) {
         return runModuleParallel(

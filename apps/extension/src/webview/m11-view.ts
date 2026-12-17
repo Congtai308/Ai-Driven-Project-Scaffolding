@@ -86,7 +86,10 @@ ${redrawNote}
 <section class="m11-dirs"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul></section>
 <div class="m11-grid2"><div class="m11-main">
 <div class="note">${esc(ui.reason)}</div>
-${confirm ? confirmBox(confirm) : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
+${confirm ? confirmBox(confirm) : v.done4
+    // Web đã build: sửa giao diện là một yêu cầu bổ sung (chỉ vẽ lại khối liên quan và build lại phần đó, S2-77).
+    ? `<form class="m11-request" data-form="change.submit" data-page="${esc(cur?.name ?? '')}"><label>Sửa giao diện trang ${esc(cur?.name ?? '')} (gửi thành yêu cầu bổ sung)<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút Đặt món to hơn, khối tin nổi bật thành 3 cột"></textarea></label><button type="submit">Gửi yêu cầu</button></form>`
+    : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
 <aside class="m11-side">${selfCheck(cur?.check)}</aside></div></div>`;
 }

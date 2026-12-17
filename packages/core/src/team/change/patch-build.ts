@@ -2,6 +2,7 @@ import type { BuildPartResult } from '@aipco/contracts';
 import type { BuildKit } from '../agents/build-agent';
 import type { AgentContext } from '../types';
 import type { Affected } from './affected';
+import { crCode } from './tasks-md';
 
 export type ChangeRun = ((ctx: AgentContext) => Promise<unknown>) | 'keep';
 
@@ -62,12 +63,20 @@ export function modulePrompt(o: Pick<ChangeBuildInput, 'cr' | 'uiParts'> & { mod
  * tích hợp → như thường (chạy web, e2e, HDSD). Bước kiểm trước khi build chạy như thường (gói ngữ cảnh mới, commit khung đã vá).
  */
 export function changeBuildRuns(o: ChangeBuildInput): Map<string, ChangeRun> {
+  return changeBuildPlan(o).runs;
+}
+
+/** Như changeBuildRuns, kèm các dòng TASKS.md của CR (mỗi phiên CR một dòng, writeCrTasks ghi trước bước build). */
+export function changeBuildPlan(o: ChangeBuildInput): { runs: Map<string, ChangeRun>; items: { code: string; title: string }[] } {
   const runs = new Map<string, ChangeRun>();
+  const items: { code: string; title: string }[] = [];
   const keepOr = (id: string, run: ChangeRun | null) => runs.set(id, run ?? (o.prev.has(id) ? 'keep' : o.kit.runPart(o.kit.parts.get(id)!)));
   for (const [id, part] of o.kit.parts) {
     if (part.key === 'integration') continue;
     if (part.key === 'foundation') {
-      keepOr(id, o.affected.sharedFiles || o.conflicts.length ? o.kit.runPart(part, sharedPrompt(o)) : null);
+      const shared = o.affected.sharedFiles || o.conflicts.length > 0;
+      if (shared) items.push({ code: crCode(o.cr.id, null), title: 'File dùng chung (migration, seed, router, xung đột ghép)' });
+      keepOr(id, shared ? o.kit.runPart(part, sharedPrompt(o), crCode(o.cr.id, null)) : null);
       continue;
     }
     const m = part.moduleId!;
@@ -77,7 +86,8 @@ export function changeBuildRuns(o: ChangeBuildInput): Map<string, ChangeRun> {
       continue;
     }
     const pages = o.affected.pages.filter((r) => o.pageOwner[r] === m);
-    runs.set(id, o.kit.runPart(part, modulePrompt({ cr: o.cr, uiParts: o.uiParts, moduleId: m, reqs: o.moduleReqs[m] ?? [], pages })));
+    items.push({ code: crCode(o.cr.id, m), title: `Module ${m}` });
+    runs.set(id, o.kit.runPart(part, modulePrompt({ cr: o.cr, uiParts: o.uiParts, moduleId: m, reqs: o.moduleReqs[m] ?? [], pages }), crCode(o.cr.id, m)));
   }
-  return runs;
+  return { runs, items };
 }

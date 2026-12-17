@@ -54,6 +54,15 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).not.toContain('style=');
   });
 
+  it('đã xong 4 bước: ô sửa gửi thành yêu cầu bổ sung, kèm trang đang xem; chưa build vẫn là yêu cầu sửa giao diện', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [page('menu', 'a')] } };
+    const after = renderM11({ ...v, done4: true }, 'menu');
+    expect(after).toContain('data-form="change.submit"');
+    expect(after).toContain('data-page="Đặt món"');
+    expect(after).toContain('yêu cầu bổ sung');
+    expect(renderM11(v, 'menu')).toContain('data-form="ui.request"');
+  });
+
   it('đã duyệt: chip "Đã duyệt", không còn nút Duyệt; không dùng style= (CSP)', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a' }, uiApproved: true };
     const h = renderM11(v, 'menu');

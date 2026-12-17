@@ -82,6 +82,11 @@ export interface BuildSessionInput {
   onShared?(reqs: { path: string; why: string }[]): Promise<string | null>;
   /** Prompt lượt đầu thay cho prompt task (phiên ngắn sửa file chung). */
   prompt?: string;
+  /**
+   * Việc riêng thay cho "làm task Txx" (yêu cầu bổ sung): như phiên build thường (một phiên, chạy tiếp đúng phiên, worktree
+   * của module khi song song), chỉ khác câu lệnh lượt đầu.
+   */
+  taskPrompt?: string;
   /** File được sửa thêm ngoài vùng ở lần này (file xung đột khi ghép). */
   extraZone?: string[];
   timeoutMs?: number;
@@ -198,13 +203,13 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
   let cacheRead = 0;
   let fresh = 0;
   // Phần nhiều task (nền tảng): mỗi task một phiên. Chạy tiếp thì tiếp đúng task đang làm.
-  const steps = !i.prompt && part.taskIds.length > 1 ? part.taskIds.length : 1;
+  const steps = !i.prompt && !i.taskPrompt && part.taskIds.length > 1 ? part.taskIds.length : 1;
   let step = resumed ? Math.min(saved!.step ?? 0, steps - 1) : 0;
   let doneRounds = 0;
   if (resumed) for (const a of saved!.assumptions ?? []) if (!assumptions.includes(a)) assumptions.push(a);
   await i.progress.update({ step });
   const taskArg = async () => (steps > 1 ? { step, done: step ? (await git.changed(base)).filter((p) => !SKIP_CHANGED.test(p)) : [], assumptions } : undefined);
-  const firstPrompt = async () => [buildPrompt(part, i.mode, i.brief, await taskArg()), ...(i.feedback ? ['', 'Phản hồi từ AIPSO:', i.feedback] : [])].join('\n');
+  const firstPrompt = async () => [i.taskPrompt ?? buildPrompt(part, i.mode, i.brief, await taskArg()), ...(i.feedback ? ['', 'Phản hồi từ AIPSO:', i.feedback] : [])].join('\n');
   const current = () => (steps > 1 ? part.taskIds[step]! : part.taskIds.join(', '));
   let prompt = i.prompt
     ? i.prompt

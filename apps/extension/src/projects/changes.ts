@@ -85,7 +85,8 @@ export async function cancelChange(dir: string, id: string, now: Date): Promise<
     }
     const head = await git(khung, ['rev-parse', 'HEAD']);
     if (head !== cr.backup.khungHead) {
-      await git(khung, ['-c', 'user.name=AIPSO', '-c', 'user.email=aipso@localhost', 'revert', '--no-edit', '--no-commit', `${cr.backup.khungHead}..HEAD`]);
+      // Lấy lại nguyên cây file của commit trước CR (đúng cả khi có commit ghép của build song song; revert không làm được).
+      await git(khung, ['restore', `--source=${cr.backup.khungHead}`, '--staged', '--worktree', '--', ':/']);
       await git(khung, ['-c', 'user.name=AIPSO', '-c', 'user.email=aipso@localhost', 'commit', '-q', '--no-verify', '-m', `revert: hủy yêu cầu bổ sung ${id}`]);
     }
   }
