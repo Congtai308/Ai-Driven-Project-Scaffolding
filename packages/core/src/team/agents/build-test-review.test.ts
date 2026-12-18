@@ -37,7 +37,7 @@ function testsOf(bp: Blueprint, scope: string): AcceptanceTest[] {
  * Khung ShopVN có test của một module: Playwright giả trượt AT-<R>-01 cho tới khi spec của test đó có tiêu đề đã sửa.
  * AI giả của Agent Test trả phán quyết verdict.
  */
-async function setup(verdict: 'test-wrong' | 'code-wrong') {
+async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { codeFixable?: boolean } = {}) {
   const f = await crFixture();
   const bp = f.prevBp;
   const m = bp.modules.find((x) => x.requirements.length && x.id !== 'auth')!;
@@ -54,7 +54,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong') {
   const shell = fakeShell({
     onRun: (line) => {
       if (!line.startsWith('npx playwright test')) return;
-      const fixed = readFileSync(specFile, 'utf8').includes(fixedTitle);
+      const fixed = readFileSync(specFile, 'utf8').includes(fixedTitle) || existsSync(join(khung, 'backend', 'src', 'modules', m.id, 'sua-theo-ly-do.ts'));
       const specs = tests.map((t) => ({ title: `${t.id} ${t.title}`, ok: fixed || t.id !== tests[0]!.id, tests: [{ results: [{ status: 'failed', error: { message: 'Expected: 200\nReceived: 404' } }] }] }));
       mkdirSync(join(khung, 'acceptance-report'), { recursive: true });
       writeFileSync(join(khung, 'acceptance-report', 'results.json'), JSON.stringify({ suites: [{ title: 'api', specs }] }));
@@ -68,6 +68,8 @@ async function setup(verdict: 'test-wrong' | 'code-wrong') {
     const dir = t === 'T02' ? `backend/src/modules/${m.id}` : 'backend/src/common';
     mkdirSync(join(cwd, dir), { recursive: true });
     writeFileSync(join(cwd, dir, `${Date.now()}-${Math.random()}.ts`), 'x\n');
+    // Build sửa được code khi nhận đúng lý do Agent Test chỉ ra.
+    if (opt.codeFixable && t === 'T02' && o.prompt.includes('API chưa trả đúng danh sách')) writeFileSync(join(cwd, dir, 'sua-theo-ly-do.ts'), 'x\n');
   }]);
   const rt: BuildRuntime = { shell, codeAgent: agent, projectDir: join(khung, '..'), aipsoDir: aipso, khungDir: khung, sys: { freeDiskGb: async () => 50, freeRamGb: async () => 8 }, prepare: async () => undefined, pwChannel: 'msedge' };
   const plan = {
@@ -110,10 +112,20 @@ describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83
     expect(s.prompts.some((p) => p.includes(`${s.tests[0]!.id} `) && p.includes('Received: 404'))).toBe(true);
   });
 
-  it('test đúng đặc tả (code sai): dừng ở cả cách chạy Có điểm duyệt, báo id và lý do; không sửa test', async () => {
+  it('test đúng đặc tả (code sai): Build nhận id + lý do + lỗi, sửa code thêm một lượt và đạt; không sửa test', async () => {
+    const s = await setup('code-wrong', { codeFixable: true });
+    const res = await s.run();
+    expect(res.status).toBe('done');
+    const told = s.prompts.find((p) => p.includes('Test đúng đặc tả, code cần sửa'))!;
+    expect(told).toContain(`- ${s.tests[0]!.id}: API chưa trả đúng danh sách — lỗi: Expected: 200 | Received: 404`);
+    expect(await gitAt(s.khung).raw(['log', '--format=%s'])).not.toContain('test(acceptance)');
+  });
+
+  it('test đúng đặc tả (code sai) mà sửa thêm vẫn trượt: dừng ở cả cách chạy Có điểm duyệt, báo id và lý do; Chạy tiếp thì Build nhận lại lý do', async () => {
     const s = await setup('code-wrong');
     const res = await s.run();
     expect(res.status).toBe('paused');
+    expect(s.prompts.some((p) => p.includes(`- ${s.tests[0]!.id}: API chưa trả đúng danh sách`))).toBe(true);
     const pause = s.events.find((e) => e.kind === 'pause') as { reason: string; detail: string };
     expect(pause.reason).toBe('fix');
     expect(pause.detail).toContain(`còn 1/2 test nghiệm thu trượt sau 2 vòng sửa (${s.tests[0]!.id})`);
@@ -122,5 +134,9 @@ describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83
     expect(s.events.some((e) => e.kind === 'task.done' && (e as { taskId: string }).taskId === 'build-integration')).toBe(false);
     expect(existsSync(join(s.khung, 'acceptance', 'api', `${s.scope.toLowerCase()}.api.spec.ts`))).toBe(true);
     expect(await gitAt(s.khung).raw(['log', '--format=%s'])).not.toContain('test(acceptance)');
+    // Chạy tiếp: phiên của module mở lại với id + lý do lần xét trước.
+    const before = s.prompts.length;
+    await s.run();
+    expect(s.prompts.slice(before).some((p) => p.includes('Lần trước dừng vì test nghiệm thu đúng đặc tả') && p.includes(`- ${s.tests[0]!.id}: API chưa trả đúng danh sách`))).toBe(true);
   });
 });

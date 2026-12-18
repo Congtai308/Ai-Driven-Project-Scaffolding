@@ -91,6 +91,18 @@ function writeDisputes(aipsoDir: string, d: { disputes: unknown[]; fixed: Accept
   writeFileSync(f, JSON.stringify(d, null, 2), 'utf8');
 }
 
+/** Mỗi test đúng đặc tả mà code sai: id, lý do Agent Test chỉ ra, lỗi Playwright (nếu có) để Build sửa đúng chỗ. */
+function codeWrongLines(code: { id: string; reason: string }[], failed: { id: string; error: string }[]): string[] {
+  if (!code.length) return [];
+  return [
+    'Test đúng đặc tả, code cần sửa (không sửa test):',
+    ...code.map((v) => {
+      const err = failed.find((f) => f.id === v.id)?.error.split('\n').slice(0, 4).join(' | ');
+      return `- ${v.id}: ${v.reason}${err ? ` — lỗi: ${err}` : ''}`;
+    }),
+  ];
+}
+
 function nodeSys() {
   return {
     // Đo ổ chứa khung (nơi cài thư viện, build), không phải ổ đang chạy extension (L-27).
@@ -354,7 +366,7 @@ export function buildKit(o: BuildOptions): BuildKit {
   const reviewed = new Set<string>();
   const withTestReview = (p: BuildPart, run: (ctx: AgentContext, feedback?: string) => Promise<BuildPartResult>) => async (ctx: AgentContext): Promise<BuildPartResult> => {
     try {
-      return await run(ctx);
+      return await run(ctx, resumeNote(p));
     } catch (e) {
       if (!(e instanceof AcceptanceFailedError) || reviewed.has(p.key)) throw e;
       reviewed.add(p.key);
@@ -369,32 +381,47 @@ export function buildKit(o: BuildOptions): BuildKit {
       const fixed = applyFixed(disputes.fixed.filter((t) => !r.wrong.some((w) => w.id === t.id)), []).concat(r.wrong);
       writeDisputes(rt.aipsoDir, { disputes: [...disputes.disputes, ...r.verdicts.map((v) => ({ ...v, part: partDir(p), at }))], fixed });
       const code = r.verdicts.filter((v) => v.verdict === 'code-wrong');
-      if (!r.wrong.length) {
-        throw new NeedsFixError(`${e.message} Agent Test đã xét lại: test đúng đặc tả, code chưa đúng (${code.map((v) => `${v.id}: ${v.reason}`).join('; ').slice(0, 600)}). Bấm Chạy tiếp để Build Agent sửa tiếp đúng phiên.`);
+      if (r.wrong.length) {
+        const files = testFilesFor(bp, applyFixed(doc.tests, fixed), o.packsDir);
+        const paths: string[] = [];
+        for (const [rel, content] of files) {
+          const abs = join(khung, rel);
+          if (existsSync(abs) && readFileSync(abs, 'utf8') === content) continue;
+          mkdirSync(dirname(abs), { recursive: true });
+          writeFileSync(abs, content, 'utf8');
+          paths.push(rel);
+        }
+        if (paths.length) {
+          await git.raw(['add', '--', ...paths]);
+          await git.raw(['commit', '-q', '-m', `test(acceptance): sửa test sai đặc tả ${r.wrong.map((t) => t.id).join(', ')}`, '--', ...paths]);
+          // Mốc kiểm vùng của phiên dời lên sau commit sửa test: file acceptance/ đổi không bị coi là Build sửa (bị hoàn tác).
+          await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))).update({ base: await git.head() });
+        }
       }
-      const files = testFilesFor(bp, applyFixed(doc.tests, fixed), o.packsDir);
-      const paths: string[] = [];
-      for (const [rel, content] of files) {
-        const abs = join(khung, rel);
-        if (existsSync(abs) && readFileSync(abs, 'utf8') === content) continue;
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, content, 'utf8');
-        paths.push(rel);
-      }
-      if (paths.length) {
-        await git.raw(['add', '--', ...paths]);
-        await git.raw(['commit', '-q', '-m', `test(acceptance): sửa test sai đặc tả ${r.wrong.map((t) => t.id).join(', ')}`, '--', ...paths]);
-        // Mốc kiểm vùng của phiên dời lên sau commit sửa test: file acceptance/ đổi không bị coi là Build sửa (bị hoàn tác).
-        await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))).update({ base: await git.head() });
-      }
-      ctx.progress(`Agent Test sửa ${r.wrong.length} test sai đặc tả; Build chạy tiếp`);
+      // Cả hai trường hợp đều cho Build thêm một lượt sửa: test sai thì đã sửa test; test đúng thì Build nhận id, lỗi và
+      // lý do Agent Test chỉ ra để sửa code đúng chỗ. Vẫn trượt mới dừng (báo id + lý do), Chạy tiếp thì nhận lại các lý do này.
+      ctx.progress(r.wrong.length ? `Agent Test sửa ${r.wrong.length} test sai đặc tả; Build chạy tiếp` : `Agent Test xác nhận ${code.length} test đúng đặc tả; Build sửa code theo lý do`);
       const note = [
-        `Agent Test đã xét lại test trượt. Đã sửa test sai đặc tả: ${r.wrong.map((t) => t.id).join(', ')} (acceptance/ đã cập nhật, không sửa).`,
-        ...(code.length ? [`Test đúng đặc tả, code cần sửa: ${code.map((v) => `${v.id} (${v.reason})`).join('; ')}.`] : []),
+        'Agent Test đã xét lại test trượt.',
+        ...(r.wrong.length ? [`Đã sửa test sai đặc tả: ${r.wrong.map((t) => t.id).join(', ')} (acceptance/ đã cập nhật, không sửa).`] : []),
+        ...codeWrongLines(code, e.failed),
         'Chạy lại G4 và làm cho mọi test nghiệm thu đạt.',
       ].join('\n');
-      return run(ctx, note);
+      try {
+        return await run(ctx, note);
+      } catch (e2) {
+        if (!(e2 instanceof AcceptanceFailedError)) throw e2;
+        const left = code.filter((v) => e2.failed.some((f) => f.id === v.id));
+        throw new NeedsFixError(`${e2.message} Agent Test đã xét lại: test đúng đặc tả, code chưa đúng (${(left.length ? left : code).map((v) => `${v.id}: ${v.reason}`).join('; ').slice(0, 600)}). Bấm Chạy tiếp để Build Agent sửa tiếp theo các lý do này.`);
+      }
     }
+  };
+  /** Chạy tiếp sau khi dừng vì test đúng mà code sai: phiên nhận lại id + lý do của lần xét gần nhất của phần này. */
+  const resumeNote = (p: BuildPart): string | undefined => {
+    const all = readDisputes(rt.aipsoDir).disputes.filter((d) => d.part === partDir(p));
+    const last = all.at(-1)?.at;
+    const code = all.filter((d) => d.at === last && d.verdict === 'code-wrong');
+    return code.length ? ['Lần trước dừng vì test nghiệm thu đúng đặc tả mà code chưa đúng.', ...codeWrongLines(code, []), 'Sửa code để các test này đạt.'].join('\n') : undefined;
   };
   const taskIdOf = (p: BuildPart) => (p.key.startsWith('mod:') ? `build-module:${p.moduleId}` : `build-${p.key}`);
   const partTask = (p: BuildPart, inputs: string[]): TeamTask<BuildPartResult> => ({
