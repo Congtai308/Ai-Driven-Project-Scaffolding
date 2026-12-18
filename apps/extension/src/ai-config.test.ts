@@ -51,7 +51,7 @@ describe('readAiConfig → trạng thái cho M9', () => {
   it('mỗi Agent một dòng: model, nguồn (gói hay tự đặt), kết quả kiểm; không có API key', () => {
     const r = readAiConfig(settings({ 'ai.mode': 'apiKey', 'models.spec': 'gpt-x', 'models.build': 'claude-opus-5-5' }), 'sk-bi-mat', 'C:/c');
     expect(r.status).toMatchObject({ mode: 'apiKey', preset: 'balanced', apiKeySet: true });
-    expect(r.status.agents).toHaveLength(10);
+    expect(r.status.agents).toHaveLength(11);
     expect(r.status.agents.find((a) => a.agent === 'spec')).toMatchObject({ model: 'gpt-x', source: 'settings', level: 'error' });
     expect(r.status.agents.find((a) => a.agent === 'build')).toMatchObject({ source: 'settings', level: 'ok', message: null });
     expect(r.status.agents.find((a) => a.agent === 'extract')).toMatchObject({ source: 'preset', level: 'ok' });

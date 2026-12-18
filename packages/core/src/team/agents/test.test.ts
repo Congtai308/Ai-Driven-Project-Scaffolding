@@ -1,0 +1,124 @@
+import { TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
+import type { ScaffoldReport, TestsDoc } from '@aipco/contracts';
+import { describe, expect, it } from 'vitest';
+import { crFixture } from '../change/cr-fixture';
+import type { AgentContext } from '../types';
+import { applyFixed, reviewFailingTests, TEST_PROMPTS, testFilesFor, testFilesTask, testIssues, testPlanTask } from './test';
+
+/** Test hợp lệ theo thiết kế: gọi đúng endpoint của requirement (tham số đường dẫn thay bằng 1). */
+function testsFor(bp: Blueprint, scopes: string[], bad: string[] = []): AcceptanceTest[] {
+  const out: AcceptanceTest[] = [];
+  for (const scope of scopes) {
+    // Requirement chỉ có giao diện (không endpoint riêng): gọi một endpoint có thật, vẫn hợp lệ với Validator.
+    const ep = (scope === 'SEC' ? bp.endpoints.find((e) => e.auth !== 'public') : bp.endpoints.find((e) => e.requirements.includes(scope))) ?? bp.endpoints[0]!;
+    const path = ep.path.replace(/:[a-zA-Z]+/g, '1');
+    const step = (status: number) => ({ do: 'request' as const, as: 'admin' as const, method: ep.method, path: bad.includes(scope) && status !== 200 ? '/khong-co' : path, expect: { status } });
+    out.push(
+      { id: `AT-${scope}-01`, scope, level: scope === 'SEC' ? 'security' : 'api', polarity: 'happy', title: `${scope} đúng`, when: 'gọi', then: 'đạt', steps: [step(200)] } as unknown as AcceptanceTest,
+      { id: `AT-${scope}-02`, scope, level: scope === 'SEC' ? 'security' : 'api', polarity: 'negative', title: `${scope} lỗi`, when: 'gọi sai', then: 'báo lỗi', steps: [step(400)] } as unknown as AcceptanceTest,
+    );
+  }
+  return TestPlan.parse({ tests: out }).tests;
+}
+
+/** Scope của lô từ dữ liệu gửi AI (<du_lieu>{requirements:[{id…}]}</du_lieu>). */
+function scopesOf(user: string): string[] {
+  const json = /<du_lieu>([\s\S]*?)<\/du_lieu>/.exec(user)![1]!;
+  const d = JSON.parse(json) as { requirements: { id: string }[] };
+  return d.requirements.length ? d.requirements.map((r) => r.id) : ['SEC'];
+}
+
+async function setup() {
+  const f = await crFixture();
+  const inputs = { ...f.inputs, design: f.prev };
+  return { ...f, inputs, bp: f.prevBp };
+}
+
+describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
+  it('chia lô 4 requirement + lô SEC, gửi kèm GWT của lô; Validator đạt thì không làm lại', async () => {
+    const s = await setup();
+    const users: string[] = [];
+    const { ctx } = s.ctxWith(s.inputs, {
+      [TEST_PROMPTS.plan]: (user: string) => {
+        users.push(user);
+        return { tests: testsFor(s.bp, scopesOf(user)) };
+      },
+    });
+    const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
+    const reqs = s.bp.requirements.length;
+    expect(users).toHaveLength(Math.ceil(reqs / 4) + 1);
+    expect(users.some((u) => u.includes('"scenarios"'))).toBe(true);
+    expect(out.dropped).toEqual([]);
+    expect(testIssues({ ...s.bp, tests: out.tests })).toEqual([]);
+    expect(out.tests.some((t) => t.scope === 'SEC')).toBe(true);
+  });
+
+  it('lô có test sai thiết kế: làm lại đúng lô đó kèm lỗi; vẫn sai sau 2 vòng thì bỏ test, ghi lý do, không vào khung', async () => {
+    const s = await setup();
+    const asked: string[] = [];
+    const { ctx } = s.ctxWith(s.inputs, {
+      [TEST_PROMPTS.plan]: (user: string) => {
+        const scopes = scopesOf(user);
+        asked.push(scopes.join(',') + (user.includes('fixIssues') ? ' (sửa)' : ''));
+        // R01 luôn gọi endpoint không có: hai vòng sửa vẫn sai.
+        return { tests: testsFor(s.bp, scopes, ['R01']) };
+      },
+    });
+    const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
+    const fixRounds = asked.filter((a) => a.endsWith('(sửa)'));
+    expect(fixRounds).toHaveLength(2);
+    expect(fixRounds.every((a) => a.startsWith('R01'))).toBe(true);
+    expect(out.dropped.map((d) => d.id)).toEqual(['AT-R01-02']);
+    expect(out.dropped[0]!.reason).toMatch(/không có trong API/);
+    expect(out.tests.some((t) => t.id === 'AT-R01-02')).toBe(false);
+    expect(out.tests.some((t) => t.id === 'AT-R01-01')).toBe(true);
+    expect(out.uncovered).toEqual([]);
+  });
+
+  it('ghi test vào khung qua đúng bộ sinh gói: spec theo scope + level, TESTING.md, .lock khóa cả spec; xóa spec cũ', async () => {
+    const s = await setup();
+    const tests = testsFor(s.bp, ['R01', 'R02', 'SEC']);
+    const files = testFilesFor(s.bp, tests);
+    expect([...files.keys()]).toEqual(expect.arrayContaining(['acceptance/api/r01.api.spec.ts', 'acceptance/security/sec.sec.spec.ts', 'docs/TESTING.md', 'playwright.config.ts', 'acceptance/.lock']));
+    expect(JSON.parse(files.get('acceptance/.lock')!).files).toHaveProperty(['acceptance/api/r01.api.spec.ts']);
+    expect(files.get('docs/TESTING.md')).toContain('AT-R01-01');
+    expect(files.get('playwright.config.ts')).toContain('AIPSO_PW_CHANNEL');
+
+    const written = new Map<string, string>();
+    const pruned: { dir: string; keep: string[] }[] = [];
+    const writer = {
+      write: async (m: Map<string, string>) => { for (const [p, c] of m) written.set(p, c); return { written: m.size, skipped: [] }; },
+      prune: async (dir: string, keep: Set<string>) => { pruned.push({ dir, keep: [...keep] }); return []; },
+    };
+    const report = { outDir: 'shopvn' } as ScaffoldReport;
+    const { ctx } = s.ctxWith({ ...s.inputs, tests: { tests, dropped: [], uncovered: [] }, scaffold: report });
+    const out = await testFilesTask(s.input, 'design', writer, { afterG3: false }).run(ctx);
+    expect(out).toMatchObject({ outDir: 'shopvn', tests: tests.length });
+    expect(written.has('shopvn/acceptance/api/r01.api.spec.ts')).toBe(true);
+    expect(pruned).toEqual([{ dir: 'shopvn/acceptance/', keep: expect.arrayContaining(['shopvn/acceptance/api/r01.api.spec.ts']) }]);
+    expect(testFilesTask(s.input, 'build', writer, { afterG3: true }).inputs).toContain('g3');
+  });
+
+  it('xét lại test trượt: test sai đặc tả và bản sửa qua Validator thì nhận; bản sửa sai thiết kế coi như code sai', async () => {
+    const s = await setup();
+    const tests = testsFor(s.bp, ['R01']);
+    const good = { ...tests[0]!, title: 'sửa kỳ vọng theo seed' };
+    const bad = { ...tests[1]!, steps: [{ do: 'request', as: 'admin', method: 'GET', path: '/khong-co', expect: { status: 400 } }] } as unknown as AcceptanceTest;
+    const { ctx } = s.ctxWith({}, {
+      [TEST_PROMPTS.review]: { verdicts: [
+        { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', fixed: { ...good, id: 'AT-R01-99' } },
+        { id: 'AT-R01-02', verdict: 'test-wrong', reason: 'đổi endpoint', fixed: bad },
+      ] },
+    });
+    const r = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R01-01', error: 'Expected 2' }, { id: 'AT-R01-02', error: 'Expected 400' }] });
+    // Giữ nguyên id/scope của test gốc dù AI trả id khác.
+    expect(r.wrong.map((t) => [t.id, t.title])).toEqual([['AT-R01-01', 'sửa kỳ vọng theo seed']]);
+    expect(r.verdicts).toEqual([
+      { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm' },
+      { id: 'AT-R01-02', verdict: 'code-wrong', reason: 'đổi endpoint' },
+    ]);
+    expect(applyFixed(tests, r.wrong)[0]!.title).toBe('sửa kỳ vọng theo seed');
+    // Không có test trượt nào thuộc bộ test: không gọi AI.
+    expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [] });
+  });
+});

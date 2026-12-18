@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm, writeFile, mkdir, utimes } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION, type ProjectFile } from '@aipco/contracts';
@@ -110,5 +111,20 @@ describe('fsScaffoldWriter', () => {
     const second = await w.write(new Map([['PROMPT.md', 'v2']]));
     expect(second).toEqual({ written: 1, skipped: [] });
     expect(await readFile(join(dir, 'PROMPT.md'), 'utf8')).toBe('v2');
+  });
+
+  it('khung và test ghi riêng không mất quyền ghi đè của nhau; spec test cũ AIPSO đã ghi thì xóa, file người dùng không đụng (S2-83)', async () => {
+    const w = fsScaffoldWriter(dir, store);
+    await w.write(new Map([['k/PROMPT.md', 'v1']]));
+    await w.write(new Map([['k/acceptance/api/r01.api.spec.ts', 'a'], ['k/acceptance/api/r02.api.spec.ts', 'b']]));
+    // Dựng lại khung sau khi đã ghi test: PROMPT.md vẫn ghi đè được, spec vẫn của AIPSO.
+    expect(await w.write(new Map([['k/PROMPT.md', 'v2']]))).toEqual({ written: 1, skipped: [] });
+    await mkdir(join(dir, 'k', 'acceptance', 'e2e'), { recursive: true });
+    await writeFile(join(dir, 'k', 'acceptance', 'e2e', 'cua-toi.spec.ts'), 'x');
+    const gone = await w.prune!('k/acceptance/', new Set(['k/acceptance/api/r01.api.spec.ts']), (p) => p.endsWith('.spec.ts'));
+    expect(gone).toEqual(['k/acceptance/api/r02.api.spec.ts']);
+    expect(existsSync(join(dir, 'k', 'acceptance', 'api', 'r02.api.spec.ts'))).toBe(false);
+    expect(existsSync(join(dir, 'k', 'acceptance', 'e2e', 'cua-toi.spec.ts'))).toBe(true);
+    expect(await w.write(new Map([['k/acceptance/api/r01.api.spec.ts', 'a2']]))).toEqual({ written: 1, skipped: [] });
   });
 });

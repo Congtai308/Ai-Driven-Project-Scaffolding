@@ -1,0 +1,126 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
+import { G3Report, STORE_PATHS, type BuildRequest, type TeamEvent } from '@aipco/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BuildPart } from '../../assemble/modules';
+import { crFixture } from '../change/cr-fixture';
+import { runTeam } from '../engine';
+import { MemoryStore } from '../memory-store';
+import { fakeAgent } from '../runtime/build-fakes';
+import { fakeShell } from '../runtime/fake-shell';
+import { gitAt } from '../runtime/git';
+import { cleanupTemp, tempRepo } from '../runtime/temp-repo';
+import type { CallRequest, TeamTask } from '../types';
+import { buildTeamTasks, type BuildRuntime } from './build-agent';
+import { TEST_PROMPTS, testFilesFor } from './test';
+
+vi.setConfig({ testTimeout: 180_000 });
+afterEach(cleanupTemp);
+
+const g3Stub: TeamTask = {
+  id: 'g3', agent: 'validator', step: 'scaffold', inputs: [],
+  output: { kind: 'g3', path: 'design/g3.json', schema: G3Report },
+  run: async () => ({ status: 'passed', rounds: 0, steps: [], fixes: [], patchesApplied: [], designIssue: null }),
+};
+const HDSD = '# HDSD\n## Cài đặt\n## Tài khoản dùng thử\n## Chức năng\n## Câu hỏi thường gặp\n';
+
+/** Hai test của requirement: gọi đúng endpoint của nó (đủ hợp lệ với Validator). */
+function testsOf(bp: Blueprint, scope: string): AcceptanceTest[] {
+  const ep = bp.endpoints.find((e) => e.requirements.includes(scope)) ?? bp.endpoints[0]!;
+  const path = ep.path.replace(/:[a-zA-Z]+/g, '1');
+  const t = (n: string, polarity: 'happy' | 'negative', status: number) => ({ id: `AT-${scope}-${n}`, scope, level: 'api', polarity, title: `${scope} ${polarity}`, when: 'gọi', then: 'đạt', steps: [{ do: 'request', as: 'admin', method: ep.method, path, expect: { status } }] });
+  return TestPlan.parse({ tests: [t('01', 'happy', 200), t('02', 'negative', 400)] }).tests;
+}
+
+/**
+ * Khung ShopVN có test của một module: Playwright giả trượt AT-<R>-01 cho tới khi spec của test đó có tiêu đề đã sửa.
+ * AI giả của Agent Test trả phán quyết verdict.
+ */
+async function setup(verdict: 'test-wrong' | 'code-wrong') {
+  const f = await crFixture();
+  const bp = f.prevBp;
+  const m = bp.modules.find((x) => x.requirements.length && x.id !== 'auth')!;
+  const scope = m.requirements[0]!;
+  const tests = testsOf(bp, scope);
+  const files = testFilesFor(bp, tests);
+  const TASKS = ['T01 – Nền tảng', 'T02 – Module', 'T03 – Tích hợp'].map((x) => `- [ ] **${x}**\n  - Đạt khi: ${x}\n`).join('');
+  const khung = await tempRepo({ '.gitignore': 'node_modules/\nacceptance-report/\n', 'docs/TASKS.md': TASKS, 'DECISIONS.md': '## Giả định\n', 'blueprint.json': JSON.stringify(bp), ...Object.fromEntries(files) });
+  const aipso = join(khung, '..', '.aipso');
+  mkdirSync(join(aipso, 'design'), { recursive: true });
+  writeFileSync(join(aipso, 'design', 'tests.json'), JSON.stringify({ meta: {}, data: { tests, dropped: [], uncovered: [] } }));
+  const specFile = join(khung, 'acceptance', 'api', `${scope.toLowerCase()}.api.spec.ts`);
+  const fixedTitle = 'đã sửa theo seed';
+  const shell = fakeShell({
+    onRun: (line) => {
+      if (!line.startsWith('npx playwright test')) return;
+      const fixed = readFileSync(specFile, 'utf8').includes(fixedTitle);
+      const specs = tests.map((t) => ({ title: `${t.id} ${t.title}`, ok: fixed || t.id !== tests[0]!.id, tests: [{ results: [{ status: 'failed', error: { message: 'Expected: 200\nReceived: 404' } }] }] }));
+      mkdirSync(join(khung, 'acceptance-report'), { recursive: true });
+      writeFileSync(join(khung, 'acceptance-report', 'results.json'), JSON.stringify({ suites: [{ title: 'api', specs }] }));
+    },
+  });
+  const prompts: string[] = [];
+  const { agent } = fakeAgent([(cwd, o) => {
+    prompts.push(o.prompt);
+    const t = /(?:task|Tiếp tục) (T\d+)/.exec(o.prompt)?.[1] ?? 'T02';
+    if (t === 'T03') writeFileSync(join(cwd, 'docs', 'HDSD.md'), HDSD);
+    const dir = t === 'T02' ? `backend/src/modules/${m.id}` : 'backend/src/common';
+    mkdirSync(join(cwd, dir), { recursive: true });
+    writeFileSync(join(cwd, dir, `${Date.now()}-${Math.random()}.ts`), 'x\n');
+  }]);
+  const rt: BuildRuntime = { shell, codeAgent: agent, projectDir: join(khung, '..'), aipsoDir: aipso, khungDir: khung, sys: { freeDiskGb: async () => 50, freeRamGb: async () => 8 }, prepare: async () => undefined, pwChannel: 'msedge' };
+  const plan = {
+    foundation: { key: 'foundation', moduleId: 'auth', taskIds: ['T01'], dependsOn: [], zone: ['backend/src/modules/auth/**'], restricted: false } as BuildPart,
+    modules: [{ key: `mod:${m.id}`, moduleId: m.id, taskIds: ['T02'], dependsOn: [], zone: [`backend/src/modules/${m.id}/**`], restricted: true } as BuildPart],
+    integration: { key: 'integration', moduleId: null, taskIds: ['T03'], dependsOn: [m.id], zone: [], restricted: false } as BuildPart,
+  };
+  const request: BuildRequest = { mode: 'sequential', workers: 1, requestedAt: '2026-12-18T00:00:00.000Z', rescaffoldOk: false };
+  const reviewed: CallRequest[] = [];
+  const llm = async (req: CallRequest) => {
+    reviewed.push(req);
+    const v = verdict === 'test-wrong'
+      ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle } }
+      : { id: tests[0]!.id, verdict, reason: 'API chưa trả đúng danh sách' };
+    return { text: JSON.stringify({ verdicts: [v] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
+  };
+  const events: TeamEvent[] = [];
+  const run = () => runTeam({ runId: 'r', tasks: [g3Stub, ...buildTeamTasks({ request, plan, rt, runMode: 'review' })], store: new MemoryStore(), clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, control: { paused: false }, onEvent: (e) => events.push(e), llm });
+  return { khung, aipso, shell, prompts, reviewed, run, scope, tests, events, reqs: m.requirements };
+}
+
+describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83)', () => {
+  it('module chạy test của requirement mình; hết vòng còn trượt → Agent Test xét lại → test sai đặc tả thì sửa test, commit riêng, Build chạy tiếp và đạt', async () => {
+    const s = await setup('test-wrong');
+    const res = await s.run();
+    expect(res.status).toBe('done');
+    // G4 của module chỉ chạy test của module (grep theo requirement), dùng Edge có sẵn; tích hợp chạy cả bộ.
+    expect(s.shell.calls).toContain(`npx playwright test --grep @(${s.reqs.join('|')})\\b`);
+    expect(s.shell.calls).toContain('npx playwright test');
+    expect(s.reviewed.map((r) => r.promptVersion)).toEqual([TEST_PROMPTS.review]);
+    const log = await gitAt(s.khung).raw(['log', '--format=%s']);
+    expect(log).toContain(`test(acceptance): sửa test sai đặc tả ${s.tests[0]!.id}`);
+    // Bản sửa nằm trong khung và .lock khớp (Build không bị coi là sửa acceptance/).
+    expect(readFileSync(join(s.khung, 'acceptance', 'api', `${s.scope.toLowerCase()}.api.spec.ts`), 'utf8')).toContain('đã sửa theo seed');
+    const d = JSON.parse(readFileSync(join(s.aipso, STORE_PATHS.testDisputes), 'utf8'));
+    expect(d.disputes).toMatchObject([{ id: s.tests[0]!.id, verdict: 'test-wrong', part: expect.any(String) }]);
+    expect(d.fixed.map((t: AcceptanceTest) => t.title)).toEqual(['đã sửa theo seed']);
+    expect(s.prompts.some((p) => p.includes('Agent Test đã xét lại test trượt'))).toBe(true);
+    // Vòng sửa của Build có id test trượt và lỗi.
+    expect(s.prompts.some((p) => p.includes(`${s.tests[0]!.id} `) && p.includes('Received: 404'))).toBe(true);
+  });
+
+  it('test đúng đặc tả (code sai): dừng ở cả cách chạy Có điểm duyệt, báo id và lý do; không sửa test', async () => {
+    const s = await setup('code-wrong');
+    const res = await s.run();
+    expect(res.status).toBe('paused');
+    const pause = s.events.find((e) => e.kind === 'pause') as { reason: string; detail: string };
+    expect(pause.reason).toBe('fix');
+    expect(pause.detail).toContain(`còn 1/2 test nghiệm thu trượt sau 2 vòng sửa (${s.tests[0]!.id})`);
+    expect(pause.detail).toContain('test đúng đặc tả, code chưa đúng');
+    expect(pause.detail).toContain('API chưa trả đúng danh sách');
+    expect(s.events.some((e) => e.kind === 'task.done' && (e as { taskId: string }).taskId === 'build-integration')).toBe(false);
+    expect(existsSync(join(s.khung, 'acceptance', 'api', `${s.scope.toLowerCase()}.api.spec.ts`))).toBe(true);
+    expect(await gitAt(s.khung).raw(['log', '--format=%s'])).not.toContain('test(acceptance)');
+  });
+});

@@ -6,7 +6,7 @@ import { emptyDraft, estimate, renderNewProject, SAMPLE } from './new-project-vi
 const H = 'claude-haiku-5-5';
 const S = 'claude-sonnet-5-5';
 const O = 'claude-opus-5-5';
-const balanced = { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, fix: S, build: S };
+const balanced = { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, test: S, fix: S, build: S };
 const state = (over: Partial<NewProjectState> = {}): NewProjectState => ({
   dir: 'D:\\projects\\quan-ca-phe', dirHasProject: false, docs: [], envMissing: [], limitOver: false,
   presets: { saving: balanced, balanced, strongest: balanced }, modelIds: [H, S, O, 'claude-fable-5-2'], preset: 'balanced', models: balanced, errors: {}, systems: [{ name: 'Bán hàng', features: 15, mine: false }, { name: 'Phòng khám nha khoa', features: 15, mine: true }], ...over,
@@ -26,7 +26,7 @@ describe('renderNewProject', () => {
     // CSP của webview chặn style trong thẻ: màu mẫu phong cách đi qua class.
     expect(html).not.toContain('style=');
     expect(html).toContain('pv pv-am-cung');
-    expect(html.match(/<select name="model\./g)).toHaveLength(10);
+    expect(html.match(/<select name="model\./g)).toHaveLength(11);
     expect(html).toContain('data-action="m1.create"');
     expect(html).toContain('Đề xuất chức năng');
     expect(html).toContain('data-action="m1.sample"');
@@ -63,9 +63,9 @@ describe('renderNewProject', () => {
   });
 
   it('Đội Agent là lưới thẻ: avatar, model trong thẻ, Agent tùy chọn có công tắc, Agent bắt buộc ghi Luôn chạy', () => {
-    const d = { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true } };
+    const d = { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true, test: false } };
     const html = renderNewProject(state(), d);
-    expect(html.match(/<li class="agent-card/g)).toHaveLength(10);
+    expect(html.match(/<li class="agent-card/g)).toHaveLength(11);
     expect(html.match(/class="av av-28/g)?.length).toBeGreaterThanOrEqual(10);
     // Model nằm trong thẻ của đúng Agent.
     expect(html).toMatch(/<li class="agent-card[^"]*" data-agent="build">[\s\S]*?<select name="model\.build"/);
@@ -74,7 +74,7 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/data-agent="critic">[\s\S]*?av-28[^"]*off[\s\S]*?Đang tắt/);
     expect(html).toMatch(/name="agent\.ux" aria-label="Bật Agent UX\/UI" checked/);
     expect(html).toMatch(/data-agent="spec">[\s\S]*?Luôn chạy/);
-    for (const [g, n] of [['Phân tích', 5], ['Thiết kế', 3], ['Dựng và build', 2]]) expect(html).toContain(`<h3>${g}<span>${n}</span></h3>`);
+    for (const [g, n] of [['Phân tích', 5], ['Thiết kế', 3], ['Dựng và build', 3]]) expect(html).toContain(`<h3>${g}<span>${n}</span></h3>`);
     // Không còn khối model rời và khối chip riêng.
     expect(html).not.toContain('class="models"');
     expect(html).not.toContain('team-pick');
@@ -131,8 +131,8 @@ describe('renderNewProject', () => {
 
 describe('M1 bản 4: 3 loại Agent và tóm tắt', () => {
   it('chú thích 3 loại, điều kiện chạy, thẻ tự chọn có lớp opt, dòng Agent chạy bằng code', () => {
-    const html = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true } });
-    expect(html).toMatch(/class="agent-legend"[\s\S]*?Luôn chạy <b>7<\/b>[\s\S]*?Tự chọn thêm <b>2\/3<\/b>/);
+    const html = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: true, critic: false, ux: true, test: false } });
+    expect(html).toMatch(/class="agent-legend"[\s\S]*?Luôn chạy <b>7<\/b>[\s\S]*?Tự chọn thêm <b>2\/4<\/b>/);
     expect(html).not.toContain('không tốn token');
     expect(html).not.toContain('Không cần liệt kê chức năng');
     expect(html).toMatch(/data-agent="extract">[\s\S]*?Khi có tài liệu/);
@@ -141,16 +141,16 @@ describe('M1 bản 4: 3 loại Agent và tóm tắt', () => {
     expect(html).toMatch(/<li class="agent-card opt" data-agent="accept">[\s\S]*?Tự chọn/);
     expect(html).toContain('<li class="agent-card opt off" data-agent="critic">');
     expect(html).toMatch(/class="code-agents"[\s\S]*?Agent tổng · Scaffold · Validator/);
-    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false } });
-    expect(none).toContain('Tự chọn thêm <b>0/3</b>');
+    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false, test: false } });
+    expect(none).toContain('Tự chọn thêm <b>0/4</b>');
   });
   it('tóm tắt: số Agent AI đang bật, skill đã chọn (thoát HTML) hoặc Chưa chọn', () => {
-    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false } });
-    expect(none).toMatch(/class="sum-team"[\s\S]*?7 \/ 10 Agent AI/);
+    const none = renderNewProject(state(), { ...emptyDraft(state()), agents: { accept: false, critic: false, ux: false, test: false } });
+    expect(none).toMatch(/class="sum-team"[\s\S]*?7 \/ 11 Agent AI/);
     expect(none).toMatch(/data-sum-skills[\s\S]*?Chưa chọn/);
     const some = renderNewProject(state(), { ...emptyDraft(state()), skillWishes: 'Bảo mật\n<b>x' });
     expect(some).toMatch(/data-sum-skills[\s\S]*?Bảo mật · &lt;b&gt;x/);
-    expect(some).toMatch(/class="sum-team"[\s\S]*?10 \/ 10 Agent AI/);
+    expect(some).toMatch(/class="sum-team"[\s\S]*?10 \/ 11 Agent AI/);
   });
 });
 

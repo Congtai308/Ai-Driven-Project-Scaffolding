@@ -251,7 +251,7 @@ function readDraft(form: HTMLFormElement): NewProjectDraft {
     budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'), compareUi: f.has('compareUi'),
     // Ô skill không là ô form: giữ trong bản nháp, thêm/bỏ qua các thẻ (xem skillEvents).
     skillWishes: draft?.skillWishes ?? '',
-    agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux') },
+    agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux'), test: f.has('agent.test') },
     preset: (v('preset') || 'balanced') as NewProjectDraft['preset'], models,
   };
 }

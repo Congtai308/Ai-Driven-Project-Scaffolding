@@ -1,9 +1,9 @@
 import { LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
 
-/** Ô tick Agent ở M1: thiếu hoặc sai kiểu thì bật (giữ chất lượng như trước). */
-function agentsOf(v: unknown): { accept: boolean; critic: boolean; ux: boolean } {
+/** Ô tick Agent ở M1: thiếu hoặc sai kiểu thì bật (giữ chất lượng như trước); Agent Test chỉ bật khi tick (S2-83). */
+function agentsOf(v: unknown): { accept: boolean; critic: boolean; ux: boolean; test: boolean } {
   const a = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
-  return { accept: a.accept !== false, critic: a.critic !== false, ux: a.ux !== false };
+  return { accept: a.accept !== false, critic: a.critic !== false, ux: a.ux !== false, test: a.test === true };
 }
 
 export type DraftResult = { ok: true; form: NewProjectForm } | { ok: false; errors: Record<string, string> };

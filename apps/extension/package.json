@@ -155,6 +155,11 @@
           "default": "claude-sonnet-5-5",
           "description": "Model của Agent UX/UI."
         },
+        "aipso.models.test": {
+          "type": "string",
+          "default": "claude-sonnet-5-5",
+          "description": "Model của Agent Test (test nghiệm thu sinh trước code)."
+        },
         "aipso.models.fix": {
           "type": "string",
           "default": "claude-sonnet-5-5",

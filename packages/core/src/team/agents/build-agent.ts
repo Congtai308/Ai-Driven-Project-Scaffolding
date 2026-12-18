@@ -1,13 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, BuildVisual, buildPartPath, STORE_PATHS, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
+import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, BuildVisual, buildPartPath, STORE_PATHS, TestsDoc, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
+import type { AcceptanceTest, Blueprint } from '@aipco/blueprint';
 import type { BuildPart, buildPlan } from '../../assemble/modules';
 import { z } from 'zod';
 import { sha256 } from '../../util';
 import { askStructured } from '../llm-task';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
-import { fileProgress, runBuildSession } from '../runtime/build-session';
+import { AcceptanceFailedError, fileProgress, runBuildSession } from '../runtime/build-session';
+import { grepFor, hasAcceptanceSpecs } from '../runtime/acceptance';
+import { applyFixed, readDisputes, reviewFailingTests, testFilesFor } from './test';
 import type { CodeAgent } from '../runtime/code-agent';
 import { runG4 } from '../runtime/g4';
 import { gitAt } from '../runtime/git';
@@ -36,6 +39,11 @@ export interface BuildRuntime {
   fetchImage?: FetchImage;
   /** Chụp web để so với mockup (S2-81); không có (máy không có Edge/Chrome) thì bỏ bước so. */
   visual?: { shoot: ShootFn };
+  /**
+   * Kênh trình duyệt cho test nghiệm thu (S2-83): 'msedge'/'chrome' có sẵn trên máy; null = cài chromium của Playwright ở
+   * bước kiểm trước khi build. Không truyền = null.
+   */
+  pwChannel?: string | null;
 }
 
 export interface BuildOptions {
@@ -57,6 +65,31 @@ const BUILD_DENY = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)
 /** Song song: module khác chạy cùng lúc trên cùng máy (cổng, DB dùng chung). */
 const PARALLEL_DENY = ['Bash(npm run dev:*)', 'Bash(npm run db:*)', 'Bash(npx playwright:*)', 'Bash(npm run acceptance:*)', 'Bash(docker:*)', 'Bash(docker compose:*)'];
 const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
+
+/** blueprint.json của khung (đã dựng); null khi chưa có hoặc hỏng. */
+function blueprintAt(khung: string): Blueprint | null {
+  try {
+    return JSON.parse(readFileSync(join(khung, 'blueprint.json'), 'utf8')) as Blueprint;
+  } catch {
+    return null;
+  }
+}
+
+/** Test của Agent Test (design/tests.json); null khi đề chưa có test. */
+function readTests(aipsoDir: string): TestsDoc | null {
+  try {
+    const j = JSON.parse(readFileSync(join(aipsoDir, ARTIFACT_PATHS.tests), 'utf8')) as { data?: unknown };
+    return TestsDoc.parse(j.data);
+  } catch {
+    return null;
+  }
+}
+
+function writeDisputes(aipsoDir: string, d: { disputes: unknown[]; fixed: AcceptanceTest[] }): void {
+  const f = join(aipsoDir, STORE_PATHS.testDisputes);
+  mkdirSync(dirname(f), { recursive: true });
+  writeFileSync(f, JSON.stringify(d, null, 2), 'utf8');
+}
 
 function nodeSys() {
   return {
@@ -163,7 +196,7 @@ export interface BuildKit {
   parts: Map<string, BuildPart>;
   /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
   /** as: mã dòng riêng trong TASKS.md (yêu cầu bổ sung): tick, tên commit theo mã đó thay cho Txx. */
-  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext) => Promise<BuildPartResult>;
+  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext, feedback?: string) => Promise<BuildPartResult>;
 }
 
 export function buildKit(o: BuildOptions): BuildKit {
@@ -197,8 +230,9 @@ export function buildKit(o: BuildOptions): BuildKit {
     ...cr,
     inputs: ['g3'],
     // Build làm theo mockup đã duyệt: chờ "Duyệt giao diện" ở đây, không chặn dựng khung (S2-80; dự án cũ giữ kết quả).
-    optionalInputs: ['uiFinal'],
-    compat: { added: ['uiFinal'] },
+    // Test nghiệm thu của Agent Test (S2-83) phải nằm trong khung trước commit khung; dự án cũ đã qua bước này thì giữ.
+    optionalInputs: ['uiFinal', 'testFiles'],
+    compat: { added: ['uiFinal', 'testFiles'] },
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
       if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
@@ -237,12 +271,18 @@ export function buildKit(o: BuildOptions): BuildKit {
       // Ảnh của trang mẫu tải về frontend/public/images (S2-81: web chạy offline); lỗi mạng thì bỏ qua ảnh đó.
       const images = await fetchMockupImages(khung, rt.fetchImage);
       if (images.downloaded || images.failed) ctx.progress(`Ảnh giao diện: tải ${images.downloaded} ảnh về frontend/public/images (có ${images.saved.length})${images.failed ? `, chưa tải được ${images.failed} ảnh` : ''}.`);
+      // Máy không có Edge/Chrome: cài chromium của Playwright (~150 MB, một lần) để G4 chạy được test giao diện.
+      if (hasAcceptanceSpecs(khung) && !rt.pwChannel) {
+        ctx.progress('cài trình duyệt cho test nghiệm thu (chromium)');
+        const r = await rt.shell.run('npx', ['playwright', 'install', 'chromium'], { cwd: khung, timeoutMs: 15 * 60_000, logFile: join(rt.aipsoDir, 'tmp', 'install', 'playwright.log'), signal: ctx.signal });
+        if (r.code !== 0) throw new EnvBlockedError(`Chưa cài được trình duyệt cho test nghiệm thu (npx playwright install chromium, cần mạng): ${r.tail.slice(-300)}. Kiểm tra mạng rồi bấm Chạy tiếp.`);
+      }
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },
   };
 
-  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext): Promise<BuildPartResult> => {
+  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext, feedback?: string): Promise<BuildPartResult> => {
       const p = as ? { ...owner, taskIds: [as] } : owner;
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
@@ -264,6 +304,7 @@ export function buildKit(o: BuildOptions): BuildKit {
         // Bước kiểm trước khi build của lần chạy cũ (trước khi có gói ngữ cảnh) không ghi file: phiên tự đọc tài liệu như trước.
         brief: existsSync(join(khung, briefPath(partDir(p)))) ? briefPath(partDir(p)) : null,
         ...(prompt ? { taskPrompt: prompt } : {}),
+        ...(feedback ? { feedback } : {}),
       };
       if (parallel && p.key.startsWith('mod:')) {
         return runModuleParallel(
@@ -289,9 +330,71 @@ export function buildKit(o: BuildOptions): BuildKit {
           git,
           finalize: 'main',
           note: (s) => ctx.progress(s),
-          g4: (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal }),
+          g4: (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal, ...acceptanceFor(p) }),
         });
       });
+  };
+
+  /**
+   * Test nghiệm thu trong G4 (S2-83): module chạy lần lượt chạy test của requirement trong module; tích hợp chạy cả bộ.
+   * Nền tảng chưa có chức năng; module song song chạy trong worktree cùng lúc nên không bật web (trùng cổng): tích hợp kiểm.
+   */
+  const acceptanceFor = (p: BuildPart) => {
+    if (p.key === 'foundation' || !hasAcceptanceSpecs(khung)) return {};
+    if (p.key === 'integration') return { acceptance: { grep: null, channel: rt.pwChannel ?? null } };
+    const grep = grepFor(blueprintAt(khung)?.modules.find((m) => m.id === p.moduleId)?.requirements ?? []);
+    return grep ? { acceptance: { grep, channel: rt.pwChannel ?? null } } : {};
+  };
+
+  /**
+   * Hết vòng sửa mà còn test trượt (S2-83): Agent Test xét lại từng test với đặc tả. Test sai thì sửa test, ghi lại vào khung
+   * (commit riêng, khóa lại .lock), Build chạy tiếp đúng phiên với số vòng mới. Test đúng thì dừng (cả hai cách chạy): không
+   * cho phần build xong khi test còn trượt. Mỗi phần xét lại tối đa một lần mỗi lần chạy.
+   */
+  const reviewed = new Set<string>();
+  const withTestReview = (p: BuildPart, run: (ctx: AgentContext, feedback?: string) => Promise<BuildPartResult>) => async (ctx: AgentContext): Promise<BuildPartResult> => {
+    try {
+      return await run(ctx);
+    } catch (e) {
+      if (!(e instanceof AcceptanceFailedError) || reviewed.has(p.key)) throw e;
+      reviewed.add(p.key);
+      const bp = blueprintAt(khung);
+      const doc = readTests(rt.aipsoDir);
+      if (!bp || !doc) throw e;
+      const disputes = readDisputes(rt.aipsoDir);
+      const tests = applyFixed(doc.tests, disputes.fixed);
+      ctx.progress(`Agent Test xét lại ${e.failed.length} test trượt`);
+      const r = await reviewFailingTests(ctx, { bp, tests, failures: e.failed });
+      const at = new Date().toISOString();
+      const fixed = applyFixed(disputes.fixed.filter((t) => !r.wrong.some((w) => w.id === t.id)), []).concat(r.wrong);
+      writeDisputes(rt.aipsoDir, { disputes: [...disputes.disputes, ...r.verdicts.map((v) => ({ ...v, part: partDir(p), at }))], fixed });
+      const code = r.verdicts.filter((v) => v.verdict === 'code-wrong');
+      if (!r.wrong.length) {
+        throw new NeedsFixError(`${e.message} Agent Test đã xét lại: test đúng đặc tả, code chưa đúng (${code.map((v) => `${v.id}: ${v.reason}`).join('; ').slice(0, 600)}). Bấm Chạy tiếp để Build Agent sửa tiếp đúng phiên.`);
+      }
+      const files = testFilesFor(bp, applyFixed(doc.tests, fixed), o.packsDir);
+      const paths: string[] = [];
+      for (const [rel, content] of files) {
+        const abs = join(khung, rel);
+        if (existsSync(abs) && readFileSync(abs, 'utf8') === content) continue;
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, content, 'utf8');
+        paths.push(rel);
+      }
+      if (paths.length) {
+        await git.raw(['add', '--', ...paths]);
+        await git.raw(['commit', '-q', '-m', `test(acceptance): sửa test sai đặc tả ${r.wrong.map((t) => t.id).join(', ')}`, '--', ...paths]);
+        // Mốc kiểm vùng của phiên dời lên sau commit sửa test: file acceptance/ đổi không bị coi là Build sửa (bị hoàn tác).
+        await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))).update({ base: await git.head() });
+      }
+      ctx.progress(`Agent Test sửa ${r.wrong.length} test sai đặc tả; Build chạy tiếp`);
+      const note = [
+        `Agent Test đã xét lại test trượt. Đã sửa test sai đặc tả: ${r.wrong.map((t) => t.id).join(', ')} (acceptance/ đã cập nhật, không sửa).`,
+        ...(code.length ? [`Test đúng đặc tả, code cần sửa: ${code.map((v) => `${v.id} (${v.reason})`).join('; ')}.`] : []),
+        'Chạy lại G4 và làm cho mọi test nghiệm thu đạt.',
+      ].join('\n');
+      return run(ctx, note);
+    }
   };
   const taskIdOf = (p: BuildPart) => (p.key.startsWith('mod:') ? `build-module:${p.moduleId}` : `build-${p.key}`);
   const partTask = (p: BuildPart, inputs: string[]): TeamTask<BuildPartResult> => ({
@@ -304,7 +407,7 @@ export function buildKit(o: BuildOptions): BuildKit {
     output: { kind: kindOf(p), path: buildPartPath(partDir(p)), schema: BuildPartResult },
     gateId: 'G4',
     stillValid: async (r) => git.isAncestor(r.commit),
-    run: runPart(p),
+    run: withTestReview(p, runPart(p)),
   });
 
   const mods = plan.modules;

@@ -25,7 +25,7 @@ export interface NewProjectDraft {
   /** Skill muốn thêm cho khung (mỗi dòng một ý), AIPSO tìm trên skills.sh. */
   skillWishes: string;
   /** Agent tick thêm (mặc định bật cả ba). */
-  agents: { accept: boolean; critic: boolean; ux: boolean };
+  agents: { accept: boolean; critic: boolean; ux: boolean; test: boolean };
   preset: ModelPreset;
   models: Record<LlmAgent, string>;
 }
@@ -57,7 +57,7 @@ const STYLES: [NewProjectDraft['uiStyle'], string, string][] = [
 
 /** Ý skill trong bản nháp (mỗi dòng một ý). */
 export const wishList = (d: NewProjectDraft) => d.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
-type Optional = 'accept' | 'critic' | 'ux';
+type Optional = 'accept' | 'critic' | 'ux' | 'test';
 /** Thẻ Agent ở M1, xếp theo bước như M3. opt = Agent tắt được; còn lại luôn chạy (Agent tổng, Scaffold, Validator chạy bằng code nên không liệt kê). */
 /** Agent luôn chạy nhưng chỉ khi có điều kiện; còn lại ghi "Luôn chạy". */
 const WHEN: Partial<Record<LlmAgent, string>> = { extract: 'Khi có tài liệu', fix: 'Khi G3 trượt', build: 'Khi bạn bấm' };
@@ -80,6 +80,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
     ['ux', 'vẽ mockup, bạn duyệt giao diện ở M11', 'ux'],
   ]],
   ['Dựng và build', [
+    ['test', 'test nghiệm thu sinh trước code; tự bật khi build', 'test'],
     ['fix', 'sửa khung khi G3 chưa đạt'],
     ['build', 'build đủ chức năng khi bạn bấm'],
   ]],
@@ -87,7 +88,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
     name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic',
-    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true }, preset: s.preset, models: { ...s.models },
+    budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true, test: false }, preset: s.preset, models: { ...s.models },
   };
 }
 
@@ -97,12 +98,12 @@ export function emptyDraft(s: NewProjectState): NewProjectDraft {
  * các Agent còn lại cùng cỡ với Agent gần nhất. Sửa khung chỉ chạy khi G3 trượt nên không tính.
  */
 const EST: Partial<Record<LlmAgent, [number, number]>> = {
-  extract: [1, 40], spec: [2, 51], domain: [0.5, 32], accept: [1.5, 60], critic: [1.5, 60], arch: [2, 80], design: [4, 134], ux: [20, 982], build: [14, 4100],
+  extract: [1, 40], spec: [2, 51], domain: [0.5, 32], accept: [1.5, 60], critic: [1.5, 60], arch: [2, 80], design: [4, 134], ux: [20, 982], test: [3, 150], build: [14, 4100],
 };
 /** Dựng khung + G3 (chạy bằng code, không tốn token AI). */
 const SCAFFOLD_MIN = 2;
 export function estimate(d: NewProjectDraft): { minutes: number; tokens: number; uxMinutes: number; uxTokens: number } {
-  const on = (a: LlmAgent) => (a === 'accept' || a === 'critic' || a === 'ux' ? d.agents[a] : a === 'extract' ? d.sourceKind === 'docs' : a === 'build' ? d.buildAfterScaffold : a !== 'fix');
+  const on = (a: LlmAgent) => (a === 'accept' || a === 'critic' || a === 'ux' ? d.agents[a] : a === 'test' ? d.agents.test || d.buildAfterScaffold : a === 'extract' ? d.sourceKind === 'docs' : a === 'build' ? d.buildAfterScaffold : a !== 'fix');
   let minutes = SCAFFOLD_MIN;
   let tokens = 0;
   for (const [a, [m, t]] of Object.entries(EST) as [LlmAgent, [number, number]][]) if (on(a)) { minutes += m; tokens += t * 1000; }
@@ -169,7 +170,8 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   const legend = `<div class="agent-legend"><span class="l1">${icon('lock')}Luôn chạy <b>${always}</b></span><span class="l2"><span class="mini-tgl${optOn ? '' : ' off'}" aria-hidden="true"></span>Tự chọn thêm <b>${optOn}/${optTotal}</b> đang bật</span></div>`;
   const codeRow = `<div class="code-agents"><span class="stack">${CODE_AGENTS.map((a) => avatar(a, 24)).join('')}</span><span>Agent tổng · Scaffold · Validator chạy bằng code, luôn chạy, không cần model</span></div>`;
   const uxOff = d.agents.ux ? '' : '<p class="ac-note">Tắt UX/UI: khung dùng phong cách đã chọn, bỏ bước duyệt M11.</p>';
-  const team = legend + `<div class="ac-groups">${GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}<span>${list.length}</span></h3><ul class="agent-cards">${list.map(card).join('')}</ul>${g === 'Thiết kế' ? uxOff : ''}</div>`).join('')}</div>` + codeRow;
+  const testNote = d.agents.test ? '' : '<p class="ac-note">Agent Test tắt: khi bạn build, Agent Test tự bật để web build ra phải đạt test nghiệm thu.</p>';
+  const team = legend + `<div class="ac-groups">${GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}<span>${list.length}</span></h3><ul class="agent-cards">${list.map(card).join('')}</ul>${g === 'Thiết kế' ? uxOff : g === 'Dựng và build' ? testNote : ''}</div>`).join('')}</div>` + codeRow;
 
   // Thẻ 1: đề tài, nguồn, mô tả, skill.
   const list = s.systems?.length ? s.systems : KNOWLEDGE_SYSTEMS.map((name) => ({ name, features: 0, mine: false }));

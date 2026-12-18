@@ -53,7 +53,8 @@ export interface TeamInput {
   /** Yêu cầu sửa giao diện bằng lời ở M11 (input/ui-requests.jsonl), là dữ liệu. */
   uiRequests?: string[];
   /** Agent tick thêm ở M1; không có thì bật cả ba. */
-  agents?: AgentChoice;
+  /** Agent tick thêm ở M1; thiếu trường (dự án cũ, test) thì theo mặc định của AgentChoice. */
+  agents?: Partial<AgentChoice>;
   /** Bản chép loại hệ thống trong bộ tri thức lúc tạo dự án (.aipso/input/knowledge.json); dự án cũ không có. */
   knowledge?: KnowledgeSystem | null;
   /** Mức hỏi của Spec ở M1 (S2-26); không có = Cơ bản. */

@@ -45,6 +45,8 @@ export const DesignApproval = z.object({ by: z.enum(['auto', 'user']), designHas
 /** Ghi khung vào thư mục dự án; extension cài đặt (không ghi đè file người dùng). */
 export interface ScaffoldWriter {
   write(files: Map<string, string>): Promise<{ written: number; skipped: string[] }>;
+  /** Xóa file AIPSO đã ghi trong thư mục (khớp match) mà không còn trong keep: spec test cũ khi bộ test đổi (S2-83). */
+  prune?(dir: string, keep: Set<string>, match: (path: string) => boolean): Promise<string[]>;
 }
 
 /** Bộ khung S1 (stack cố định). */

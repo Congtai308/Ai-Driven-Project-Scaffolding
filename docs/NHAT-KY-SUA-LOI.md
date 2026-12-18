@@ -700,3 +700,26 @@ Golden sau sửa: bundle chính 36 kB, react 190 kB, router 91 kB, toaster vẫn
 **Test.** `generate.test.ts` (vite.config có nhóm react/router, không có nhóm vendor); golden: install, lint, typecheck, build.
 
 **Cùng kiểu, cần để ý.** Thêm thư viện nặng dùng ở mọi trang (biểu đồ, editor) thì thêm nhóm riêng, không import thẳng ở main.tsx.
+
+## L-35 · Web build ra không có test nghiệm thu; Agent Test tắt hẳn trong extension (18/12/2026)
+
+**Triệu chứng.** Đội Agent của extension không sinh test nghiệm thu (tắt từ 25/11), G4 chỉ kiểm lint, typecheck, build, test đơn
+vị, health. Web build xong không có số liệu "x/y test đạt"; chức năng sai đặc tả vẫn qua G4.
+
+**Nguyên nhân gốc.** Hạ tầng test (DSL, Validator, compiler, `.lock`) chỉ nối vào CLI; team pipeline dựng blueprint với
+`tests: []`, G4 không gọi Playwright.
+
+**Cách sửa (S2-83).** Agent `test`: `test-plan` (lô 4 requirement + lô SEC, kèm GWT; cổng Validator; lô lỗi làm lại 2 vòng,
+test vẫn sai thì bỏ), `test-files` (ghi test vào khung qua đúng bộ sinh gói, xóa spec cũ). Bật ở M1 hoặc tự bật khi có build;
+`build-preflight` chờ `testFiles` (compat). G4 chạy `npx playwright test` (module: `--grep` requirement của module, chỉ khi lần
+lượt vì worktree song song trùng cổng; tích hợp: cả bộ), Edge có sẵn qua `AIPSO_PW_CHANNEL`, không có thì cài chromium. Hết vòng
+sửa mà chỉ còn test trượt: `AcceptanceFailedError` → Agent Test xét lại; test sai đặc tả và bản sửa qua Validator thì ghi vào
+khung (commit riêng, dời mốc kiểm vùng để không bị coi là Build sửa acceptance/), Build chạy tiếp; test đúng thì dừng.
+
+**Lỗi lộ ra khi viết test.** `testBatches` đã có lô SEC ở cuối; thêm lần nữa làm lô bảo mật chạy 2 lần và mọi test SEC bị bỏ vì trùng id.
+
+**Test.** `test.test.ts`, `build-test-review.test.ts` (luồng xét lại test sai/đúng), `acceptance.test.ts`, `build-context.test.ts`,
+`team.test.ts`, `team-input.test.ts` (prune, manifest), test M1/M4 của extension.
+
+**Cùng kiểu, cần để ý.** Hai việc cùng ghi khung qua `ScaffoldWriter` thì manifest phải giữ file của cả hai (trước đây mỗi lần ghi
+thay cả danh sách). File cấm của Build (acceptance/) mà AIPSO đổi giữa phiên thì phải commit và dời `base` của tiến độ phiên.

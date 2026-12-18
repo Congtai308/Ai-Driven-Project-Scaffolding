@@ -24,13 +24,14 @@ describe('hồ sơ Agent', () => {
 });
 
 describe('file mô tả', () => {
-  it('sinh README.md và 13 file <agent>.md; orchestrator.md có vòng điều phối', () => {
+  it('sinh README.md và 14 file <agent>.md; orchestrator.md có vòng điều phối', () => {
     const docs = describeAgents();
-    expect(Object.keys(docs)).toHaveLength(14);
+    expect(Object.keys(docs)).toHaveLength(15);
     expect(docs['README.md']).toContain('| Agent |');
     expect(docs['orchestrator.md']).toContain('## Vòng điều phối');
     expect(docs['orchestrator.md']).toContain('fix-from-log');
     expect(docs['spec.md']).toContain('## Luồng xử lý');
+    expect(docs['test.md']).toContain('Agent Test');
     for (const text of Object.values(docs)) {
       expect(text.endsWith('\n')).toBe(true);
       expect(text).not.toContain('\r');

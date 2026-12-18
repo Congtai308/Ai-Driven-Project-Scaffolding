@@ -93,6 +93,8 @@ export interface BriefInput {
   mockups?: { path: string; name: string; requirements: string[]; route?: string }[];
   /** Quy tắc nghiệp vụ của Mô hình nghiệp vụ (.aipso/spec/domain.json): khung cũ chưa ghi BR vào REQUIREMENTS.md thì lấy từ đây. */
   rules?: { code: string; statement: string; requirements: string[] }[];
+  /** Test nghiệm thu của Agent Test (S2-83): phần build thấy trước test của requirement mình làm. */
+  tests?: { id: string; scope: string; level: string; title: string }[];
 }
 
 /** Nội dung docs/build/<phần>.md. Tất định: cùng đầu vào ra cùng chữ (không thời gian). */
@@ -173,6 +175,20 @@ export function buildBrief(i: BriefInput): string {
   if (mine.length) {
     out.push('', '## Quy tắc nghiệp vụ (Mô hình nghiệp vụ)', '', 'Bắt buộc làm đúng; test và kiểm tra theo đúng các quy tắc này:');
     out.push(...mine.map((r) => `- \`${r.code}\` ${r.statement}${r.requirements.length ? ` (${r.requirements.join(', ')})` : ''}`));
+  }
+  const tests = (i.tests ?? []).filter((t) => part.key === 'integration' || reqs.has(t.scope));
+  if (tests.length) {
+    const fileOf = (t: { scope: string; level: string }) => (t.level === 'security' ? `acceptance/security/${t.scope.toLowerCase()}.sec.spec.ts` : `acceptance/${t.level}/${t.scope.toLowerCase()}.${t.level}.spec.ts`);
+    const grep = part.key === 'integration' ? 'AT-' : `@(${[...new Set(tests.map((t) => t.scope))].sort().join('|')})`;
+    out.push(
+      '',
+      '## Test nghiệm thu phải đạt',
+      '',
+      `AIPSO chạy các test này ở G4 sau phần này (${part.key === 'integration' ? 'cả bộ' : 'test của requirement trong phần'}). Đặc tả từng bước ở \`docs/TESTING.md\`; test KHÔNG được sửa (checksum \`acceptance/.lock\`). Làm code đúng route, \`data-testid\`, thông báo nguyên văn, mã lỗi và dữ liệu seed mà test dùng.`,
+      `- Tự chạy trước khi báo xong: \`npm run db:up\` rồi \`npx playwright test --grep "${grep}"\` (máy có Edge: đặt biến \`AIPSO_PW_CHANNEL=msedge\`).`,
+      `- File: ${[...new Set(tests.map(fileOf))].map((f) => `\`${f}\``).join(', ')}`,
+      ...(part.key === 'integration' ? [`- ${tests.length} test.`] : tests.map((t) => `- ${t.id} ${t.title}`)),
+    );
   }
   return `${out.join('\n')}\n`;
 }
@@ -304,8 +320,11 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
   const tasksMd = read('docs/TASKS.md') ?? '';
   const domain = readJson(join(o.aipsoDir, 'spec', 'domain.json')) as { rules?: { code: string; statement: string; requirements?: string[] }[] } | null;
   const rules = (domain?.rules ?? []).map((r) => ({ code: r.code, statement: r.statement, requirements: r.requirements ?? [] }));
+  // Test của Agent Test (S2-83): có khi đề có test nghiệm thu.
+  const testDoc = readJson(join(o.aipsoDir, 'design', 'tests.json')) as { tests?: { id: string; scope: string; level: string; title: string }[] } | null;
+  const tests = (testDoc?.tests ?? []).map((t) => ({ id: t.id, scope: t.scope, level: t.level, title: t.title }));
   for (const { part, dir } of o.parts) {
-    write(briefPath(dir), buildBrief({ part, tasksMd, read, g3: o.g3, rules, mockups: mockups.map((m) => ({ path: m.dest, name: m.name, requirements: m.requirements, ...(m.route ? { route: m.route } : {}) })) }));
+    write(briefPath(dir), buildBrief({ part, tasksMd, read, g3: o.g3, rules, tests, mockups: mockups.map((m) => ({ path: m.dest, name: m.name, requirements: m.requirements, ...(m.route ? { route: m.route } : {}) })) }));
   }
   return written;
 }

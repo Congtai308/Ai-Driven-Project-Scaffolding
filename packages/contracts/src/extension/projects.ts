@@ -95,9 +95,11 @@ export const AgentChoice = z.object({
   critic: z.boolean().default(true),
   /** UX/UI: mockup, duyệt giao diện ở M11. */
   ux: z.boolean().default(true),
+  /** Test nghiệm thu sinh trước code (S2-83): mặc định tắt; người dùng yêu cầu build thì tự bật. */
+  test: z.boolean().default(false),
 });
 export type AgentChoice = z.infer<typeof AgentChoice>;
-export const ALL_AGENTS: AgentChoice = { accept: true, critic: true, ux: true };
+export const ALL_AGENTS: AgentChoice = { accept: true, critic: true, ux: true, test: false };
 
 /** .aipso/input/run-options.json: cách chạy và ngân sách người dùng đặt (để trống = không giới hạn). */
 export const RunOptions = z.object({
