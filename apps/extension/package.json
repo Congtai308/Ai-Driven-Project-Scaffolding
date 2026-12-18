@@ -176,6 +176,18 @@
           "minimum": 1,
           "description": "Tỉ giá quy đổi 1 USD ra VNĐ để Dashboard đổi token thành tiền (theo giá API của model, cả khi dùng gói Claude)."
         },
+        "aipso.cost.planUsdPerMonth": {
+          "type": "number",
+          "default": 20,
+          "minimum": 0,
+          "description": "Giá gói Claude bạn trả mỗi tháng (USD, gồm thuế), dùng khi aipso.ai.mode = subscription để quy ra chi phí thật: mỗi lần chạy chiếm một phần giá gói theo lượng đã dùng trong tháng. 0 = không quy theo gói (dùng giá API)."
+        },
+        "aipso.cost.planTokensPerMonth": {
+          "type": "number",
+          "default": 105000000,
+          "minimum": 1,
+          "description": "Sức chứa ước tính của gói Claude: số token chưa cache dùng được mỗi tháng khi dùng hết hạn mức (Pro ước khoảng 25 triệu/tuần, 100–110 triệu/tháng; Anthropic không công bố số chính xác). Tiền gói của một lần chạy = token chưa cache × giá gói ÷ số này."
+        },
         "aipso.workers": {
           "type": "number",
           "minimum": 1,

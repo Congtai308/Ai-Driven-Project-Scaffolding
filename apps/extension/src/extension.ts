@@ -32,7 +32,7 @@ import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
 import { choiceAction, RunnerHost } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
-import { projectPricing } from './projects/pricing.js';
+import { monthBuildTokens, planOf, projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
@@ -496,7 +496,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const busy = read && rd ? { here: sameDir(rd, read.dir), name: sameDir(rd, read.dir) ? read.name : ((await registry.list()).find((p) => sameDir(p.dir, rd))?.name ?? basename(rd)) } : null;
     // Quy đổi tiền ở M3 (S2-88): model từng Agent theo Settings hiện tại và tỉ giá VNĐ.
     const cfg = vscode.workspace.getConfiguration('aipso');
-    const pricing = projectPricing({ get: <T>(k: string) => cfg.get<T>(k), isSet: (k: string) => { const i = cfg.inspect(k); return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined; } });
+    const reader = { get: <T>(k: string) => cfg.get<T>(k), isSet: (k: string) => { const i = cfg.inspect(k); return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined; } };
+    // Quy đổi tiền ở M3 (S2-88, S2-89): giá API theo model từng Agent; dùng gói Claude thì thêm giá gói và sức chứa ước tính.
+    const pricing = projectPricing(reader);
     const view = read ? { ...read, busy, pricing } : null;
     const hen = autoResume.pending;
     send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
@@ -797,6 +799,9 @@ export function activate(context: vscode.ExtensionContext): void {
     else if (screen === 'M8') {
       const cfg = vscode.workspace.getConfiguration('aipso');
       const view = await readDashboard(await registry.list(), dashSelected, new Date(), { buildModel: cfg.get<string>('models.build'), vndPerUsd: cfg.get<number>('cost.vndPerUsd') || undefined });
+      // Gói Claude (S2-89): token chưa cache đã dùng trong tháng (lời gọi AI + phiên Build mọi dự án) so với sức chứa gói.
+      const plan = planOf({ get: <T>(k: string) => cfg.get<T>(k), isSet: () => true });
+      view.plan = plan ? { ...plan, monthTokens: (await usage()).month.tokens + (await monthBuildTokens((await registry.list()).map((p) => p.dir), new Date())) } : null;
       // Môi trường và hạn mức tháng: thêm vào việc cần xử lý (nặng trước) để Dashboard bao quát mọi vấn đề.
       const rep = await usage();
       const lim = rep.limit;

@@ -2,17 +2,17 @@ import type { DashboardView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { renderDashboard } from './dashboard-view.js';
 
-const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, valueUsd: 0, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null, money: null, quality: { g1Avg: null, g3FirstPass: 0, g3Total: 0 }, rhythm: [], vndPerUsd: 26_000 };
+const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, valueUsd: 0, freshTokens: 0, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null, money: null, quality: { g1Avg: null, g3FirstPass: 0, g3Total: 0 }, rhythm: [], vndPerUsd: 26_000, plan: null };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // 31 ngày, hôm nay là 12/12/2026.
 const days = Array.from({ length: 31 }, (_, i) => ({ date: iso(new Date(2026, 10, 12 + i)), tokens: i === 30 ? 900_000 : i % 5 ? 0 : 120_000 }));
 const full: DashboardView = {
   projects: [{ id: 'a', name: 'Cà Phê <Mộc>' }, { id: 'b', name: 'Thư viện' }],
   selected: 'a',
-  kpi: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16.4, tokens: 4_200_000, usd: null, valueUsd: 47.5, retries: 1, interventions: 0 },
+  kpi: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16.4, tokens: 4_200_000, usd: null, valueUsd: 47.5, freshTokens: 7_000_000, retries: 1, interventions: 0 },
   byAgent: [{ agent: 'build', tokens: 4_000_000 }, { agent: 'design', tokens: 65_000 }],
   runs: [{ project: 'Cà Phê <Mộc>', runId: '20261206-064532-4c78', startedAt: '2026-12-06T06:45:32.000Z', status: 'done', minutes: 16.4, tokens: 4_118_785, pauseReason: null }],
-  perProject: [{ id: 'a', name: 'Cà Phê <Mộc>', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' }, runs: 2, tokens: 4_200_000, valueUsd: 1.5, minutes: 16.4, tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, lastRunAt: '2026-12-06T06:45:32.000Z', lastStatus: 'done', spark: [0, 0, 0, 0, 0, 0, 0, 4_118_785, 0, 0, 0, 0, 0, 81_215] }],
+  perProject: [{ id: 'a', name: 'Cà Phê <Mộc>', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' }, runs: 2, tokens: 4_200_000, valueUsd: 1.5, freshTokens: 6_100_000, minutes: 16.4, tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, lastRunAt: '2026-12-06T06:45:32.000Z', lastStatus: 'done', spark: [0, 0, 0, 0, 0, 0, 0, 4_118_785, 0, 0, 0, 0, 0, 81_215] }],
   issues: [
     { tone: 'neg', title: 'Thiếu 1 thành phần môi trường', detail: 'Docker', projectId: null, project: null, action: 'env' },
     { tone: 'blue', title: 'Chờ bạn duyệt', detail: 'x', projectId: 'b', project: 'Thư <viện>', action: 'review' },
@@ -22,6 +22,7 @@ const full: DashboardView = {
   money: { label: '12/2026', tokens: 2_400_000, tokensIn: 1_900_000, tokensOut: 500_000, calls: 74, cacheHits: 26, usd: 4.2, valueUsd: 12.5, days, byModel: [{ model: 'claude-sonnet-5-5', tokens: 2_000_000, usd: 3.1 }, { model: 'claude-haiku-5-5', tokens: 400_000, usd: null }], limitPercent: 48, limitTokens: 5_000_000 },
   quality: { g1Avg: 94.4, g3FirstPass: 1, g3Total: 1 },
   vndPerUsd: 26_000,
+  plan: null,
   rhythm: [Array(14).fill(0), [...Array(13).fill(0), 900_000], [0, 0, 0, 0, 0, 0, 0, 4_118_785, 0, 0, 0, 0, 0, 0]],
 };
 
@@ -119,5 +120,21 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
     const idle = renderDashboard(full);
     expect(idle).toContain('Đang nghỉ');
     expect(idle).toMatch(/class="cta" data-project="a" data-act="build">Mở dự án/);
+  });
+
+  it('chế độ nào hiện tiền chế độ đó (S2-89): gói Claude chỉ có tiền gói (ô, chip, từng dự án); API key giữ quy đổi giá API', () => {
+    // Gói 22 USD, sức chứa 105 triệu: tháng dùng 21 triệu = 20% = 114.500 đ; dự án 6,1 triệu token chưa cache ≈ 33.000 đ.
+    const plan = renderDashboard({ ...full, plan: { usdPerMonth: 22, tokensPerMonth: 105_000_000, monthTokens: 21_000_000 }, money: { ...full.money!, usd: null } });
+    expect(plan).toContain('<dt>Gói Claude</dt><dd class="v num">114.500 đ</dd>');
+    expect(plan).toContain('đã dùng 20% gói $22,00/tháng');
+    expect(plan).toContain('Gói đã dùng 20% ≈ 114.500 đ');
+    expect(plan).toContain('6/6 task · 4,2 tr token · ≈ 33.000 đ · G4 4/4');
+    expect(plan).not.toContain('Quy đổi tiền');
+    expect(plan).not.toContain('quy đổi');
+    expect(plan).not.toContain('không tính tiền');
+    const api = renderDashboard(full);
+    expect(api).toContain('Quy đổi tiền');
+    expect(api).toContain('≈ 39.000 đ');
+    expect(api).not.toContain('Gói đã dùng');
   });
 });

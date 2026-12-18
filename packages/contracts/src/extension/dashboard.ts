@@ -26,6 +26,8 @@ export const DashboardProjectRow = z.object({
   tokens: Int,
   /** Tiền quy đổi theo giá API (USD), như kpi.valueUsd. */
   valueUsd: z.number().nonnegative().default(0),
+  /** Token chưa cache (lời gọi AI + Build bỏ phần đọc lại cache): tính tiền theo gói Claude (S2-89). */
+  freshTokens: z.number().nonnegative().default(0),
   minutes: z.number().nonnegative().nullable(),
   tasksDone: Int,
   tasksTotal: Int,
@@ -71,6 +73,8 @@ export const DashboardView = z.object({
     usd: z.number().nonnegative().nullable(),
     /** Tiền quy đổi mọi token theo giá API của model (lời gọi AI + phiên Claude Code của Build), USD; gói Claude cũng tính. */
     valueUsd: z.number().nonnegative().default(0),
+    /** Token chưa cache (lời gọi AI + Build bỏ phần đọc lại cache): tính tiền theo gói Claude (S2-89). */
+    freshTokens: z.number().nonnegative().default(0),
     /** Vòng sửa của Build Agent + lần Agent tổng làm lại việc. */
     retries: Int,
     /** Lần đội Agent phải dừng chờ bạn (duyệt, phiếu còn lại, tạm dừng tay). */
@@ -103,6 +107,17 @@ export const DashboardView = z.object({
   }).nullable().default(null),
   /** Tỉ giá quy đổi USD → VNĐ (Settings aipso.cost.vndPerUsd). */
   vndPerUsd: z.number().positive().default(26_000),
+  /**
+   * Gói Claude (chế độ subscription, S2-89): giá gói mỗi tháng (USD). Có thì chi phí thật của tháng là giá gói, số quy theo
+   * giá API chỉ để tham khảo; null = dùng API key (chi phí thật là giá API).
+   */
+  plan: z.object({
+    usdPerMonth: z.number().positive(),
+    /** Sức chứa ước tính của gói: token chưa cache mỗi tháng (Settings aipso.cost.planTokensPerMonth). */
+    tokensPerMonth: z.number().positive(),
+    /** Token chưa cache AIPSO đã dùng trong tháng: lời gọi AI + phiên Build (bỏ phần đọc lại cache). */
+    monthTokens: z.number().nonnegative(),
+  }).nullable().default(null),
   health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;
