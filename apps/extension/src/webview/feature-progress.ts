@@ -141,6 +141,22 @@ export function runCostUsd(s: TeamSnapshot, view: ProjectView | null): number | 
   return usd;
 }
 
+/**
+ * Câu tiền của lần chạy: luôn có số quy theo giá API (đúng với API key); dùng gói Claude thì thêm chi phí thật = giá gói × phần
+ * giá trị lần chạy trong tháng (S2-89). Chưa có token hoặc không có bảng giá thì rỗng.
+ */
+export function runCostText(s: TeamSnapshot, view: ProjectView | null): string {
+  const pr = view?.pricing;
+  const usd = runCostUsd(s, view);
+  if (!pr || usd === null || !(s.tokensIn + s.tokensOut) || usd <= 0) return '';
+  const api = `≈ ${vnd(usd, pr.vndPerUsd)} quy đổi`;
+  if (!pr.plan) return api;
+  // Gói Claude: thêm phần giá gói của lần chạy; số quy theo giá API giữ nguyên.
+  const share = usd / Math.max(pr.plan.monthValueUsd, usd);
+  const pct = share * 100;
+  return `${api} · ≈ ${vnd(pr.plan.usdPerMonth * share, pr.vndPerUsd)} gói (${pct < 1 ? '<1' : Math.round(pct)}% gói tháng)`;
+}
+
 /** Tiền VNĐ làm tròn tới 500 đ: 412.000 đ. */
 export function vnd(usd: number, rate: number): string {
   return `${String(Math.round((usd * rate) / 500) * 500).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`;
@@ -231,7 +247,6 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const tFail = accs.reduce((a, x) => a + x.failed.length, 0);
   const allTests = (view?.reqs ?? []).reduce((a, r) => a + r.tests, 0);
   const fix = rows.filter((r) => r.state === 'fix');
-  const cost = runCostUsd(s, view);
   const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
     `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
   const elapsed = s.startedAt && s.status === 'running' ? since(s.startedAt) : '–';
@@ -241,7 +256,7 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
     kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : 'chạy ở G4 của từng module'),
     kpi('Cần xử lý', String(fix.length), fix.length ? 'đang sửa lỗi' : 'không có', fix.length ? [['100', 'fix', s.status === 'running']] : [], fix.length ? `${fix.map((r) => r.id).join(', ')} · Build tự sửa` : 'mọi việc đang chạy bình thường', fix.length ? 'warn' : ''),
     kpi('Token · chi phí', tok(s.tokensIn + s.tokensOut), 'token', [], [
-      cost !== null && s.tokensIn + s.tokensOut ? `≈ ${vnd(cost, view!.pricing!.vndPerUsd)} quy đổi` : '',
+      runCostText(s, view),
       s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI',
     ].filter(Boolean).join(' · ')),
   ].join('')}</div>`;

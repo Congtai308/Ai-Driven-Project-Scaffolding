@@ -159,6 +159,7 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     health: null,
     money: null,
     vndPerUsd: o.vndPerUsd ?? DEFAULT_VND_PER_USD,
+    plan: null,
     quality,
     rhythm,
   };

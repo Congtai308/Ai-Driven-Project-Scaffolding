@@ -1,6 +1,6 @@
 import { emptySnapshot, type BuildPartResult, type ProjectView, type TaskView, type TeamSnapshot } from '@aipco/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { featureRows, fpUi, renderFpBody, renderProgress, runCostUsd, vnd } from './feature-progress.js';
+import { featureRows, fpUi, renderFpBody, renderProgress, runCostText, runCostUsd, vnd } from './feature-progress.js';
 
 const t = (agent: string, step: string, state: TaskView['state'], extra: Partial<TaskView> = {}): TaskView =>
   ({ agent, step, state, attempt: 1, level: 'L0', durationMs: 60_000, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, ...extra }) as TaskView;
@@ -140,5 +140,19 @@ describe('Tiến độ chức năng (S2-86)', () => {
     // Không có bảng giá (Chạy thử, Agent giả): không hiện tiền.
     expect(runCostUsd(s, null)).toBeNull();
     expect(renderProgress(s, null, '')).not.toContain('quy đổi');
+  });
+
+  it('hai chế độ (S2-89): API key chỉ quy theo giá API; gói Claude giữ số đó và thêm phần giá gói theo giá trị lần chạy trong tháng', () => {
+    const agents = { spec: { model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 } };
+    const s = snap({ spec: t('spec', 'analyze', 'done', { tokensIn: 100_000, tokensOut: 10_000 }) }, { tokensIn: 100_000, tokensOut: 10_000, calls: 1 });
+    // 0,3 USD theo giá API.
+    const apiKey = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: null } } as unknown as ProjectView;
+    expect(runCostText(s, apiKey)).toBe('≈ 8.000 đ quy đổi');
+    // Gói 22 USD/tháng, tháng này AIPSO đã dùng 3 USD theo giá API → lần chạy chiếm 10% → 2,2 USD.
+    const plan = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, monthValueUsd: 3 } } } as unknown as ProjectView;
+    expect(runCostText(s, plan)).toBe('≈ 8.000 đ quy đổi · ≈ 57.000 đ gói (10% gói tháng)');
+    // Đầu tháng (giá trị tháng chưa tính lần chạy này): lần chạy chiếm cả gói, không vượt 100%.
+    const first = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, monthValueUsd: 0 } } } as unknown as ProjectView;
+    expect(runCostText(s, first)).toBe('≈ 8.000 đ quy đổi · ≈ 572.000 đ gói (100% gói tháng)');
   });
 });

@@ -2,7 +2,7 @@ import type { DashboardView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { renderDashboard } from './dashboard-view.js';
 
-const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, valueUsd: 0, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null, money: null, quality: { g1Avg: null, g3FirstPass: 0, g3Total: 0 }, rhythm: [], vndPerUsd: 26_000 };
+const empty: DashboardView = { projects: [], selected: null, kpi: { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null, tokens: 0, usd: null, valueUsd: 0, retries: 0, interventions: 0 }, byAgent: [], runs: [], perProject: [], issues: [], runStats: { done: 0, paused: 0, failed: 0, running: 0, byReason: {} }, health: null, money: null, quality: { g1Avg: null, g3FirstPass: 0, g3Total: 0 }, rhythm: [], vndPerUsd: 26_000, plan: null };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // 31 ngày, hôm nay là 12/12/2026.
 const days = Array.from({ length: 31 }, (_, i) => ({ date: iso(new Date(2026, 10, 12 + i)), tokens: i === 30 ? 900_000 : i % 5 ? 0 : 120_000 }));
@@ -22,6 +22,7 @@ const full: DashboardView = {
   money: { label: '12/2026', tokens: 2_400_000, tokensIn: 1_900_000, tokensOut: 500_000, calls: 74, cacheHits: 26, usd: 4.2, valueUsd: 12.5, days, byModel: [{ model: 'claude-sonnet-5-5', tokens: 2_000_000, usd: 3.1 }, { model: 'claude-haiku-5-5', tokens: 400_000, usd: null }], limitPercent: 48, limitTokens: 5_000_000 },
   quality: { g1Avg: 94.4, g3FirstPass: 1, g3Total: 1 },
   vndPerUsd: 26_000,
+  plan: null,
   rhythm: [Array(14).fill(0), [...Array(13).fill(0), 900_000], [0, 0, 0, 0, 0, 0, 0, 4_118_785, 0, 0, 0, 0, 0, 0]],
 };
 
@@ -119,5 +120,17 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
     const idle = renderDashboard(full);
     expect(idle).toContain('Đang nghỉ');
     expect(idle).toMatch(/class="cta" data-project="a" data-act="build">Mở dự án/);
+  });
+
+  it('gói Claude (S2-89): thêm ô "Gói Claude" và chip giá gói; ô Quy đổi tiền giữ nguyên; dùng API key thì không có', () => {
+    // Chỉ dùng gói (không có lời gọi qua API key).
+    const plan = renderDashboard({ ...full, plan: { usdPerMonth: 22 }, money: { ...full.money!, usd: null } });
+    expect(plan).toContain('Quy đổi tiền');
+    expect(plan).toContain('Gói Claude');
+    expect(plan).toContain('572.000 đ');
+    expect(plan).toContain('Gói $22,00/tháng ≈ 572.000 đ');
+    const none = renderDashboard(full);
+    expect(none).not.toContain('/tháng ≈');
+    expect(none).toContain('Quy đổi tiền');
   });
 });

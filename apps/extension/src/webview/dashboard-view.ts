@@ -34,6 +34,8 @@ const usdTxt = (n: number) => `$${n.toLocaleString('vi-VN', { minimumFractionDig
 /** Tiền quy đổi ra VNĐ, làm tròn tới 500 đ: 1.235.000 đ. */
 const vnd = (usd: number, rate: number) => `${num(Math.round((usd * rate) / 500) * 500)} đ`;
 const rateOf = (v: DashboardView) => v.vndPerUsd ?? 26_000;
+/** Gói Claude (S2-89): thêm chip giá gói tháng; dùng API key thì không có (giá API là chi phí thật). */
+const planChip = (v: DashboardView) => (v.plan ? `<span class="chip val8" title="Chi phí thật khi dùng gói Claude: giá gói mỗi tháng (Settings aipso.cost.planUsdPerMonth)">Gói ${usdTxt(v.plan.usdPerMonth)}/tháng ≈ ${vnd(v.plan.usdPerMonth, rateOf(v))}</span>` : '');
 const VALUE_TIP = 'Quy đổi token theo giá API của model (cả khi dùng gói Claude), cache đọc tính 1/10 giá; tỉ giá ở Settings aipso.cost.vndPerUsd';
 
 /** Dự báo tháng theo nhịp trung bình từ đầu tháng tới hôm nay (ngày cuối của money.days là hôm nay). */
@@ -71,7 +73,7 @@ function moneyTile(v: DashboardView): string {
     ? '<span class="small muted">Chưa đặt hạn mức tháng</span><button type="button" class="link small" data-screen="M7">Đặt hạn mức</button>'
     : `<span class="small">Hạn mức</span><span class="track lim8" role="img" aria-label="Đã dùng ${Math.round(m.limitPercent)}% hạn mức"><span class="fill" data-w="${Math.min(100, Math.round(m.limitPercent))}"></span></span><b class="small">${Math.round(m.limitPercent)}%${f.runOut ? ` · ${f.runOut}` : ''}</b>`;
   return `<div class="tl8 b-money"><span class="lab8">Chi phí và token tháng ${esc(m.label)}</span>
-<div class="big8">${m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b><span class="chip val8" title="${VALUE_TIP}">≈ ${vnd(m.valueUsd ?? 0, rateOf(v))} quy đổi</span><span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
+<div class="big8">${m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b><span class="chip val8" title="${VALUE_TIP}">≈ ${vnd(m.valueUsd ?? 0, rateOf(v))} quy đổi</span>${planChip(v)}<span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
 <svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
 <div class="limrow8">${lim}</div></div>`;
 }
@@ -165,6 +167,8 @@ function kpis(v: DashboardView): string {
     ['Thời gian chạy', k.minutes === null ? '–' : k.minutes >= 60 ? `${Math.floor(k.minutes / 60)} giờ ${Math.round(k.minutes % 60)}′` : `${num(k.minutes)} phút`, runs ? `TB ${num((k.minutes ?? 0) / Math.max(1, v.runStats.done + v.runStats.failed))} phút / lần` : ''],
     ['Token', tokensShort(k.tokens), 'mọi lần chạy'],
     ['Quy đổi tiền', vnd(k.valueUsd ?? 0, rateOf(v)), `${usdTxt(k.valueUsd ?? 0)} theo giá API · thực trả ${usd === null ? 'gói Claude' : usdTxt(usd)}`],
+    // Gói Claude (S2-89): thêm ô chi phí thật theo giá gói; dùng API key thì không có ô này.
+    ...(v.plan && usd === null ? [['Gói Claude', vnd(v.plan.usdPerMonth, rateOf(v)), `${usdTxt(v.plan.usdPerMonth)}/tháng · chi phí thật`] as [string, string, string]] : []),
     ['Cần bạn', String(v.issues.length), `${k.interventions} lần đã dừng chờ bạn`],
   ])}</section>`;
 }

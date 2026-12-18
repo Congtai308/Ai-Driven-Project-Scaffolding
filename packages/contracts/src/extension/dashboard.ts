@@ -103,6 +103,11 @@ export const DashboardView = z.object({
   }).nullable().default(null),
   /** Tỉ giá quy đổi USD → VNĐ (Settings aipso.cost.vndPerUsd). */
   vndPerUsd: z.number().positive().default(26_000),
+  /**
+   * Gói Claude (chế độ subscription, S2-89): giá gói mỗi tháng (USD). Có thì chi phí thật của tháng là giá gói, số quy theo
+   * giá API chỉ để tham khảo; null = dùng API key (chi phí thật là giá API).
+   */
+  plan: z.object({ usdPerMonth: z.number().positive() }).nullable().default(null),
   health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;

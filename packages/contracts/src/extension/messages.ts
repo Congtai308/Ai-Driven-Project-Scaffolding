@@ -256,6 +256,11 @@ export const ProjectView = z.object({
    */
   pricing: z.object({
     vndPerUsd: z.number().positive(),
+    /**
+     * Gói Claude (S2-89): giá gói tháng (USD) và giá trị quy theo API của mọi thứ AIPSO đã dùng trong tháng (lời gọi AI + phiên
+     * Build). Chi phí thật của một lần chạy = giá gói × phần giá trị của lần chạy trong tháng. null = dùng API key.
+     */
+    plan: z.object({ usdPerMonth: z.number().positive(), monthValueUsd: z.number().nonnegative() }).nullable().default(null),
     agents: z.record(z.string(), z.object({ model: z.string(), usdInPerM: z.number().nonnegative(), usdOutPerM: z.number().nonnegative() })),
   }).optional(),
   /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
