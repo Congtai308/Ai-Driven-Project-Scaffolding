@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { monthBuildValueUsd, planUsdPerMonth, projectPricing } from './pricing.js';
+import { monthBuildTokens, planOf, projectPricing } from './pricing.js';
 
 const reader = (values: Record<string, unknown>) => ({ get: <T>(k: string) => values[k] as T | undefined, isSet: (k: string) => k in values });
 let dir = '';
@@ -23,16 +23,16 @@ describe('projectPricing (S2-88, S2-89)', () => {
     expect(projectPricing(reader({ 'cost.vndPerUsd': 0 })).vndPerUsd).toBe(26_000);
   });
 
-  it('gói Claude: giá gói theo Settings (mặc định 20 USD), kèm giá trị tháng; API key hoặc đặt 0 thì không có gói', () => {
-    expect(planUsdPerMonth(reader({}))).toBe(20);
-    expect(planUsdPerMonth(reader({ 'ai.mode': 'subscription', 'cost.planUsdPerMonth': 22 }))).toBe(22);
-    expect(planUsdPerMonth(reader({ 'ai.mode': 'apiKey', 'cost.planUsdPerMonth': 22 }))).toBeNull();
-    expect(planUsdPerMonth(reader({ 'cost.planUsdPerMonth': 0 }))).toBeNull();
-    expect(projectPricing(reader({ 'cost.planUsdPerMonth': 22 }), 3.5).plan).toEqual({ usdPerMonth: 22, monthValueUsd: 3.5 });
-    expect(projectPricing(reader({ 'ai.mode': 'apiKey' }), 3.5).plan).toBeNull();
+  it('gói Claude: giá gói (mặc định 20 USD) và sức chứa ước tính (mặc định 105 triệu token/tháng) theo Settings; API key hoặc giá 0 thì không có', () => {
+    expect(planOf(reader({}))).toEqual({ usdPerMonth: 20, tokensPerMonth: 105_000_000 });
+    expect(planOf(reader({ 'ai.mode': 'subscription', 'cost.planUsdPerMonth': 22, 'cost.planTokensPerMonth': 100_000_000 }))).toEqual({ usdPerMonth: 22, tokensPerMonth: 100_000_000 });
+    expect(planOf(reader({ 'ai.mode': 'apiKey', 'cost.planUsdPerMonth': 22 }))).toBeNull();
+    expect(planOf(reader({ 'cost.planUsdPerMonth': 0 }))).toBeNull();
+    expect(projectPricing(reader({ 'cost.planUsdPerMonth': 22 })).plan).toEqual({ usdPerMonth: 22, tokensPerMonth: 105_000_000 });
+    expect(projectPricing(reader({ 'ai.mode': 'apiKey' })).plan).toBeNull();
   });
 
-  it('giá trị Build trong tháng: chỉ module.json sửa trong tháng hiện tại, cache đọc 1/10 giá', async () => {
+  it('token chưa cache của Build trong tháng: chỉ module.json sửa trong tháng hiện tại, bỏ token đọc lại cache', async () => {
     dir = await mkdtemp(join(tmpdir(), 'NGUYỄN CÔNG TÀI pricing '));
     const put = async (part: string, when: Date) => {
       const f = join(dir, '.aipso', 'modules', part, 'module.json');
@@ -42,7 +42,6 @@ describe('projectPricing (S2-88, S2-89)', () => {
     };
     await put('order', new Date(2026, 11, 10));
     await put('menu', new Date(2026, 10, 20));
-    // Sonnet: 1.000×2 + 4.000×0,2 + 1.000×10 = 12.800 / 1e6 USD; module của tháng trước không tính.
-    expect(await monthBuildValueUsd([dir, join(dir, 'khong-co')], 'claude-sonnet-5-5', new Date(2026, 11, 18))).toBeCloseTo(0.0128, 8);
+    expect(await monthBuildTokens([dir, join(dir, 'khong-co')], new Date(2026, 11, 18))).toBe(2000);
   });
 });

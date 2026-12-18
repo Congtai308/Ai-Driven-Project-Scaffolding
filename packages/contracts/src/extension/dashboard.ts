@@ -107,7 +107,13 @@ export const DashboardView = z.object({
    * Gói Claude (chế độ subscription, S2-89): giá gói mỗi tháng (USD). Có thì chi phí thật của tháng là giá gói, số quy theo
    * giá API chỉ để tham khảo; null = dùng API key (chi phí thật là giá API).
    */
-  plan: z.object({ usdPerMonth: z.number().positive() }).nullable().default(null),
+  plan: z.object({
+    usdPerMonth: z.number().positive(),
+    /** Sức chứa ước tính của gói: token chưa cache mỗi tháng (Settings aipso.cost.planTokensPerMonth). */
+    tokensPerMonth: z.number().positive(),
+    /** Token chưa cache AIPSO đã dùng trong tháng: lời gọi AI + phiên Build (bỏ phần đọc lại cache). */
+    monthTokens: z.number().nonnegative(),
+  }).nullable().default(null),
   health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;

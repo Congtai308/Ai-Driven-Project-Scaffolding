@@ -141,9 +141,21 @@ export function runCostUsd(s: TeamSnapshot, view: ProjectView | null): number | 
   return usd;
 }
 
+/** Token chưa cache của lần chạy: phần build xong dùng kết quả phần build (bỏ token đọc lại cache), việc khác theo token hiện có. */
+export function runFreshTokens(s: TeamSnapshot, view: ProjectView | null): number {
+  const results = view?.build?.parts ?? [];
+  let n = 0;
+  for (const [id, t] of Object.entries(s.tasks)) {
+    if (!t.tokensIn && !t.tokensOut) continue;
+    const res = t.agent === 'build' && t.state === 'done' ? results.find((r) => partOfResult(r) === id) : undefined;
+    n += res ? Math.max(0, res.tokensIn - (res.cacheReadTokens ?? 0)) + res.tokensOut : t.tokensIn + t.tokensOut;
+  }
+  return n;
+}
+
 /**
- * Câu tiền của lần chạy: luôn có số quy theo giá API (đúng với API key); dùng gói Claude thì thêm chi phí thật = giá gói × phần
- * giá trị lần chạy trong tháng (S2-89). Chưa có token hoặc không có bảng giá thì rỗng.
+ * Câu tiền của lần chạy: luôn có số quy theo giá API (đúng với API key); dùng gói Claude thì thêm tiền gói = token chưa cache
+ * × giá gói ÷ sức chứa ước tính của gói (S2-89). Chưa có token hoặc không có bảng giá thì rỗng.
  */
 export function runCostText(s: TeamSnapshot, view: ProjectView | null): string {
   const pr = view?.pricing;
@@ -151,10 +163,15 @@ export function runCostText(s: TeamSnapshot, view: ProjectView | null): string {
   if (!pr || usd === null || !(s.tokensIn + s.tokensOut) || usd <= 0) return '';
   const api = `≈ ${vnd(usd, pr.vndPerUsd)} quy đổi`;
   if (!pr.plan) return api;
-  // Gói Claude: thêm phần giá gói của lần chạy; số quy theo giá API giữ nguyên.
-  const share = usd / Math.max(pr.plan.monthValueUsd, usd);
-  const pct = share * 100;
-  return `${api} · ≈ ${vnd(pr.plan.usdPerMonth * share, pr.vndPerUsd)} gói (${pct < 1 ? '<1' : Math.round(pct)}% gói tháng)`;
+  // Gói Claude: thêm tiền gói theo token chưa cache; số quy theo giá API giữ nguyên.
+  const share = runFreshTokens(s, view) / pr.plan.tokensPerMonth;
+  return `${api} · ≈ ${vnd(pr.plan.usdPerMonth * share, pr.vndPerUsd)} gói (${pctTxt(share)} gói tháng)`;
+}
+
+/** Phần trăm gói: 5,8% · 0,4% · <0,1%. */
+export function pctTxt(share: number): string {
+  const p = share * 100;
+  return p < 0.1 ? '<0,1%' : `${(p < 10 ? Math.round(p * 10) / 10 : Math.round(p)).toString().replace('.', ',')}%`;
 }
 
 /** Tiền VNĐ làm tròn tới 500 đ: 412.000 đ. */

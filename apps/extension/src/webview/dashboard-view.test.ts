@@ -122,15 +122,15 @@ describe('renderDashboard (M8 Bento 2.0)', () => {
     expect(idle).toMatch(/class="cta" data-project="a" data-act="build">Mở dự án/);
   });
 
-  it('gói Claude (S2-89): thêm ô "Gói Claude" và chip giá gói; ô Quy đổi tiền giữ nguyên; dùng API key thì không có', () => {
-    // Chỉ dùng gói (không có lời gọi qua API key).
-    const plan = renderDashboard({ ...full, plan: { usdPerMonth: 22 }, money: { ...full.money!, usd: null } });
+  it('gói Claude (S2-89): thêm ô "Gói Claude" (phần gói đã dùng trong tháng) và chip; ô Quy đổi tiền giữ nguyên; dùng API key thì không có', () => {
+    // Chỉ dùng gói (không có lời gọi qua API key): 21 triệu token chưa cache / 105 triệu = 20% gói 22 USD = 4,4 USD.
+    const plan = renderDashboard({ ...full, plan: { usdPerMonth: 22, tokensPerMonth: 105_000_000, monthTokens: 21_000_000 }, money: { ...full.money!, usd: null } });
     expect(plan).toContain('Quy đổi tiền');
-    expect(plan).toContain('Gói Claude');
-    expect(plan).toContain('572.000 đ');
-    expect(plan).toContain('Gói $22,00/tháng ≈ 572.000 đ');
+    expect(plan).toContain('<dt>Gói Claude</dt><dd class="v num">114.500 đ</dd>');
+    expect(plan).toContain('đã dùng 20% gói $22,00/tháng');
+    expect(plan).toContain('Gói đã dùng 20% ≈ 114.500 đ');
     const none = renderDashboard(full);
-    expect(none).not.toContain('/tháng ≈');
+    expect(none).not.toContain('Gói đã dùng');
     expect(none).toContain('Quy đổi tiền');
   });
 });

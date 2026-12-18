@@ -32,7 +32,7 @@ import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
 import { choiceAction, RunnerHost } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
-import { monthBuildValueUsd, planUsdPerMonth, projectPricing } from './projects/pricing.js';
+import { monthBuildTokens, planOf, projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
@@ -488,20 +488,6 @@ export function activate(context: vscode.ExtensionContext): void {
     const snap = await replaySnapshot(dir).catch(() => null);
     runner.show(snap ?? emptySnapshot(), dir);
   };
-  /** Giá trị theo API (USD) AIPSO đã dùng trong tháng, giữ 60 giây (postView gọi thường xuyên khi đang chạy). */
-  let monthMemo: { at: number; usd: number } | null = null;
-  const monthValue = async (buildModel: string): Promise<number> => {
-    if (monthMemo && Date.now() - monthMemo.at < 60_000) return monthMemo.usd;
-    try {
-      const now = new Date();
-      const calls = (await usage()).month.valueUsd ?? 0;
-      const builds = await monthBuildValueUsd((await registry.list()).map((p) => p.dir), buildModel, now);
-      monthMemo = { at: Date.now(), usd: calls + builds };
-      return monthMemo.usd;
-    } catch {
-      return 0;
-    }
-  };
   const postView = async (send: (m: ToWebview) => void = (m) => panels.post(m)) => {
     if (activeDir) await syncTeam(activeDir);
     const read = activeDir ? await readProjectView(activeDir) : null;
@@ -511,8 +497,8 @@ export function activate(context: vscode.ExtensionContext): void {
     // Quy đổi tiền ở M3 (S2-88): model từng Agent theo Settings hiện tại và tỉ giá VNĐ.
     const cfg = vscode.workspace.getConfiguration('aipso');
     const reader = { get: <T>(k: string) => cfg.get<T>(k), isSet: (k: string) => { const i = cfg.inspect(k); return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined; } };
-    // Gói Claude (S2-89): chia giá gói theo giá trị đã dùng trong tháng (lời gọi AI + phiên Build của mọi dự án).
-    const pricing = projectPricing(reader, planUsdPerMonth(reader) ? await monthValue(cfg.get<string>('models.build') ?? 'claude-sonnet-5-5') : 0);
+    // Quy đổi tiền ở M3 (S2-88, S2-89): giá API theo model từng Agent; dùng gói Claude thì thêm giá gói và sức chứa ước tính.
+    const pricing = projectPricing(reader);
     const view = read ? { ...read, busy, pricing } : null;
     const hen = autoResume.pending;
     send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
@@ -813,8 +799,9 @@ export function activate(context: vscode.ExtensionContext): void {
     else if (screen === 'M8') {
       const cfg = vscode.workspace.getConfiguration('aipso');
       const view = await readDashboard(await registry.list(), dashSelected, new Date(), { buildModel: cfg.get<string>('models.build'), vndPerUsd: cfg.get<number>('cost.vndPerUsd') || undefined });
-      const planUsd = planUsdPerMonth({ get: <T>(k: string) => cfg.get<T>(k), isSet: () => true });
-      view.plan = planUsd ? { usdPerMonth: planUsd } : null;
+      // Gói Claude (S2-89): token chưa cache đã dùng trong tháng (lời gọi AI + phiên Build mọi dự án) so với sức chứa gói.
+      const plan = planOf({ get: <T>(k: string) => cfg.get<T>(k), isSet: () => true });
+      view.plan = plan ? { ...plan, monthTokens: (await usage()).month.tokens + (await monthBuildTokens((await registry.list()).map((p) => p.dir), new Date())) } : null;
       // Môi trường và hạn mức tháng: thêm vào việc cần xử lý (nặng trước) để Dashboard bao quát mọi vấn đề.
       const rep = await usage();
       const lim = rep.limit;

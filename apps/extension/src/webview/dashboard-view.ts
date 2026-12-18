@@ -35,7 +35,9 @@ const usdTxt = (n: number) => `$${n.toLocaleString('vi-VN', { minimumFractionDig
 const vnd = (usd: number, rate: number) => `${num(Math.round((usd * rate) / 500) * 500)} đ`;
 const rateOf = (v: DashboardView) => v.vndPerUsd ?? 26_000;
 /** Gói Claude (S2-89): thêm chip giá gói tháng; dùng API key thì không có (giá API là chi phí thật). */
-const planChip = (v: DashboardView) => (v.plan ? `<span class="chip val8" title="Chi phí thật khi dùng gói Claude: giá gói mỗi tháng (Settings aipso.cost.planUsdPerMonth)">Gói ${usdTxt(v.plan.usdPerMonth)}/tháng ≈ ${vnd(v.plan.usdPerMonth, rateOf(v))}</span>` : '');
+const planShare = (p: NonNullable<DashboardView['plan']>) => p.monthTokens / p.tokensPerMonth;
+const planPct = (p: NonNullable<DashboardView['plan']>) => `${Math.round(planShare(p) * 1000) / 10}%`.replace('.', ',');
+const planChip = (v: DashboardView) => (v.plan ? `<span class="chip val8" title="Gói Claude ${usdTxt(v.plan.usdPerMonth)}/tháng, sức chứa ước tính ${tokensShort(v.plan.tokensPerMonth)} token chưa cache/tháng (Settings aipso.cost.planUsdPerMonth, aipso.cost.planTokensPerMonth)">Gói đã dùng ${planPct(v.plan)} ≈ ${vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v))}</span>` : '');
 const VALUE_TIP = 'Quy đổi token theo giá API của model (cả khi dùng gói Claude), cache đọc tính 1/10 giá; tỉ giá ở Settings aipso.cost.vndPerUsd';
 
 /** Dự báo tháng theo nhịp trung bình từ đầu tháng tới hôm nay (ngày cuối của money.days là hôm nay). */
@@ -168,7 +170,7 @@ function kpis(v: DashboardView): string {
     ['Token', tokensShort(k.tokens), 'mọi lần chạy'],
     ['Quy đổi tiền', vnd(k.valueUsd ?? 0, rateOf(v)), `${usdTxt(k.valueUsd ?? 0)} theo giá API · thực trả ${usd === null ? 'gói Claude' : usdTxt(usd)}`],
     // Gói Claude (S2-89): thêm ô chi phí thật theo giá gói; dùng API key thì không có ô này.
-    ...(v.plan && usd === null ? [['Gói Claude', vnd(v.plan.usdPerMonth, rateOf(v)), `${usdTxt(v.plan.usdPerMonth)}/tháng · chi phí thật`] as [string, string, string]] : []),
+    ...(v.plan && usd === null ? [['Gói Claude', vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v)), `đã dùng ${planPct(v.plan)} gói ${usdTxt(v.plan.usdPerMonth)}/tháng · ${tokensShort(v.plan.monthTokens)} token chưa cache`] as [string, string, string]] : []),
     ['Cần bạn', String(v.issues.length), `${k.interventions} lần đã dừng chờ bạn`],
   ])}</section>`;
 }

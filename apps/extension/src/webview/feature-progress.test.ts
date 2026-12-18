@@ -1,6 +1,6 @@
 import { emptySnapshot, type BuildPartResult, type ProjectView, type TaskView, type TeamSnapshot } from '@aipco/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { featureRows, fpUi, renderFpBody, renderProgress, runCostText, runCostUsd, vnd } from './feature-progress.js';
+import { featureRows, fpUi, renderFpBody, renderProgress, pctTxt, runCostText, runCostUsd, runFreshTokens, vnd } from './feature-progress.js';
 
 const t = (agent: string, step: string, state: TaskView['state'], extra: Partial<TaskView> = {}): TaskView =>
   ({ agent, step, state, attempt: 1, level: 'L0', durationMs: 60_000, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, ...extra }) as TaskView;
@@ -142,17 +142,23 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(renderProgress(s, null, '')).not.toContain('quy đổi');
   });
 
-  it('hai chế độ (S2-89): API key chỉ quy theo giá API; gói Claude giữ số đó và thêm phần giá gói theo giá trị lần chạy trong tháng', () => {
+  it('hai chế độ (S2-89): API key chỉ quy theo giá API; gói Claude giữ số đó và thêm tiền gói = token chưa cache × giá gói ÷ sức chứa', () => {
     const agents = { spec: { model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 } };
-    const s = snap({ spec: t('spec', 'analyze', 'done', { tokensIn: 100_000, tokensOut: 10_000 }) }, { tokensIn: 100_000, tokensOut: 10_000, calls: 1 });
-    // 0,3 USD theo giá API.
+    // 6,1 triệu token chưa cache (5,5 tr vào + 0,6 tr ra).
+    const s = snap({ spec: t('spec', 'analyze', 'done', { tokensIn: 5_500_000, tokensOut: 600_000 }) }, { tokensIn: 5_500_000, tokensOut: 600_000, calls: 1 });
+    // Giá API: 5,5×2 + 0,6×10 = 17 USD.
     const apiKey = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: null } } as unknown as ProjectView;
-    expect(runCostText(s, apiKey)).toBe('≈ 8.000 đ quy đổi');
-    // Gói 22 USD/tháng, tháng này AIPSO đã dùng 3 USD theo giá API → lần chạy chiếm 10% → 2,2 USD.
-    const plan = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, monthValueUsd: 3 } } } as unknown as ProjectView;
-    expect(runCostText(s, plan)).toBe('≈ 8.000 đ quy đổi · ≈ 57.000 đ gói (10% gói tháng)');
-    // Đầu tháng (giá trị tháng chưa tính lần chạy này): lần chạy chiếm cả gói, không vượt 100%.
-    const first = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, monthValueUsd: 0 } } } as unknown as ProjectView;
-    expect(runCostText(s, first)).toBe('≈ 8.000 đ quy đổi · ≈ 572.000 đ gói (100% gói tháng)');
+    expect(runCostText(s, apiKey)).toBe('≈ 442.000 đ quy đổi');
+    // Gói Pro 22 USD, sức chứa 105 triệu: 6,1/105 × 22 = 1,278 USD ≈ 33.000 đ, 5,8% gói tháng.
+    const plan = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, tokensPerMonth: 105_000_000 } } } as unknown as ProjectView;
+    expect(runCostText(s, plan)).toBe('≈ 442.000 đ quy đổi · ≈ 33.000 đ gói (5,8% gói tháng)');
+    expect(pctTxt(0.0004)).toBe('<0,1%');
+    expect(pctTxt(0.25)).toBe('25%');
+  });
+
+  it('token chưa cache: phần build xong bỏ phần đọc lại cache', () => {
+    const s = snap({ 'build-module:order': t('build', 'build', 'done', { tokensIn: 9_999, tokensOut: 9_999 }), spec: t('spec', 'analyze', 'done', { tokensIn: 100, tokensOut: 10 }) });
+    // Kết quả phần build: 5.000 vào (4.000 đọc cache) + 1.000 ra = 2.000; spec 110.
+    expect(runFreshTokens(s, view([result('order')]))).toBe(2110);
   });
 });
