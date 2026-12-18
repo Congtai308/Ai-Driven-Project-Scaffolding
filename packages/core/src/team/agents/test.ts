@@ -17,6 +17,8 @@ import { blueprintOf, designInputs, type DesignBundle, type ScaffoldWriter } fro
 export const TEST_PROMPTS = { plan: 'team-test.v1', review: 'team-test-review.v1' } as const;
 /** Số vòng làm lại lô test có lỗi (R-LLM-SCALE). */
 export const TEST_FIX_ROUNDS = 2;
+/** Số lượt tối đa Build sửa tiếp sau khi Agent Test xét lại test trượt (dừng sớm hơn nếu 2 lượt liền không giảm test trượt). */
+export const TEST_REVIEW_CYCLES = 5;
 /** Số lô gọi AI cùng lúc (đề lớn có hàng chục lô, tránh chạm giới hạn tần suất). */
 const BATCH_CONCURRENCY = 4;
 const PACK_ID = findCombo('react', 'nestjs').packId;

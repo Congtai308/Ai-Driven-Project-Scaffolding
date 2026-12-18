@@ -10,7 +10,7 @@ import { askStructured } from '../llm-task';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
 import { AcceptanceFailedError, fileProgress, runBuildSession } from '../runtime/build-session';
 import { grepFor, hasAcceptanceSpecs } from '../runtime/acceptance';
-import { applyFixed, readDisputes, reviewFailingTests, testFilesFor } from './test';
+import { applyFixed, readDisputes, reviewFailingTests, TEST_REVIEW_CYCLES, testFilesFor } from './test';
 import type { CodeAgent } from '../runtime/code-agent';
 import { runG4 } from '../runtime/g4';
 import { gitAt } from '../runtime/git';
@@ -208,7 +208,7 @@ export interface BuildKit {
   parts: Map<string, BuildPart>;
   /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
   /** as: mã dòng riêng trong TASKS.md (yêu cầu bổ sung): tick, tên commit theo mã đó thay cho Txx. */
-  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext, feedback?: string) => Promise<BuildPartResult>;
+  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>;
 }
 
 export function buildKit(o: BuildOptions): BuildKit {
@@ -294,7 +294,7 @@ export function buildKit(o: BuildOptions): BuildKit {
     },
   };
 
-  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext, feedback?: string): Promise<BuildPartResult> => {
+  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext, feedback?: string, stronger?: boolean): Promise<BuildPartResult> => {
       const p = as ? { ...owner, taskIds: [as] } : owner;
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
@@ -306,7 +306,7 @@ export function buildKit(o: BuildOptions): BuildKit {
         shell: rt.shell,
         permissions: buildPermissions(khung, request.mode, p),
         progress: fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))),
-        model: rt.model,
+        model: stronger ? (rt.strongerModel ?? rt.model) : rt.model,
         strongerModel: rt.strongerModel,
         runMode: o.runMode,
         logDir: logDir(ctx, p),
@@ -359,62 +359,74 @@ export function buildKit(o: BuildOptions): BuildKit {
   };
 
   /**
-   * Hết vòng sửa mà còn test trượt (S2-83): Agent Test xét lại từng test với đặc tả. Test sai thì sửa test, ghi lại vào khung
-   * (commit riêng, khóa lại .lock), Build chạy tiếp đúng phiên với số vòng mới. Test đúng thì dừng (cả hai cách chạy): không
-   * cho phần build xong khi test còn trượt. Mỗi phần xét lại tối đa một lần mỗi lần chạy.
+   * Hết vòng sửa mà còn test trượt (S2-83): Agent Test xét lại test trượt mới với đặc tả. Test sai thì sửa test, ghi lại vào
+   * khung (commit riêng, khóa lại .lock). Test đúng thì Build nhận id + lý do + lỗi và sửa code tiếp, từ lượt thứ 3 dùng model
+   * mạnh hơn; lặp tới khi đạt. Chỉ dừng (cả hai cách chạy) khi số test trượt không giảm sau 2 lượt liền hoặc hết
+   * TEST_REVIEW_CYCLES lượt: phần build không bao giờ xong khi test còn trượt.
    */
-  const reviewed = new Set<string>();
-  const withTestReview = (p: BuildPart, run: (ctx: AgentContext, feedback?: string) => Promise<BuildPartResult>) => async (ctx: AgentContext): Promise<BuildPartResult> => {
-    try {
-      return await run(ctx, resumeNote(p));
-    } catch (e) {
-      if (!(e instanceof AcceptanceFailedError) || reviewed.has(p.key)) throw e;
-      reviewed.add(p.key);
-      const bp = blueprintAt(khung);
-      const doc = readTests(rt.aipsoDir);
-      if (!bp || !doc) throw e;
-      const disputes = readDisputes(rt.aipsoDir);
-      const tests = applyFixed(doc.tests, disputes.fixed);
-      ctx.progress(`Agent Test xét lại ${e.failed.length} test trượt`);
-      const r = await reviewFailingTests(ctx, { bp, tests, failures: e.failed });
-      const at = new Date().toISOString();
-      const fixed = applyFixed(disputes.fixed.filter((t) => !r.wrong.some((w) => w.id === t.id)), []).concat(r.wrong);
-      writeDisputes(rt.aipsoDir, { disputes: [...disputes.disputes, ...r.verdicts.map((v) => ({ ...v, part: partDir(p), at }))], fixed });
-      const code = r.verdicts.filter((v) => v.verdict === 'code-wrong');
-      if (r.wrong.length) {
-        const files = testFilesFor(bp, applyFixed(doc.tests, fixed), o.packsDir);
-        const paths: string[] = [];
-        for (const [rel, content] of files) {
-          const abs = join(khung, rel);
-          if (existsSync(abs) && readFileSync(abs, 'utf8') === content) continue;
-          mkdirSync(dirname(abs), { recursive: true });
-          writeFileSync(abs, content, 'utf8');
-          paths.push(rel);
-        }
-        if (paths.length) {
-          await git.raw(['add', '--', ...paths]);
-          await git.raw(['commit', '-q', '-m', `test(acceptance): sửa test sai đặc tả ${r.wrong.map((t) => t.id).join(', ')}`, '--', ...paths]);
-          // Mốc kiểm vùng của phiên dời lên sau commit sửa test: file acceptance/ đổi không bị coi là Build sửa (bị hoàn tác).
-          await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))).update({ base: await git.head() });
-        }
-      }
-      // Cả hai trường hợp đều cho Build thêm một lượt sửa: test sai thì đã sửa test; test đúng thì Build nhận id, lỗi và
-      // lý do Agent Test chỉ ra để sửa code đúng chỗ. Vẫn trượt mới dừng (báo id + lý do), Chạy tiếp thì nhận lại các lý do này.
-      ctx.progress(r.wrong.length ? `Agent Test sửa ${r.wrong.length} test sai đặc tả; Build chạy tiếp` : `Agent Test xác nhận ${code.length} test đúng đặc tả; Build sửa code theo lý do`);
-      const note = [
-        'Agent Test đã xét lại test trượt.',
-        ...(r.wrong.length ? [`Đã sửa test sai đặc tả: ${r.wrong.map((t) => t.id).join(', ')} (acceptance/ đã cập nhật, không sửa).`] : []),
-        ...codeWrongLines(code, e.failed),
-        'Chạy lại G4 và làm cho mọi test nghiệm thu đạt.',
-      ].join('\n');
+  const withTestReview = (p: BuildPart, run: (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>) => async (ctx: AgentContext): Promise<BuildPartResult> => {
+    let feedback = resumeNote(p);
+    const codeWrong = new Map<string, { id: string; reason: string }>();
+    let cycle = 0;
+    let best = Infinity;
+    let stale = 0;
+    for (;;) {
       try {
-        return await run(ctx, note);
-      } catch (e2) {
-        if (!(e2 instanceof AcceptanceFailedError)) throw e2;
-        const left = code.filter((v) => e2.failed.some((f) => f.id === v.id));
-        throw new NeedsFixError(`${e2.message} Agent Test đã xét lại: test đúng đặc tả, code chưa đúng (${(left.length ? left : code).map((v) => `${v.id}: ${v.reason}`).join('; ').slice(0, 600)}). Bấm Chạy tiếp để Build Agent sửa tiếp theo các lý do này.`);
+        return await run(ctx, feedback, cycle >= 2);
+      } catch (e) {
+        if (!(e instanceof AcceptanceFailedError)) throw e;
+        const bp = blueprintAt(khung);
+        const doc = readTests(rt.aipsoDir);
+        if (!bp || !doc) throw e;
+        cycle++;
+        if (e.failed.length < best) {
+          best = e.failed.length;
+          stale = 0;
+        } else stale++;
+        const left = e.failed.filter((f) => codeWrong.has(f.id)).map((f) => codeWrong.get(f.id)!);
+        if (stale >= 2 || cycle > TEST_REVIEW_CYCLES) {
+          throw new NeedsFixError(`${e.message} Agent Test đã xét lại: test đúng đặc tả, code chưa đúng (${(left.length ? left : [...codeWrong.values()]).map((v) => `${v.id}: ${v.reason}`).join('; ').slice(0, 600)}). Build đã sửa thêm ${cycle - 1} lượt mà test trượt không giảm. Bấm Sửa lỗi để Build sửa tiếp theo các lý do này.`);
+        }
+        // Chỉ xét lại test trượt chưa được xác nhận đúng đặc tả (test đã xác nhận thì dùng lại lý do cũ, đỡ gọi AI).
+        const fresh = e.failed.filter((f) => !codeWrong.has(f.id));
+        let wrongIds: string[] = [];
+        if (fresh.length) {
+          const disputes = readDisputes(rt.aipsoDir);
+          ctx.progress(`Agent Test xét lại ${fresh.length} test trượt`);
+          const r = await reviewFailingTests(ctx, { bp, tests: applyFixed(doc.tests, disputes.fixed), failures: fresh });
+          const at = new Date().toISOString();
+          const fixed = disputes.fixed.filter((t) => !r.wrong.some((w) => w.id === t.id)).concat(r.wrong);
+          writeDisputes(rt.aipsoDir, { disputes: [...disputes.disputes, ...r.verdicts.map((v) => ({ ...v, part: partDir(p), at }))], fixed });
+          for (const v of r.verdicts) if (v.verdict === 'code-wrong') codeWrong.set(v.id, v);
+          wrongIds = r.wrong.map((t) => t.id);
+          if (r.wrong.length) await rewriteTests(p, bp, applyFixed(doc.tests, fixed), wrongIds);
+        }
+        const code = e.failed.filter((f) => codeWrong.has(f.id)).map((f) => codeWrong.get(f.id)!);
+        ctx.progress(wrongIds.length ? `Agent Test sửa ${wrongIds.length} test sai đặc tả; Build chạy tiếp` : `Còn ${code.length} test đúng đặc tả trượt; Build sửa code theo lý do (lượt ${cycle})`);
+        feedback = [
+          'Agent Test đã xét lại test trượt.',
+          ...(wrongIds.length ? [`Đã sửa test sai đặc tả: ${wrongIds.join(', ')} (acceptance/ đã cập nhật, không sửa).`] : []),
+          ...codeWrongLines(code, e.failed),
+          'Chạy lại G4 và làm cho mọi test nghiệm thu đạt.',
+        ].join('\n');
       }
     }
+  };
+  /** Ghi lại spec test đã sửa vào khung, commit riêng, dời mốc kiểm vùng của phiên lên sau commit đó. */
+  const rewriteTests = async (p: BuildPart, bp: Blueprint, tests: AcceptanceTest[], ids: string[]) => {
+    const paths: string[] = [];
+    for (const [rel, content] of testFilesFor(bp, tests, o.packsDir)) {
+      const abs = join(khung, rel);
+      if (existsSync(abs) && readFileSync(abs, 'utf8') === content) continue;
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, content, 'utf8');
+      paths.push(rel);
+    }
+    if (!paths.length) return;
+    await git.raw(['add', '--', ...paths]);
+    await git.raw(['commit', '-q', '-m', `test(acceptance): sửa test sai đặc tả ${ids.join(', ')}`, '--', ...paths]);
+    // File acceptance/ đổi không bị coi là Build sửa (bị hoàn tác).
+    await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(p)))).update({ base: await git.head() });
   };
   /** Chạy tiếp sau khi dừng vì test đúng mà code sai: phiên nhận lại id + lý do của lần xét gần nhất của phần này. */
   const resumeNote = (p: BuildPart): string | undefined => {

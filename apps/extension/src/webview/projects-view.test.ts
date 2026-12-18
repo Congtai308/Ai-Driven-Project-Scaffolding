@@ -47,6 +47,11 @@ describe('renderProjects', () => {
     expect(html).toMatch(/data-action="open"[^>]*>Mở thư mục/);
   });
 
+  it('dừng vì còn lỗi Build chưa sửa được: nút việc tiếp là "Sửa lỗi"', () => {
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'fix' })], { filter: 'all', query: '', layout: 'table' }, now);
+    expect(html).toMatch(/data-action="resume"[^>]*>(<svg[\s\S]*?<\/svg>)?Sửa lỗi/);
+  });
+
   it('thư mục mất: có bản sao → Khôi phục; luôn có Tìm lại và Gỡ khỏi danh sách', () => {
     const html = renderProjects([p({ status: 'missing', steps: null, next: 'Khôi phục', hasBackup: true })], { filter: 'all', query: '' }, now);
     expect(html).toContain('data-action="restore"');

@@ -37,7 +37,8 @@ function testsOf(bp: Blueprint, scope: string): AcceptanceTest[] {
  * Khung ShopVN có test của một module: Playwright giả trượt AT-<R>-01 cho tới khi spec của test đó có tiêu đề đã sửa.
  * AI giả của Agent Test trả phán quyết verdict.
  */
-async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { codeFixable?: boolean } = {}) {
+async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?: number } = {}) {
+  let told = 0;
   const f = await crFixture();
   const bp = f.prevBp;
   const m = bp.modules.find((x) => x.requirements.length && x.id !== 'auth')!;
@@ -69,7 +70,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { codeFixable?: 
     mkdirSync(join(cwd, dir), { recursive: true });
     writeFileSync(join(cwd, dir, `${Date.now()}-${Math.random()}.ts`), 'x\n');
     // Build sửa được code khi nhận đúng lý do Agent Test chỉ ra.
-    if (opt.codeFixable && t === 'T02' && o.prompt.includes('API chưa trả đúng danh sách')) writeFileSync(join(cwd, dir, 'sua-theo-ly-do.ts'), 'x\n');
+    if (opt.fixAfterTold && t === 'T02' && o.prompt.includes('API chưa trả đúng danh sách') && ++told >= opt.fixAfterTold) writeFileSync(join(cwd, dir, 'sua-theo-ly-do.ts'), 'x\n');
   }]);
   const rt: BuildRuntime = { shell, codeAgent: agent, projectDir: join(khung, '..'), aipsoDir: aipso, khungDir: khung, sys: { freeDiskGb: async () => 50, freeRamGb: async () => 8 }, prepare: async () => undefined, pwChannel: 'msedge' };
   const plan = {
@@ -112,16 +113,18 @@ describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83
     expect(s.prompts.some((p) => p.includes(`${s.tests[0]!.id} `) && p.includes('Received: 404'))).toBe(true);
   });
 
-  it('test đúng đặc tả (code sai): Build nhận id + lý do + lỗi, sửa code thêm một lượt và đạt; không sửa test', async () => {
-    const s = await setup('code-wrong', { codeFixable: true });
+  it('test đúng đặc tả (code sai): Build nhận id + lý do + lỗi, sửa code tới khi đạt (không dừng sau một lượt); không sửa test, không xét lại test đã xác nhận', async () => {
+    const s = await setup('code-wrong', { fixAfterTold: 2 });
     const res = await s.run();
     expect(res.status).toBe('done');
     const told = s.prompts.find((p) => p.includes('Test đúng đặc tả, code cần sửa'))!;
     expect(told).toContain(`- ${s.tests[0]!.id}: API chưa trả đúng danh sách — lỗi: Expected: 200 | Received: 404`);
+    expect(s.events.some((e) => e.kind === 'pause')).toBe(false);
+    expect(s.reviewed).toHaveLength(1);
     expect(await gitAt(s.khung).raw(['log', '--format=%s'])).not.toContain('test(acceptance)');
   });
 
-  it('test đúng đặc tả (code sai) mà sửa thêm vẫn trượt: dừng ở cả cách chạy Có điểm duyệt, báo id và lý do; Chạy tiếp thì Build nhận lại lý do', async () => {
+  it('test đúng đặc tả (code sai) mà sửa nhiều lượt không giảm test trượt: dừng ở cả cách chạy Có điểm duyệt, báo id và lý do; bấm Sửa lỗi thì Build nhận lại lý do', async () => {
     const s = await setup('code-wrong');
     const res = await s.run();
     expect(res.status).toBe('paused');
@@ -131,6 +134,7 @@ describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83
     expect(pause.detail).toContain(`còn 1/2 test nghiệm thu trượt sau 2 vòng sửa (${s.tests[0]!.id})`);
     expect(pause.detail).toContain('test đúng đặc tả, code chưa đúng');
     expect(pause.detail).toContain('API chưa trả đúng danh sách');
+    expect(pause.detail).toContain('mà test trượt không giảm. Bấm Sửa lỗi');
     expect(s.events.some((e) => e.kind === 'task.done' && (e as { taskId: string }).taskId === 'build-integration')).toBe(false);
     expect(existsSync(join(s.khung, 'acceptance', 'api', `${s.scope.toLowerCase()}.api.spec.ts`))).toBe(true);
     expect(await gitAt(s.khung).raw(['log', '--format=%s'])).not.toContain('test(acceptance)');

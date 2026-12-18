@@ -135,6 +135,7 @@ function nextAction(p: ProjectSummary): string {
     return btn('review', p.id, REVIEW[p.pauseScreen!]![1], 'link', ` data-review="${esc(p.pauseScreen!)}"`);
   }
   if (p.status === 'paused' && p.pauseReason === 'tickets') return btn('review', p.id, 'Xem phiếu', 'link', ' data-review="M3"');
+  if (p.status === 'paused' && p.pauseReason === 'fix') return btn('resume', p.id, `${icon('play')}Sửa lỗi`, 'sm');
   if (p.status === 'paused' || p.status === 'failed') return btn('resume', p.id, `${icon('play')}Chạy tiếp`, 'sm');
   if (p.status === 'new') return btn('propose', p.id, `${icon('play')}${esc(p.next ?? 'Bắt đầu')}`, 'sm');
   if (p.status === 'done') return btn('build', p.id, esc(p.next ?? 'Build đủ chức năng'), 'link');

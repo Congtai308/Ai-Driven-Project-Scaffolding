@@ -319,6 +319,13 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         // Máy chưa sẵn sàng (cổng bận, Docker tắt, ổ đầy): báo ngay việc cần làm, không để người dùng bấm Chạy tiếp mãi (L-19).
         if (status === 'paused' && snap.pauseReason === 'env' && snap.pauseDetail) void vscode.window.showWarningMessage(`AIPSO: ${snap.pauseDetail}`);
+        // Build còn lỗi sau các lượt sửa (vd. test nghiệm thu đúng mà code sai): báo lỗi nào, hỏi có sửa tiếp không.
+        if (status === 'paused' && snap.pauseReason === 'fix') {
+          const dir = cmd.projectDir;
+          void vscode.window.showWarningMessage(`AIPSO: ${snap.pauseDetail ?? 'Còn lỗi chưa sửa được.'} Bạn có muốn Build sửa tiếp không?`, 'Sửa lỗi').then((a) => {
+            if (a === 'Sửa lỗi' && !runner.running) void runProject(dir);
+          });
+        }
         const wait = status === 'paused' && snap.pauseReason === 'review' ? snap.pauseScreen : null;
         if (wait === 'M2' || wait === 'M11' || wait === 'M3') open(wait);
         else if (status === 'done') open('M4');
