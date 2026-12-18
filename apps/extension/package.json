@@ -170,6 +170,12 @@
           "default": "claude-sonnet-5-5",
           "description": "Model của Build Agent."
         },
+        "aipso.cost.vndPerUsd": {
+          "type": "number",
+          "default": 26000,
+          "minimum": 1,
+          "description": "Tỉ giá quy đổi 1 USD ra VNĐ để Dashboard đổi token thành tiền (theo giá API của model, cả khi dùng gói Claude)."
+        },
         "aipso.workers": {
           "type": "number",
           "minimum": 1,

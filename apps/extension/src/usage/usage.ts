@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LlmCallRecord, modelInfo, STORE_PATHS, type LlmAgent, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { LlmCallRecord, modelInfo, STORE_PATHS, tokenUsd, type LlmAgent, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 
 export type { UsageLimits };
@@ -45,7 +45,7 @@ const desc = <T extends { tokens: number }>(xs: T[]) => xs.sort((a, b) => b.toke
 /** Số liệu M7 (UC-11): tháng này, 31 ngày gần nhất, theo model, Agent, dự án; mức dùng so với hạn mức. */
 export function aggregateUsage(rows: CallRow[], now: Date, limits: UsageLimits): UsageReport {
   const monthKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
-  const month = { label: `${pad(now.getMonth() + 1)}/${now.getFullYear()}`, tokensIn: 0, tokensOut: 0, tokens: 0, calls: 0, cacheHits: 0, usd: null as number | null };
+  const month = { label: `${pad(now.getMonth() + 1)}/${now.getFullYear()}`, tokensIn: 0, tokensOut: 0, tokens: 0, calls: 0, cacheHits: 0, usd: null as number | null, valueUsd: 0 };
   const days = new Map<string, number>();
   for (let i = 30; i >= 0; i--) days.set(dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)), 0);
   const byModel = new Map<string, { tokens: number; usd: number | null }>();
@@ -66,6 +66,7 @@ export function aggregateUsage(rows: CallRow[], now: Date, limits: UsageLimits):
     month.calls += 1;
     if (rec.cacheHit) month.cacheHits += 1;
     month.usd = addUsd(month.usd, usd);
+    month.valueUsd += tokenUsd(rec.model, rec.tokensIn, rec.tokensOut) ?? 0;
     const m = byModel.get(rec.model) ?? { tokens: 0, usd: null };
     byModel.set(rec.model, { tokens: m.tokens + tokens, usd: addUsd(m.usd, usd) });
     byAgent.set(rec.agent, (byAgent.get(rec.agent) ?? 0) + tokens);

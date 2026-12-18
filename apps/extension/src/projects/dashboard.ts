@@ -1,10 +1,13 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
+import { ARTIFACT_PATHS, DEFAULT_VND_PER_USD, tokenUsd, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { healStaleRun } from '../store/stale.js';
 import { costOf, readCalls } from '../usage/usage.js';
 import { repairFinishedRuns } from './repair.js';
+
+/** Model mặc định của Build Agent (Settings aipso.models.build). */
+const DEFAULT_BUILD_MODEL = 'claude-sonnet-5-5';
 
 export type DashboardProject = { id: string; name: string; dir: string };
 
@@ -48,9 +51,9 @@ const subdirs = (dir: string) => readdir(dir, { withFileTypes: true }).then((es)
  * Dashboard (M8): đọc .aipso/ của các dự án (run.json, calls.jsonl, kết quả build từng phần) và docs/TASKS.md của khung.
  * Chỉ số thật, không có số minh họa; chưa đo được thì để null.
  */
-export async function readDashboard(projects: DashboardProject[], selected: string | null, now = new Date()): Promise<DashboardView> {
+export async function readDashboard(projects: DashboardProject[], selected: string | null, now = new Date(), o: { buildModel?: string; vndPerUsd?: number } = {}): Promise<DashboardView> {
   const pick = selected ? projects.filter((p) => p.id === selected) : projects;
-  const kpi = { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null as number | null, tokens: 0, usd: null as number | null, retries: 0, interventions: 0 };
+  const kpi = { tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, minutes: null as number | null, tokens: 0, usd: null as number | null, valueUsd: 0, retries: 0, interventions: 0 };
   const byAgent = new Map<string, number>();
   const add = (agent: string, n: number) => byAgent.set(agent, (byAgent.get(agent) ?? 0) + n);
   const runs: DashboardRun[] = [];
@@ -68,7 +71,7 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     // Dữ liệu ghi sai trước L-13 (build xong mà ghi tạm dừng): sửa trước khi đọc.
     await repairFinishedRuns(store).catch(() => undefined);
     const pf = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
-    const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null, spark: Array<number>(SPAN).fill(0) };
+    const row: DashboardProjectRow = { id: p.id, name: p.name, steps: pf?.steps ?? { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 0, tokens: 0, valueUsd: 0, minutes: null, tasksDone: 0, tasksTotal: 0, g4Passed: 0, g4Total: 0, lastRunAt: null, lastStatus: null, spark: Array<number>(SPAN).fill(0) };
     let last: RunFile | null = null;
     for (const id of await subdirs(join(store.root, 'runs'))) {
       const r = await store.readJson(STORE_PATHS.run(id), RunFile).catch(() => null);
@@ -102,6 +105,10 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
       kpi.retries += a.data.rounds;
       // Token mới (không tính phần đọc lại từ cache, giá khoảng 1/10), cùng cách đếm với các Agent khác (ngân sách).
       add('build', a.data.tokensIn - (a.data.cacheReadTokens ?? 0) + a.data.tokensOut);
+      // Phiên Claude Code không ghi model: tính theo model Build đang đặt (cache đọc 1/10 giá).
+      const bv = tokenUsd(o.buildModel ?? DEFAULT_BUILD_MODEL, a.data.tokensIn, a.data.tokensOut, a.data.cacheReadTokens ?? 0) ?? 0;
+      kpi.valueUsd += bv;
+      row.valueUsd += bv;
     }
     const rv = await store.readJson(ARTIFACT_PATHS.review, artifactOf(QualityReview)).catch(() => null);
     if (rv) g1.push(rv.data.score);
@@ -127,8 +134,13 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     if (row.minutes !== null) row.minutes = Math.round(row.minutes * 10) / 10;
     perProject.push(row);
   }
-  for (const { rec } of await readCalls(pick.map((p) => ({ name: p.name, dir: p.dir })))) {
+  const rowOf = new Map(perProject.map((r) => [r.name, r]));
+  for (const { project, rec } of await readCalls(pick.map((p) => ({ name: p.name, dir: p.dir })))) {
     add(rec.agent, rec.tokensIn + rec.tokensOut);
+    const v = tokenUsd(rec.model, rec.tokensIn, rec.tokensOut) ?? 0;
+    kpi.valueUsd += v;
+    const r = rowOf.get(project);
+    if (r) r.valueUsd += v;
     const usd = costOf(rec);
     if (usd !== null) kpi.usd = (kpi.usd ?? 0) + usd;
   }
@@ -146,6 +158,7 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
     runStats,
     health: null,
     money: null,
+    vndPerUsd: o.vndPerUsd ?? DEFAULT_VND_PER_USD,
     quality,
     rhythm,
   };

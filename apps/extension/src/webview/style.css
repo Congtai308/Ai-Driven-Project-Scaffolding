@@ -2456,6 +2456,7 @@ ul.orb-legend li > span b { color: var(--vscode-foreground); }
 @media (max-width: 620px) { .dash.r3 .bento8 { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'money' 'live' 'asks' 'r1' 'r2' 'r3' 'projs' 'agents' 'runs'; } }
 
 .bento8 .plan8 { font-size: 13px; padding: 4px 12px; }
+.bento8 .val8 { font-size: 13px; padding: 4px 12px; color: var(--amber, var(--accent)); border-color: color-mix(in srgb, var(--amber, var(--accent)) 45%, transparent); font-variant-numeric: tabular-nums; }
 /* Dashboard: thư mục dự án thay hành tinh; hàng dự án đủ số liệu; dải chỉ số tổng */
 .fmark { flex: none; display: block; overflow: visible; }
 .fmark .pl-ini { fill: #fff; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .3); stroke-width: 2px; }

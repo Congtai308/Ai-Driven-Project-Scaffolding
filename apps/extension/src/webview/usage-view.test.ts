@@ -4,7 +4,7 @@ import { renderUsage } from './usage-view.js';
 
 const days = Array.from({ length: 31 }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, 4 + i)).toISOString().slice(0, 10), tokens: i === 30 ? 5000 : i === 29 ? 0 : 1000 }));
 const report = (over: Partial<UsageReport> = {}): UsageReport => ({
-  month: { label: '12/2026', tokensIn: 21_300, tokensOut: 5_500, tokens: 26_800, calls: 4, cacheHits: 1, usd: null },
+  month: { label: '12/2026', tokensIn: 21_300, tokensOut: 5_500, tokens: 26_800, calls: 4, cacheHits: 1, usd: null, valueUsd: 0 },
   days,
   byModel: [{ model: 'claude-sonnet-5-5', tokens: 20_000, usd: null }, { model: 'claude-haiku-5-5', tokens: 6_800, usd: null }],
   byAgent: [{ agent: 'spec', tokens: 20_000 }, { agent: 'critic', tokens: 6_800 }],
