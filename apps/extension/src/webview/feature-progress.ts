@@ -1,0 +1,210 @@
+// M3 "Tiến độ chức năng" (S2-86): mỗi requirement đang chờ, đang làm hay đã xong, ở bước nào. Chỉ import kiểu để webview không gộp zod.
+import type { BuildPartResult, ProjectView, TaskView, TeamSnapshot } from '@aipco/contracts';
+
+export type FpState = 'wait' | 'live' | 'fix' | 'done';
+type Stage = 'd' | 'l' | 'f' | 'w';
+export const FP_STAGES = ['Spec', 'Nghiệp vụ', 'GWT', 'Thiết kế', 'Test', 'Build', 'G4'] as const;
+/** Agent của 5 bước đầu (cùng cho mọi requirement); Build và G4 theo phần build của requirement. */
+const STAGE_AGENTS: string[][] = [['spec'], ['domain'], ['accept'], ['arch', 'design', 'ux'], ['test']];
+const STEP_OF = ['analyze', 'analyze', 'analyze', 'design', 'design'] as const;
+const AGENT_LABEL: Record<string, string> = { spec: 'Spec Agent', domain: 'Mô hình nghiệp vụ', accept: 'Tiêu chí chấp nhận', arch: 'Kiến trúc', design: 'Thiết kế', ux: 'UX/UI', test: 'Agent Test', build: 'Build Agent', validator: 'Validator' };
+
+export interface FpRow {
+  id: string;
+  title: string;
+  desc: string;
+  module: string | null;
+  part: string | null;
+  order: number;
+  state: FpState;
+  stages: Stage[];
+  /** Agent đang làm (live/fix) hoặc sắp nhận (wait). */
+  agent: string;
+  /** Câu ngắn: đang làm gì / chờ gì / kết quả. */
+  sub: string;
+  /** Giờ bắt đầu việc đang chạy (đếm trực tiếp). */
+  startedAt?: string;
+  durationMs: number;
+  tests: { passed: number; total: number } | null;
+  failedTests: string[];
+  commit: string | null;
+  tokens: number;
+  /** Ghi chú mới nhất của việc liên quan (dòng log). */
+  note: string | null;
+}
+
+const done = (x?: TaskView) => !!x && (x.state === 'done' || x.state === 'skipped');
+const live = (x?: TaskView) => !!x && (x.state === 'running' || x.state === 'retrying');
+const partOfResult = (p: BuildPartResult) => (p.part === '_foundation' ? 'build-foundation' : p.part === '_integration' ? 'build-integration' : `build-module:${p.part}`);
+
+/** Trạng thái chung của một nhóm việc: có việc lỗi → f, đang chạy → l, xong hết → d, còn lại w. */
+function groupStage(tasks: TaskView[], stepDone: boolean): Stage {
+  if (!tasks.length) return stepDone ? 'd' : 'w';
+  if (tasks.some((t) => t.state === 'failed')) return 'f';
+  if (tasks.some(live)) return 'l';
+  if (tasks.every(done)) return 'd';
+  return 'w';
+}
+
+/**
+ * Gộp trạng thái đội Agent thành tiến độ từng requirement. 5 bước đầu theo việc của Agent tương ứng; Build theo việc của phần build
+ * chứa requirement; G4 theo kết quả phần build (module.json) và test nghiệm thu trượt (mã AT-<R>-…). Requirement có test trượt
+ * hoặc phần build đang làm lại thì "đang sửa lỗi".
+ */
+export function featureRows(s: TeamSnapshot, view: ProjectView | null): FpRow[] {
+  const reqs = view?.reqs ?? [];
+  const tasks = Object.entries(s.tasks);
+  const results = view?.build?.parts ?? [];
+  const stageTasks = STAGE_AGENTS.map((ags, i) => tasks.filter(([, t]) => ags.includes(t.agent) && t.step === STEP_OF[i]).map(([, t]) => t));
+  const early = stageTasks.map((ts, i) => groupStage(ts, s.steps[STEP_OF[i]!] === 'done'));
+  return reqs.map((r) => {
+    const stages: Stage[] = [...early];
+    const task = r.part ? s.tasks[r.part] : undefined;
+    const res = r.part ? results.find((p) => partOfResult(p) === r.part) : undefined;
+    const acc = res?.g4.acceptance;
+    const failedTests = (acc?.failed ?? []).map((f) => f.id).filter((id) => id.startsWith(`AT-${r.id}-`));
+    const noteFail = !!task?.note && task.note.includes(`AT-${r.id}-`) && /trượt|sai|fail/i.test(task.note);
+    // Build: việc của phần build; chưa có việc (chưa yêu cầu build) thì chờ.
+    if (done(task) || (!task && res)) {
+      stages[5] = 'd';
+      stages[6] = res && !res.g4.passed ? 'f' : failedTests.length ? 'f' : 'd';
+    } else if (task && (task.state === 'failed' || (task.state === 'retrying' && noteFail) || noteFail)) {
+      stages[5] = 'l';
+      stages[6] = 'f';
+    } else if (live(task)) {
+      stages[5] = 'l';
+      stages[6] = 'w';
+    } else {
+      stages[5] = 'w';
+      stages[6] = 'w';
+    }
+    const state: FpState = stages.includes('f') ? 'fix' : stages.includes('l') ? 'live' : stages.every((x) => x === 'd') ? 'done' : 'wait';
+    const cur = stages.findIndex((x) => x !== 'd');
+    const curTask = cur >= 0 && cur < 5 ? stageTasks[cur]!.find(live) ?? stageTasks[cur]![0] : task;
+    const agentId = cur >= 0 && cur < 5 ? curTask?.agent ?? STAGE_AGENTS[cur]![0]! : cur === 6 && state !== 'fix' ? 'validator' : 'build';
+    const total = r.tests;
+    const passed = state === 'done' ? total : res && acc ? Math.max(0, total - failedTests.length) : 0;
+    const where = r.module ? `module ${r.module}` : 'phần tích hợp';
+    // Ghi chú của phiên build nói về test của requirement khác (cùng module) thì không gắn vào requirement này.
+    const ownNote = (n?: string) => (n && (!/AT-R\d+-/.test(n) || n.includes(`AT-${r.id}-`)) ? n : undefined);
+    const sub =
+      state === 'done' ? `${total ? `${passed}/${total} test đạt` : 'Đạt G4'}${res ? ` · commit ${res.commit.slice(0, 7)}` : ''}`
+      : state === 'fix' ? (failedTests.length ? `${failedTests.join(', ')} trượt · Build sửa theo lý do Agent Test` : task?.note ?? 'Build đang sửa lỗi')
+      : state === 'live' ? `${AGENT_LABEL[agentId] ?? agentId} · ${cur >= 5 ? `viết code ${where}` : FP_STAGES[cur]}${ownNote(curTask?.note) ? ` · ${ownNote(curTask?.note)}` : ''}`
+      : cur >= 5 ? (task ? `Chờ tới lượt build ${where}` : 'Chờ bấm Build đủ chức năng') : `Chờ ${FP_STAGES[cur]}`;
+    return {
+      id: r.id, title: r.title, desc: r.desc, module: r.module, part: r.part, order: r.order, state, stages,
+      agent: AGENT_LABEL[agentId] ?? agentId, sub,
+      startedAt: live(curTask) ? curTask?.startedAt : undefined,
+      durationMs: state === 'done' ? task?.durationMs ?? 0 : curTask?.durationMs ?? 0,
+      tests: total ? { passed, total } : null,
+      failedTests,
+      commit: res?.commit ?? null,
+      tokens: res ? res.tokensIn - (res.cacheReadTokens ?? 0) + res.tokensOut : 0,
+      note: ownNote(cur >= 5 ? task?.note : curTask?.note) ?? null,
+    };
+  });
+}
+
+/** Trạng thái giao diện giữ qua các lần vẽ lại (snapshot đổi liên tục khi đang chạy). */
+export interface FpUi {
+  mod: string;
+  q: string;
+  open: Set<string>;
+  /** Khung Tiến độ chức năng đang mở; bảng việc của từng Agent đang mở. */
+  box: boolean;
+  agents: boolean;
+}
+export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true, agents: false };
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function dur(ms: number): string {
+  if (!ms) return '–';
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s} giây` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+const tok = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace('.', ',')} tr` : n >= 1000 ? `${Math.round(n / 1000)} n` : String(n));
+const since = (iso?: string) => (iso ? `<span class="since" data-since="${esc(iso)}">0:00</span>` : '');
+const STATE_WORD: Record<FpState, string> = { wait: 'Đang chờ', live: 'Đang làm', fix: 'Đang sửa lỗi', done: 'Đã xong' };
+
+/** Dải 7 bước dạng nút tròn nối nhau (giống ruy băng 4 bước ở đầu M3). */
+function steps(r: FpRow): string {
+  const label = r.stages.map((k, i) => `${FP_STAGES[i]} ${{ d: 'xong', l: 'đang làm', f: 'trượt', w: 'chờ' }[k]}`).join(', ');
+  const nodes = r.stages.map((k, i) => `<li class="fp-n ${k}"><span class="o">${k === 'd' ? '✓' : k === 'l' ? '▶' : k === 'f' ? '!' : i + 1}</span><span class="l">${FP_STAGES[i]}</span></li>`).join('');
+  return `<ol class="fp-steps" role="img" aria-label="${esc(label)}">${nodes}</ol>`;
+}
+
+function card(r: FpRow, idx: number): string {
+  const open = fpUi.open.has(r.id);
+  const right = r.state === 'wait' ? `#${idx + 1}` : r.state === 'done' ? `✓ ${dur(r.durationMs)}` : since(r.startedAt) || dur(r.durationMs);
+  const dn = r.stages.filter((x) => x === 'd').length;
+  const pct = Math.min(100, Math.round(((dn + (r.state === 'done' ? 0 : 0.5)) / 7) * 100));
+  const bar = r.state === 'live' || r.state === 'fix'
+    ? `<span class="fp-bar" role="img" aria-label="${pct}% các bước"><i class="fp-stripes" data-w="${pct}"></i></span><b class="fp-step">${r.state === 'fix' ? 'sửa lỗi' : `${FP_STAGES[Math.max(0, r.stages.findIndex((x) => x !== 'd'))]} ${dn + 1}/7`}</b>`
+    : '';
+  const tag = r.state === 'fix' && r.failedTests.length ? `<span class="fp-tag">! ĐANG SỬA LỖI · ${esc(r.failedTests[0]!)}</span>` : r.state === 'fix' ? '<span class="fp-tag">! ĐANG SỬA LỖI</span>' : '';
+  const facts: [string, string][] = [
+    ['Agent', r.state === 'done' ? 'Validator đã duyệt' : r.agent],
+    ['Module', r.module ?? 'tích hợp'],
+    ['Test nghiệm thu', r.tests ? `${r.tests.passed}/${r.tests.total}${r.failedTests.length ? ` · ${r.failedTests.length} trượt` : ''}` : 'chưa có'],
+    ['Thời gian', r.state === 'wait' ? 'chưa bắt đầu' : r.startedAt ? 'đang chạy' : dur(r.durationMs)],
+    ['Token phần build', r.tokens ? tok(r.tokens) : '–'],
+    ['Commit', r.commit ? r.commit.slice(0, 7) : '–'],
+  ];
+  const detail = open
+    ? `<div class="fp-detail">${r.desc ? `<p class="fp-desc">${esc(r.desc)}</p>` : ''}<dl class="fp-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${steps(r)}${r.note ? `<div class="fp-log">› ${esc(r.note)}</div>` : ''}</div>`
+    : '';
+  return `<li class="fp-card ${r.state}"><button type="button" class="fp-head" data-fp-open="${esc(r.id)}" aria-expanded="${open}"><span class="fp-r1"><span class="fp-id">${esc(r.id)}</span><b class="fp-name">${esc(r.title)}</b><span class="fp-right">${right}</span></span>${tag}<span class="fp-sub">${esc(r.sub)}</span>${bar ? `<span class="fp-r3">${bar}</span>` : ''}<span class="fp-r4"><span class="fp-mod">${esc(r.module ?? 'tích hợp')}</span><span class="fp-foot">${r.state === 'done' ? '✓ Đạt G4' : r.state === 'wait' ? STATE_WORD.wait : open ? 'Thu gọn ▴' : 'Xem chi tiết ▾'}</span></span></button>${detail}</li>`;
+}
+
+const ICON: Record<'wait' | 'live' | 'done', string> = {
+  wait: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2.6 2.3"/></svg>',
+  live: '<svg viewBox="0 0 16 16" aria-hidden="true" class="fp-spin"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="26 14" stroke-linecap="round"/></svg>',
+  done: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M5 8.2l2.1 2.1 4-4.2" fill="none" stroke="#0e2417" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+/** Ba cột + bộ lọc (phần vẽ lại khi gõ tìm, không mất focus ô tìm). */
+export function renderFpBody(rows: FpRow[]): string {
+  const q = fpUi.q.trim().toLowerCase();
+  const vis = rows.filter((r) => (fpUi.mod === 'all' || (r.module ?? 'tích hợp') === fpUi.mod) && (!q || `${r.id} ${r.title}`.toLowerCase().includes(q)));
+  const col = (k: 'wait' | 'live' | 'done', title: string, hint: string, list: FpRow[]) =>
+    `<section class="fp-col ${k}" aria-label="${title}"><h3 class="fp-ch">${ICON[k]}<span>${title}</span><span class="fp-cnt">${list.length}</span><span class="fp-hint">${esc(hint)}</span></h3><ul>${list.length ? list.map(card).join('') : '<li class="fp-empty">Không có việc nào.</li>'}</ul></section>`;
+  const wait = vis.filter((r) => r.state === 'wait').sort((a, b) => a.order - b.order);
+  const work = vis.filter((r) => r.state === 'live' || r.state === 'fix').sort((a, b) => (a.state === b.state ? a.order - b.order : a.state === 'fix' ? -1 : 1));
+  const fin = vis.filter((r) => r.state === 'done').sort((a, b) => a.order - b.order);
+  const fixN = work.filter((r) => r.state === 'fix').length;
+  return `<div class="fp-cols">${col('wait', 'VIỆC CHỜ', 'theo thứ tự', wait)}${col('live', 'VIỆC ĐANG LÀM', fixN ? `${fixN} đang sửa lỗi` : '', work)}${col('done', 'VIỆC ĐÃ XONG', 'đạt G4', fin)}</div>`;
+}
+
+/** Khung "Tiến độ chức năng": 5 ô thống kê, lọc module + tìm, ba cột; bảng việc của Agent (cũ) gập ở cuối. */
+export function renderProgress(s: TeamSnapshot, view: ProjectView | null, agentTable: string, eta: string): string {
+  const rows = featureRows(s, view);
+  const head = `<summary class="bh">${'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'}<h2>Tiến độ chức năng</h2>${s.status === 'running' ? '<span class="fp-live"><i aria-hidden="true"></i>Trực tiếp</span>' : ''}</summary>`;
+  if (!rows.length) {
+    return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb"><p class="muted">Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.</p>${agentTable}</div></details>`;
+  }
+  const n = (k: FpState) => rows.filter((r) => r.state === k).length;
+  const total = rows.length;
+  const pct = (x: number) => ((x / total) * 100).toFixed(1);
+  const accs = (view?.build?.parts ?? []).map((p) => p.g4.acceptance).filter((a): a is NonNullable<typeof a> => !!a);
+  const tPass = accs.reduce((a, x) => a + x.passed, 0);
+  const tAll = accs.reduce((a, x) => a + x.total, 0);
+  const tFail = accs.reduce((a, x) => a + x.failed.length, 0);
+  const allTests = (view?.reqs ?? []).reduce((a, r) => a + r.tests, 0);
+  const fix = rows.filter((r) => r.state === 'fix');
+  const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
+    `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
+  const elapsed = s.startedAt && s.status === 'running' ? since(s.startedAt) : '–';
+  const kpis = `<div class="fp-kpis">${[
+    kpi('Tiến độ', `${n('done')}/${total}`, 'chức năng xong', [[pct(n('done')), 'done', false], [pct(n('live') + n('fix')), 'live', s.status === 'running']], `${n('live') + n('fix')} đang làm · ${n('wait')} chờ`),
+    kpi('Thời gian', elapsed, 'đã chạy', [], eta ? `còn khoảng ${eta}` : s.status === 'running' ? 'đang tính thời gian còn lại' : 'không chạy'),
+    kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : 'chạy ở G4 của từng module'),
+    kpi('Cần xử lý', String(fix.length), fix.length ? 'đang sửa lỗi' : 'không có', fix.length ? [['100', 'fix', s.status === 'running']] : [], fix.length ? `${fix.map((r) => r.id).join(', ')} · Build tự sửa` : 'mọi việc đang chạy bình thường', fix.length ? 'warn' : ''),
+    kpi('Token lần chạy', tok(s.tokensIn + s.tokensOut), 'token', [], s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI'),
+  ].join('')}</div>`;
+  const mods = ['all', ...new Set(rows.map((r) => r.module ?? 'tích hợp'))];
+  const filters = `<div class="fp-filters"><label class="sr-only" for="fp-q">Tìm chức năng</label><input id="fp-q" type="search" data-fp-q placeholder="Tìm mã, tên chức năng" value="${esc(fpUi.q)}">${mods
+    .map((m) => `<button type="button" class="fp-chip" data-fp-mod="${esc(m)}" aria-pressed="${fpUi.mod === m}">${m === 'all' ? 'Tất cả' : esc(m)}<span>${m === 'all' ? total : rows.filter((r) => (r.module ?? 'tích hợp') === m).length}</span></button>`)
+    .join('')}</div>`;
+  return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb">${kpis}${filters}<div data-fp-body>${renderFpBody(rows)}</div>${agentTable}</div></details>`;
+}

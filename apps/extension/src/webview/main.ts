@@ -14,6 +14,7 @@ import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
 import { renderUsage, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
+import { featureRows, fpUi, renderFpBody } from './feature-progress.js';
 import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, questionOrder, m2Features, renderM2, type M2Draft } from './m2-view.js';
 import { renderResult } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
@@ -599,10 +600,34 @@ function envView(): HTMLElement {
 function teamView(): HTMLElement {
   const box = el('section', { class: 'team-box' });
   // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
-  box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
-  applySizes(box);
+  const draw = () => {
+    box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
+    applySizes(box);
+  };
+  draw();
+  // Tiến độ chức năng (S2-86): gập/mở khung giữ qua các lần vẽ lại; lọc module, mở thẻ vẽ lại tại chỗ; gõ tìm chỉ vẽ lại ba cột.
+  box.addEventListener('toggle', (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.matches('[data-fp-box]')) fpUi.box = d.open;
+    else if (d.matches('[data-fp-agents]')) fpUi.agents = d.open;
+  }, true);
+  box.addEventListener('input', (e) => {
+    const q = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-fp-q]');
+    if (!q || !team) return;
+    fpUi.q = q.value;
+    const body = box.querySelector<HTMLElement>('[data-fp-body]');
+    if (body) { body.innerHTML = renderFpBody(featureRows(team, view)); applySizes(body); }
+  });
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
+    const fo = t.closest<HTMLButtonElement>('button[data-fp-open]');
+    if (fo) {
+      const id = fo.dataset.fpOpen!;
+      if (fpUi.open.has(id)) fpUi.open.delete(id); else fpUi.open.add(id);
+      return draw();
+    }
+    const fm = t.closest<HTMLButtonElement>('button[data-fp-mod]');
+    if (fm) { fpUi.mod = fm.dataset.fpMod!; return draw(); }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
     const b = t.closest<HTMLButtonElement>('button[data-action]');
