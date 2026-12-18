@@ -794,7 +794,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     else if (screen === 'M7') {
       const ai = (await readAi()).status;
-      send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
+      const report = await usage();
+      // Gói Claude (S2-89): chi phí tháng theo gói = token chưa cache (lời gọi AI + Build mọi dự án) × giá gói ÷ sức chứa.
+      const ucfg = vscode.workspace.getConfiguration('aipso');
+      const p = planOf({ get: <T>(k: string) => ucfg.get<T>(k), isSet: () => true });
+      const rate = Number(ucfg.get<number>('cost.vndPerUsd'));
+      const plan = p ? { ...p, monthTokens: report.month.tokens + (await monthBuildTokens((await registry.list()).map((x) => x.dir), new Date())), vndPerUsd: rate > 0 ? rate : 26_000 } : null;
+      send({ type: 'usage.report', report, ai: { mode: ai.mode, apiKeySet: ai.apiKeySet }, plan });
     } else if (screen === 'M6') send({ type: 'story.state', view: activeDir ? await readStory(activeDir) : null });
     else if (screen === 'M8') {
       const cfg = vscode.workspace.getConfiguration('aipso');

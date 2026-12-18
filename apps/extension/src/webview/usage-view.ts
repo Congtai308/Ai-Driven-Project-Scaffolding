@@ -67,7 +67,12 @@ ${field('warnPercent', 'Báo khi dùng tới (%)', '0 = không báo', l.warnPerc
 <button type="button" class="cta big" data-action="limits.save">${icon('check')}Lưu hạn mức</button></form>`);
 }
 
-export function renderUsage(r: UsageReport, range: UsageRange, ai: Pick<AiStatus, 'mode' | 'apiKeySet'>): string {
+/** Gói Claude (S2-89): giá gói, sức chứa ước tính, token chưa cache tháng này (lời gọi AI + Build), tỉ giá. */
+export interface UsagePlan { usdPerMonth: number; tokensPerMonth: number; monthTokens: number; vndPerUsd: number }
+/** Tiền gói của một lượng token chưa cache, VNĐ làm tròn 500 đ. */
+const planVnd = (p: UsagePlan, tokens: number) => `${num(Math.round(((tokens * p.usdPerMonth) / p.tokensPerMonth) * p.vndPerUsd / 500) * 500)} đ`;
+
+export function renderUsage(r: UsageReport, range: UsageRange, ai: Pick<AiStatus, 'mode' | 'apiKeySet'>, plan: UsagePlan | null = null): string {
   const l = r.limit;
   const tabs = RANGES.map(([d, t]) => `<button type="button" data-range="${d}" aria-pressed="${d === range}"${d === range ? ' class="on"' : ''}>${t}</button>`).join('');
   const subscription = r.sources.subscription || ai.mode === 'subscription';
@@ -78,14 +83,17 @@ export function renderUsage(r: UsageReport, range: UsageRange, ai: Pick<AiStatus
     ['Token vào', num(m.tokensIn), pct(m.tokensIn)],
     ['Token ra', num(m.tokensOut), pct(m.tokensOut)],
     ['Cache trúng', m.calls ? `${Math.round((m.cacheHits / m.calls) * 100)}%` : '–', `${m.cacheHits} / ${m.calls} lời gọi`],
-    ['Chi phí ước tính', usd(m.usd), subscription ? 'gói Claude' : 'API key'],
+    // Chế độ nào hiện tiền chế độ đó (S2-89): gói Claude thì phần gói đã dùng trong tháng (gồm cả Build).
+    plan
+      ? ['Chi phí gói', planVnd(plan, plan.monthTokens), `${(Math.round((plan.monthTokens / plan.tokensPerMonth) * 1000) / 10).toString().replace('.', ',')}% gói $${plan.usdPerMonth}/tháng`]
+      : ['Chi phí ước tính', usd(m.usd), subscription ? 'gói Claude' : 'API key'],
   ]);
   const hasData = m.calls > 0 || r.days.some((d) => d.tokens > 0);
   const total = r.byModel.reduce((a, x) => a + x.tokens, 0);
   const maxP = Math.max(1, ...r.byProject.map((x) => x.tokens));
   const main = hasData
     ? `${box('Token theo ngày', 'chart', dayChart(r, range), { right: '<span class="small muted">token · hôm nay tô đậm</span>', cls: 'chart-box' })}
-<div class="grid-2 fillcols">${box('Theo model', 'cpu', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Token</th><th scope="col" class="num">Chi phí</th></tr></thead><tbody>${r.byModel.map((x) => `<tr><td>${esc(x.model)}</td><td>${num(x.tokens)}</td><td>${usd(x.usd)}</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num">${num(total)}</td><td class="num">${usd(m.usd)}</td></tr></tbody></table></div>`, { body: 'flush' })}
+<div class="grid-2 fillcols">${box('Theo model', 'cpu', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Model</th><th scope="col" class="num">Token</th><th scope="col" class="num">Chi phí</th></tr></thead><tbody>${r.byModel.map((x) => `<tr><td>${esc(x.model)}</td><td>${num(x.tokens)}</td><td>${plan ? planVnd(plan, x.tokens) : usd(x.usd)}</td></tr>`).join('')}<tr class="tot"><td>Tổng</td><td class="num">${num(total)}</td><td class="num">${plan ? planVnd(plan, total) : usd(m.usd)}</td></tr></tbody></table></div>`, { body: 'flush' })}
 ${box('Theo Agent', 'users', `<ul class="hbars">${agentBars(r)}</ul>`, { body: 'tight' })}</div>
 ${box('Theo dự án', 'folder', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Dự án</th><th scope="col" class="num">Token</th><th scope="col">Tỉ lệ</th></tr></thead><tbody>${r.byProject.map((x) => `<tr><td><b>${esc(x.project)}</b></td><td class="num">${num(x.tokens)}</td><td class="w34"><span class="track"><span class="fill" data-w="${Math.max(1, Math.round((x.tokens / maxP) * 100))}"></span></span></td></tr>`).join('')}</tbody></table></div>`, { body: 'flush' })}`
     : box('Token theo ngày', 'chart', '<p class="muted">Chưa có lời gọi AI nào trong tháng. Số liệu sẽ hiện sau lần chạy đầu tiên hoặc sau khi bấm "Thử kết nối" ở Cài đặt.</p>');

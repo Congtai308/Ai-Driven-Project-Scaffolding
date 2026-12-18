@@ -12,7 +12,7 @@ import { renderDashboard } from './dashboard-view.js';
 import { renderSidebar } from './sidebar-view.js';
 import type { ProjectTab } from './project-tabs.js';
 import { renderStory, type StoryFilter } from './story-view.js';
-import { renderUsage, type UsageRange } from './usage-view.js';
+import { renderUsage, type UsagePlan, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { featureRows, fpUi, renderFpBody } from './feature-progress.js';
 import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, questionOrder, m2Features, renderM2, type M2Draft } from './m2-view.js';
@@ -33,7 +33,7 @@ type Incoming =
   | { type: 'projects.list'; projects: ProjectSummary[] }
   | { type: 'm1.state'; state: NewProjectState }
   | { type: 'skills.results'; query: string; results: SkillSearch['results']; error: string | null }
-  | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> }
+  | { type: 'usage.report'; report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'>; plan?: UsagePlan | null }
   | { type: 'dashboard.state'; view: DashboardView }
   | { type: 'story.state'; view: StoryView | null }
   | { type: 'sidebar.state'; state: SidebarState }
@@ -89,7 +89,7 @@ let projects: ProjectSummary[] | null = null;
 const projView: ProjectsViewState = { filter: 'all', query: '', layout: 'orbit' };
 let m1: NewProjectState | null = null;
 let draft: NewProjectDraft | null = null;
-let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'> } | null = null;
+let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'>; plan: UsagePlan | null } | null = null;
 let dash: DashboardView | null = null;
 let story: { view: StoryView | null } | null = null;
 let storyFilter: StoryFilter = 'all';
@@ -488,7 +488,7 @@ function dashView(): HTMLElement {
 function usageView(): HTMLElement {
   if (!usage) return loading('Đang tổng hợp số liệu…');
   const box = el('section', { class: 'm7-box' });
-  box.innerHTML = renderUsage(usage.report, range, usage.ai);
+  box.innerHTML = renderUsage(usage.report, range, usage.ai, usage.plan ?? null);
   applySizes(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -1182,7 +1182,7 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     dash = m.view;
     if (document.body.dataset.screen === 'M8') screen('M8');
   } else if (m.type === 'usage.report' && 'report' in m) {
-    usage = { report: m.report, ai: m.ai };
+    usage = { report: m.report, ai: m.ai, plan: m.plan ?? null };
     if (document.body.dataset.screen === 'M7') screen('M7');
   } else if (m.type === 'project.view' && 'view' in m) {
     view = m.view;
