@@ -2684,8 +2684,6 @@ button.fp-head:focus-visible { outline: 2px solid var(--vscode-focusBorder); out
 .fp-steps .l > span:last-child, .fp-steps .f > span:last-child { color: var(--vscode-foreground); font-weight: 700; }
 .fp-log { font: 11.5px/1.6 var(--vscode-editor-font-family); padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--vscode-foreground) 5%, var(--vscode-editor-background)); border: 1px solid var(--rule); color: var(--ink); overflow-wrap: anywhere; }
 .fp-empty { list-style: none; padding: 16px 8px; border-radius: 12px; border: 1px dashed var(--border); text-align: center; font-size: 12.5px; color: var(--vscode-descriptionForeground); }
-details.fp-agents { margin: 16px 0 0; }
-details.fp-agents > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--vscode-descriptionForeground); }
 @media (max-width: 900px) { .fp-cols { grid-template-columns: minmax(0, 1fr); } .fp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: no-preference) {
   .fp-stripes { animation: fp-stripes .9s linear infinite; }

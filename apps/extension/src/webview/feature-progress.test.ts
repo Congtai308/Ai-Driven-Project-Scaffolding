@@ -20,7 +20,7 @@ const view = (parts: BuildPartResult[] = []) => ({ reqs: REQS, build: { request:
 const snap = (tasks: Record<string, TaskView>, extra: Partial<TeamSnapshot> = {}): TeamSnapshot =>
   ({ ...emptySnapshot(), status: 'running', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' }, tasks, ...extra }) as TeamSnapshot;
 
-beforeEach(() => { fpUi.mod = 'all'; fpUi.q = ''; fpUi.open = new Set(); fpUi.box = true; fpUi.agents = false; });
+beforeEach(() => { fpUi.mod = 'all'; fpUi.q = ''; fpUi.open = new Set(); fpUi.box = true; });
 
 describe('Tiến độ chức năng (S2-86)', () => {
   it('phân loại từng requirement theo phần build: xong, đang làm, đang sửa lỗi (test trượt có mã AT-R08-), chờ', () => {
@@ -63,6 +63,7 @@ describe('Tiến độ chức năng (S2-86)', () => {
     const testing = featureRows(snap({ ...ANALYSIS, 'test-plan': t('test', 'design', 'running') }), view());
     expect(testing.every((r) => r.state === 'live' && r.stages[4] === 'l')).toBe(true);
     expect(testing[0]!.agent).toBe('Agent Test');
+    expect(testing[0]!.sub).toBe('Agent Test · sinh test nghiệm thu');
   });
 
   it('ba cột Chờ / Đang làm / Xong; đang sửa lỗi xếp đầu cột Đang làm; lọc module và tìm', () => {
@@ -86,7 +87,7 @@ describe('Tiến độ chức năng (S2-86)', () => {
   it('bấm thẻ mở chi tiết: mô tả, thông tin, 7 bước, log; không dùng style nội dòng (CSP webview)', () => {
     const s = snap({ ...ANALYSIS, 'build-module:order': t('build', 'build', 'running', { note: 'npm run typecheck … đạt' }) });
     fpUi.open.add('R06');
-    const html = renderProgress(s, view(), '<details class="fp-agents"></details>', '3:00');
+    const html = renderProgress(s, view(), '3:00');
     expect(html).toContain('Tiến độ chức năng');
     expect(html).toContain('Đặt món tại bàn');
     expect(html).toContain('class="fp-steps"');
@@ -94,19 +95,30 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('còn khoảng 3:00');
     expect(html).not.toMatch(/style="/);
-    expect(html).toContain('fp-agents');
+    // Bảng việc cũ của từng Agent đã bỏ (bản duyệt 18/12).
+    expect(html).not.toContain('Bảng việc của từng Agent');
   });
 
-  it('chưa có requirement (Spec chưa xong hoặc chạy thử Agent giả): lời nhắc, vẫn có bảng việc của từng Agent', () => {
-    const html = renderProgress(snap({}), null, '<details class="fp-agents">bảng</details>', '');
+  it('dự án chưa có requirement (Spec chưa xong): lời nhắc, không có bảng việc cũ', () => {
+    const html = renderProgress(snap({}), { reqs: [] } as unknown as ProjectView, '');
     expect(html).toContain('Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.');
-    expect(html).toContain('bảng');
+    expect(html).not.toContain('<table');
+  });
+
+  it('Chạy thử (Agent giả, không có dự án): bảng chạy với chức năng mẫu theo việc của bộ Agent giả', () => {
+    const demo = snap({ ...ANALYSIS, ux: done('ux', 'design'), build: t('build', 'build', 'running', { startedAt: '2026-12-18T07:20:00.000Z' }) });
+    const rows = featureRows(demo, null);
+    expect(rows.map((r) => r.id)).toEqual(['R01', 'R07', 'R12', 'R15']);
+    expect(rows.every((r) => r.state === 'live' && r.stages[5] === 'l')).toBe(true);
+    const html = renderProgress(demo, null, '');
+    expect(html).toContain('VIỆC ĐANG LÀM');
+    expect(html).toContain('Đặt món');
   });
 
   it('thoát HTML trong tên chức năng và ghi chú', () => {
     const v = { reqs: [{ ...REQS[1]!, title: 'Đặt <món>' }], build: { request: null, parts: [], workers: 1 } } as unknown as ProjectView;
     fpUi.open.add('R06');
-    const html = renderProgress(snap({ ...ANALYSIS, 'build-module:order': t('build', 'build', 'running', { note: '<script>' }) }), v, '', '');
+    const html = renderProgress(snap({ ...ANALYSIS, 'build-module:order': t('build', 'build', 'running', { note: '<script>' }) }), v, '');
     expect(html).toContain('Đặt &lt;món&gt;');
     expect(html).not.toContain('<script>');
   });
