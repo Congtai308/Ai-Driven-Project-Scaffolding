@@ -237,6 +237,19 @@ export const ProjectView = z.object({
     .optional(),
   /** Build Agent: yêu cầu build (input/build.json), kết quả từng phần (modules/<phần>/module.json), số worker của M1. */
   build: z.object({ request: BuildRequest.nullable(), parts: z.array(BuildPartResult), workers: z.number().int().min(1) }).optional(),
+  /**
+   * Tiến độ chức năng (M3, S2-86): mỗi requirement, module chứa nó, phần build phụ trách (mã việc build-…), thứ tự build,
+   * số test nghiệm thu. Có từ khi Spec viết xong requirement; phần build chỉ có khi đã dựng khung.
+   */
+  reqs: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    desc: z.string().default(''),
+    module: z.string().nullable(),
+    part: z.string().nullable(),
+    order: z.number().int().nonnegative(),
+    tests: z.number().int().nonnegative(),
+  })).optional(),
   /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
   files: z.array(z.string()).optional(),
   /** Tab Cấu hình: cách chạy hiện tại của dự án (input/run-options.json). */

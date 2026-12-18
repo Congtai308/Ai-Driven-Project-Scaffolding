@@ -5,6 +5,7 @@ import type { AgentId, BuildPartResult, GateId, PipelineStep, ProjectView, Recen
 import { box } from './frame.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
+import { fpUi, renderProgress } from './feature-progress.js';
 import { fxRun, progressBar } from './fx.js';
 
 /** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
@@ -386,9 +387,11 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   const usage = s.calls
     ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`
     : '';
-  const table = `<details class="tasks box"><summary class="bh">${icon('list')}<h2>Chi tiết từng việc (${tasks.length})</h2></summary><div class="bb">${usage}
+  // Bảng việc của từng Agent (bảng cũ) gập trong khung Tiến độ chức năng (S2-86).
+  const agentTable = `<details class="tasks fp-agents" data-fp-agents${fpUi.agents ? ' open' : ''}><summary>${icon('list')}Bảng việc của từng Agent (${tasks.length})</summary><div class="bb">${usage}
 <div class="scroll"><table class="mt"><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th><th scope="col">Token vào</th><th scope="col">Token ra</th><th scope="col">Cache</th></tr></thead>
 <tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div></div></details>`;
+  const table = renderProgress(s, view, agentTable, buildEta(s));
   const results = view?.build?.parts ?? [];
   const parallel = view?.build?.request?.mode === 'parallel';
   const workers = view?.options?.workers ?? view?.build?.workers ?? null;
@@ -398,7 +401,8 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   const side = `<div class="stackv">${inspector(s, results, parallel)}
 ${view?.review ? renderQuality(view) : ''}
 ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', right: `<span class="chip">${s.tickets.length}</span>` }) : ''}</div>`;
-  const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}${table}</div>${side}</div>`;
+  // Tiến độ chức năng trải hết chiều ngang dưới đội Agent (đủ chỗ cho ba cột Chờ / Đang làm / Xong).
+  const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}</div>${side}</div>${table}`;
   const retries = tasks.reduce((a, x) => a + Math.max(0, x.attempt - 1), 0);
   const openT = s.tickets.filter((x) => x.status === 'open').length;
   const m = (v: string, l: string, cls = '') => `<span><b class="${cls}">${v}</b>${l}</span>`;
