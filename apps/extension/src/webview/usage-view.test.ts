@@ -69,5 +69,17 @@ describe('renderUsage', () => {
     expect(warn).toMatch(/<span class="ring8 warn" data-p="89"[^>]*><b>89%<\/b><\/span>/);
     expect(warn).toContain('còn lại tháng này');
   });
-});
 
+  it('gói Claude (S2-89): ô "Chi phí gói" = token chưa cache tháng (gồm Build) × giá gói ÷ sức chứa; bảng theo model cũng theo gói; API key giữ như cũ', () => {
+    // 6,1 triệu token với gói 22 USD, sức chứa 105 triệu, tỉ giá 26.000: ≈ 33.000 đ, 5,8% gói.
+    const plan = { usdPerMonth: 22, tokensPerMonth: 105_000_000, monthTokens: 6_100_000, vndPerUsd: 26_000 };
+    const html = renderUsage(report(), 14, ai, plan);
+    expect(html).toContain('Chi phí gói');
+    expect(html).toContain('33.000 đ');
+    expect(html).toContain('5,8% gói $22/tháng');
+    expect(html).not.toContain('Chi phí ước tính');
+    const api = renderUsage(report(), 14, { mode: 'apiKey', apiKeySet: true });
+    expect(api).toContain('Chi phí ước tính');
+    expect(api).not.toContain('Chi phí gói');
+  });
+});

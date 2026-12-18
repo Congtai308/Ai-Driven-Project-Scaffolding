@@ -136,7 +136,13 @@ export const ToWebview = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.snapshot'), snapshot: TeamSnapshot }),
   z.object({ type: z.literal('ai.status'), status: AiStatus }),
   z.object({ type: z.literal('projects.list'), projects: z.array(ProjectSummary) }),
-  z.object({ type: z.literal('usage.report'), report: UsageReport, ai: AiStatus.pick({ mode: true, apiKeySet: true }) }),
+  z.object({
+    type: z.literal('usage.report'),
+    report: UsageReport,
+    ai: AiStatus.pick({ mode: true, apiKeySet: true }),
+    /** Gói Claude (S2-89): giá gói, sức chứa ước tính, token chưa cache tháng này (lời gọi AI + Build), tỉ giá. null = API key. */
+    plan: z.object({ usdPerMonth: z.number().positive(), tokensPerMonth: z.number().positive(), monthTokens: z.number().nonnegative(), vndPerUsd: z.number().positive() }).nullable().optional(),
+  }),
   /** M8 Dashboard: chỉ số thật của các dự án trên máy. */
   z.object({ type: z.literal('dashboard.state'), view: DashboardView }),
   /** Khung bên: số đếm, dự án gần đây, đội Agent, môi trường, hạn mức, kết nối AI. */
