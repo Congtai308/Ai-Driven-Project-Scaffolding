@@ -1,6 +1,6 @@
 import { emptySnapshot, type BuildPartResult, type ProjectView, type TaskView, type TeamSnapshot } from '@aipco/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { featureRows, fpUi, renderFpBody, renderProgress } from './feature-progress.js';
+import { featureRows, fpUi, renderFpBody, renderProgress, runCostUsd, vnd } from './feature-progress.js';
 
 const t = (agent: string, step: string, state: TaskView['state'], extra: Partial<TaskView> = {}): TaskView =>
   ({ agent, step, state, attempt: 1, level: 'L0', durationMs: 60_000, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, ...extra }) as TaskView;
@@ -121,5 +121,24 @@ describe('Tiến độ chức năng (S2-86)', () => {
     const html = renderProgress(snap({ ...ANALYSIS, 'build-module:order': t('build', 'build', 'running', { note: '<script>' }) }), v, '');
     expect(html).toContain('Đặt &lt;món&gt;');
     expect(html).not.toContain('<script>');
+  });
+
+  it('quy đổi tiền lần chạy (S2-88): token × giá model của Agent; phần build xong dùng kết quả (cache đọc 1/10 giá); VNĐ theo tỉ giá', () => {
+    const pricing = { vndPerUsd: 26_000, agents: { spec: { model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 }, build: { model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 } } };
+    const v = { ...view([result('order')]), pricing } as unknown as ProjectView;
+    const s = snap({
+      spec: t('spec', 'analyze', 'done', { tokensIn: 100_000, tokensOut: 10_000 }),
+      // Phần build xong: kết quả 5.000 vào (4.000 đọc cache), 1.000 ra; token thô của việc bị bỏ.
+      'build-module:order': t('build', 'build', 'done', { tokensIn: 999_999, tokensOut: 999_999 }),
+      // Agent không có trong bảng giá (model lạ) thì không tính.
+      ux: t('ux', 'design', 'done', { tokensIn: 50_000, tokensOut: 5_000 }),
+    }, { tokensIn: 1_150_000, tokensOut: 1_015_000, calls: 3, cacheHits: 0 });
+    // spec: 100k×2 + 10k×10 = 0,3 USD; build: 1k×2 + 4k×0,2 + 1k×10 = 0,0128 USD.
+    expect(runCostUsd(s, v)).toBeCloseTo(0.3128, 6);
+    expect(vnd(0.3128, 26_000)).toBe('8.000 đ');
+    expect(renderProgress(s, v, '')).toContain('≈ 8.000 đ quy đổi · 3 lời gọi');
+    // Không có bảng giá (Chạy thử, Agent giả): không hiện tiền.
+    expect(runCostUsd(s, null)).toBeNull();
+    expect(renderProgress(s, null, '')).not.toContain('quy đổi');
   });
 });

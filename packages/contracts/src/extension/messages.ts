@@ -250,6 +250,14 @@ export const ProjectView = z.object({
     order: z.number().int().nonnegative(),
     tests: z.number().int().nonnegative(),
   })).optional(),
+  /**
+   * Quy đổi tiền ở M3 (S2-88): giá USD / 1 triệu token theo model đang đặt của từng Agent và tỉ giá VNĐ (Settings
+   * aipso.cost.vndPerUsd). Extension điền; webview tính tiền từ token của từng việc.
+   */
+  pricing: z.object({
+    vndPerUsd: z.number().positive(),
+    agents: z.record(z.string(), z.object({ model: z.string(), usdInPerM: z.number().nonnegative(), usdOutPerM: z.number().nonnegative() })),
+  }).optional(),
   /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
   files: z.array(z.string()).optional(),
   /** Tab Cấu hình: cách chạy hiện tại của dự án (input/run-options.json). */
