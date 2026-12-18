@@ -236,7 +236,7 @@ export function buildKit(o: BuildOptions): BuildKit {
       }
       // Ảnh của trang mẫu tải về frontend/public/images (S2-81: web chạy offline); lỗi mạng thì bỏ qua ảnh đó.
       const images = await fetchMockupImages(khung, rt.fetchImage);
-      if (images.saved.length || images.failed) ctx.progress(`Ảnh giao diện: tải ${images.saved.length} ảnh về frontend/public/images${images.failed ? `, chưa tải được ${images.failed} ảnh` : ''}.`);
+      if (images.downloaded || images.failed) ctx.progress(`Ảnh giao diện: tải ${images.downloaded} ảnh về frontend/public/images (có ${images.saved.length})${images.failed ? `, chưa tải được ${images.failed} ảnh` : ''}.`);
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },

@@ -684,3 +684,19 @@ web, AI so với mockup, dưới 7/10 thì một phiên sửa giao diện có G4
 **Cùng kiểu, cần để ý.** Thêm việc mới vào chuỗi build thì dự án đã build bấm Chạy tiếp sẽ chạy việc đó: tùy chọn mới đọc từ
 yêu cầu build đã lưu phải mặc định tắt (build.json cũ không có `compareUi` = không so). Bundle chính của khung đang khoảng
 314 kB, vượt mức 300 kB trong rules từ trước S2-81 (React, router, query, axios, zod).
+
+## L-34 · Bundle chính của khung 314 kB, vượt mức 300 kB của rules (18/12/2026)
+
+**Triệu chứng.** `vite build` của khung golden ra một file `index-*.js` 314 kB (gzip 98 kB). rules/frontend.md yêu cầu bundle
+chính < 300 kB; Build Agent đọc rules có thể mất thời gian tìm cách giảm hoặc ghi giả định sai.
+
+**Nguyên nhân gốc.** Trang đã `lazy()` nhưng React, react-dom và react-router (khoảng 280 kB) luôn nằm chung bundle chính với
+code của app. Không gây lỗi chạy, chỉ là mỗi lần đổi code app thì người dùng tải lại cả phần thư viện không đổi.
+
+**Cách sửa (S2-84).** `vite.config.ts` của khung tách `react` và `router` thành chunk riêng (`build.rolldownOptions.output.codeSplitting`
+của Vite 8). Không gom mọi `node_modules` vào một chunk vendor, để thư viện chỉ dùng sau (sonner của thông báo) vẫn tải sau.
+Golden sau sửa: bundle chính 36 kB, react 190 kB, router 91 kB, toaster vẫn tách riêng; tổng tải lần đầu không tăng.
+
+**Test.** `generate.test.ts` (vite.config có nhóm react/router, không có nhóm vendor); golden: install, lint, typecheck, build.
+
+**Cùng kiểu, cần để ý.** Thêm thư viện nặng dùng ở mọi trang (biểu đồ, editor) thì thêm nhóm riêng, không import thẳng ở main.tsx.

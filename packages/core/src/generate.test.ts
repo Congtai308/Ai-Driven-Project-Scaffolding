@@ -71,6 +71,14 @@ describe('golden: web bán hàng (S1)', () => {
     expect(result.files.get('.env.example')).toContain('VITE_API_URL=');
   });
 
+  it('bundle chính < 300 kB: React và router tách chunk riêng (thư viện tải sau như sonner vẫn tải sau)', () => {
+    const vite = result.files.get('frontend/vite.config.ts')!;
+    expect(vite).toContain('codeSplitting');
+    expect(vite).toContain("name: 'react'");
+    expect(vite).toContain("name: 'router'");
+    expect(vite).not.toContain("name: 'vendor'");
+  });
+
   it('giao diện duyệt ở M11 thay token preset ở DESIGN.md và index.css; quy tắc BR vào REQUIREMENTS.md; validator vẫn sạch', () => {
     const r1 = bp.requirements[0]!.id;
     const custom = assembleBlueprint({

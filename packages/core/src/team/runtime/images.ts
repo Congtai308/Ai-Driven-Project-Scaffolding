@@ -24,18 +24,19 @@ export const fetchImageDefault: FetchImage = async (url) => {
  * chuyên nghiệp). README ghi bảng đổi URL → đường dẫn `/images/...` cho trang và dữ liệu mẫu, kèm nguồn và giấy phép.
  * Ảnh đã có thì không tải lại; ảnh lỗi thì bỏ qua (trang dùng link gốc), không chặn build.
  */
-export async function fetchMockupImages(khung: string, fetchImage: FetchImage = fetchImageDefault): Promise<{ saved: string[]; failed: number }> {
+export async function fetchMockupImages(khung: string, fetchImage: FetchImage = fetchImageDefault): Promise<{ saved: string[]; downloaded: number; failed: number }> {
   const dir = join(khung, 'docs', 'mockups');
-  if (!existsSync(dir)) return { saved: [], failed: 0 };
+  if (!existsSync(dir)) return { saved: [], downloaded: 0, failed: 0 };
   const urls = new Map<string, string>();
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.html')).sort()) {
     for (const m of readFileSync(join(dir, f), 'utf8').matchAll(PICSUM)) urls.set(m[0], `p${m[1]}-${m[2]}x${m[3]}.jpg`);
   }
-  if (!urls.size) return { saved: [], failed: 0 };
+  if (!urls.size) return { saved: [], downloaded: 0, failed: 0 };
   const out = join(khung, 'frontend', 'public', 'images');
   mkdirSync(out, { recursive: true });
   const rows: [string, string][] = [];
   let failed = 0;
+  let downloaded = 0;
   for (const [url, file] of [...urls].slice(0, MAX_IMAGES)) {
     if (!existsSync(join(out, file))) {
       const buf = await fetchImage(url);
@@ -44,6 +45,7 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
         continue;
       }
       writeFileSync(join(out, file), buf);
+      downloaded++;
     }
     rows.push([url, `/images/${file}`]);
   }
@@ -65,5 +67,5 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
       '',
     ].join('\n'),
   );
-  return { saved: rows.map(([, p]) => p), failed };
+  return { saved: rows.map(([, p]) => p), downloaded, failed };
 }
