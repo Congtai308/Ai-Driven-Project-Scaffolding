@@ -2,7 +2,7 @@ import type { StoryView } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { renderStory, stepSpans } from './story-view.js';
 
-const kpi = { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_100_000, usd: null, valueUsd: 0, retries: 1, interventions: 0 };
+const kpi = { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_100_000, usd: null, valueUsd: 0, freshTokens: 0, retries: 1, interventions: 0 };
 const v: StoryView = {
   project: 'Cà Phê <Mộc>',
   summary: kpi,

@@ -154,18 +154,17 @@ export function runFreshTokens(s: TeamSnapshot, view: ProjectView | null): numbe
 }
 
 /**
- * Câu tiền của lần chạy: luôn có số quy theo giá API (đúng với API key); dùng gói Claude thì thêm tiền gói = token chưa cache
- * × giá gói ÷ sức chứa ước tính của gói (S2-89). Chưa có token hoặc không có bảng giá thì rỗng.
+ * Câu tiền của lần chạy theo chế độ AI (S2-89): API key thì quy theo giá API; gói Claude thì chỉ tiền gói = token chưa cache
+ * × giá gói ÷ sức chứa ước tính của gói. Chưa có token hoặc không có bảng giá thì rỗng.
  */
 export function runCostText(s: TeamSnapshot, view: ProjectView | null): string {
   const pr = view?.pricing;
   const usd = runCostUsd(s, view);
   if (!pr || usd === null || !(s.tokensIn + s.tokensOut) || usd <= 0) return '';
-  const api = `≈ ${vnd(usd, pr.vndPerUsd)} quy đổi`;
-  if (!pr.plan) return api;
-  // Gói Claude: thêm tiền gói theo token chưa cache; số quy theo giá API giữ nguyên.
+  // Chế độ nào hiện tiền chế độ đó: gói Claude thì tiền gói theo token chưa cache; API key thì giá API.
+  if (!pr.plan) return `≈ ${vnd(usd, pr.vndPerUsd)} quy đổi`;
   const share = runFreshTokens(s, view) / pr.plan.tokensPerMonth;
-  return `${api} · ≈ ${vnd(pr.plan.usdPerMonth * share, pr.vndPerUsd)} gói (${pctTxt(share)} gói tháng)`;
+  return `≈ ${vnd(pr.plan.usdPerMonth * share, pr.vndPerUsd)} gói (${pctTxt(share)} gói tháng)`;
 }
 
 /** Phần trăm gói: 5,8% · 0,4% · <0,1%. */

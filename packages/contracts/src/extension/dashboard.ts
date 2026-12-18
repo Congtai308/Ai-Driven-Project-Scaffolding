@@ -26,6 +26,8 @@ export const DashboardProjectRow = z.object({
   tokens: Int,
   /** Tiền quy đổi theo giá API (USD), như kpi.valueUsd. */
   valueUsd: z.number().nonnegative().default(0),
+  /** Token chưa cache (lời gọi AI + Build bỏ phần đọc lại cache): tính tiền theo gói Claude (S2-89). */
+  freshTokens: z.number().nonnegative().default(0),
   minutes: z.number().nonnegative().nullable(),
   tasksDone: Int,
   tasksTotal: Int,
@@ -71,6 +73,8 @@ export const DashboardView = z.object({
     usd: z.number().nonnegative().nullable(),
     /** Tiền quy đổi mọi token theo giá API của model (lời gọi AI + phiên Claude Code của Build), USD; gói Claude cũng tính. */
     valueUsd: z.number().nonnegative().default(0),
+    /** Token chưa cache (lời gọi AI + Build bỏ phần đọc lại cache): tính tiền theo gói Claude (S2-89). */
+    freshTokens: z.number().nonnegative().default(0),
     /** Vòng sửa của Build Agent + lần Agent tổng làm lại việc. */
     retries: Int,
     /** Lần đội Agent phải dừng chờ bạn (duyệt, phiếu còn lại, tạm dừng tay). */

@@ -34,10 +34,15 @@ const usdTxt = (n: number) => `$${n.toLocaleString('vi-VN', { minimumFractionDig
 /** Tiền quy đổi ra VNĐ, làm tròn tới 500 đ: 1.235.000 đ. */
 const vnd = (usd: number, rate: number) => `${num(Math.round((usd * rate) / 500) * 500)} đ`;
 const rateOf = (v: DashboardView) => v.vndPerUsd ?? 26_000;
-/** Gói Claude (S2-89): thêm chip giá gói tháng; dùng API key thì không có (giá API là chi phí thật). */
+/**
+ * Tiền theo chế độ AI đang dùng (S2-89): gói Claude (v.plan có) thì tiền gói = token chưa cache × giá gói ÷ sức chứa gói;
+ * API key thì giá API. Mỗi chế độ chỉ hiện tiền của chế độ đó.
+ */
+const moneyOf = (v: DashboardView, apiUsd: number, freshTokens: number) =>
+  vnd(v.plan ? (freshTokens * v.plan.usdPerMonth) / v.plan.tokensPerMonth : apiUsd, rateOf(v));
 const planShare = (p: NonNullable<DashboardView['plan']>) => p.monthTokens / p.tokensPerMonth;
 const planPct = (p: NonNullable<DashboardView['plan']>) => `${Math.round(planShare(p) * 1000) / 10}%`.replace('.', ',');
-const planChip = (v: DashboardView) => (v.plan ? `<span class="chip val8" title="Gói Claude ${usdTxt(v.plan.usdPerMonth)}/tháng, sức chứa ước tính ${tokensShort(v.plan.tokensPerMonth)} token chưa cache/tháng (Settings aipso.cost.planUsdPerMonth, aipso.cost.planTokensPerMonth)">Gói đã dùng ${planPct(v.plan)} ≈ ${vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v))}</span>` : '');
+const planChip = (v: DashboardView) => (v.plan ? `<span class="chip plan8" title="Gói Claude ${usdTxt(v.plan.usdPerMonth)}/tháng, sức chứa ước tính ${tokensShort(v.plan.tokensPerMonth)} token chưa cache/tháng (Settings aipso.cost.planUsdPerMonth, aipso.cost.planTokensPerMonth)">Gói đã dùng ${planPct(v.plan)} ≈ ${vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v))}</span>` : '');
 const VALUE_TIP = 'Quy đổi token theo giá API của model (cả khi dùng gói Claude), cache đọc tính 1/10 giá; tỉ giá ở Settings aipso.cost.vndPerUsd';
 
 /** Dự báo tháng theo nhịp trung bình từ đầu tháng tới hôm nay (ngày cuối của money.days là hôm nay). */
@@ -60,7 +65,7 @@ function forecast(m: NonNullable<DashboardView['money']>) {
 function moneyTile(v: DashboardView): string {
   const m = v.money;
   const k = v.kpi;
-  if (!m) return `<div class="tl8 b-money"><span class="lab8">Chi phí và token</span><div class="big8">${k.usd === null ? '<span class="chip plan8">Gói Claude · không tính tiền</span>' : `<b class="usd">${usdTxt(k.usd)}</b>`}<b>${tokensShort(k.tokens)} token</b><span class="small muted" title="${VALUE_TIP}">≈ ${vnd(k.valueUsd ?? 0, rateOf(v))} quy đổi</span></div></div>`;
+  if (!m) return `<div class="tl8 b-money"><span class="lab8">Chi phí và token</span><div class="big8">${v.plan ? `<b class="usd">${moneyOf(v, 0, k.freshTokens ?? 0)}</b>` : k.usd === null ? '<span class="chip plan8">Gói Claude · không tính tiền</span>' : `<b class="usd">${usdTxt(k.usd)}</b>`}<b>${tokensShort(k.tokens)} token</b>${v.plan ? '<span class="small muted">theo gói Claude</span>' : `<span class="small muted" title="${VALUE_TIP}">≈ ${vnd(k.valueUsd ?? 0, rateOf(v))} quy đổi</span>`}</div></div>`;
   const f = forecast(m);
   const month = m.days.slice(-f.d).map((x) => x.tokens);
   const max = Math.max(1, ...month, f.avg) * 1.12;
@@ -75,7 +80,7 @@ function moneyTile(v: DashboardView): string {
     ? '<span class="small muted">Chưa đặt hạn mức tháng</span><button type="button" class="link small" data-screen="M7">Đặt hạn mức</button>'
     : `<span class="small">Hạn mức</span><span class="track lim8" role="img" aria-label="Đã dùng ${Math.round(m.limitPercent)}% hạn mức"><span class="fill" data-w="${Math.min(100, Math.round(m.limitPercent))}"></span></span><b class="small">${Math.round(m.limitPercent)}%${f.runOut ? ` · ${f.runOut}` : ''}</b>`;
   return `<div class="tl8 b-money"><span class="lab8">Chi phí và token tháng ${esc(m.label)}</span>
-<div class="big8">${m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b><span class="chip val8" title="${VALUE_TIP}">≈ ${vnd(m.valueUsd ?? 0, rateOf(v))} quy đổi</span>${planChip(v)}<span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
+<div class="big8">${v.plan ? planChip(v) : m.usd === null ? '<span class="chip plan8" title="Gói Claude không tính tiền theo lời gọi">Gói Claude · không tính tiền</span>' : `<b class="usd" title="Ước tính theo giá model, chỉ lời gọi qua API key">${usdTxt(m.usd)}</b>`}<b>${tokensShort(m.tokens)} token</b>${v.plan ? '' : `<span class="chip val8" title="${VALUE_TIP}">≈ ${vnd(m.valueUsd ?? 0, rateOf(v))} quy đổi</span>`}<span class="small muted">dự báo cuối tháng ${f.usd === null ? '' : `${usdTxt(f.usd)} · `}${tokensShort(f.tokens)} token · cache trúng ${cache}%</span></div>
 <svg class="area8" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Token theo ngày trong tháng, nét đứt là dự báo tới cuối tháng">${area}${fc}</svg>
 <div class="limrow8">${lim}</div></div>`;
 }
@@ -122,7 +127,7 @@ function spark(xs: number[]): string {
 function projectsTile(v: DashboardView): string {
   const rows = v.perProject.map((p) => {
     const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
-    const facts = [p.tasksTotal ? `${p.tasksDone}/${p.tasksTotal} task` : '', `${tokensShort(p.tokens)} token`, p.valueUsd ? `≈ ${vnd(p.valueUsd, rateOf(v))}` : '', p.g4Total ? `G4 ${p.g4Passed}/${p.g4Total}` : '', p.runs ? `${p.runs} lần chạy` : '', p.lastRunAt ? when(p.lastRunAt) : ''].filter(Boolean).join(' · ');
+    const facts = [p.tasksTotal ? `${p.tasksDone}/${p.tasksTotal} task` : '', `${tokensShort(p.tokens)} token`, (v.plan ? p.freshTokens : p.valueUsd) ? `≈ ${moneyOf(v, p.valueUsd ?? 0, p.freshTokens ?? 0)}` : '', p.g4Total ? `G4 ${p.g4Passed}/${p.g4Total}` : '', p.runs ? `${p.runs} lần chạy` : '', p.lastRunAt ? when(p.lastRunAt) : ''].filter(Boolean).join(' · ');
     return `<li><button type="button" class="prow8" data-project="${esc(p.id)}" data-act="${openAct(p)}" title="${esc(`${p.name}: ${label}`)}">${folderMark(p.name, 36)}<span class="ell pname8">${esc(p.name)}</span>${spark(p.spark ?? [])}<span class="chip ${tone}">${label}</span>${seg4(p)}<span class="small muted facts8">${facts}</span></button></li>`;
   }).join('');
   return `<div class="tl8 b-projs"><span class="lab8">Dự án · ${v.perProject.length}</span>${rows ? `<ul class="plist8">${rows}</ul>` : '<p class="muted small">Chưa có dự án.</p>'}<button type="button" class="link small" data-screen="M0">Mở quỹ đạo dự án ›</button></div>`;
@@ -168,9 +173,10 @@ function kpis(v: DashboardView): string {
     ['Đạt G4', k.g4Total ? `${k.g4Passed}/${k.g4Total}` : '–', k.g4Total ? `${k.retries} vòng tự sửa` : 'chưa build'],
     ['Thời gian chạy', k.minutes === null ? '–' : k.minutes >= 60 ? `${Math.floor(k.minutes / 60)} giờ ${Math.round(k.minutes % 60)}′` : `${num(k.minutes)} phút`, runs ? `TB ${num((k.minutes ?? 0) / Math.max(1, v.runStats.done + v.runStats.failed))} phút / lần` : ''],
     ['Token', tokensShort(k.tokens), 'mọi lần chạy'],
-    ['Quy đổi tiền', vnd(k.valueUsd ?? 0, rateOf(v)), `${usdTxt(k.valueUsd ?? 0)} theo giá API · thực trả ${usd === null ? 'gói Claude' : usdTxt(usd)}`],
-    // Gói Claude (S2-89): thêm ô chi phí thật theo giá gói; dùng API key thì không có ô này.
-    ...(v.plan && usd === null ? [['Gói Claude', vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v)), `đã dùng ${planPct(v.plan)} gói ${usdTxt(v.plan.usdPerMonth)}/tháng · ${tokensShort(v.plan.monthTokens)} token chưa cache`] as [string, string, string]] : []),
+    // Chế độ nào hiện tiền chế độ đó (S2-89): gói Claude thì phần gói đã dùng trong tháng; API key thì quy theo giá API.
+    v.plan
+      ? ['Gói Claude', vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v)), `đã dùng ${planPct(v.plan)} gói ${usdTxt(v.plan.usdPerMonth)}/tháng · ${tokensShort(v.plan.monthTokens)} token chưa cache`]
+      : ['Quy đổi tiền', vnd(k.valueUsd ?? 0, rateOf(v)), `${usdTxt(k.valueUsd ?? 0)} theo giá API · thực trả ${usd === null ? 'gói Claude' : usdTxt(usd)}`],
     ['Cần bạn', String(v.issues.length), `${k.interventions} lần đã dừng chờ bạn`],
   ])}</section>`;
 }

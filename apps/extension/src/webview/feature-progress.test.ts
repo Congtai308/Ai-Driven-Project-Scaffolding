@@ -142,7 +142,7 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(renderProgress(s, null, '')).not.toContain('quy đổi');
   });
 
-  it('hai chế độ (S2-89): API key chỉ quy theo giá API; gói Claude giữ số đó và thêm tiền gói = token chưa cache × giá gói ÷ sức chứa', () => {
+  it('hai chế độ (S2-89): API key chỉ quy theo giá API; gói Claude chỉ hiện tiền gói = token chưa cache × giá gói ÷ sức chứa', () => {
     const agents = { spec: { model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 } };
     // 6,1 triệu token chưa cache (5,5 tr vào + 0,6 tr ra).
     const s = snap({ spec: t('spec', 'analyze', 'done', { tokensIn: 5_500_000, tokensOut: 600_000 }) }, { tokensIn: 5_500_000, tokensOut: 600_000, calls: 1 });
@@ -151,7 +151,8 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(runCostText(s, apiKey)).toBe('≈ 442.000 đ quy đổi');
     // Gói Pro 22 USD, sức chứa 105 triệu: 6,1/105 × 22 = 1,278 USD ≈ 33.000 đ, 5,8% gói tháng.
     const plan = { ...view(), pricing: { vndPerUsd: 26_000, agents, plan: { usdPerMonth: 22, tokensPerMonth: 105_000_000 } } } as unknown as ProjectView;
-    expect(runCostText(s, plan)).toBe('≈ 442.000 đ quy đổi · ≈ 33.000 đ gói (5,8% gói tháng)');
+    // Dùng gói thì chỉ hiện tiền gói (không kèm giá API).
+    expect(runCostText(s, plan)).toBe('≈ 33.000 đ gói (5,8% gói tháng)');
     expect(pctTxt(0.0004)).toBe('<0,1%');
     expect(pctTxt(0.25)).toBe('25%');
   });
