@@ -784,11 +784,12 @@ export function activate(context: vscode.ExtensionContext): void {
       send({ type: 'usage.report', report: await usage(), ai: { mode: ai.mode, apiKeySet: ai.apiKeySet } });
     } else if (screen === 'M6') send({ type: 'story.state', view: activeDir ? await readStory(activeDir) : null });
     else if (screen === 'M8') {
-      const view = await readDashboard(await registry.list(), dashSelected);
+      const cfg = vscode.workspace.getConfiguration('aipso');
+      const view = await readDashboard(await registry.list(), dashSelected, new Date(), { buildModel: cfg.get<string>('models.build'), vndPerUsd: cfg.get<number>('cost.vndPerUsd') || undefined });
       // Môi trường và hạn mức tháng: thêm vào việc cần xử lý (nặng trước) để Dashboard bao quát mọi vấn đề.
       const rep = await usage();
       const lim = rep.limit;
-      view.money = { label: rep.month.label, tokens: rep.month.tokens, tokensIn: rep.month.tokensIn, tokensOut: rep.month.tokensOut, calls: rep.month.calls, cacheHits: rep.month.cacheHits, usd: rep.month.usd, days: rep.days, byModel: rep.byModel, limitPercent: lim.percent, limitTokens: lim.monthlyTokens };
+      view.money = { label: rep.month.label, tokens: rep.month.tokens, tokensIn: rep.month.tokensIn, tokensOut: rep.month.tokensOut, calls: rep.month.calls, cacheHits: rep.month.cacheHits, usd: rep.month.usd, valueUsd: rep.month.valueUsd, days: rep.days, byModel: rep.byModel, limitPercent: lim.percent, limitTokens: lim.monthlyTokens };
       const missing = env ? env.checks.filter((c) => c.status === 'missing').map((c) => c.label) : [];
       view.health = { envOk: env ? !missing.length : null, envMissing: missing, quotaPercent: lim.percent, quotaLevel: lim.level };
       const extra: typeof view.issues = [];

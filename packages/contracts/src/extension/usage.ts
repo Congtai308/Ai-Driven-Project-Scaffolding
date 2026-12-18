@@ -18,7 +18,9 @@ export type UsageLimits = z.infer<typeof UsageLimits>;
 
 /** Số liệu M7, extension tính từ mọi runs/<id>/calls.jsonl. usd = null khi không có lời gọi nào tính tiền theo token. */
 export const UsageReport = z.object({
-  month: z.object({ label: z.string(), tokensIn: Int, tokensOut: Int, tokens: Int, calls: Int, cacheHits: Int, usd: z.number().nonnegative().nullable() }),
+  month: z.object({ label: z.string(), tokensIn: Int, tokensOut: Int, tokens: Int, calls: Int, cacheHits: Int, usd: z.number().nonnegative().nullable(),
+    /** Quy đổi mọi lời gọi theo giá API của model (cả gói Claude), USD. */
+    valueUsd: z.number().nonnegative().default(0) }),
   /** 31 ngày gần nhất, cũ trước, theo giờ máy. */
   days: z.array(z.object({ date: z.string(), tokens: Int })),
   byModel: z.array(z.object({ model: z.string(), tokens: Int, usd: z.number().nonnegative().nullable() })),

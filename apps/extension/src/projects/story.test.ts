@@ -77,7 +77,7 @@ describe('storyReport (M6 Xuất báo cáo)', () => {
   it('Markdown có số liệu, thời gian từng bước đã đo, lần chạy theo thứ tự, mốc (thoát dấu |), giả định; kết thúc bằng LF', () => {
     const md = storyReport({
       project: 'Cà Phê Mộc',
-      summary: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_118_785, usd: null, retries: 1, interventions: 0 },
+      summary: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_118_785, usd: null, valueUsd: 0, retries: 1, interventions: 0 },
       events: [
         { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'a | b\nc', tone: 'pos', runId: 'r2', needsYou: false },
         { at: '2026-12-06T06:40:00.000Z', kind: 'pause', title: 'Tạm dừng: chờ bạn duyệt', detail: '', tone: 'warn', runId: 'r1', needsYou: true },

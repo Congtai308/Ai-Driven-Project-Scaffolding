@@ -12,6 +12,23 @@ export const LLM_MODELS = [
 ] as const;
 export type LlmModel = (typeof LLM_MODELS)[number];
 
+/** Tỉ giá mặc định quy đổi USD sang VNĐ (Settings aipso.cost.vndPerUsd đè lên). */
+export const DEFAULT_VND_PER_USD = 26_000;
+/** Phần token vào đọc lại từ cache tính khoảng 1/10 giá vào (giá cache của Anthropic). */
+const CACHE_READ_RATE = 0.1;
+
+/**
+ * Tiền quy đổi (USD) của một lượng token theo giá API của model, dùng cho mọi nguồn (API key, gói Claude, phiên Build):
+ * gói Claude không trả theo lời gọi nhưng vẫn biết công việc đáng bao nhiêu tiền. cacheRead nằm trong tokensIn.
+ * Model không có trong bảng giá → null.
+ */
+export function tokenUsd(model: string, tokensIn: number, tokensOut: number, cacheRead = 0): number | null {
+  const m = LLM_MODELS.find((x) => x.id === model);
+  if (!m) return null;
+  const fresh = Math.max(0, tokensIn - cacheRead);
+  return (fresh * m.usdInPerM + Math.min(cacheRead, tokensIn) * m.usdInPerM * CACHE_READ_RATE + tokensOut * m.usdOutPerM) / 1_000_000;
+}
+
 /** Agent dùng AI, mỗi Agent một Settings aipso.models.<agent>. Agent tổng, Scaffold, Validator không dùng LLM. */
 export const LLM_AGENTS = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'fix', 'build'] as const;
 export const LlmAgent = z.enum(LLM_AGENTS);

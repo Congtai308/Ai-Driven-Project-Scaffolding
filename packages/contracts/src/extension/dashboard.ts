@@ -24,6 +24,8 @@ export const DashboardProjectRow = z.object({
   steps: z.object({ analyze: StepState, design: StepState, scaffold: StepState, build: StepState }),
   runs: Int,
   tokens: Int,
+  /** Tiền quy đổi theo giá API (USD), như kpi.valueUsd. */
+  valueUsd: z.number().nonnegative().default(0),
   minutes: z.number().nonnegative().nullable(),
   tasksDone: Int,
   tasksTotal: Int,
@@ -67,6 +69,8 @@ export const DashboardView = z.object({
     tokens: Int,
     /** Chi phí ước tính (API key); null = dùng gói Claude, không tính tiền theo token. */
     usd: z.number().nonnegative().nullable(),
+    /** Tiền quy đổi mọi token theo giá API của model (lời gọi AI + phiên Claude Code của Build), USD; gói Claude cũng tính. */
+    valueUsd: z.number().nonnegative().default(0),
     /** Vòng sửa của Build Agent + lần Agent tổng làm lại việc. */
     retries: Int,
     /** Lần đội Agent phải dừng chờ bạn (duyệt, phiếu còn lại, tạm dừng tay). */
@@ -91,11 +95,14 @@ export const DashboardView = z.object({
     label: z.string(),
     tokens: Int, tokensIn: Int, tokensOut: Int, calls: Int, cacheHits: Int,
     usd: z.number().nonnegative().nullable(),
+    valueUsd: z.number().nonnegative().default(0),
     days: z.array(z.object({ date: z.string(), tokens: Int })),
     byModel: z.array(z.object({ model: z.string(), tokens: Int, usd: z.number().nonnegative().nullable() })),
     limitPercent: z.number().nonnegative().nullable(),
     limitTokens: Int,
   }).nullable().default(null),
+  /** Tỉ giá quy đổi USD → VNĐ (Settings aipso.cost.vndPerUsd). */
+  vndPerUsd: z.number().positive().default(26_000),
   health: z.object({ envOk: z.boolean().nullable(), envMissing: z.array(z.string()), quotaPercent: z.number().nonnegative().nullable(), quotaLevel: z.enum(['none', 'ok', 'warn', 'over']) }).nullable().default(null),
 });
 export type DashboardView = z.infer<typeof DashboardView>;
