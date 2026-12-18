@@ -32,6 +32,7 @@ import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
 import { choiceAction, RunnerHost } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
+import { projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
 const GB = 1024 ** 3;
@@ -493,7 +494,10 @@ export function activate(context: vscode.ExtensionContext): void {
     // Nút Chạy/Tạm dừng cần biết đội Agent đang chạy chính dự án này hay dự án khác.
     const rd = runner.runningDir;
     const busy = read && rd ? { here: sameDir(rd, read.dir), name: sameDir(rd, read.dir) ? read.name : ((await registry.list()).find((p) => sameDir(p.dir, rd))?.name ?? basename(rd)) } : null;
-    const view = read ? { ...read, busy } : null;
+    // Quy đổi tiền ở M3 (S2-88): model từng Agent theo Settings hiện tại và tỉ giá VNĐ.
+    const cfg = vscode.workspace.getConfiguration('aipso');
+    const pricing = projectPricing({ get: <T>(k: string) => cfg.get<T>(k), isSet: (k: string) => { const i = cfg.inspect(k); return i?.globalValue !== undefined || i?.workspaceValue !== undefined || i?.workspaceFolderValue !== undefined; } });
+    const view = read ? { ...read, busy, pricing } : null;
     const hen = autoResume.pending;
     send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
   };

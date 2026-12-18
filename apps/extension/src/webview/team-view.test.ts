@@ -52,7 +52,7 @@ describe('renderTeam', () => {
     const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 1200, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 } as const;
     const html = renderTeam({ ...emptySnapshot(), status: 'done', tasks: { spec: task }, tokens: 13300, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 });
     // Ô "Token lần chạy" của Tiến độ chức năng: tổng token, số lời gọi, tỉ lệ cache.
-    expect(html).toContain('Token lần chạy');
+    expect(html).toContain('Token · chi phí');
     expect(html).toContain('4 lời gọi · cache 25%');
   });
 

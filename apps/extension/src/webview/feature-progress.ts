@@ -117,6 +117,35 @@ export function featureRows(s: TeamSnapshot, view: ProjectView | null): FpRow[] 
   });
 }
 
+/** Phần đọc lại từ cache tính khoảng 1/10 giá vào (cùng cách tính với Dashboard, tokenUsd). */
+const CACHE_READ_RATE = 0.1;
+
+/**
+ * Tiền quy đổi (USD) của lần chạy (S2-88): token từng việc × giá model của Agent làm việc đó. Phần build đã xong trong lần chạy
+ * này dùng kết quả phần build (tách được token đọc lại từ cache); việc đang chạy tính theo token hiện có. Không có bảng giá thì null.
+ */
+export function runCostUsd(s: TeamSnapshot, view: ProjectView | null): number | null {
+  const pr = view?.pricing;
+  if (!pr) return null;
+  const results = view?.build?.parts ?? [];
+  let usd = 0;
+  for (const [id, t] of Object.entries(s.tasks)) {
+    const p = pr.agents[t.agent];
+    if (!p || (!t.tokensIn && !t.tokensOut)) continue;
+    const res = t.agent === 'build' && t.state === 'done' ? results.find((r) => partOfResult(r) === id) : undefined;
+    const tin = res ? res.tokensIn : t.tokensIn;
+    const tout = res ? res.tokensOut : t.tokensOut;
+    const cache = Math.min(tin, res?.cacheReadTokens ?? 0);
+    usd += ((tin - cache) * p.usdInPerM + cache * p.usdInPerM * CACHE_READ_RATE + tout * p.usdOutPerM) / 1_000_000;
+  }
+  return usd;
+}
+
+/** Tiền VNĐ làm tròn tới 500 đ: 412.000 đ. */
+export function vnd(usd: number, rate: number): string {
+  return `${String(Math.round((usd * rate) / 500) * 500).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`;
+}
+
 /** Trạng thái giao diện giữ qua các lần vẽ lại (snapshot đổi liên tục khi đang chạy). */
 export interface FpUi {
   mod: string;
@@ -202,6 +231,7 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const tFail = accs.reduce((a, x) => a + x.failed.length, 0);
   const allTests = (view?.reqs ?? []).reduce((a, r) => a + r.tests, 0);
   const fix = rows.filter((r) => r.state === 'fix');
+  const cost = runCostUsd(s, view);
   const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
     `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
   const elapsed = s.startedAt && s.status === 'running' ? since(s.startedAt) : '–';
@@ -210,7 +240,10 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
     kpi('Thời gian', elapsed, 'đã chạy', [], eta ? `còn khoảng ${eta}` : s.status === 'running' ? 'đang tính thời gian còn lại' : 'không chạy'),
     kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : 'chạy ở G4 của từng module'),
     kpi('Cần xử lý', String(fix.length), fix.length ? 'đang sửa lỗi' : 'không có', fix.length ? [['100', 'fix', s.status === 'running']] : [], fix.length ? `${fix.map((r) => r.id).join(', ')} · Build tự sửa` : 'mọi việc đang chạy bình thường', fix.length ? 'warn' : ''),
-    kpi('Token lần chạy', tok(s.tokensIn + s.tokensOut), 'token', [], s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI'),
+    kpi('Token · chi phí', tok(s.tokensIn + s.tokensOut), 'token', [], [
+      cost !== null && s.tokensIn + s.tokensOut ? `≈ ${vnd(cost, view!.pricing!.vndPerUsd)} quy đổi` : '',
+      s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI',
+    ].filter(Boolean).join(' · ')),
   ].join('')}</div>`;
   const mods = ['all', ...new Set(rows.map((r) => r.module ?? 'tích hợp'))];
   const filters = `<div class="fp-filters"><label class="sr-only" for="fp-q">Tìm chức năng</label><input id="fp-q" type="search" data-fp-q placeholder="Tìm mã, tên chức năng" value="${esc(fpUi.q)}">${mods
