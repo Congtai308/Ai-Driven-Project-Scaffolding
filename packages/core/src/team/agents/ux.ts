@@ -261,7 +261,7 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
   const rel = (p: string) => relative(o.uiDir, p).split('\\').join('/');
   const toPage = (st: PageState): UiPage => {
     const notes = st.log.length ? `${st.r.notes}\n\nTự sửa:\n${st.log.join('\n')}`.trim() : st.r.notes;
-    return { id: page.id, name: page.name, direction: dealt.id, html: htmlRel, check: { ...st.check, shots: st.check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds: st.rounds, notes: notes.slice(0, 2000), ...(st.score !== null ? { score: st.score } : {}) };
+    return { id: page.id, name: page.name, kind, direction: dealt.id, html: htmlRel, check: { ...st.check, shots: st.check.shots.map((s) => ({ ...s, path: rel(s.path) })) }, rounds: st.rounds, notes: notes.slice(0, 2000), ...(st.score !== null ? { score: st.score } : {}) };
   };
   return { sys, data, htmlPath, measure, gates, fix, critique, toPage, sheet };
 }

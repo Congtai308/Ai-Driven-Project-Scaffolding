@@ -51,6 +51,19 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).toMatch(/data-tab="menu" aria-pressed="true"/);
   });
 
+  it('nhiều trang: tab nhóm theo khu (Bộ nhận diện, Trang web, Quản trị), mỗi nhóm có nhãn và số trang (S2-82)', () => {
+    const guide = { ...page('menu', 'a'), id: 'bo-nhan-dien', name: 'Bộ nhận diện', html: 'mockups/a/bo-nhan-dien.html' };
+    const web = (id: string) => ({ ...page('menu', 'a'), id, name: id, kind: 'page' as const });
+    const app = (id: string) => ({ ...page('menu', 'a'), id, name: id, kind: 'app' as const });
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [guide, web('trang-chu'), app('quan-tri'), web('gio-hang')] } };
+    const h = renderM11(v, null);
+    expect(h).toMatch(/<div class="tab-group"[^>]*><span class="tg-l">Trang web · 2<\/span>[\s\S]*data-tab="trang-chu"[\s\S]*data-tab="gio-hang"/);
+    expect(h).toMatch(/<span class="tg-l">Quản trị · 1<\/span>[\s\S]*data-tab="quan-tri"/);
+    expect(h.indexOf('data-tab="bo-nhan-dien"')).toBeLessThan(h.indexOf('data-tab="trang-chu"'));
+    // Dữ liệu cũ (không có kind): một hàng tab như trước.
+    expect(renderM11({ ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [page('menu', 'a'), page('don-cua-toi', 'a')] } }, null)).not.toContain('tab-group');
+  });
+
   it('điểm thẩm mỹ (S2-80): có điểm thì hiện "x/10", dưới 7 là chưa đạt; trang không chấm thì không có dòng', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [{ ...page('menu', 'a'), score: 8.5 }, { ...page('don-cua-toi', 'a'), score: 6 }] } };
     expect(renderM11(v, 'menu')).toMatch(/Thẩm mỹ \(art director chấm trên ảnh\)[\s\S]*Đạt[\s\S]*8\.5\/10/);

@@ -102,3 +102,19 @@ describe('Vẽ thêm trang (C3, S2-79)', () => {
     expect(uiBriefTask(topic, ['/trang-8']).userInput).toMatchObject({ extraPages: ['/trang-8'] });
   });
 });
+
+describe('Vẽ đủ trang hay chỉ trang chính (S2-82, tùy chọn ở M1)', () => {
+  const page = (route: string, over: Record<string, unknown> = {}) => ({ route, name: `Trang ${route}`, auth: 'public', group: 'g', requirements: ['R01'], layout: 'shop' as const, description: `Mô tả ${route}`, apis: [], testids: [], messages: [], behaviors: [], ...over });
+  const admin = (route: string, reqs = ['R01']) => page(route, { auth: 'ADMIN', layout: 'admin', requirements: reqs });
+  it('"main": mọi trang cho khách + tối đa 2 trang quản trị nhiều requirement nhất; "all" vẽ đủ', () => {
+    const s = sample();
+    const pages = [page('/'), page('/menu'), admin('/quan-tri', ['R01', 'R02']), admin('/quan-tri/don'), admin('/quan-tri/mon', ['R01', 'R02', 'R03']), admin('/quan-tri/cai-dat')];
+    expect(pagesFromDesign(pages, s.domain).map((p) => p.route)).toHaveLength(6);
+    expect(pagesFromDesign(pages, s.domain, [], 'main').map((p) => p.route)).toEqual(['/', '/menu', '/quan-tri', '/quan-tri/mon']);
+  });
+  it('userInput của ui-brief chỉ đổi khi chọn "main" (dự án cũ giữ mã băm)', () => {
+    const topic = { name: 'Quán', uiStyle: 'am-cung' as const };
+    expect(uiBriefTask(topic).userInput).toEqual(uiBriefTask({ ...topic, uiPages: 'all' }).userInput);
+    expect(uiBriefTask({ ...topic, uiPages: 'main' }).userInput).toMatchObject({ uiPages: 'main' });
+  });
+});

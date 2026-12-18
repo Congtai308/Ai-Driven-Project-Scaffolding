@@ -630,6 +630,8 @@ export const UiPage = z.object({
   check: PageCheck,
   rounds: z.number().int().nonnegative(),
   notes: z.string().default(''),
+  /** Kiểu trang (S2-82): nhóm tab ở M11. Không có ở dữ liệu cũ và ở Bộ nhận diện. */
+  kind: z.enum(['app', 'page']).optional(),
   /** Điểm thẩm mỹ 0–10 do bước chấm trên ảnh cho (S2-80); không có khi không chấm. */
   score: z.number().min(0).max(10).optional(),
 });

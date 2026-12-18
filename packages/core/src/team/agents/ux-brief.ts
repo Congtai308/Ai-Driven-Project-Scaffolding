@@ -79,7 +79,7 @@ export function pageSpec(p: DesignPage): string {
  * trang không requirement (trang chuyển hướng). Trang đại diện (vẽ ở bước chia hướng) là trang chủ nếu có, không thì
  * trang nhiều requirement nhất. Trang khu quản trị hoặc của nhân viên/quản trị là màn làm việc ('app'), còn lại trang web.
  */
-export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, _extra: readonly string[] = []): UiBrief['pages'] {
+export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, _extra: readonly string[] = [], scope: 'all' | 'main' = 'all'): UiBrief['pages'] {
   const out = pages
     .filter((p) => p.route !== '*')
     .map((p) => ({ p, reqs: p.requirements.filter((r) => /^R\d+$/.test(r)) }))
@@ -93,7 +93,12 @@ export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, _extra
   const uniq = out.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
   if (!uniq.length) return [];
   const top = uniq.find((p) => p.route === '/') ?? uniq.reduce((a, b) => (b.requirements.length > a.requirements.length ? b : a), uniq[0]!);
-  return [top, ...uniq.filter((p) => p !== top)];
+  const ordered = [top, ...uniq.filter((p) => p !== top)];
+  if (scope === 'all') return ordered;
+  // Chỉ trang chính (S2-82): mọi trang cho khách và người dùng cuối, cộng 2 trang quản trị nhiều requirement nhất làm mẫu
+  // cho màn quản trị (Build làm các màn quản trị khác theo bộ nhận diện).
+  const admins = new Set([...ordered.filter((p) => p.kind === 'app')].sort((a, b) => b.requirements.length - a.requirements.length).slice(0, 2));
+  return ordered.filter((p) => p === top || p.kind === 'page' || admins.has(p));
 }
 
 /** Giá trị mẫu theo kiểu trường của mô hình nghiệp vụ (tiền 35.000đ, giờ 24h, enum lấy giá trị đầu). */
@@ -110,8 +115,8 @@ function sampleValue(f: DomainModel['entities'][number]['fields'][number]): stri
 }
 
 /** Phần giao diện cần, rút từ phân tích. Không chứa câu chữ dài của requirement nên đổi câu chữ không làm vẽ lại. */
-export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposal: Proposal, spec: SpecDoc, domain: DomainModel, acc: Acceptance, design?: Pick<InterfaceDesign, 'pages'>, extra: readonly string[] = []): UiBrief {
-  const fromDesign = design ? pagesFromDesign(design.pages, domain, extra) : [];
+export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle' | 'uiPages'>, proposal: Proposal, spec: SpecDoc, domain: DomainModel, acc: Acceptance, design?: Pick<InterfaceDesign, 'pages'>, extra: readonly string[] = []): UiBrief {
+  const fromDesign = design ? pagesFromDesign(design.pages, domain, extra, topic.uiPages ?? 'all') : [];
   return UiBrief.parse({
     projectName: topic.name,
     systemType: proposal.systemType,
@@ -127,13 +132,13 @@ export function buildUiBrief(topic: Pick<TopicFile, 'name' | 'uiStyle'>, proposa
  * Phần code của Agent UX/UI: bản tóm tắt giao diện. Đọc `review` và `archReview` nên chỉ chạy khi phân tích đã qua G1, kiến trúc đã kiểm sức chịu và hết vòng phiếu
  * (Agent tổng định tuyến phiếu ngay khi Phản biện xong, kéo các việc phía sau về chờ).
  */
-export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle'>, extraPages: readonly string[] = []): TeamTask<UiBrief> {
+export function uiBriefTask(topic: Pick<TopicFile, 'name' | 'uiStyle' | 'uiPages'>, extraPages: readonly string[] = []): TeamTask<UiBrief> {
   return {
     id: 'ui-brief',
     agent: 'ux',
     step: 'design',
     // Trang vẽ thêm (C3) chỉ vào userInput khi có: dự án cũ giữ mã băm.
-    userInput: { name: topic.name, uiStyle: topic.uiStyle, ...(extraPages.length ? { extraPages: [...extraPages] } : {}) },
+    userInput: { name: topic.name, uiStyle: topic.uiStyle, ...(extraPages.length ? { extraPages: [...extraPages] } : {}), ...(topic.uiPages === 'main' ? { uiPages: 'main' } : {}) },
     // Chờ cả Phản biện kiến trúc: phiếu của bước đó gửi Mô hình nghiệp vụ sẽ kéo phân tích chạy lại; vẽ trước thì phí lượt vẽ (chạy thật 05/12: 158k token).
     // Chờ Thiết kế module: trang vẽ đúng route, khối, testid của FRONTEND.md (người dùng chốt 07/12: mockup theo đặc tả).
     inputs: ['proposal', 'spec', 'domain', 'review', 'design'],
