@@ -17,12 +17,12 @@ describe('renderTeam', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;');
     expect(html).toContain('Đang mở');
   });
-  it('hiện "Làm lại" và nấc fix-from-log cho việc retrying', () => {
+  it('việc đang làm lại hiện ở làn như Agent đang làm; không còn bảng việc cũ', () => {
     const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'design-menu': { agent: 'design', step: 'design', state: 'retrying', attempt: 2, level: 'fix-from-log', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } } };
     const html = renderTeam(s);
-    expect(html).toContain('data-task="design-menu"');
-    expect(html).toContain('Làm lại');
-    expect(html).toContain('fix-from-log');
+    // Bảng việc cũ đã bỏ (S2-86): việc làm lại hiện ở làn Kiến trúc như Agent đang làm.
+    expect(html).not.toContain('data-task="design-menu"');
+    expect(html).toMatch(/class="agent live[^"]*" data-agent="design"/);
   });
   it('G1 đạt hiện "G1 đạt"; tạm dừng vì phiếu hiện câu lý do; phiếu đóng hiện "Đã sửa"', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'tickets', gates: { G1: true, G2: false }, tickets: [ticket('R07', 'closed')] });
@@ -48,18 +48,19 @@ describe('renderTeam', () => {
     expect(html).toContain('Chạy &quot;claude&quot; rồi gõ /login &lt;ngay&gt;');
   });
 
-  it('mỗi việc hiện token vào, ra và số lần trúng cache; dòng tổng có tỉ lệ cache', () => {
+  it('Tiến độ chức năng hiện tổng token, số lời gọi và tỉ lệ cache của lần chạy', () => {
     const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 1200, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 } as const;
     const html = renderTeam({ ...emptySnapshot(), status: 'done', tasks: { spec: task }, tokens: 13300, tokensIn: 12500, tokensOut: 800, calls: 4, cacheHits: 1 });
-    expect(html).toContain('<td>12.500</td><td>800</td><td>1/4</td>');
-    expect(html).toContain('12.500 token vào · 800 token ra · cache 1/4 lời gọi (25%)');
+    // Ô "Token lần chạy" của Tiến độ chức năng: tổng token, số lời gọi, tỉ lệ cache.
+    expect(html).toContain('Token lần chạy');
+    expect(html).toContain('4 lời gọi · cache 25%');
   });
 
-  it('việc không gọi AI (Agent giả) hiện dấu gạch ở cột token', () => {
+  it('Agent giả không gọi AI: ô token ghi chưa gọi AI', () => {
     const task = { agent: 'spec', step: 'analyze', state: 'done', attempt: 1, level: 'normal', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } as const;
     const html = renderTeam({ ...emptySnapshot(), tasks: { spec: task } });
-    expect(html).toContain('<td>–</td><td>–</td><td>–</td>');
-    expect(html).not.toContain('lời gọi');
+    expect(html).toContain('chưa gọi AI');
+    expect(html).not.toContain('lời gọi ·');
   });
 
   it('màn chạy thử chưa chạy: chỉ có Chạy thử (Agent giả), không có Chạy tiếp hay Tạm dừng', () => {

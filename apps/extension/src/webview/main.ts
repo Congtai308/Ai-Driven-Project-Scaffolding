@@ -609,7 +609,6 @@ function teamView(): HTMLElement {
   box.addEventListener('toggle', (e) => {
     const d = e.target as HTMLDetailsElement;
     if (d.matches('[data-fp-box]')) fpUi.box = d.open;
-    else if (d.matches('[data-fp-agents]')) fpUi.agents = d.open;
   }, true);
   box.addEventListener('input', (e) => {
     const q = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-fp-q]');

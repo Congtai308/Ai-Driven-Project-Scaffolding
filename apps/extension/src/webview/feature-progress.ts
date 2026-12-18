@@ -7,7 +7,17 @@ export const FP_STAGES = ['Spec', 'Nghiệp vụ', 'GWT', 'Thiết kế', 'Test'
 /** Agent của 5 bước đầu (cùng cho mọi requirement); Build và G4 theo phần build của requirement. */
 const STAGE_AGENTS: string[][] = [['spec'], ['domain'], ['accept'], ['arch', 'design', 'ux'], ['test']];
 const STEP_OF = ['analyze', 'analyze', 'analyze', 'design', 'design'] as const;
-const AGENT_LABEL: Record<string, string> = { spec: 'Spec Agent', domain: 'Mô hình nghiệp vụ', accept: 'Tiêu chí chấp nhận', arch: 'Kiến trúc', design: 'Thiết kế', ux: 'UX/UI', test: 'Agent Test', build: 'Build Agent', validator: 'Validator' };
+/** Việc đang làm ở 5 bước đầu (câu ngắn trên thẻ). */
+const DOING = ['viết requirement', 'lập mô hình nghiệp vụ', 'viết kịch bản GWT', 'thiết kế API và trang', 'sinh test nghiệm thu'];
+const AGENT_LABEL: Record<string, string> = { spec: 'Spec Agent', domain: 'Mô hình nghiệp vụ', accept: 'Tiêu chí chấp nhận', arch: 'Kiến trúc', design: 'Thiết kế module', ux: 'UX/UI', test: 'Agent Test', build: 'Build Agent', validator: 'Validator' };
+
+/** Chức năng của bộ Agent giả (packages/core/src/team/demo.ts: R01, R07, R12; module orders, menu, users; một việc build). */
+export const DEMO_REQS: NonNullable<ProjectView['reqs']> = [
+  { id: 'R01', title: 'Đặt món', desc: 'Khách chọn món, ghi chú, gửi đơn cho quầy.', module: 'orders', part: 'build', order: 0, tests: 3 },
+  { id: 'R07', title: 'Hủy đơn', desc: 'Khách hủy đơn khi quầy chưa pha.', module: 'orders', part: 'build', order: 1, tests: 2 },
+  { id: 'R12', title: 'Pha chế', desc: 'Nhân viên nhận đơn, pha và báo xong.', module: 'menu', part: 'build', order: 2, tests: 2 },
+  { id: 'R15', title: 'Tài khoản', desc: 'Khách đăng ký, đăng nhập.', module: 'users', part: 'build', order: 3, tests: 2 },
+];
 
 export interface FpRow {
   id: string;
@@ -52,7 +62,8 @@ function groupStage(tasks: TaskView[], stepDone: boolean): Stage {
  * hoặc phần build đang làm lại thì "đang sửa lỗi".
  */
 export function featureRows(s: TeamSnapshot, view: ProjectView | null): FpRow[] {
-  const reqs = view?.reqs ?? [];
+  // Chạy thử (Agent giả, không có dự án): danh sách chức năng mẫu của bộ Agent giả để thấy bảng chạy theo đội Agent.
+  const reqs = view ? view.reqs ?? [] : DEMO_REQS;
   const tasks = Object.entries(s.tasks);
   const results = view?.build?.parts ?? [];
   const stageTasks = STAGE_AGENTS.map((ags, i) => tasks.filter(([, t]) => ags.includes(t.agent) && t.step === STEP_OF[i]).map(([, t]) => t));
@@ -90,7 +101,7 @@ export function featureRows(s: TeamSnapshot, view: ProjectView | null): FpRow[] 
     const sub =
       state === 'done' ? `${total ? `${passed}/${total} test đạt` : 'Đạt G4'}${res ? ` · commit ${res.commit.slice(0, 7)}` : ''}`
       : state === 'fix' ? (failedTests.length ? `${failedTests.join(', ')} trượt · Build sửa theo lý do Agent Test` : task?.note ?? 'Build đang sửa lỗi')
-      : state === 'live' ? `${AGENT_LABEL[agentId] ?? agentId} · ${cur >= 5 ? `viết code ${where}` : FP_STAGES[cur]}${ownNote(curTask?.note) ? ` · ${ownNote(curTask?.note)}` : ''}`
+      : state === 'live' ? `${AGENT_LABEL[agentId] ?? agentId} · ${cur >= 5 ? `viết code ${where}` : DOING[cur]}${ownNote(curTask?.note) ? ` · ${ownNote(curTask?.note)}` : ''}`
       : cur >= 5 ? (task ? `Chờ tới lượt build ${where}` : 'Chờ bấm Build đủ chức năng') : `Chờ ${FP_STAGES[cur]}`;
     return {
       id: r.id, title: r.title, desc: r.desc, module: r.module, part: r.part, order: r.order, state, stages,
@@ -111,11 +122,10 @@ export interface FpUi {
   mod: string;
   q: string;
   open: Set<string>;
-  /** Khung Tiến độ chức năng đang mở; bảng việc của từng Agent đang mở. */
+  /** Khung Tiến độ chức năng đang mở. */
   box: boolean;
-  agents: boolean;
 }
-export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true, agents: false };
+export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function dur(ms: number): string {
@@ -176,12 +186,12 @@ export function renderFpBody(rows: FpRow[]): string {
   return `<div class="fp-cols">${col('wait', 'VIỆC CHỜ', 'theo thứ tự', wait)}${col('live', 'VIỆC ĐANG LÀM', fixN ? `${fixN} đang sửa lỗi` : '', work)}${col('done', 'VIỆC ĐÃ XONG', 'đạt G4', fin)}</div>`;
 }
 
-/** Khung "Tiến độ chức năng": 5 ô thống kê, lọc module + tìm, ba cột; bảng việc của Agent (cũ) gập ở cuối. */
-export function renderProgress(s: TeamSnapshot, view: ProjectView | null, agentTable: string, eta: string): string {
+/** Khung "Tiến độ chức năng": 5 ô thống kê, lọc module + tìm, ba cột Chờ / Đang làm / Xong. */
+export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: string): string {
   const rows = featureRows(s, view);
   const head = `<summary class="bh">${'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'}<h2>Tiến độ chức năng</h2>${s.status === 'running' ? '<span class="fp-live"><i aria-hidden="true"></i>Trực tiếp</span>' : ''}</summary>`;
   if (!rows.length) {
-    return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb"><p class="muted">Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.</p>${agentTable}</div></details>`;
+    return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb"><p class="muted">Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.</p></div></details>`;
   }
   const n = (k: FpState) => rows.filter((r) => r.state === k).length;
   const total = rows.length;
@@ -206,5 +216,5 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, agentT
   const filters = `<div class="fp-filters"><label class="sr-only" for="fp-q">Tìm chức năng</label><input id="fp-q" type="search" data-fp-q placeholder="Tìm mã, tên chức năng" value="${esc(fpUi.q)}">${mods
     .map((m) => `<button type="button" class="fp-chip" data-fp-mod="${esc(m)}" aria-pressed="${fpUi.mod === m}">${m === 'all' ? 'Tất cả' : esc(m)}<span>${m === 'all' ? total : rows.filter((r) => (r.module ?? 'tích hợp') === m).length}</span></button>`)
     .join('')}</div>`;
-  return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb">${kpis}${filters}<div data-fp-body>${renderFpBody(rows)}</div>${agentTable}</div></details>`;
+  return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb">${kpis}${filters}<div data-fp-body>${renderFpBody(rows)}</div></div></details>`;
 }

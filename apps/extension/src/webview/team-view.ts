@@ -5,7 +5,7 @@ import type { AgentId, BuildPartResult, GateId, PipelineStep, ProjectView, Recen
 import { box } from './frame.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
-import { fpUi, renderProgress } from './feature-progress.js';
+import { renderProgress } from './feature-progress.js';
 import { fxRun, progressBar } from './fx.js';
 
 /** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
@@ -29,7 +29,6 @@ const HANDLE: Record<string, string> = { orchestrator: 'lead' };
 /** Tên ngắn trên thẻ ở làn (bản vẽ v4); tên đầy đủ ở title và bảng chi tiết. */
 const SHORT: Record<string, string> = { domain: 'Nghiệp vụ', accept: 'Tiêu chí', design: 'Thiết kế' };
 const shortName = (a: string) => SHORT[a] ?? AGENT_NAME[a] ?? a;
-const TASK_STATE: Record<string, string> = { waiting: 'Chờ', running: 'Đang làm', done: 'Xong', skipped: 'Đã có, bỏ qua', retrying: 'Làm lại', failed: 'Lỗi' };
 const RUN_STATE: Record<TeamSnapshot['status'], [string, string]> = {
   idle: ['optional', 'Chưa chạy'],
   running: ['warn', 'Đang chạy'],
@@ -50,8 +49,6 @@ const PAUSE: Record<string, string> = {
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** Số kiểu Việt Nam: 12.500 (không phụ thuộc ICU của trình duyệt). */
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const dash = (n: number) => (n ? num(n) : '–');
-const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(1).replace('.', ',')} giây` : '–');
 /** Thời lượng gọn: 42 giây, 3 phút, 1 giờ 5 phút. */
 function dur(ms: number): string {
   if (!ms) return '–';
@@ -381,17 +378,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
     ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}</p>`
     : '';
   const doneNote = s.status === 'done' && view?.scaffold ? '<p class="note ok" role="status">Đã dựng xong khung project. <button type="button" class="cta sm" data-screen="M4">Xem kết quả</button></p>' : '';
-  const rows = Object.entries(s.tasks)
-    .map(([id, t]) => `<tr data-task="${esc(id)}"><th scope="row">${esc(AGENT_NAME[t.agent] ?? t.agent)}</th><td>${esc(id)}${t.note ? `<div class="small muted">${esc(t.note)}</div>` : ''}</td><td><span class="chip task-${t.state}">${esc(TASK_STATE[t.state] ?? t.state)}</span></td><td>${t.attempt || '–'}</td><td>${esc(t.level)}</td><td>${secs(t.durationMs)}</td><td>${dash(t.tokensIn)}</td><td>${dash(t.tokensOut)}</td><td>${t.calls ? `${t.cacheHits}/${t.calls}` : '–'}</td></tr>`)
-    .join('');
-  const usage = s.calls
-    ? `<p class="usage">${num(s.tokensIn)} token vào · ${num(s.tokensOut)} token ra · cache ${s.cacheHits}/${s.calls} lời gọi (${Math.round((s.cacheHits / s.calls) * 100)}%)</p>`
-    : '';
-  // Bảng việc của từng Agent (bảng cũ) gập trong khung Tiến độ chức năng (S2-86).
-  const agentTable = `<details class="tasks fp-agents" data-fp-agents${fpUi.agents ? ' open' : ''}><summary>${icon('list')}Bảng việc của từng Agent (${tasks.length})</summary><div class="bb">${usage}
-<div class="scroll"><table class="mt"><thead><tr><th scope="col">Agent</th><th scope="col">Việc</th><th scope="col">Trạng thái</th><th scope="col">Lần thử</th><th scope="col">Nấc</th><th scope="col">Thời gian</th><th scope="col">Token vào</th><th scope="col">Token ra</th><th scope="col">Cache</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="9" class="muted">Chưa có lần chạy. Bấm "Chạy thử (Agent giả)" để xem đội Agent làm việc.</td></tr>'}</tbody></table></div></div></details>`;
-  const table = renderProgress(s, view, agentTable, buildEta(s));
+  const table = renderProgress(s, view, buildEta(s));
   const results = view?.build?.parts ?? [];
   const parallel = view?.build?.request?.mode === 'parallel';
   const workers = view?.options?.workers ?? view?.build?.workers ?? null;
