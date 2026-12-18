@@ -3,6 +3,8 @@ import type { PageCheck, ProjectView } from '@aipco/contracts';
 import { esc } from './team-view.js';
 
 type Ui = NonNullable<ProjectView['ui']>;
+/** Mã trang Bộ nhận diện của Agent UX/UI (GUIDE_ID ở core; webview không nạp core). */
+export const GUIDE_ID = 'bo-nhan-dien';
 
 /** Ô màu bằng SVG fill (CSP của webview cấm style=). */
 const swatches = (colors: Record<string, string>) =>
@@ -29,7 +31,7 @@ function directionCards(ui: Ui, chosen: string | null, viewing: string): string 
     .join('');
 }
 
-function selfCheck(c: PageCheck | undefined): string {
+function selfCheck(c: PageCheck | undefined, score?: number): string {
   if (!c) return '';
   const row = (label: string, ok: boolean | null, extra = '') => `<tr><th scope="row">${label}</th><td><span class="chip ${ok === false ? 'missing' : 'ok'}">${ok === false ? 'Chưa đạt' : 'Đạt'}</span>${extra}</td></tr>`;
   const list = (xs: string[]) => (xs.length ? `<ul class="muted">${xs.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
@@ -37,6 +39,7 @@ function selfCheck(c: PageCheck | undefined): string {
 ${row('Tương phản và đo inspect (WCAG 2.2 AA, tràn ngang, 390–1440 px)', !c.fails.length, list(c.fails))}
 ${row('Nút chính trong màn đầu', c.primaryAboveFold !== false)}
 ${row('Số liệu khớp, không lỗi console', !c.consoleErrors.length, list(c.consoleErrors))}
+${score === undefined ? '' : row('Thẩm mỹ (art director chấm trên ảnh)', score >= 7, ` <b>${score}/10</b>`)}
 </tbody></table>${c.warns.length ? `<details><summary>${c.warns.length} cảnh báo</summary>${list(c.warns)}</details>` : ''}</section>`;
 }
 
@@ -59,7 +62,7 @@ function morePages(v: ProjectView): string {
   const list = v.uiMorePages ?? [];
   // Web đã build: vẽ thêm sẽ đổi giao diện đã duyệt và kéo theo dựng lại khung; sửa giao diện lúc này là yêu cầu bổ sung.
   if (!list.length || v.done4) return '';
-  return `<section class="card m11-more"><h3>Trang chưa vẽ (${list.length})</h3><p class="small muted">AIPSO vẽ sẵn tối đa 6 trang đại diện để tiết kiệm token; trang khác Build làm theo bộ màu đã duyệt. Muốn chốt mắt trang nào thì bấm Vẽ thêm.</p><ul>${list
+  return `<section class="card m11-more"><h3>Trang chưa vẽ (${list.length})</h3><p class="small muted">Dự án tạo trước bản vẽ đủ trang chỉ có sẵn các trang đại diện; trang khác Build làm theo bộ màu đã duyệt. Muốn chốt mắt trang nào thì bấm Vẽ thêm.</p><ul>${list
     .map((p) => `<li><span>${esc(p.name)} <code>${esc(p.route)}</code></span> <button type="button" class="sm" data-action="ui.addPage" data-route="${esc(p.route)}">Vẽ thêm</button></li>`)
     .join('')}</ul></section>`;
 }
@@ -73,11 +76,14 @@ export function renderM11(v: ProjectView | null, tab: string | null, preview: st
   const redrawing = !!chosen && chosen !== ui.chosen;
   const dirId = known(preview) ?? chosen ?? ui.recommended;
   const pages = ui.pages.filter((p) => p.direction === dirId);
-  const cur = pages.find((p) => p.id === tab) ?? pages[0];
+  // Bộ nhận diện là tab đầu (S2-80) nhưng mặc định mở trang thật đầu tiên.
+  const cur = pages.find((p) => p.id === tab) ?? pages.find((p) => p.id !== GUIDE_ID) ?? pages[0];
   const shot = (w: number) => {
     const path = cur?.check.shots.find((s) => s.w === w)?.path;
     const src = path ? v.uiShots?.[path] : undefined;
-    return src ? `<img src="${esc(src)}" alt="Trang ${esc(cur!.id)} ở ${w} px">` : `<p class="muted">Chưa có ảnh ${w} px</p>`;
+    if (src) return `<img src="${esc(src)}" alt="Trang ${esc(cur!.id)} ở ${w} px">`;
+    // Có ảnh mà view chưa mang (tải theo nhu cầu, S2-80): webview thấy data-need-shot thì xin extension.
+    return path ? `<p class="muted" data-need-shot="${esc(path)}">Đang tải ảnh ${w} px…</p>` : `<p class="muted">Chưa có ảnh ${w} px</p>`;
   };
   const status = redrawing
     ? '<span class="chip warn">Đang vẽ theo hướng đã chọn</span>'
@@ -101,5 +107,5 @@ ${confirm ? confirmBox(confirm) : v.done4
     ? `<form class="m11-request" data-form="change.submit" data-page="${esc(cur?.name ?? '')}"><label>Sửa giao diện trang ${esc(cur?.name ?? '')} (gửi thành yêu cầu bổ sung)<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút Đặt món to hơn, khối tin nổi bật thành 3 cột"></textarea></label><button type="submit">Gửi yêu cầu</button></form>`
     : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
-<aside class="m11-side">${selfCheck(cur?.check)}${morePages(v)}</aside></div></div>`;
+<aside class="m11-side">${selfCheck(cur?.check, cur?.score)}${morePages(v)}</aside></div></div>`;
 }

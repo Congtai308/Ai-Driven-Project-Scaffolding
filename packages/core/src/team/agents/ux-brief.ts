@@ -2,11 +2,9 @@ import { ARTIFACT_PATHS, UiBrief, type Acceptance, type DomainModel, type Propos
 import type { InterfaceDesign } from '@aipco/blueprint';
 import type { TeamTask } from '../types';
 
-const MAX_PAGES = 6;
-
-/** "/don-cua-toi" → "don-cua-toi"; bỏ ký tự không phải chữ thường hoặc dấu - (mã trang kebab-case). */
+/** "/don-cua-toi" → "don-cua-toi", "/" → "trang-chu"; bỏ ký tự không phải chữ thường hoặc dấu - (mã trang kebab-case). */
 const pageId = (path: string) =>
-  path
+  path.trim() === '/' ? 'trang-chu' : path
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/đ/gi, 'd')
@@ -32,7 +30,7 @@ export function pickPages(acc: Acceptance, spec: SpecDoc, domain: DomainModel): 
       const picked = own.length ? own : reqs.filter((r) => r.roles.includes(f.role));
       if (!picked.length) continue;
       seen.add(id);
-      pages.push({ id, name: picked[0]!.title, role: f.role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [], route: '', spec: '' });
+      pages.push({ id, name: picked[0]!.title, role: f.role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [], route: '', spec: '', kind: 'page' });
     }
   }
   if (!pages.length) {
@@ -42,11 +40,17 @@ export function pickPages(acc: Acceptance, spec: SpecDoc, domain: DomainModel): 
       const id = pageId(picked[0]!.title);
       if (seen.has(id)) continue;
       seen.add(id);
-      pages.push({ id, name: picked[0]!.title, role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [], route: '', spec: '' });
+      pages.push({ id, name: picked[0]!.title, role, purpose: picked.map((r) => r.title).join('; '), requirements: picked.map((r) => r.id), fields: [], route: '', spec: '', kind: 'page' });
     }
   }
-  return pages.slice(0, MAX_PAGES);
+  // Kiểu trang theo vai trò (S2-80): quản trị/nhân viên là màn làm việc, còn lại là trang web.
+  return pages.map((p) => ({ ...p, kind: kindOfRole(p.role, domain) }));
 }
+
+const kindOfRole = (role: string, domain: DomainModel): 'app' | 'page' => {
+  const k = domain.roles.find((r) => r.code === role)?.kind;
+  return k === 'admin' || k === 'staff' ? 'app' : 'page';
+};
 
 type DesignPage = InterfaceDesign['pages'][number];
 const SPEC_MAX = 2500;
@@ -71,23 +75,25 @@ export function pageSpec(p: DesignPage): string {
 
 /**
  * Trang cần vẽ lấy đúng từ thiết kế (route, khối, testid như FRONTEND.md): mockup và web build ra cùng một đặc tả.
- * Bỏ trang 404, trang chuyển hướng "/", trang đăng nhập (khu auth) vì Build làm theo bộ màu là đủ. Trang có nhiều
- * requirement nhất đứng đầu (vẽ ở bước chia hướng).
+ * Vẽ đủ mọi trang có requirement (S2-80, L-31: trước đây tối đa 6 trang, bỏ cả trang chủ và trang đăng nhập); bỏ 404 và
+ * trang không requirement (trang chuyển hướng). Trang đại diện (vẽ ở bước chia hướng) là trang chủ nếu có, không thì
+ * trang nhiều requirement nhất. Trang khu quản trị hoặc của nhân viên/quản trị là màn làm việc ('app'), còn lại trang web.
  */
-export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, extra: readonly string[] = []): UiBrief['pages'] {
+export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, _extra: readonly string[] = []): UiBrief['pages'] {
   const out = pages
-    .filter((p) => p.route !== '*' && p.route !== '/' && p.layout !== 'auth')
+    .filter((p) => p.route !== '*')
     .map((p) => ({ p, reqs: p.requirements.filter((r) => /^R\d+$/.test(r)) }))
     .filter((x) => x.reqs.length)
-    .map(({ p, reqs }) => ({ id: pageId(p.route), name: p.name, role: roleOf(p.auth, domain), purpose: p.description.slice(0, 300), requirements: reqs, fields: [], route: p.route, spec: pageSpec(p) }));
+    .map(({ p, reqs }) => {
+      const role = roleOf(p.auth, domain);
+      const kind: 'app' | 'page' = p.layout === 'admin' ? 'app' : kindOfRole(role, domain);
+      return { id: pageId(p.route), name: p.name, role, purpose: p.description.slice(0, 300), requirements: reqs, fields: [], route: p.route, spec: pageSpec(p), kind };
+    });
   const seen = new Set<string>();
   const uniq = out.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-  const top = uniq.reduce((a, b) => (b.requirements.length > a.requirements.length ? b : a), uniq[0]!);
   if (!uniq.length) return [];
-  const base = [top, ...uniq.filter((p) => p !== top)].slice(0, MAX_PAGES);
-  // Trang người dùng bấm "Vẽ thêm" ở M11 (C3): nối sau trang đại diện, theo thứ tự đã chọn.
-  const more = extra.map((r) => uniq.find((p) => p.route === r)).filter((p): p is NonNullable<typeof p> => !!p && !base.includes(p));
-  return [...base, ...more];
+  const top = uniq.find((p) => p.route === '/') ?? uniq.reduce((a, b) => (b.requirements.length > a.requirements.length ? b : a), uniq[0]!);
+  return [top, ...uniq.filter((p) => p !== top)];
 }
 
 /** Giá trị mẫu theo kiểu trường của mô hình nghiệp vụ (tiền 35.000đ, giờ 24h, enum lấy giá trị đầu). */

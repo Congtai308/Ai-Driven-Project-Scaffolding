@@ -230,19 +230,33 @@ export async function requestUi(dir: string, text: string, now: Date, scope: 'ui
   }
 }
 
+/** Ảnh chụp mockup hợp lệ (work/<hướng>/<trang>/<khung>-fold.jpg trong .aipso/design/ui), không đi ra ngoài thư mục. */
+const SHOT_PATH = /^work\/[a-z][a-z-]*\/[a-z][a-z-]*\/(desktop|mobile|tablet)-fold\.jpg$/;
+
+async function shotsOf(root: string, paths: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const p of [...new Set(paths)].filter((x) => SHOT_PATH.test(x))) {
+    const bytes = await readFile(join(root, 'design/ui', p)).catch(() => null);
+    if (bytes) out[p] = `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  }
+  return out;
+}
+
+/** M11: ảnh của tab người dùng vừa mở (webview xin theo nhu cầu, tối đa 8 ảnh mỗi lần). */
+export async function readUiShots(dir: string, paths: string[]): Promise<Record<string, string>> {
+  return shotsOf(new AipsoStore(dir).root, paths.slice(0, 8));
+}
+
 /** Giao diện cho M11/M4: ui.json (hoặc 3 hướng khi chưa chọn), ảnh chụp dạng data URI (CSP cho phép img-src data:). */
 async function uiView(store: AipsoStore, approvals: Approvals | null) {
   const full = await art(store, ARTIFACT_PATHS.ui, UiDoc);
   const dirs = full ? null : await art(store, ARTIFACT_PATHS.uiDirection, UiDirections);
   const ui: UiDoc | null = full?.data ?? (dirs ? { ...dirs.data, chosen: null } : null);
   if (!ui) return { ui: null };
-  const uiShots: Record<string, string> = {};
-  for (const p of ui.pages) {
-    for (const s of p.check.shots.filter((x) => x.w !== 768)) {
-      const bytes = await readFile(join(store.root, 'design/ui', s.path)).catch(() => null);
-      if (bytes) uiShots[s.path] = `data:image/jpeg;base64,${bytes.toString('base64')}`;
-    }
-  }
+  // Chỉ ảnh trang đầu của mỗi hướng (thẻ hướng, M4, trang mở mặc định): vẽ đủ mọi trang thì gửi cả bộ ảnh dạng data URI
+  // mỗi lần cập nhật view lên tới vài MB (S2-80). Ảnh trang khác webview xin khi mở tab (readUiShots).
+  const firsts = ui.directions.map((d) => ui.pages.find((p) => p.direction === d.id && p.id !== 'bo-nhan-dien') ?? ui.pages.find((p) => p.direction === d.id)).filter((p): p is UiDoc['pages'][number] => !!p);
+  const uiShots = await shotsOf(store.root, firsts.flatMap((p) => p.check.shots.filter((x) => x.w !== 768).map((x) => x.path)));
   const choice = await readFile(join(store.root, STORE_PATHS.uiChoice), 'utf8').then((t) => (JSON.parse(t) as { direction?: unknown }).direction).catch(() => null);
   const uiChoice = typeof choice === 'string' && ui.directions.some((d) => d.id === choice) ? choice : null;
   return { ui, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };

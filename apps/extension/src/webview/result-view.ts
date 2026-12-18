@@ -7,6 +7,7 @@ import { folderMark } from './projects-view.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
 import { renderChangeBox } from './change-view.js';
 import { esc } from './team-view.js';
+import { GUIDE_ID } from './m11-view.js';
 
 /** Giống ARCH_LABEL và QUALITY_LABEL trong @aipco/contracts (test kiểm). */
 export const ARCH_NAMES: Record<string, string> = {
@@ -300,7 +301,7 @@ ${buildButton(v, b.parts.length > 0)}
 export function renderUi(v: ProjectView): string {
   const ui = v.ui;
   if (!ui?.chosen) return '';
-  const first = ui.pages.find((p) => p.direction === ui.chosen);
+  const first = ui.pages.find((p) => p.direction === ui.chosen && p.id !== GUIDE_ID) ?? ui.pages.find((p) => p.direction === ui.chosen);
   const path = first?.check.shots.find((x) => x.w === 1440)?.path;
   const src = path ? v.uiShots?.[path] : undefined;
   const name = ui.directions.find((d) => d.id === ui.chosen)?.name ?? ui.chosen;

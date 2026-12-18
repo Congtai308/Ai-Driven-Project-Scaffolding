@@ -14,6 +14,11 @@ export interface TeamTask<T = unknown> {
    * không có thì bỏ qua, ctx.inputs[k] là undefined. Agent tổng xử lý mọi tổ hợp bật/tắt Agent bằng cơ chế này.
    */
   optionalInputs?: string[];
+  /**
+   * Nâng cấp AIPSO đổi danh sách đầu vào của việc (S2-80): `retired` là đầu vào đã bỏ, `added` là đầu vào mới thêm. Dự án
+   * cũ có kết quả ghi theo danh sách cũ: phần còn lại khớp thì giữ kết quả (như L-15), không làm lại việc và cả đội sau nó.
+   */
+  compat?: { retired?: string[]; added?: string[] };
   /** Phiên bản cách làm (phiên bản prompt): đổi thì checkpoint không còn khớp, việc chạy lại. */
   version?: string;
   /**

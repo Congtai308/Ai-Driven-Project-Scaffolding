@@ -204,8 +204,10 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
     // Skill người dùng chọn ở M2 (S2-24) cũng quyết định nội dung khung.
     userInput: { ...topicKey(input.topic), uiStyle: input.topic.uiStyle, dirName: input.dirName, ...(input.answers?.skills ? { skills: input.answers.skills } : {}) },
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'review', 'architecture', 'design', 'designApproval'],
-    // Phần của Agent tick thêm: có thì chờ và đưa vào báo cáo; giao diện được duyệt (uiFinal) chặn dựng khung khi bật UX/UI.
-    optionalInputs: ['acceptance', 'criticReview', 'archReview', 'uiFinal', 'skillCandidates'],
+    // Phần của Agent tick thêm: có thì chờ và đưa vào báo cáo. Khung không dùng giao diện (áp lúc build), nên dựng khung và
+    // G3 chạy song song lúc Agent UX/UI vẽ và người dùng duyệt ở M11; build-preflight mới chờ uiFinal (S2-80).
+    optionalInputs: ['acceptance', 'criticReview', 'archReview', 'skillCandidates'],
+    compat: { retired: ['uiFinal'] },
     output: { kind: 'scaffold', path: ARTIFACT_PATHS.scaffold, schema: ScaffoldReport },
     gateId: 'G3',
     gate: (d) => (d.validator.errors ? d.validator.issues : []),

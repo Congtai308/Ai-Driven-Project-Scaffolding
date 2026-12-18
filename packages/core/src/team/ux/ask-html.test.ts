@@ -42,3 +42,30 @@ describe('askHtml', () => {
     expect(calls[0]!.user.match(/<\/du_lieu>/g)).toHaveLength(1);
   });
 });
+
+describe('askHtml sửa bằng khối vá (S2-80)', () => {
+  const patch = (o: string, n: string) => `<replace><old>${o}</old><new>${n}</new></replace>`;
+
+  it('có bản gốc: áp các khối <replace> (không phải viết lại cả trang); vẫn nhận cả file khi AI trả ```html', async () => {
+    const { c, calls } = ctx([`<notes>đổi tiêu đề</notes>\n${patch('<h1>Đặt món</h1>', '<h1 class="big">Đặt món</h1>')}`]);
+    const r = await askHtml(c, { promptVersion: 'ux-fix.v3', system: 'S', data: {}, base: PAGE });
+    expect(r.html).toBe(PAGE.replace('<h1>Đặt món</h1>', '<h1 class="big">Đặt món</h1>'));
+    expect(r.notes).toBe('đổi tiêu đề');
+    expect(calls).toHaveLength(1);
+    const full = ctx([`\`\`\`html\n${PAGE.replace('Quán', 'Quán Mộc')}\n\`\`\``]);
+    expect((await askHtml(full.c, { promptVersion: 'ux-fix.v3', system: 'S', data: {}, base: PAGE })).html).toContain('Quán Mộc');
+  });
+
+  it('đoạn cũ không có hoặc trùng nhiều chỗ: báo lại cho AI, không áp nửa vời', async () => {
+    const { c, calls } = ctx([patch('<h2>không có</h2>', 'x'), patch('<h1>Đặt món</h1>', '<h1>Món</h1>')]);
+    const r = await askHtml(c, { promptVersion: 'ux-fix.v3', system: 'S', data: {}, base: PAGE });
+    expect(r.html).toContain('<h1>Món</h1>');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.user).toMatch(/không tìm thấy/);
+  });
+
+  it('không có bản gốc thì khối <replace> không được nhận (bước vẽ mới phải trả cả file)', async () => {
+    const { c } = ctx([patch('a', 'b'), patch('a', 'b'), patch('a', 'b')]);
+    await expect(askHtml(c, { promptVersion: 'ux-page.v3', system: 'S', data: {} })).rejects.toThrow(/3 lần/);
+  });
+});

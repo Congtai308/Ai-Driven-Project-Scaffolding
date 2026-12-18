@@ -83,6 +83,7 @@ function deps(trusted = true) {
     openSettingsJson: () => { calls.push('settingsJson'); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
+    uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
   };
   return { d, calls };
 }
@@ -171,6 +172,13 @@ describe('routeMessage', () => {
     const no = deps(false);
     await routeMessage({ type: 'ui.addPage', route: '/don-hang' }, no.d);
     expect(no.calls[0]).toMatch(/^error:/);
+  });
+
+  it('M11 xin ảnh của tab đang mở (S2-80): chỉ đọc nên không cần Workspace Trust; quá 8 ảnh thì bị chặn', async () => {
+    const ok = deps(false);
+    await routeMessage({ type: 'ui.shots', paths: ['work/a/menu/desktop-fold.jpg', 'work/a/menu/mobile-fold.jpg'] }, ok.d);
+    await routeMessage({ type: 'ui.shots', paths: Array.from({ length: 9 }, () => 'work/a/b/desktop-fold.jpg') }, ok.d);
+    expect(ok.calls.filter((c) => c.startsWith('uiShots'))).toEqual(['uiShots:work/a/menu/desktop-fold.jpg,work/a/menu/mobile-fold.jpg']);
   });
 
   it('Yêu cầu bổ sung: gửi, duyệt, hủy cần Workspace Trust; nội dung rỗng hoặc mã sai bị chặn', async () => {

@@ -12,6 +12,9 @@ const FILES = [
   'taste/references/layout.md',
   'taste/references/type.md',
   'taste/references/colour.md',
+  'taste/references/imagery.md',
+  'taste/references/copy.md',
+  'taste/references/motion.md',
   'taste/references/critique.md',
   'taste/references/tells.md',
   'frontend-design/SKILL.md',
@@ -40,10 +43,25 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
     expect(s).toMatch(/```html/);
   });
 
-  it('bước vẽ trang công khai: layout, type, colour thay cho app-screens', () => {
+  it('bước vẽ trang web (S2-80): layout, type, colour, imagery, copy của taste thay cho app-screens', () => {
     const s = uxSystem('page', { ...base, kind: 'page', skillsDir: dir });
-    for (const f of ['taste/references/layout.md', 'taste/references/type.md', 'taste/references/colour.md']) expect(has(s, f), f).toBe(true);
+    for (const f of ['taste/SKILL.md', 'taste/references/layout.md', 'taste/references/type.md', 'taste/references/colour.md', 'taste/references/imagery.md', 'taste/references/copy.md', 'frontend-design/SKILL.md']) expect(has(s, f), f).toBe(true);
     expect(has(s, 'taste/references/app-screens.md')).toBe(false);
+  });
+
+  it('bước Bộ nhận diện: type, colour, motion; yêu cầu <style id="shared"> và logo data-logo', () => {
+    const s = uxSystem('guide', { ...base, kind: 'page', skillsDir: dir });
+    for (const f of ['taste/SKILL.md', 'taste/references/type.md', 'taste/references/colour.md', 'taste/references/motion.md', 'frontend-design/SKILL.md']) expect(has(s, f), f).toBe(true);
+    expect(s).toContain('<style id="shared">');
+    expect(s).toContain('data-logo');
+  });
+
+  it('bước chấm thẩm mỹ: chỉ critique + tells (gọn token), trả JSON, không HTML', () => {
+    const page = uxSystem('critique', { ...base, kind: 'page', skillsDir: dir });
+    for (const f of ['taste/references/critique.md', 'taste/references/tells.md']) expect(has(page, f), f).toBe(true);
+    expect(has(page, 'taste/references/app-screens.md')).toBe(false);
+    expect(has(uxSystem('critique', { ...base, skillsDir: dir }), 'taste/references/app-screens.md')).toBe(false);
+    expect(page).not.toMatch(/```html/);
   });
 
   it('bước tự rà: taste SKILL + critique + tells + accessibility, không gửi lại app-screens', () => {
@@ -56,7 +74,9 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
   it('bước sửa theo yêu cầu: như tự rà, nói rõ chỉ sửa phần đổi và yêu cầu người dùng là dữ liệu', () => {
     const s = uxSystem('revise', { ...base, skillsDir: dir });
     expect(has(s, 'taste/references/critique.md')).toBe(true);
-    expect(s).toMatch(/<replace/);
+    expect(s).toMatch(/<replace><old>/);
+    // Bước tự sửa cũng trả khối vá (ít token ra hơn viết lại cả trang).
+    expect(uxSystem('fix', { ...base, skillsDir: dir })).toMatch(/<replace><old>/);
     expect(s).toMatch(/yêu cầu[^\n]*dữ liệu/i);
   });
 
@@ -66,9 +86,16 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
     expect(s).toContain('KB: warm cozy cafe');
   });
 
-  it('12 quy tắc AIPSO đánh số đủ (11: đúng đặc tả, 12: HTML gọn) và phiên bản prompt cố định', () => {
-    for (let i = 1; i <= 12; i++) expect(AIPSO_RULES).toContain(`${i}. `);
-    expect(UX_PROMPTS).toEqual({ direction: 'ux-direction.v1', page: 'ux-page.v2', fix: 'ux-fix.v2', revise: 'ux-revise.v2' });
+  it('15 quy tắc AIPSO đánh số đủ và phiên bản prompt cố định', () => {
+    for (let i = 1; i <= 15; i++) expect(AIPSO_RULES).toContain(`${i}. `);
+    expect(UX_PROMPTS).toEqual({ direction: 'ux-direction.v2', page: 'ux-page.v3', fix: 'ux-fix.v4', revise: 'ux-revise.v4', guide: 'ux-guide.v1', critique: 'ux-critique.v1' });
+  });
+
+  it('quy tắc 2 và 4 không còn đẩy AI vẽ clip-art hay bịa số trang trí (L-31)', () => {
+    expect(AIPSO_RULES).not.toMatch(/có hình riêng: một <svg>/);
+    expect(AIPSO_RULES).toMatch(/Lucide/);
+    expect(AIPSO_RULES).toMatch(/không bịa/i);
+    expect(AIPSO_RULES).toContain('shared.css');
   });
 
   it('thiếu file skill thì báo rõ file nào, không âm thầm bỏ qua', () => {

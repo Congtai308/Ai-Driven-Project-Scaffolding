@@ -5,20 +5,26 @@ import { fileURLToPath } from 'node:url';
 import type { PageCheck, UiBrief } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import type { AgentContext, CallRequest } from '../types';
+import { hasVietnamese } from '../ux/fonts';
 import { UX_PROMPTS } from '../ux/prompts';
-import { approveUiTask, drawKind, uxDirectionTask, uxPagesTask } from './ux';
+import { approveUiTask, drawKind, protoScript, screenOf, uxDirectionTask, uxPagesTask } from './ux';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '../../../../../apps/extension/skills');
 const brief: UiBrief = {
   projectName: 'Quán cà phê Mộc', systemType: 'Bán hàng', uiStyle: 'am-cung',
   roles: [{ code: 'ROLE-CUSTOMER', name: 'Khách', kind: 'customer' }],
-  pages: [{ id: 'menu', name: 'Đặt món', role: 'ROLE-CUSTOMER', purpose: 'Chọn món và hẹn giờ lấy', requirements: ['R02'], fields: [], route: '', spec: '' }],
+  pages: [{ id: 'menu', name: 'Đặt món', role: 'ROLE-CUSTOMER', purpose: 'Chọn món và hẹn giờ lấy', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' }],
   routes: [],
   sample: {},
 };
-const html = (extra = '') => `<!doctype html><html lang="vi"><head><title>Đặt món · Quán cà phê Mộc</title></head><body><header>Quán cà phê Mộc</header><h1>Đặt món</h1><ul data-req="R02"><li><svg></svg>Cà phê 29.000đ</li></ul><button data-primary>Đặt</button>${extra}</body></html>`;
+const html = (extra = '') => `<!doctype html><html lang="vi"><head><title>Đặt món · Quán cà phê Mộc</title><link rel="stylesheet" href="shared.css"></head><body><header>Quán cà phê Mộc</header><h1>Đặt món</h1><ul data-req="R02"><li><svg></svg>Cà phê 29.000đ</li></ul><button data-primary>Đặt</button>${extra}</body></html>`;
+
+const GUIDE = `<!doctype html><html lang="vi"><head><title>Bộ nhận diện · Quán cà phê Mộc</title><style id="shared">:root{--accent:#8a3b12}.btn{border-radius:8px}</style></head><body><svg data-logo viewBox="0 0 160 24"><text x="0" y="18">Quán cà phê Mộc</text></svg></body></html>`;
+/** Mặc định chấm đạt; test chấm thấp thay hàm này. */
+let critiqueReply: (r: CallRequest) => { score: number; issues: string[] } = () => ({ score: 8, issues: [] });
 
 function setup(failFirst: boolean, autoUi = false) {
+  critiqueReply = () => ({ score: 8, issues: [] });
   const uiDir = mkdtempSync(join(tmpdir(), 'ux-dir-'));
   const calls: CallRequest[] = [];
   const ctx: AgentContext = {
@@ -30,6 +36,8 @@ function setup(failFirst: boolean, autoUi = false) {
         const dirs = [...new Set(ids)].filter((x) => x !== 'menu');
         return { text: JSON.stringify({ directions: dirs.map((id) => ({ id, idea: `Dải giờ lấy là nhân vật chính (${id})` })), recommended: dirs[0], reason: 'Khách mua mang đi cần thấy giờ lấy trước', keywords: ['cafe'] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
       }
+      if (r.promptVersion === UX_PROMPTS.critique) return { text: JSON.stringify(critiqueReply(r)), tokensIn: 1, tokensOut: 1, cacheHit: false };
+      if (r.promptVersion === UX_PROMPTS.guide) return { text: `<notes>g</notes>\n\`\`\`html\n${GUIDE}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
       return { text: `<notes>ok</notes>\n\`\`\`html\n${html(r.promptVersion === UX_PROMPTS.fix ? '<!-- da sua -->' : '')}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
     },
   };
@@ -51,6 +59,14 @@ describe('drawKind', () => {
     expect(drawKind('Bán hàng')).toBe('commerce');
     expect(drawKind('Phòng khám đặt lịch')).toBe('smb-admin');
     expect(drawKind('Quản lý tài chính cá nhân')).toBe('finance');
+    // L-31: trước đây "tin tức" rơi về smb-admin (phần mềm quản trị).
+    expect(drawKind('Trang tin tức có duyệt bài')).toBe('community');
+  });
+  it('kiểu màn ứng dụng theo tên và route trang quản trị', () => {
+    expect(screenOf({ name: 'Thống kê doanh thu', route: '/quan-tri' })).toBe('overview');
+    expect(screenOf({ name: 'Chi tiết đơn', route: '/quan-tri/don/:id' })).toBe('detail');
+    expect(screenOf({ name: 'Cài đặt cửa hàng', route: '/quan-tri/cai-dat' })).toBe('settings');
+    expect(screenOf({ name: 'Quản lý bài viết', route: '/quan-tri/bai-viet' })).toBe('list');
   });
 });
 
@@ -116,7 +132,7 @@ describe('approveUiTask (M11, FR-69)', () => {
 describe('uxPagesTask và trang tổng', () => {
   it('vẽ trang còn lại theo hướng đã chọn, áp yêu cầu sửa bằng HTML cũ (yêu cầu là dữ liệu), ghi trang tổng index.html', async () => {
     const s = setup(false);
-    const two: UiBrief = { ...brief, pages: [...brief.pages, { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '' }] };
+    const two: UiBrief = { ...brief, pages: [...brief.pages, { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' }] };
     s.ctx.inputs = { uiBrief: two };
     const directions = await s.task.run({ ...s.ctx, inputs: { uiBrief: two } });
     const chosen = directions.recommended;
@@ -124,7 +140,7 @@ describe('uxPagesTask và trang tổng', () => {
     s.calls.length = 0;
     const ui = await pagesTask.run({ ...s.ctx, inputs: { uiBrief: two, uiDirection: directions, uiApproval: { direction: chosen, by: 'user', requests: 1 } } });
     expect(ui.chosen).toBe(chosen);
-    expect(ui.pages.filter((p) => p.direction === chosen).map((p) => p.id).sort()).toEqual(['don-cua-toi', 'menu']);
+    expect(ui.pages.filter((p) => p.direction === chosen).map((p) => p.id)).toEqual(['bo-nhan-dien', 'menu', 'don-cua-toi']);
     const revise = s.calls.filter((c) => c.promptVersion === UX_PROMPTS.revise);
     expect(revise).toHaveLength(2);
     expect(revise[0]!.user.match(/<\/du_lieu>/g)).toHaveLength(1);
@@ -139,8 +155,8 @@ describe('uxPagesTask và trang tổng', () => {
 describe('Vẽ thêm trang (C3): trang đã vẽ dùng lại, chỉ vẽ trang mới', () => {
   it('thêm một trang vào bản tóm tắt: chạy lại chỉ gọi AI vẽ đúng trang mới', async () => {
     const s = setup(false);
-    const two: UiBrief = { ...brief, pages: [...brief.pages, { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '' }] };
-    const three: UiBrief = { ...two, pages: [...two.pages, { id: 'lich-su', name: 'Lịch sử', role: 'ROLE-CUSTOMER', purpose: 'Xem lịch sử', requirements: ['R02'], fields: [], route: '', spec: '' }] };
+    const two: UiBrief = { ...brief, pages: [...brief.pages, { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' }] };
+    const three: UiBrief = { ...two, pages: [...two.pages, { id: 'lich-su', name: 'Lịch sử', role: 'ROLE-CUSTOMER', purpose: 'Xem lịch sử', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' }] };
     const directions = await s.task.run({ ...s.ctx, inputs: { uiBrief: two } });
     const approval = { direction: directions.recommended, by: 'user', requests: 0 };
     const pagesTask = uxPagesTask({ topic: { name: two.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }, { uiRequests: [] } as never);
@@ -149,7 +165,9 @@ describe('Vẽ thêm trang (C3): trang đã vẽ dùng lại, chỉ vẽ trang m
     const ui = await pagesTask.run({ ...s.ctx, inputs: { uiBrief: three, uiDirection: directions, uiApproval: approval } });
     expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(1);
     expect(s.calls[0]!.user).toContain('Lịch sử');
-    expect(ui.pages.filter((p) => p.direction === directions.recommended).map((p) => p.id).sort()).toEqual(['don-cua-toi', 'lich-su', 'menu']);
+    expect(ui.pages.filter((p) => p.direction === directions.recommended).map((p) => p.id).sort()).toEqual(['bo-nhan-dien', 'don-cua-toi', 'lich-su', 'menu']);
+    // Bộ nhận diện dùng lại (khối prototype chèn vào trang đại diện không làm vẽ lại).
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.guide)).toHaveLength(0);
   }, 180_000);
 });
 
@@ -173,5 +191,160 @@ describe('sửa theo yêu cầu ở M11 (rà soát: không áp chồng)', () => 
     expect(rev).toHaveLength(1);
     expect(rev[0]!.user).not.toContain(revisedMark);
     expect(rev[0]!.user).toContain('thêm ảnh món');
+    // Bộ nhận diện dựng từ bản gốc của trang đại diện: sửa theo yêu cầu không làm vẽ lại bộ đó (và kéo theo mọi trang).
+    expect(seen.filter((c) => c.promptVersion === UX_PROMPTS.guide)).toHaveLength(0);
   }, 180_000);
+});
+
+describe('Chế độ trang web của taste (S2-80, L-31)', () => {
+  const news: UiBrief = {
+    projectName: 'WEB Tin Tức', systemType: 'Trang tin tức có quy trình duyệt bài', uiStyle: 'ban-hang',
+    roles: [{ code: 'ROLE-GUEST', name: 'Khách', kind: 'guest' }, { code: 'ROLE-ADMIN', name: 'Biên tập', kind: 'admin' }],
+    pages: [
+      { id: 'trang-chu', name: 'Trang chủ', role: 'ROLE-GUEST', purpose: 'Tin mới và nổi bật', requirements: ['R01'], fields: [], route: '/', spec: '', kind: 'page' },
+      { id: 'bai-viet-slug', name: 'Đọc bài', role: 'ROLE-GUEST', purpose: 'Đọc bài viết', requirements: ['R02'], fields: [], route: '/bai-viet/:slug', spec: '', kind: 'page' },
+      { id: 'quan-tri-bai-viet', name: 'Quản lý bài viết', role: 'ROLE-ADMIN', purpose: 'Duyệt bài', requirements: ['R03'], fields: [], route: '/quan-tri/bai-viet', spec: '', kind: 'app' },
+    ],
+    routes: [], sample: {},
+  };
+  const newsHtml = (reqs: string[]) => `<!doctype html><html lang="vi"><head><title>WEB Tin Tức</title><link rel="stylesheet" href="shared.css"></head><body><header>WEB Tin Tức</header><a href="/bai-viet/ha-noi">Bài</a>${reqs.map((r) => `<div data-req="${r}"></div>`).join('')}<button data-primary>Đọc</button></body></html>`;
+  const GUIDE_NEWS = GUIDE.replace(/Quán cà phê Mộc/g, 'WEB Tin Tức');
+
+  function setupNews(score: (page: string) => number) {
+    const uiDir = mkdtempSync(join(tmpdir(), 'ux-news-'));
+    const calls: CallRequest[] = [];
+    const ctx: AgentContext = {
+      runId: 'r', taskId: 'ux', attempt: 1, pass: 0, level: 'normal', inputs: { uiBrief: news }, feedback: [], progress: () => {}, usage: () => {}, openTicket: () => {},
+      call: async (r) => {
+        calls.push(r);
+        const reply = (text: string) => ({ text, tokensIn: 1, tokensOut: 1, cacheHit: false });
+        if (r.promptVersion === UX_PROMPTS.direction) {
+          const ids = [...new Set([...r.user.matchAll(/"id":"([a-z-]+)"/g)].map((m) => m[1]!))].filter((x) => !news.pages.some((p) => p.id === x));
+          return reply(JSON.stringify({ directions: ids.map((id) => ({ id, idea: `Ý tưởng ${id}` })), recommended: ids[0], reason: 'Báo cần chữ đọc dễ', keywords: [] }));
+        }
+        if (r.promptVersion === UX_PROMPTS.guide) return reply(`<notes>g</notes>\n\`\`\`html\n${GUIDE_NEWS}\n\`\`\``);
+        if (r.promptVersion === UX_PROMPTS.critique) {
+          const page = r.user.match(/"name":"([^"]+)","purpose"/)?.[1] ?? '';
+          const sc = score(page);
+          return reply(JSON.stringify({ score: sc, issues: sc < 7 ? ['Ảnh bài viết là hình vẽ phẳng, thay bằng ảnh chụp trong bộ ảnh'] : [] }));
+        }
+        const reqs = news.pages.filter((p) => r.user.includes(`"trang":{"id":"${p.id}"`)).flatMap((p) => p.requirements);
+        return reply(`<notes>n</notes>\n\`\`\`html\n${newsHtml(reqs)}\n\`\`\``);
+      },
+    };
+    const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
+      mkdirSync(o.outDir, { recursive: true });
+      for (const n of ['desktop', 'mobile']) writeFileSync(join(o.outDir, `${n}-fold.jpg`), 'JPG');
+      return { shots: [{ w: 1440, path: join(o.outDir, 'desktop-fold.jpg') }, { w: 390, path: join(o.outDir, 'mobile-fold.jpg') }], fails: [], warns: [], primaryAboveFold: true, consoleErrors: [] };
+    };
+    const opts = { topic: { name: news.projectName, uiStyle: 'ban-hang' as const }, skillsDir: SKILLS, uiDir, browser: 'edge.exe', inspect };
+    return { uiDir, calls, ctx, opts };
+  }
+
+  it('đề tin tức: chia hướng ở chế độ trang web, nạp imagery/copy; trang quản trị nhận bộ màn ứng dụng cùng màu, chữ', async () => {
+    const t = setupNews(() => 8);
+    const dirs = await uxDirectionTask(t.opts).run(t.ctx);
+    expect(dirs.directions.every((d) => d.kind === 'page')).toBe(true);
+    expect(dirs.directions[0]!.tokens.colors.accent).toMatch(/^#[0-9a-f]{3,8}$/i);
+    // Font của mọi hướng có dấu tiếng Việt (S2-80).
+    for (const d of dirs.directions) expect(hasVietnamese(d.tokens.font), d.tokens.font).toBe(true);
+    // Chưa chọn hướng: chỉ vẽ, không chấm (B, S2-80).
+    expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(0);
+    const first = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
+    expect(first.system).toContain('<skill file="taste/references/imagery.md">');
+    expect(first.system).not.toContain('<skill file="taste/references/app-screens.md">');
+    expect(first.user).toContain('"trang":{"id":"trang-chu"');
+    t.calls.length = 0;
+    const ui = await uxPagesTask(t.opts, { uiRequests: [] } as never).run({ ...t.ctx, inputs: { uiBrief: news, uiDirection: dirs, uiApproval: { direction: dirs.recommended, by: 'user', requests: 0 } } });
+    const admin = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page && c.user.includes('"trang":{"id":"quan-tri-bai-viet"'))!;
+    // Hướng đã chọn dùng đúng bộ thông số lúc chia (không chia lại: draw.mjs né lịch sử nên chia lại ra bộ khác).
+    const article = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page && c.user.includes('"trang":{"id":"bai-viet-slug"'))!;
+    expect(article.system).toBe(first.system);
+    expect(first.system).not.toMatch(/drawn \d{4}-\d{2}-\d{2}|Saved to /);
+    expect(admin.system).toContain('<skill file="taste/references/app-screens.md">');
+    expect(admin.system).toContain('MÀN QUẢN TRỊ của cùng web');
+    // Trang vẽ sau Bộ nhận diện nhận bộ đó (shared.css) trong lời giao việc.
+    expect(admin.user).toContain('"boNhanDien":"shared.css"');
+    expect(admin.user).toContain('<style id="shared">');
+    const dir = join(t.uiDir, 'mockups', dirs.recommended);
+    expect(readFileSync(join(dir, 'shared.css'), 'utf8')).toContain('--accent');
+    expect(readFileSync(join(dir, 'logo.svg'), 'utf8')).toMatch(/^<svg xmlns=/);
+    // Prototype: link route mở đúng file mockup.
+    expect(readFileSync(join(dir, 'trang-chu.html'), 'utf8')).toContain('<script src="proto.js" data-aipso-proto></script></body>');
+    expect(readFileSync(join(dir, 'proto.js'), 'utf8')).toContain('bai-viet-slug.html');
+    expect(ui.pages.filter((p) => p.direction === dirs.recommended).map((p) => [p.id, p.score])).toEqual([['bo-nhan-dien', undefined], ['trang-chu', 8], ['bai-viet-slug', 8], ['quan-tri-bai-viet', 8]]);
+    // Trang đại diện được chấm ở bước này (một lượt), các trang khác chấm lúc vẽ: 3 lượt chấm cho 3 trang.
+    expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(3);
+    // Chạy lại: trang đại diện đã chấm dùng lại, không chấm lại.
+    t.calls.length = 0;
+    await uxPagesTask(t.opts, { uiRequests: [] } as never).run({ ...t.ctx, inputs: { uiBrief: news, uiDirection: dirs, uiApproval: { direction: dirs.recommended, by: 'user', requests: 0 } } });
+    expect(t.calls.map((c) => `${c.promptVersion}:${c.user.match(/"trang":{"id":"([a-z-]+)"/)?.[1] ?? ""}`)).toEqual([]);
+  }, 180_000);
+
+  it('qua cổng mà điểm thẩm mỹ dưới 7: sửa một vòng theo lỗi người chấm nêu, kèm ảnh', async () => {
+    const t = setupNews((page) => (page === 'Trang chủ' ? 5 : 8));
+    const dirs = await uxDirectionTask({ ...t.opts, topic: { ...t.opts.topic, autoUi: true } }).run(t.ctx);
+    const fix = t.calls.filter((c) => c.promptVersion === UX_PROMPTS.fix);
+    expect(fix).toHaveLength(1);
+    expect(fix[0]!.user).toContain('Thẩm mỹ (5/10): Ảnh bài viết là hình vẽ phẳng');
+    expect(fix[0]!.images).toHaveLength(2);
+    expect(dirs.pages[0]!.rounds).toBe(1);
+    // Sau vòng sửa không chấm lại (tối đa một lượt chấm mỗi trang).
+    expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(1);
+  }, 180_000);
+});
+
+describe('Vòng sửa của drawPage (S2-80 sau chạy thật)', () => {
+  it('hết 2 vòng sửa lỗi cổng vẫn được chấm thẩm mỹ một lần; sửa thẩm mỹ làm trượt cổng thì giữ bản trước', async () => {
+    const s = setup(false, true);
+    let fixes = 0;
+    const real = s.ctx.call;
+    critiqueReply = () => ({ score: 5, issues: ['Thanh Lưu đè dòng tác giả ở 390 px'] });
+    s.ctx.call = async (r) => {
+      if (r.promptVersion !== UX_PROMPTS.fix) return real(r);
+      fixes++;
+      // Hai lượt đầu sửa lỗi cổng; lượt thẩm mỹ trả bản mất data-req (trượt cổng 6).
+      const text = r.user.includes('Thẩm mỹ (5/10)') ? html('<!-- da sua -->').replace(' data-req="R02"', '') : html('<!-- da sua -->');
+      return { text: `<notes>f</notes>\n\`\`\`html\n${text}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
+    };
+    let n = 0;
+    const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
+      mkdirSync(o.outDir, { recursive: true });
+      writeFileSync(join(o.outDir, 'desktop-fold.jpg'), 'JPG');
+      n++;
+      return { shots: [{ w: 1440, path: join(o.outDir, 'desktop-fold.jpg') }], fails: n <= 2 ? ['edge-text: chữ sát mép'] : [], warns: [], primaryAboveFold: true, consoleErrors: [] };
+    };
+    const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect });
+    const d = await task.run(s.ctx);
+    expect(fixes).toBe(3);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(1);
+    const page = d.pages[0]!;
+    expect(page.score).toBe(5);
+    expect(page.rounds).toBe(3);
+    // Bản cuối là bản đã qua cổng (trước lượt sửa thẩm mỹ hỏng).
+    expect(readFileSync(join(s.uiDir, page.html), 'utf8')).toContain('data-req="R02"');
+    expect(task.gate?.(d, { uiBrief: brief })).toEqual([]);
+  }, 120_000);
+
+  it('bước tự sửa gửi bản lượt trước làm gốc để AI trả khối vá', async () => {
+    const s = setup(true, true);
+    const real = s.ctx.call;
+    s.ctx.call = async (r) => (r.promptVersion === UX_PROMPTS.fix ? { text: '<notes>v</notes><replace><old><button data-primary>Đặt</button></old><new><button data-primary>Đặt món</button><!-- da sua --></new></replace>', tokensIn: 1, tokensOut: 1, cacheHit: false } : real(r));
+    const d = await uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }).run(s.ctx);
+    const out = readFileSync(join(s.uiDir, d.pages[0]!.html), 'utf8');
+    expect(out).toContain('<button data-primary>Đặt món</button>');
+    expect(out).toContain('<title>Đặt món · Quán cà phê Mộc</title>');
+  }, 120_000);
+});
+
+describe('protoScript', () => {
+  it('route có tham số khớp mọi giá trị, trang chủ khớp "/"', () => {
+    const s = protoScript([{ route: '/', id: 'trang-chu' }, { route: '/bai-viet/:slug', id: 'bai-viet-slug' }, { route: '*', id: 'x' }, { route: '', id: 'y' }]);
+    const map = JSON.parse(s.match(/const m=(\[.*?\]);document/)![1]!) as [string, string][];
+    const hit = (path: string) => map.find(([r]) => new RegExp(r).test(path))?.[1];
+    expect(hit('/')).toBe('trang-chu.html');
+    expect(hit('/bai-viet/ha-noi-them-tuyen')).toBe('bai-viet-slug.html');
+    expect(hit('/bai-viet')).toBeUndefined();
+    expect(map).toHaveLength(2);
+  });
 });

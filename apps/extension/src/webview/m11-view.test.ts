@@ -32,13 +32,30 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).toContain('data-tab="don-cua-toi"');
     expect(h).toMatch(/data-tab="menu"[^>]*>Đặt món</);
     expect(h).toContain('src="data:image/jpeg;base64,QQ=="');
-    expect(h).toContain('Chưa có ảnh 390 px');
+    // Ảnh có trong ui.json mà view chưa mang (S2-80 tải theo nhu cầu): chỗ chờ có đường dẫn để webview xin.
+    expect(h).toContain('data-need-shot="work/a/menu/mobile-fold.jpg"');
+    expect(renderM11({ ...v, ui: { ...v.ui!, pages: [{ ...page('menu', 'a'), check: check({ shots: [] }) }] } }, 'menu')).toContain('Chưa có ảnh 390 px');
     expect(h).toContain('data-action="ui.approve"');
     expect(h).toContain('name="ui-request"');
     expect(h).toMatch(/Tương phản và đo inspect[\s\S]*Đạt/);
     const bad = renderM11(v, 'don-cua-toi');
     expect(bad).toMatch(/Nút chính trong màn đầu[\s\S]*Chưa đạt/);
     expect(bad).toContain('edge-text');
+  });
+
+  it('Bộ nhận diện là tab đầu nhưng mở M11 mặc định xem trang thật đầu tiên (S2-80)', () => {
+    const guide = { ...page('menu', 'a'), id: 'bo-nhan-dien', name: 'Bộ nhận diện', html: 'mockups/a/bo-nhan-dien.html' };
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [guide, page('menu', 'a')] } };
+    const h = renderM11(v, null);
+    expect(h.indexOf('data-tab="bo-nhan-dien"')).toBeLessThan(h.indexOf('data-tab="menu"'));
+    expect(h).toMatch(/data-tab="menu" aria-pressed="true"/);
+  });
+
+  it('điểm thẩm mỹ (S2-80): có điểm thì hiện "x/10", dưới 7 là chưa đạt; trang không chấm thì không có dòng', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [{ ...page('menu', 'a'), score: 8.5 }, { ...page('don-cua-toi', 'a'), score: 6 }] } };
+    expect(renderM11(v, 'menu')).toMatch(/Thẩm mỹ \(art director chấm trên ảnh\)[\s\S]*Đạt[\s\S]*8\.5\/10/);
+    expect(renderM11(v, 'don-cua-toi')).toMatch(/Thẩm mỹ[\s\S]*Chưa đạt[\s\S]*6\/10/);
+    expect(renderM11(choosing, 'menu')).not.toContain('Thẩm mỹ');
   });
 
   it('yêu cầu giống đổi nghiệp vụ: hỏi mở phiếu cho Spec hay chỉ sửa giao diện, nói rõ khác tài liệu gốc', () => {

@@ -611,3 +611,53 @@ thái), `m2-view.test.ts` (M4 tắt Build khi đang chạy), `host.test.ts` (đa
 **Cùng kiểu, cần để ý.** Điểm duyệt phải gắn với đúng thứ người dùng nhìn thấy khi duyệt (mẫu và module), không gắn với dữ
 liệu AI sinh lại được. Dự án cũ: duyệt chỉ có mã băm thiết kế vẫn khớp như trước; `approve-design` chạy lại một lần (không
 gọi AI) vì `userInput` thêm `archChoice`.
+
+## L-31 · Mockup của Agent UX/UI xấu: báo, shop vẽ như bảng quản trị, clip-art, chỉ 6 trang (18/12/2026)
+
+**Triệu chứng.** Web Tin Tức: trang đọc bài nền xám xanh trong khung thẻ như phần mềm quản trị, ảnh bài viết là hình vẽ
+phẳng (xe buýt, cây cầu), trang Đọc sau có lưới 100 ô "12/100 bài đã lưu", form Viết bài có 5 bộ đếm "0/150 Chưa đạt", nút
+chính lúc xanh lúc đen. Chỉ có 6 trang được vẽ, không có trang chủ và trang đăng nhập.
+
+**Nguyên nhân gốc.** Thiết kế 04/12 có hai chế độ của taste (trang web và màn ứng dụng) nhưng code gán cứng `kind: 'app'`
+cho mọi trang: nhánh trang web (layout, type, colour, imagery, copy, thư viện 202 site, hero, bộ ảnh theo ngành) chưa bao
+giờ chạy, test cũng chỉ kiểm đường `app`. `drawKind()` không biết "tin tức" nên rơi về `smb-admin`. `recommend()` của
+ui-ux-pro-max bỏ qua loại hệ thống, mọi đề cùng phong cách nhận cùng bảng màu. Quy tắc 2 cũ bắt mọi đối tượng có hình SVG
+tự vẽ (ra clip-art), quy tắc 4 cũ bắt có "yếu tố riêng" (AI bịa bộ đếm, lưới). `MAX_PAGES = 6`, `UiBrief.pages.max(6)` và
+bộ lọc bỏ `/`, khu `auth`. Vòng tự sửa chỉ chạy khi trượt cổng kỹ thuật, không ai chấm đẹp xấu.
+
+**Cách sửa (S2-80).** `ux/profile.ts` nhận loại sản phẩm (ngành, tone, loại màn ứng dụng, từ khóa tra cứu); phong cách M1
+chỉ dùng khi hợp ngành. `UiBrief.pages[].kind` ('page' trang cho khách, 'app' màn quản trị), bỏ trần 6, vẽ cả trang chủ và
+đăng nhập, trang chủ là trang đại diện. `deal()` chạy `draw.mjs --sector --tone` khi đề có trang cho khách, kèm bộ
+`--app --keep palette,type` cho trang quản trị. Prompt theo kiểu trang; quy tắc 2 (ảnh chụp trong khung đúng tỉ lệ, icon kiểu
+Lucide), 4 (cấm bịa số trang trí) viết lại, thêm 13–15 (bộ nhận diện chung, đủ trạng thái, kỷ luật thị giác). Sau khi chọn
+hướng: Bộ nhận diện (`bo-nhan-dien.html` → `shared.css`, `logo.svg`), mọi trang link `shared.css` (cổng `sharedGates`).
+Qua cổng thì AI chấm thẩm mỹ trên ảnh (`ux-critique.v1`), dưới 7/10 thì sửa theo lỗi nêu. `proto.js` nối link route thành
+prototype. Build chép `shared.css`, `logo.svg` vào `docs/mockups/`.
+
+**Test.** `profile.test.ts`, `ux-brief.test.ts`, `prompts.test.ts`, `ux-gates.test.ts`, `ux.test.ts` (đề tin tức chạy
+draw.mjs thật ở chế độ trang web, chấm thấp thì sửa, prototype), `build-context.test.ts`, `llm-task.test.ts` (ảnh kèm
+askStructured), `m11-view.test.ts` (điểm thẩm mỹ).
+
+**Cùng kiểu, cần để ý.** Tham số có hai giá trị trong thiết kế mà code chỉ truyền một hằng (như `kind: 'app'`) là nhánh chết:
+test phải chạy cả hai nhánh. Quy tắc viết để chữa một lỗi lần thử (hình cho món, yếu tố riêng) cần xem lại khi đổi loại đề,
+vì có thể ép AI làm xấu ở đề khác. Dự án cũ: `ui-brief` không đổi phiên bản nên không chạy lại; các việc UX tăng phiên bản
+nhưng đã có kết quả được dùng thì giữ (L-15).
+
+## L-32 · Trang vẽ sau lệch trang đại diện đã duyệt; chạy lại vẽ lại cả bộ (18/12/2026)
+
+**Triệu chứng.** Chưa ai thấy rõ trên màn hình. Mình phát hiện khi viết test "chạy lại không gọi AI" cho S2-80: chạy lại bước vẽ
+trang thì cả Bộ nhận diện và mọi trang bị vẽ lại.
+
+**Nguyên nhân gốc.** `ux-pages` gọi lại `draw.mjs` để chia lại hướng người dùng đã chọn. `draw.mjs` né các lựa chọn có trong
+lịch sử của nó, nên chia lại cùng một hướng ra hero, font, bảng màu khác: các trang vẽ sau có thể không giống trang đại diện
+người dùng đã duyệt ở M11. Bộ thông số còn chứa ngày chia ("drawn 2026-12-17") và đường dẫn máy, nên khóa dùng lại trang
+trượt khi sang ngày khác. Bản sửa font đầu tiên của S2-80 (`--redraw type`) cũng chọn ngẫu nhiên, cùng kiểu lỗi.
+
+**Cách sửa.** Hướng chia xong được lưu ở `work/<hướng>/dealt.json` (kèm mã băm tham số chia) và mọi bước sau đọc lại bản đó.
+`cleanSheet` bỏ ngày chia và dòng "Saved to". Font thiếu tiếng Việt thay theo bảng cố định `VI_SUBSTITUTE`, không chia lại.
+
+**Test.** `ux.test.ts`: trang của hướng đã chọn dùng đúng bộ thông số lúc chia; chạy lại `ux-pages` không gọi AI lần nào.
+
+**Cùng kiểu, cần để ý.** Script bên ngoài có nhớ lịch sử hoặc dùng số ngẫu nhiên (draw.mjs, `--redraw`) thì chạy lại sẽ không
+ra cùng kết quả: kết quả của nó phải được lưu lại, không gọi lại. Trước khi đưa nội dung vào khóa cache, bỏ hết ngày giờ và
+đường dẫn máy (R-GEN).
