@@ -8,5 +8,19 @@ export default defineConfig({
   resolve: { dedupe: ['react', 'react-dom'] },
   // .env nằm ở gốc khung (dùng chung với backend): không có dòng này thì VITE_API_URL rỗng, frontend gọi nhầm vào Vite (L-11).
   envDir: '..',
+  // Bundle chính < 300 kB (rules/frontend.md): React và router tách chunk riêng, trình duyệt cache lâu vì ít đổi.
+  // Không gom mọi node_modules vào một chunk: thư viện chỉ trang con hay thông báo dùng vẫn tải sau theo lazy().
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 2 },
+            { name: 'router', test: /node_modules[\\/](react-router|cookie|set-cookie-parser)[\\/]/, priority: 1 },
+          ],
+        },
+      },
+    },
+  },
   server: { port: <%= it.pack.ports.frontend %>, strictPort: true },
 });
