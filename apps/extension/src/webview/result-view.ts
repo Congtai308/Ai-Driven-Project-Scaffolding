@@ -228,6 +228,7 @@ function renderConfig(v: ProjectView): string {
 <fieldset class="runmode"><legend>Kiểu chạy</legend>${radio('auto', 'Agent tự quyết', 'Làm lại đến khi đạt, phiếu còn lại sau 2 vòng được ghi nhận')}${radio('review', 'Có điểm duyệt', 'Dừng chờ bạn duyệt chức năng, thiết kế, giao diện')}</fieldset>
 <label class="field"><span><b>Số worker</b><span class="small muted block">Số việc chạy cùng lúc; build song song dùng số này</span></span><input type="number" name="workers" min="1" max="6" value="${o.workers}"></label>
 <label class="field check"><input type="checkbox" name="buildAfterScaffold"${o.buildAfterScaffold ? ' checked' : ''}><span><b>Xong khung thì build luôn</b><span class="small muted block">Không cần bấm "Build đủ chức năng"</span></span></label>
+<label class="field check"><input type="checkbox" name="compareUi"${o.compareUi !== false ? ' checked' : ''}><span><b>So web với mockup sau build</b><span class="small muted block">Chụp web, so với giao diện đã duyệt, lệch nhiều thì Build sửa một vòng (thêm khoảng 1 lượt AI mỗi trang)</span></span></label>
 <button type="button" class="primary" data-action="options.save">${icon('check')}Lưu cấu hình</button>
 </form></section>`;
 }

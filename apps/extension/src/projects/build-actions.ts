@@ -6,7 +6,7 @@ export async function requestBuild(dir: string, mode: BuildRequest['mode'], now:
   const store = new AipsoStore(dir);
   const run = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
   const cur = await store.readJson(STORE_PATHS.buildRequest, BuildRequest).catch(() => null);
-  const req: BuildRequest = { mode, workers: run?.workers ?? cur?.workers ?? 3, requestedAt: now.toISOString(), rescaffoldOk: cur?.rescaffoldOk ?? false };
+  const req: BuildRequest = { mode, workers: run?.workers ?? cur?.workers ?? 3, requestedAt: now.toISOString(), rescaffoldOk: cur?.rescaffoldOk ?? false, compareUi: run?.compareUi !== false };
   await store.writeJson(STORE_PATHS.buildRequest, req);
   return req;
 }

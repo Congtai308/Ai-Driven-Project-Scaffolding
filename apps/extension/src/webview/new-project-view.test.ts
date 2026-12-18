@@ -15,10 +15,12 @@ const state = (over: Partial<NewProjectState> = {}): NewProjectState => ({
 describe('renderNewProject', () => {
   it('đủ các ô theo mockup: tên, thư mục, bắt đầu từ, mô tả, gói model, model từng Agent, phong cách, cách chạy, ngân sách, build luôn', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
-    for (const name of ['name', 'description', 'sourceKind', 'system', 'preset', 'uiStyle', 'autoUi', 'runMode', 'budgetTokens', 'budgetMinutes', 'workers', 'buildAfterScaffold']) {
+    for (const name of ['name', 'description', 'sourceKind', 'system', 'preset', 'uiStyle', 'autoUi', 'runMode', 'budgetTokens', 'budgetMinutes', 'workers', 'buildAfterScaffold', 'compareUi']) {
       expect(html).toContain(`name="${name}"`);
     }
     expect(html).toContain('D:\\projects\\quan-ca-phe');
+    // So web với mockup sau build (S2-81): mặc định bật.
+    expect(html).toMatch(/name="compareUi"[^>]*checked/);
     // CSP của webview chặn style trong thẻ: màu mẫu phong cách đi qua class.
     expect(html).not.toContain('style=');
     expect(html).toContain('pv pv-am-cung');

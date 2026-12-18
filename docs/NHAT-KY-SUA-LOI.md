@@ -661,3 +661,26 @@ trượt khi sang ngày khác. Bản sửa font đầu tiên của S2-80 (`--red
 **Cùng kiểu, cần để ý.** Script bên ngoài có nhớ lịch sử hoặc dùng số ngẫu nhiên (draw.mjs, `--redraw`) thì chạy lại sẽ không
 ra cùng kết quả: kết quả của nó phải được lưu lại, không gọi lại. Trước khi đưa nội dung vào khóa cache, bỏ hết ngày giờ và
 đường dẫn máy (R-GEN).
+
+## L-33 · Khung phải chờ duyệt giao diện; web build ra không giống mockup, gọi font và ảnh qua mạng (18/12/2026)
+
+**Triệu chứng.** Dựng khung và G3 đứng chờ người dùng duyệt giao diện ở M11, dù khung không dùng giao diện. Web build ra tự
+viết nút, ô nhập ở mỗi trang nên không đồng bộ; font tải từ Google, ảnh lấy link ngoài, máy không có mạng thì vỡ giao diện;
+không có bước nào kiểm web có giống mockup đã duyệt không.
+
+**Nguyên nhân gốc.** `uiFinal` là đầu vào của `scaffold` (thiết kế cũ khi khung còn dựng theo giao diện). Khung chỉ có token màu,
+không có bộ component dùng chung; giao diện duyệt ở M11 chỉ áp màu và tên font, không đóng gói font; ảnh của mockup không
+được tải về.
+
+**Cách sửa (S2-80, S2-81).** `uiFinal` chuyển sang `build-preflight`, `TeamTask.compat` giữ kết quả dự án cũ. Khung có
+`src/components/ui` kiểu shadcn/ui (radix-ui, cva, lucide-react, sonner), font tiếng Việt `@fontsource` chốt bản ở nhóm `Font`
+của pack, `--color-on-primary`. Preflight đổi gói font theo giao diện M11 và tự `npm install` (Build bị cấm cài), tải ảnh mockup
+về `frontend/public/images/` kèm README nguồn. Việc `build-visual` (tùy chọn ở M1/M4, mặc định bật với yêu cầu build mới) chụp
+web, AI so với mockup, dưới 7/10 thì một phiên sửa giao diện có G4.
+
+**Test.** `engine.test.ts` (compat), `team-ux.test.ts`, `generate.test.ts`, `build-context.test.ts`, `g3-checks.test.ts`,
+`images.test.ts`, `visual.test.ts`, `build-agent.test.ts`, test M1/M4/router của extension.
+
+**Cùng kiểu, cần để ý.** Thêm việc mới vào chuỗi build thì dự án đã build bấm Chạy tiếp sẽ chạy việc đó: tùy chọn mới đọc từ
+yêu cầu build đã lưu phải mặc định tắt (build.json cũ không có `compareUi` = không so). Bundle chính của khung đang khoảng
+314 kB, vượt mức 300 kB trong rules từ trước S2-81 (React, router, query, axios, zod).

@@ -248,7 +248,7 @@ function readDraft(form: HTMLFormElement): NewProjectDraft {
   return {
     name: v('name'), description: v('description'), sourceKind: v('sourceKind') === 'docs' ? 'docs' : 'knowledge', system: v('system'),
     uiStyle: (v('uiStyle') || 'am-cung') as NewProjectDraft['uiStyle'], autoUi: f.has('autoUi'), runMode: v('runMode') === 'review' ? 'review' : 'auto', askLevel: v('askLevel') === 'advanced' ? 'advanced' : 'basic',
-    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'),
+    budgetTokens: v('budgetTokens'), budgetMinutes: v('budgetMinutes'), workers: v('workers') || '3', buildAfterScaffold: f.has('buildAfterScaffold'), compareUi: f.has('compareUi'),
     // Ô skill không là ô form: giữ trong bản nháp, thêm/bỏ qua các thẻ (xem skillEvents).
     skillWishes: draft?.skillWishes ?? '',
     agents: { accept: f.has('agent.accept'), critic: f.has('agent.critic'), ux: f.has('agent.ux') },
@@ -999,7 +999,7 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
     else if (b?.dataset.action === 'options.save') {
       const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
-      post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold') });
+      post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold'), compareUi: f.has('compareUi') });
     }
     const fb = t.closest<HTMLButtonElement>('button[data-file]');
     if (fb) post({ type: 'file.open', path: fb.dataset.file });

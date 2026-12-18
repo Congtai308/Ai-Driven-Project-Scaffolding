@@ -113,7 +113,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
       return { build, usage: await projectUsage(dir, build.parts) };
     })()),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
-    options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold } : null,
+    options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
     ...(await changesView(dir, store, project)),

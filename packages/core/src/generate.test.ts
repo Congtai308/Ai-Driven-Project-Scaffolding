@@ -85,7 +85,11 @@ describe('golden: web bán hàng (S1)', () => {
     const css = g.files.get('frontend/src/styles/index.css')!;
     expect(css).toContain('--color-primary: #1B6C80;');
     expect(css).toContain('--color-primary-hover: #185F71;');
-    expect(css).toContain('--font-sans: IBM Plex Sans;');
+    expect(css).toContain('--font-sans: "IBM Plex Sans", system-ui, sans-serif;');
+    // Font duyệt ở M11 được đóng gói: package.json và fonts.ts theo đúng font đó (S2-81).
+    expect(JSON.parse(g.files.get('frontend/package.json')!).dependencies['@fontsource/ibm-plex-sans']).toBe('5.3.1');
+    expect(g.files.get('frontend/src/styles/fonts.ts')).toContain("import '@fontsource/ibm-plex-sans/600.css';");
+    expect(css).toContain('--color-on-primary: #FFFFFF;');
     // Agent UX/UI không đặt warning: lấy màu của preset, token luôn đủ.
     expect(css).toMatch(/--color-warning: #[0-9A-F]{6};/);
     const design = g.files.get('docs/DESIGN.md')!;
@@ -185,5 +189,36 @@ describe('health check kiểm PostgreSQL (G3 chạy thật)', () => {
   it('Jest của backend hiểu import đuôi .js của Prisma Client 7 (test service dùng PrismaService)', () => {
     const jest = JSON.parse(files.get('backend/package.json')!).jest;
     expect(jest.moduleNameMapper).toEqual({ '^(\\.{1,2}/.*)\\.js$': '$1' });
+  });
+});
+
+describe('gói giao diện của khung (S2-81)', () => {
+  const result = generatePackage(bp);
+  const file = (p: string) => result.files.get(p) ?? '';
+
+  it('component dùng chung kiểu shadcn/ui, icon lucide-react, thông báo sonner, đủ bản chốt trong package.json', () => {
+    for (const c of ['button', 'input', 'textarea', 'select', 'checkbox', 'label', 'field', 'card', 'badge', 'table', 'dialog', 'tabs', 'dropdown-menu', 'skeleton', 'empty-state', 'toaster']) {
+      expect(result.files.has(`frontend/src/components/ui/${c}.tsx`), c).toBe(true);
+    }
+    expect(file('frontend/src/lib/cn.ts')).toContain('twMerge');
+    const pkg = JSON.parse(file('frontend/package.json')) as { dependencies: Record<string, string> };
+    for (const d of ['radix-ui', 'class-variance-authority', 'clsx', 'tailwind-merge', 'lucide-react', 'sonner']) expect(pkg.dependencies[d], d).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(file('frontend/src/main.tsx')).toContain('<Toaster');
+  });
+
+  it('font tiếng Việt đóng gói (@fontsource, không gọi Google Fonts), đúng font của giao diện; STACK.md chỉ in font đang dùng', () => {
+    const pkg = JSON.parse(file('frontend/package.json')) as { dependencies: Record<string, string> };
+    const fonts = Object.keys(pkg.dependencies).filter((d) => d.startsWith('@fontsource/'));
+    expect(fonts).toEqual(['@fontsource/inter']);
+    expect(file('frontend/src/styles/fonts.ts')).toContain("import '@fontsource/inter/400.css';");
+    expect(file('frontend/src/styles/fonts.ts')).toContain("import '@fontsource/inter/700.css';");
+    expect(file('frontend/src/main.tsx')).toContain("import './styles/fonts';");
+    expect(file('frontend/src/styles/index.css')).toContain('--font-sans: "Inter", system-ui, sans-serif;');
+    expect(file('docs/STACK.md')).toContain('@fontsource/inter');
+    expect(file('docs/STACK.md')).not.toContain('@fontsource/lora');
+  });
+
+  it('màu chữ trên nút chính (--color-on-primary) đủ tương phản với màu nhấn', () => {
+    expect(file('frontend/src/styles/index.css')).toMatch(/--color-on-primary: #(FFFFFF|111111);/);
   });
 });

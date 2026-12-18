@@ -412,8 +412,21 @@ export const BuildRequest = z.object({
   requestedAt: z.iso.datetime(),
   /** Người dùng xác nhận dựng lại khung khi đã build (ghi đè code đã build). */
   rescaffoldOk: z.boolean().default(false),
+  /**
+   * So web với mockup sau build (S2-81, tùy chọn ở M1). build.json cũ không có: tắt, để dự án đã build bấm Chạy tiếp không
+   * tự chạy thêm bước so ảnh (L-13). Yêu cầu build mới lấy theo cài đặt chạy (mặc định bật).
+   */
+  compareUi: z.boolean().optional(),
 });
 export type BuildRequest = z.infer<typeof BuildRequest>;
+
+/** Kết quả so web với mockup đã duyệt (S2-81): điểm giống từng trang, trang lệch nặng Build đã sửa một vòng. */
+export const BuildVisual = z.object({
+  pages: z.array(z.object({ route: z.string(), score: z.number().min(0).max(10), issues: z.array(z.string()) })),
+  fixed: z.array(z.string()).default([]),
+  skipped: z.string().optional(),
+});
+export type BuildVisual = z.infer<typeof BuildVisual>;
 
 /** Từ bấy nhiêu module trở lên thì mặc định build song song; đề nhỏ phần nền tảng chiếm phần lớn thời gian nên lần lượt. */
 export const PARALLEL_MIN_MODULES = 4;
@@ -509,6 +522,7 @@ export const ARTIFACT_PATHS = {
   scaffold: 'design/scaffold.json',
   g3: 'design/g3.json',
   buildPreflight: 'design/build-preflight.json',
+  buildVisual: 'design/build-visual.json',
   approvals: 'input/approvals.json',
 } as const;
 

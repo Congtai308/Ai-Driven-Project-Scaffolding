@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { G3Report, type BuildRequest, type TeamEvent } from '@aipco/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -150,6 +150,57 @@ describe('Build Agent trong Agent tổng', () => {
     expect(asked).toEqual([s.khung]);
   });
 
+  it('preflight: giao diện M11 đổi font thì AIPSO tự cài (Build bị cấm npm install) rồi commit; cài lỗi thì báo máy chưa sẵn sàng (S2-81)', async () => {
+    const { assembleBlueprint, ecommerceFixture } = await import('@aipco/blueprint');
+    const { generatePackage } = await import('../../generate');
+    const gen = generatePackage(assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' }));
+    const prep = async (fail: boolean) => {
+      const s = await setup('sequential');
+      for (const f of ['blueprint.json', 'docs/DESIGN.md', 'frontend/src/styles/index.css', 'frontend/src/styles/fonts.ts', 'frontend/package.json']) {
+        mkdirSync(join(s.khung, f, '..'), { recursive: true });
+        writeFileSync(join(s.khung, f), gen.files.get(f)!);
+      }
+      await s.git.commitAll('khung');
+      const ui = join(s.rt.aipsoDir, 'design', 'ui');
+      mkdirSync(ui, { recursive: true });
+      const meta = { kind: 'x', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-18T00:00:00.000Z' };
+      const direction = { id: 'framed', name: 'Framed', idea: 'x', seed: 1, kind: 'page', tokens: { colors: { accent: '#1b6c80' }, font: 'Lora', radius: 8, gap: 12 } };
+      writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { directions: [direction], recommended: 'framed', reason: 'r', pages: [], chosen: 'framed' } }));
+      writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
+      const shell = fakeShell(fail ? { results: { 'npm install --prefer-offline --no-audit --no-fund': { code: 1, tail: 'ENOTFOUND registry.npmjs.org' } } } : {});
+      s.rt.shell = shell;
+      const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
+      const out = await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never).catch((e: unknown) => e);
+      return { s, shell, out };
+    };
+    const ok = await prep(false);
+    // Không có mockup nào: không tải ảnh, không gọi mạng.
+    expect(existsSync(join(ok.s.khung, 'frontend/public/images'))).toBe(false);
+    expect(ok.shell.calls).toContain('npm install --prefer-offline --no-audit --no-fund');
+    expect(JSON.parse(readFileSync(join(ok.s.khung, 'frontend/package.json'), 'utf8')).dependencies['@fontsource/lora']).toBe('5.3.1');
+    expect(await ok.s.git.dirty()).toBe(false);
+    const bad = await prep(true);
+    expect(bad.out).toBeInstanceOf(EnvBlockedError);
+    expect(String((bad.out as Error).message)).toMatch(/font/);
+  });
+
+  it('preflight: ảnh của trang mẫu đã duyệt tải về frontend/public/images và vào commit khung (S2-81)', async () => {
+    const s = await setup('sequential');
+    const ui = join(s.rt.aipsoDir, 'design', 'ui');
+    mkdirSync(join(ui, 'mockups', 'framed'), { recursive: true });
+    writeFileSync(join(ui, 'mockups', 'framed', 'menu.html'), '<img src="https://picsum.photos/id/42/600/400" alt="Cà phê">');
+    const meta = { kind: 'x', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-18T00:00:00.000Z' };
+    writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { directions: [], recommended: 'framed', reason: 'r', pages: [{ id: 'menu', name: 'Menu', direction: 'framed', html: 'mockups/framed/menu.html' }], chosen: 'framed' } }));
+    writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
+    s.rt.fetchImage = async () => Buffer.from('JPG');
+    const notes: string[] = [];
+    const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
+    await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: (n: string) => notes.push(n) } as never);
+    expect(readFileSync(join(s.khung, 'frontend/public/images/p42-600x400.jpg'), 'utf8')).toBe('JPG');
+    expect(notes.join()).toMatch(/tải 1 ảnh/);
+    expect(await s.git.dirty()).toBe(false);
+  });
+
   it('preflight: khung chưa là repo git thì git init + commit khung', async () => {
     const s = await setup('sequential');
     const plain = join(tempDir(), 'khung');
@@ -227,5 +278,56 @@ describe('lỗi nhỏ sau review', () => {
     expect(r.res.status).toBe('done');
     expect(await s.git.mergeInProgress()).toBe(false);
     expect((await s.git.raw(['log', '--merges', '--format=%s'])).trim()).toBe('');
+  });
+});
+
+describe('so web với mockup sau build (S2-81)', () => {
+  const meta = { kind: 'x', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-18T00:00:00.000Z' };
+  function mockups(aipso: string) {
+    const ui = join(aipso, 'design', 'ui');
+    mkdirSync(join(ui, 'mockups', 'a'), { recursive: true });
+    mkdirSync(join(ui, 'work', 'a', 'menu'), { recursive: true });
+    writeFileSync(join(ui, 'mockups', 'a', 'menu.html'), '<html></html>');
+    for (const f of ['desktop-fold.jpg', 'mobile-fold.jpg']) writeFileSync(join(ui, 'work', 'a', 'menu', f), 'MOCK');
+    const check = { shots: [{ w: 1440, path: 'work/a/menu/desktop-fold.jpg' }, { w: 390, path: 'work/a/menu/mobile-fold.jpg' }], fails: [], warns: [], primaryAboveFold: true, consoleErrors: [] };
+    writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { chosen: 'a', directions: [], pages: [{ id: 'menu', name: 'Menu', direction: 'a', html: 'mockups/a/menu.html', check }] } }));
+    writeFileSync(join(ui, 'brief.json'), JSON.stringify({ meta, data: { pages: [{ id: 'menu', name: 'Menu', requirements: ['R01'], route: '/menu' }], routes: [{ route: '/menu', name: 'Menu', auth: 'public' }] } }));
+    writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
+  }
+  const request = (compareUi?: boolean): BuildRequest => ({ mode: 'sequential', workers: 1, requestedAt: '2026-12-18T00:00:00.000Z', rescaffoldOk: false, ...(compareUi === undefined ? {} : { compareUi }) });
+
+  it('bật ở M1 (build.json có compareUi) thì có việc build-visual sau tích hợp; build.json cũ (không có trường) thì không', async () => {
+    const s = await setup('sequential');
+    const shoot = async () => true;
+    const on = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' });
+    expect(on.at(-1)).toMatchObject({ id: 'build-visual', inputs: ['build:integration'] });
+    expect(() => validatePlan([g3Stub, ...on])).not.toThrow();
+    expect(buildTeamTasks({ request: request(), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).map((t) => t.id)).not.toContain('build-visual');
+    // Máy không có Edge/Chrome (không có bộ chụp): bỏ bước so.
+    expect(buildTeamTasks({ request: request(true), plan: PLAN, rt: s.rt, runMode: 'review' }).map((t) => t.id)).not.toContain('build-visual');
+  });
+
+  it('trang lệch mockup nặng: AI chấm trên 4 ảnh, Build mở một phiên sửa giao diện (giữ testid, route) có G4 và commit', async () => {
+    const s = await setup('sequential');
+    mockups(s.rt.aipsoDir);
+    // Đã qua tích hợp: có hướng dẫn sử dụng (G4 của phần tích hợp kiểm).
+    mkdirSync(join(s.khung, 'docs'), { recursive: true });
+    writeFileSync(join(s.khung, 'docs', 'HDSD.md'), HDSD);
+    await s.git.commitAll('tích hợp xong');
+    const shoot = async (_u: string, file: string) => { writeFileSync(file, 'WEB'); return true; };
+    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
+    const asked: { images: number; version: string }[] = [];
+    const ctx = {
+      runId: 'r', taskId: 'build-visual', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => undefined, usage: () => undefined, openTicket: () => undefined,
+      call: async (r: { promptVersion: string; images?: unknown[] }) => { asked.push({ images: r.images?.length ?? 0, version: r.promptVersion }); return { text: '{"score":5,"issues":["Thẻ món thiếu ảnh lớn như mockup"]}', tokensIn: 1, tokensOut: 1, cacheHit: false }; },
+    };
+    const out = (await task.run(ctx as never)) as { pages: { route: string; score: number }[]; fixed: string[] };
+    expect(asked).toEqual([{ images: 4, version: 'build-visual.v1' }]);
+    expect(out).toEqual({ pages: [{ route: '/menu', score: 5, issues: ['Thẻ món thiếu ảnh lớn như mockup'] }], fixed: ['/menu'] });
+    const fixCall = s.calls.at(-1)!;
+    expect(fixCall.prompt).toContain('giống mockup đã duyệt');
+    expect(fixCall.prompt).toContain('Trang /menu (giống 5/10). Mockup: `docs/mockups/menu.html`');
+    expect(fixCall.prompt).toContain('KHÔNG đổi route, data-testid');
+    expect(await s.git.dirty()).toBe(false);
   });
 });

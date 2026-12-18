@@ -16,11 +16,18 @@ describe('M4: yêu cầu build', () => {
   it('ghi build.json theo chế độ đã chọn, số worker của M1; giữ xác nhận dựng lại khung đang có', async () => {
     await writeFile(join(dir, '.aipso', 'input', 'run-options.json'), JSON.stringify({ runMode: 'auto', budgetTokens: null, budgetMinutes: null, workers: 4, buildAfterScaffold: false }));
     await requestBuild(dir, 'parallel', new Date('2026-12-06T00:00:00.000Z'));
-    expect(await read()).toEqual({ mode: 'parallel', workers: 4, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false });
+    // So web với mockup (S2-81): run-options không có trường thì bật.
+    expect(await read()).toEqual({ mode: 'parallel', workers: 4, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false, compareUi: true });
     await confirmRescaffold(dir, new Date('2026-12-06T01:00:00.000Z'));
     expect((await read()).rescaffoldOk).toBe(true);
     await requestBuild(dir, 'sequential', new Date('2026-12-06T02:00:00.000Z'));
     expect(await read()).toMatchObject({ mode: 'sequential', rescaffoldOk: true });
+  });
+
+  it('tắt "So web với mockup" ở M1/M4 thì yêu cầu build không so (S2-81)', async () => {
+    await writeFile(join(dir, '.aipso', 'input', 'run-options.json'), JSON.stringify({ runMode: 'auto', budgetTokens: null, budgetMinutes: null, workers: 2, buildAfterScaffold: false, compareUi: false }));
+    await requestBuild(dir, 'sequential', new Date('2026-12-06T00:00:00.000Z'));
+    expect((await read()).compareUi).toBe(false);
   });
 
   it('dựng lại khung khi chưa có build.json: tạo yêu cầu lần lượt kèm xác nhận', async () => {

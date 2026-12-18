@@ -75,7 +75,7 @@ describe('áp giao diện M11 lúc build (Agent UX/UI chỉ vẽ, khung không d
   function setup(final: boolean, css?: string) {
     const root = tempDir();
     const khung = join(root, 'khung');
-    for (const p of ['blueprint.json', 'docs/DESIGN.md', 'frontend/src/styles/index.css']) {
+    for (const p of ['blueprint.json', 'docs/DESIGN.md', 'frontend/src/styles/index.css', 'frontend/src/styles/fonts.ts', 'frontend/package.json']) {
       mkdirSync(join(khung, p, '..'), { recursive: true });
       writeFileSync(join(khung, p), p.endsWith('index.css') && css !== undefined ? css : gen.files.get(p)!);
     }
@@ -89,13 +89,23 @@ describe('áp giao diện M11 lúc build (Agent UX/UI chỉ vẽ, khung không d
 
   it('đã duyệt: viết lại token ở index.css và DESIGN.md theo hướng đã chọn; phần khác của DESIGN.md giữ nguyên', () => {
     const s = setup(true);
-    expect(applyApprovedTheme(s.khung, s.aipso)).toEqual(['frontend/src/styles/index.css', 'docs/DESIGN.md']);
+    expect(applyApprovedTheme(s.khung, s.aipso).slice(0, 2)).toEqual(['frontend/src/styles/index.css', 'docs/DESIGN.md']);
     const css = readFileSync(join(s.khung, 'frontend/src/styles/index.css'), 'utf8');
     expect(css).toContain('--color-primary: #1B6C80;');
     expect(css).not.toContain('#F97316');
     const design = readFileSync(join(s.khung, 'docs/DESIGN.md'), 'utf8');
     expect(design).toContain('Framed sheet');
     expect(design).toContain('## 4. Wireframe dạng chữ');
+  });
+
+  it('font duyệt ở M11 đóng gói vào khung: đổi gói @fontsource trong package.json và fonts.ts (S2-81)', () => {
+    const s = setup(true);
+    expect(applyApprovedTheme(s.khung, s.aipso)).toEqual(['frontend/src/styles/index.css', 'docs/DESIGN.md', 'frontend/package.json', 'frontend/src/styles/fonts.ts']);
+    const pkg = JSON.parse(readFileSync(join(s.khung, 'frontend/package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    expect(Object.keys(pkg.dependencies).filter((d) => d.startsWith('@fontsource/'))).toEqual(['@fontsource/ibm-plex-sans']);
+    expect(readFileSync(join(s.khung, 'frontend/src/styles/fonts.ts'), 'utf8')).toContain("import '@fontsource/ibm-plex-sans/400.css';");
+    // Chạy lại cùng giao diện: package.json không đổi nên không ghi lại.
+    expect(applyApprovedTheme(s.khung, s.aipso)).not.toContain('frontend/package.json');
   });
 
   it('chưa duyệt: không đụng khung; index.css người dùng tự viết (không có dấu AIPSO sinh): giữ nguyên', () => {

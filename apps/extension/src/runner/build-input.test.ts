@@ -27,7 +27,7 @@ describe('yêu cầu build của runner', () => {
   it('bật "Xong khung thì build luôn" ở M1 → yêu cầu lần lượt, số worker của M1, ghi build.json', async () => {
     await runOptions(true);
     const r = await loadBuildRequest(store, now);
-    expect(r).toEqual({ mode: 'sequential', workers: 4, requestedAt: '2026-12-06T01:02:03.000Z', rescaffoldOk: false });
+    expect(r).toEqual({ mode: 'sequential', workers: 4, requestedAt: '2026-12-06T01:02:03.000Z', rescaffoldOk: false, compareUi: true });
     expect(await loadBuildRequest(store, () => new Date(0))).toEqual(r);
   });
 

@@ -5,7 +5,10 @@ import type { G3Report, UiDoc } from '@aipco/contracts';
 import { renderDesign } from '../../render/docs';
 import { renderIndexCss } from '../../scaffold/s1';
 import type { BuildPart } from '../../assemble/modules';
-import { anchor } from '../../util';
+import { defaultPacksDir, loadComposedPack, type ComposedPack } from '../../packs';
+import { themeTokens } from '../../render/design';
+import { fontFamilyOf, fontPackage, renderFontsTs } from '../../render/fonts';
+import { anchor, stableJson } from '../../util';
 
 /**
  * Gói ngữ cảnh cho từng phần build (docs/build/<phần>.md): AIPSO trích sẵn đúng task, đúng các mục tài liệu task ghi ở
@@ -131,6 +134,7 @@ export function buildBrief(i: BriefInput): string {
       '- Đoạn mô tả bố cục bằng chữ trong FRONTEND.md khác mẫu thì theo MẪU.',
       '- Route, `data-testid`, thông báo nguyên văn, hành vi, dữ liệu thật: theo FRONTEND.md và API (test nghiệm thu dùng). Mẫu có mục không có trong đặc tả thì bỏ mục đó.',
       '- Dữ liệu trong mẫu chỉ là ví dụ. Token màu, chữ, bo góc ở `docs/DESIGN.md` (đã theo giao diện này).',
+      '- Ảnh trong mẫu có bản tải sẵn ở `frontend/public/images/` (bảng đổi link trong `README.md` ở đó): trang và dữ liệu mẫu (seed) dùng đường dẫn `/images/...`, không để link ngoài.',
       '- `docs/mockups/bo-nhan-dien.html` là Bộ nhận diện (nếu có): biến CSS, nút, ô nhập, thẻ, bảng, badge, thanh trên, chân trang trong `docs/mockups/shared.css` dùng chung mọi trang; logo ở `docs/mockups/logo.svg`. Dựng các thành phần dùng chung của frontend theo bộ này trước rồi mới ráp trang.',
     );
     out.push(...pages.map((m) => `- \`${m.path}\`${m.route ? ` → trang \`${m.route}\`` : ''}: ${m.name}${m.requirements.length ? ` (${m.requirements.join(', ')})` : ''}`));
@@ -202,7 +206,7 @@ export function approvedTheme(ui: UiDoc | null | undefined, final: unknown): Des
  * rồi Build Agent làm giao diện theo đó. Chưa duyệt, không có blueprint.json, hoặc index.css không phải bản AIPSO sinh
  * (người dùng đã tự sửa) thì không đụng tới. Trả các file đã ghi.
  */
-export function applyApprovedTheme(khung: string, aipsoDir: string): string[] {
+export function applyApprovedTheme(khung: string, aipsoDir: string, packsDir?: string): string[] {
   const theme = approvedTheme(readJson(join(aipsoDir, 'design', 'ui', 'ui.json')) as UiDoc | null, readJson(join(aipsoDir, 'design', 'ui', 'final.json')));
   if (!theme) return [];
   const raw = readJson(join(khung, 'blueprint.json'));
@@ -219,6 +223,40 @@ export function applyApprovedTheme(khung: string, aipsoDir: string): string[] {
   if (existsSync(design)) {
     writeFileSync(design, renderDesign({ bp }), 'utf8');
     written.push('docs/DESIGN.md');
+  }
+  // Font đi cùng index.css do AIPSO sinh; người dùng tự viết index.css thì giữ font của họ.
+  if (written.includes('frontend/src/styles/index.css')) written.push(...applyApprovedFont(khung, bp, packsDir));
+  return written;
+}
+
+/**
+ * Font duyệt ở M11 đóng gói vào khung (S2-81): thay gói @fontsource trong frontend/package.json (bản chốt ở pack) và
+ * fonts.ts. Khung đã cài thì Build chạy `npm install` ở T01 (rules/frontend.md). Không đổi gì thì không ghi lại.
+ */
+function applyApprovedFont(khung: string, bp: Blueprint, packsDir?: string): string[] {
+  const pkgPath = join(khung, 'frontend', 'package.json');
+  const fontsPath = join(khung, 'frontend', 'src', 'styles', 'fonts.ts');
+  if (!existsSync(pkgPath)) return [];
+  let pack: ComposedPack;
+  try {
+    pack = loadComposedPack(bp.stack.packId, packsDir ?? defaultPacksDir());
+  } catch {
+    return [];
+  }
+  const font = fontPackage(pack, fontFamilyOf(themeTokens(bp).font));
+  const written: string[] = [];
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { dependencies?: Record<string, string> };
+  const deps = Object.fromEntries(Object.entries(pkg.dependencies ?? {}).filter(([k]) => !k.startsWith('@fontsource/')));
+  if (font) deps[font.pkg] = font.version;
+  const next = stableJson({ ...pkg, dependencies: deps });
+  if (next !== stableJson(pkg)) {
+    writeFileSync(pkgPath, next, 'utf8');
+    written.push('frontend/package.json');
+  }
+  const fontsTs = renderFontsTs(font);
+  if (existsSync(fontsPath) && readFileSync(fontsPath, 'utf8').includes('DO AIPSO SINH') && readFileSync(fontsPath, 'utf8') !== fontsTs) {
+    writeFileSync(fontsPath, fontsTs, 'utf8');
+    written.push('frontend/src/styles/fonts.ts');
   }
   return written;
 }
@@ -237,7 +275,7 @@ function readJson(path: string): unknown {
  * Agent tổng ghi gói ngữ cảnh mọi phần + chép trang mẫu đã duyệt vào khung, trước commit "khung trước khi build" (bước
  * kiểm trước khi build). Build Agent không sửa được docs/ nên các file này giữ nguyên suốt lần build.
  */
-export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: { part: BuildPart; dir: string }[]; g3: G3Report | null }): string[] {
+export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: { part: BuildPart; dir: string }[]; g3: G3Report | null; packsDir?: string }): string[] {
   const written: string[] = [];
   const write = (rel: string, text: string) => {
     const abs = join(o.khung, rel);
@@ -246,7 +284,7 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
     written.push(rel);
   };
   // Giao diện M11 áp vào khung trước, để gói ngữ cảnh trích DESIGN.md đã theo giao diện đó.
-  written.push(...applyApprovedTheme(o.khung, o.aipsoDir));
+  written.push(...applyApprovedTheme(o.khung, o.aipsoDir, o.packsDir));
   const mockups = approvedMockups(o.aipsoDir);
   for (const m of mockups) {
     mkdirSync(dirname(join(o.khung, m.dest)), { recursive: true });
