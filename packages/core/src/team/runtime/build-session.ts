@@ -151,6 +151,30 @@ export function buildPrompt(part: BuildPart, mode: 'sequential' | 'parallel', br
   ].join('\n');
 }
 
+/** Hết vòng sửa mà chỉ còn test nghiệm thu trượt (S2-83): Build Agent gọi Agent Test xét lại test trước khi dừng. */
+export class AcceptanceFailedError extends NeedsFixError {
+  constructor(
+    message: string,
+    readonly failed: { id: string; title: string; error: string }[],
+  ) {
+    super(message);
+    this.name = 'AcceptanceFailedError';
+  }
+}
+
+/** Phần test nghiệm thu trượt trong prompt vòng sửa (S2-83): id, lỗi rút gọn, lệnh chạy lại đúng test. */
+export function acceptanceFeedback(a: G4Report['acceptance']): string[] {
+  if (!a || a.ok) return [];
+  if (a.setupError) return ['- Test nghiệm thu chưa chạy được:', '```', a.setupError, '```'];
+  const shown = a.failed.slice(0, 15);
+  return [
+    `- Test nghiệm thu: ${a.passed}/${a.total} đạt. Test trượt (đặc tả trong docs/TESTING.md, KHÔNG sửa acceptance/; sửa code cho đúng):`,
+    ...shown.flatMap((f) => [`  - ${f.title}`, '```', f.error, '```']),
+    ...(a.failed.length > shown.length ? [`  - …và ${a.failed.length - shown.length} test khác (xem acceptance-report/results.json).`] : []),
+    `  Chạy lại từng test: npx playwright test --grep "${shown[0]?.id ?? 'AT-'}" (Edge có sẵn: đặt AIPSO_PW_CHANNEL=msedge).`,
+  ];
+}
+
 /** Prompt vòng sửa: bước G4 lỗi kèm log, file bị hoàn tác. */
 export function fixPromptFor(g4: G4Report | null, reverted: string[], extra: string[] = []): string {
   const bad = g4?.steps.find((s) => !s.ok);
@@ -158,6 +182,7 @@ export function fixPromptFor(g4: G4Report | null, reverted: string[], extra: str
     'AIPSO kiểm phần bạn vừa làm và chưa đạt:',
     ...(bad ? [`- Bước ${G3_STEP_LABEL[bad.id]} lỗi, log cuối:`, '```', bad.tail.split('\n').slice(-60).join('\n'), '```'] : []),
     ...(g4?.hdsdMissing.length ? [`- docs/HDSD.md thiếu mục: ${g4.hdsdMissing.join(', ')}`] : []),
+    ...acceptanceFeedback(g4?.acceptance),
     ...(reverted.length ? [`- Các file sau nằm ngoài vùng sở hữu hoặc bị cấm nên đã bị hoàn tác: ${reverted.join(', ')}. Làm lại trong vùng; cần file chung thì ghi "needShared".`] : []),
     ...extra.map((x) => `- ${x}`),
     'Sửa nguyên nhân gốc rồi chạy lại đúng lệnh kiểm. Không sửa test nghiệm thu.',
@@ -372,6 +397,11 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     }
 
     if (round >= maxRounds) {
+      const a = g4.acceptance;
+      // Chỉ còn test nghiệm thu trượt (lint, build, test đơn vị đã đạt): để Agent Test xét lại test trước khi dừng.
+      if (a && !a.ok && a.failed.length && !a.setupError && g4.steps.every((s) => s.ok) && !g4.hdsdMissing.length) {
+        throw new AcceptanceFailedError(`${part.taskIds.join(', ')}: còn ${a.failed.length}/${a.total} test nghiệm thu trượt sau ${round} vòng sửa (${a.failed.slice(0, 8).map((f) => f.id).join(', ')}${a.failed.length > 8 ? ', …' : ''}).`, a.failed);
+      }
       throw new NeedsFixError(`${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
     }
     round++;

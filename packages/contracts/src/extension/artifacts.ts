@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AcceptanceTest } from '@aipco/blueprint';
 import { Feature } from './store.js';
 
 /**
@@ -428,13 +429,51 @@ export const BuildVisual = z.object({
 });
 export type BuildVisual = z.infer<typeof BuildVisual>;
 
+/**
+ * design/tests.json (Agent Test, S2-83): test nghiệm thu sinh trước code. dropped: test vẫn sai thiết kế sau 2 vòng sửa (bỏ,
+ * không để test chắc chắn trượt vào khung); uncovered: requirement chưa còn test nào.
+ */
+export const TestsDoc = z.object({
+  tests: z.array(AcceptanceTest),
+  dropped: z.array(z.object({ id: z.string(), reason: z.string() })).default([]),
+  uncovered: z.array(z.string()).default([]),
+});
+export type TestsDoc = z.infer<typeof TestsDoc>;
+
+/** design/test-files.json: test đã biên dịch vào khung (acceptance/, playwright.config.ts, docs/TESTING.md, .lock). */
+export const TestFiles = z.object({ outDir: z.string(), specs: z.array(z.string()), tests: z.number().int().nonnegative(), testsHash: z.string() });
+export type TestFiles = z.infer<typeof TestFiles>;
+
+/** Agent Test xét lại test trượt lúc build (S2-83): test sai đặc tả thì sửa; code sai thì giữ test. */
+export const TestDispute = z.object({
+  id: z.string(),
+  part: z.string(),
+  verdict: z.enum(['test-wrong', 'code-wrong']),
+  reason: z.string(),
+  at: z.iso.datetime(),
+});
+export const TestDisputes = z.object({ disputes: z.array(TestDispute).default([]), fixed: z.array(AcceptanceTest).default([]) });
+export type TestDisputes = z.infer<typeof TestDisputes>;
+
 /** Từ bấy nhiêu module trở lên thì mặc định build song song; đề nhỏ phần nền tảng chiếm phần lớn thời gian nên lần lượt. */
 export const PARALLEL_MIN_MODULES = 4;
 /** Cách build mặc định khi người dùng chưa chọn (M4, "Xong khung thì build luôn"). */
 export const defaultBuildMode = (modules: number): BuildRequest['mode'] => (modules >= PARALLEL_MIN_MODULES ? 'parallel' : 'sequential');
 
 /** Cổng G4 sau mỗi phần build: lint, typecheck, build, test; tích hợp thêm health + docs/HDSD.md đủ mục. */
-export const G4Report = z.object({ passed: z.boolean(), steps: z.array(G3Step), hdsdMissing: z.array(z.string()) });
+/** Kết quả chạy test nghiệm thu trong G4 (S2-83). */
+export const AcceptanceResult = z.object({
+  ok: z.boolean(),
+  total: z.number().int().nonnegative(),
+  passed: z.number().int().nonnegative(),
+  failed: z.array(z.object({ id: z.string(), title: z.string(), error: z.string() })),
+  ms: z.number().int().nonnegative(),
+  /** Lỗi trước khi chạy test (DB, .lock bị sửa, không có báo cáo). */
+  setupError: z.string().optional(),
+});
+export type AcceptanceResult = z.infer<typeof AcceptanceResult>;
+
+export const G4Report = z.object({ passed: z.boolean(), steps: z.array(G3Step), hdsdMissing: z.array(z.string()), acceptance: AcceptanceResult.optional() });
 export type G4Report = z.infer<typeof G4Report>;
 
 /** Kết quả một phần build (nền tảng, một module, tích hợp): modules/<phần>/module.json. */
@@ -523,6 +562,8 @@ export const ARTIFACT_PATHS = {
   g3: 'design/g3.json',
   buildPreflight: 'design/build-preflight.json',
   buildVisual: 'design/build-visual.json',
+  tests: 'design/tests.json',
+  testFiles: 'design/test-files.json',
   approvals: 'input/approvals.json',
 } as const;
 

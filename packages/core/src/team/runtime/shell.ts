@@ -16,7 +16,8 @@ export interface RunResult {
 
 /** Lệnh hệ thống mà G3 (và Build Agent) dùng; tiêm vào để test dùng bản giả. */
 export interface Shell {
-  run(cmd: string, args: string[], o: { cwd: string; timeoutMs: number; logFile?: string; signal?: AbortSignal }): Promise<RunResult>;
+  /** env: biến môi trường thêm vào môi trường hiện tại (vd. kênh trình duyệt của Playwright). */
+  run(cmd: string, args: string[], o: { cwd: string; timeoutMs: number; logFile?: string; signal?: AbortSignal; env?: Record<string, string> }): Promise<RunResult>;
   /** Tiến trình nền (backend để kiểm health); stop() dừng cả cây tiến trình con. */
   start(cmd: string, args: string[], o: { cwd: string; logFile?: string }): { exited: Promise<number>; stop(): Promise<void>; tail(): string };
   portFree(port: number): Promise<boolean>;
@@ -59,11 +60,12 @@ function killTree(child: ChildProcess): void {
   }
 }
 
-function launch(cmd: string, args: string[], cwd: string, logFile?: string) {
+function launch(cmd: string, args: string[], cwd: string, logFile?: string, extraEnv?: Record<string, string>) {
   const shell = viaShell(cmd);
+  const env = extraEnv ? { ...process.env, ...extraEnv } : undefined;
   const child = shell
-    ? spawn([cmd, ...args.map(quote)].join(' '), { cwd, shell: true, windowsHide: true })
-    : spawn(cmd, args, { cwd, windowsHide: true, detached: !WIN });
+    ? spawn([cmd, ...args.map(quote)].join(' '), { cwd, shell: true, windowsHide: true, ...(env ? { env } : {}) })
+    : spawn(cmd, args, { cwd, windowsHide: true, detached: !WIN, ...(env ? { env } : {}) });
   const tail = new TailBuffer();
   let log: WriteStream | undefined;
   if (logFile) {
@@ -106,7 +108,7 @@ export function nodeShell(): Shell {
   return {
     async run(cmd, args, o) {
       const t0 = Date.now();
-      const { child, tail, exited } = launch(cmd, args, o.cwd, o.logFile);
+      const { child, tail, exited } = launch(cmd, args, o.cwd, o.logFile, o.env);
       let timedOut = false;
       const timer = setTimeout(() => {
         timedOut = true;

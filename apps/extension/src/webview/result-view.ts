@@ -152,6 +152,8 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const s = v.scaffold!;
   const parts = v.build?.parts ?? [];
   const passed = parts.filter((p) => p.g4.passed).length;
+  // Test nghiệm thu (S2-83): lấy lần chạy cả bộ ở phần tích hợp.
+  const at = parts.find((p) => p.part === '_integration')?.g4.acceptance;
   const tokens = sum(parts.map((p) => p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut));
   const rounds = sum(parts.map((p) => p.rounds)) + (v.g3?.rounds ?? 0);
   const tasks = new Set(parts.flatMap((p) => p.tasks)).size;
@@ -174,7 +176,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     gate('G1', 'Yêu cầu', r ? r.score >= G1 : null, r ? `${score(r.score)}/100` : '–', `ngưỡng ${G1}`, 'acc-quality'),
     gate('G2', 'Thiết kế', a ? true : null, a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '–', a ? `${a.modules.length} module` : '', 'acc-arch'),
     gate('G3', 'Khung chạy', ok, g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} bước` : `Validator ${s.validator.errors} lỗi`, g3 ? `${g3.rounds} vòng sửa` : 'chưa chạy thật', 'acc-g3'),
-    gate('G4', 'Build', parts.length ? parts.every((p) => p.g4.passed) && built : null, parts.length ? `${passed}/${parts.length} phần` : 'chưa build', parts.length ? `${sum(parts.map((p) => p.rounds))} vòng sửa` : '', 'acc-parts'),
+    gate('G4', 'Build', parts.length ? parts.every((p) => p.g4.passed) && built : null, parts.length ? `${passed}/${parts.length} phần` : 'chưa build', parts.length ? `${sum(parts.map((p) => p.rounds))} vòng sửa${at ? ` · test ${at.passed}/${at.total}` : ''}` : '', 'acc-parts'),
   ].join('')}</div>`);
   const acc = (id: string, ic: string, title: string, val: string, body: string, open = false) => body ? `<details class="acc" id="${id}"${open ? ' open' : ''}><summary>${px(ic, 26)}<b>${title}</b><span class="small muted">${val}</span></summary><div class="in">${body}</div></details>` : '';
   const issues = s.validator.issues.length ? `<ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
@@ -262,7 +264,7 @@ function renderParts(v: ProjectView): string {
   const rows = parts
     .map(
       (p) =>
-        `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span></td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num" title="${esc(`Tổng ${num(p.tokensIn + p.tokensOut)} token, trong đó ${num(p.cacheReadTokens ?? 0)} đọc lại từ cache`)}">${num(p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut)}${p.freshSessions ? ` <span class="small muted">${p.freshSessions} phiên mới</span>` : ''}</td></tr>`,
+        `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span>${p.g4.acceptance ? ` <span class="small muted" title="Test nghiệm thu đạt">test ${p.g4.acceptance.passed}/${p.g4.acceptance.total}</span>` : ''}</td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num" title="${esc(`Tổng ${num(p.tokensIn + p.tokensOut)} token, trong đó ${num(p.cacheReadTokens ?? 0)} đọc lại từ cache`)}">${num(p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut)}${p.freshSessions ? ` <span class="small muted">${p.freshSessions} phiên mới</span>` : ''}</td></tr>`,
     )
     .join('');
   return box('Build từng phần', 'branch', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div>

@@ -139,6 +139,8 @@ export const STORE_PATHS = {
   module: (name: string) => `modules/${name}/module.json`,
   /** Phần build đang dở (BuildProgress). */
   buildProgress: (part: string) => `modules/${part}/progress.json`,
+  /** Agent Test xét lại test trượt lúc build (S2-83): phán quyết và test đã sửa, áp lại mỗi lần ghi test vào khung. */
+  testDisputes: 'design/test-disputes.json',
   /** Phiếu (kiểu Ticket trong team.ts). */
   issue: (id: string) => `issues/${id}.json`,
 } as const;

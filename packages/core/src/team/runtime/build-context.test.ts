@@ -136,6 +136,26 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     expect(sectionOf(API, 'khong-co')).toBeNull();
   });
 
+  it('test nghiệm thu (S2-83): module thấy test của requirement mình và lệnh tự chạy; tích hợp thấy cả bộ; không có test thì không có mục', () => {
+    const tests = [
+      { id: 'AT-R01-01', scope: 'R01', level: 'api', title: 'Xem menu đang bán' },
+      { id: 'AT-R01-02', scope: 'R01', level: 'e2e', title: 'Trang menu hiện món' },
+      { id: 'AT-R10-01', scope: 'R10', level: 'api', title: 'Đổi trạng thái đơn' },
+      { id: 'AT-SEC-01', scope: 'SEC', level: 'security', title: 'Thiếu token bị 401' },
+    ];
+    const md = buildBrief({ part: part('mod:ordering', ['T04'], 'ordering'), tasksMd: TASKS, read, tests });
+    expect(md).toContain('## Test nghiệm thu phải đạt');
+    expect(md).toContain('- AT-R01-01 Xem menu đang bán');
+    expect(md).not.toContain('AT-R10-01');
+    expect(md).toContain('npx playwright test --grep "@(R01)"');
+    expect(md).toContain('`acceptance/api/r01.api.spec.ts`, `acceptance/e2e/r01.e2e.spec.ts`');
+    expect(md).toContain('KHÔNG được sửa');
+    const all = buildBrief({ part: { key: 'integration', moduleId: null, taskIds: ['T09'], dependsOn: [], zone: [], restricted: false }, tasksMd: TASKS, read, tests });
+    expect(all).toContain('- 4 test.');
+    expect(all).toContain('`acceptance/security/sec.sec.spec.ts`');
+    expect(buildBrief({ part: part('mod:ordering', ['T04'], 'ordering'), tasksMd: TASKS, read })).not.toContain('Test nghiệm thu');
+  });
+
   it('module: chép đúng mục cần đọc (gồm quy tắc BR), file nhỏ chép cả, file dài và mục không có thì trỏ tới; chỉ trang mẫu của module', () => {
     const md = buildBrief({
       part: part('mod:ordering', ['T04'], 'ordering'),

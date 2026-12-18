@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { G4Report } from '@aipco/contracts';
 import { HDSD_SECTIONS } from '../../assemble/tasks';
+import { runAcceptance } from './acceptance';
 import { runG3Checks } from './g3-checks';
 import type { Shell } from './shell';
 
@@ -14,6 +15,8 @@ export interface G4Options {
   signal?: AbortSignal;
   healthTimeoutMs?: number;
   pollMs?: number;
+  /** Test nghiệm thu (S2-83): grep chọn test của phần (null = cả bộ); không có = không chạy. Chỉ chạy khi các bước khác đạt. */
+  acceptance?: { grep: string | null; channel?: string | null };
 }
 
 /** Mục HDSD còn thiếu: tìm tiêu đề markdown (##, ###) có chứa tên mục, không phân biệt hoa thường. */
@@ -37,5 +40,8 @@ export async function runG4(dir: string, shell: Shell, o: G4Options): Promise<G4
   });
   const missing = o.integration ? hdsdMissing(dir) : [];
   const want = o.integration ? 5 : 4;
-  return { passed: steps.length === want && steps.every((s) => s.ok) && !missing.length, steps, hdsdMissing: missing };
+  const base = steps.length === want && steps.every((s) => s.ok) && !missing.length;
+  // Code chưa qua lint/build thì chạy test nghiệm thu chỉ tốn thời gian: sửa bước trước đã.
+  const acceptance = base && o.acceptance ? await runAcceptance(dir, shell, { grep: o.acceptance.grep, channel: o.acceptance.channel, logDir: o.logDir, signal: o.signal }) : undefined;
+  return { passed: base && (!acceptance || acceptance.ok), steps, hdsdMissing: missing, ...(acceptance ? { acceptance } : {}) };
 }

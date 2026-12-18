@@ -118,23 +118,20 @@ NHIỆM VỤ: thiết kế các trang giao diện dùng đúng các endpoint đ�
   return { ...apiPart, ...uiPart };
 }
 
-export async function testAgent(
-  deps: AgentDeps,
+/** Prompt của Test Agent cho một lô (dùng chung CLI và đội Agent của extension): chỉ phần thiết kế lô đó cần. */
+export function testPrompt(
   analysis: In<typeof RequirementAnalysis>,
   data: In<typeof DataDesign>,
   iface: In<typeof InterfaceDesign>,
   scopes: string[],
   feedback?: string,
-): Promise<In<typeof TestPlan>> {
+): { system: string; user: Record<string, unknown> } {
   const reqs = analysis.requirements.filter((r) => scopes.includes(r.id));
   const sec = scopes.includes('SEC');
   // Chỉ gửi endpoint/trang liên quan lô này → input nhỏ, output nhỏ
   const endpoints = sec ? iface.endpoints : iface.endpoints.filter((e) => e.requirements.some((r) => scopes.includes(r)));
   const pages = sec ? iface.pages.filter((p) => (p.auth ?? 'public') !== 'public') : iface.pages.filter((p) => (p.requirements ?? []).some((r) => scopes.includes(r)));
-  return structured(deps, {
-    agent: `test:${scopes.join(',')}`,
-    promptVersion: PROMPT_VERSIONS.test,
-    schema: TestPlan,
+  return {
     system: `${COMMON}
 
 VAI TRÒ: Test Agent.
@@ -145,7 +142,25 @@ NHIỆM VỤ: viết bộ test nghiệm thu (sinh TRƯỚC khi có code) bằng 
 - Test trong cùng scope + level chạy tuần tự trên cùng DB (reset đầu file): test sau phải tính cả thay đổi của test trước, hoặc chỉ dùng tài khoản "new".
 - Bước UI chỉ dùng testid có trong pages/ui.testids và route có trong pages.
 - Dữ liệu kỳ vọng phải khớp seed (id, giá, tồn kho…). Định dạng tiền hiển thị "150.000 ₫".`,
-    user: JSON.stringify({ requirements: reqs, enums: data.enums, seed: data.seed, endpoints, pages, ui: iface.ui, auth: iface.auth, ...(feedback ? { fixIssues: feedback } : {}) }),
+    user: { requirements: reqs, enums: data.enums, seed: data.seed, endpoints, pages, ui: iface.ui, auth: iface.auth, ...(feedback ? { fixIssues: feedback } : {}) },
+  };
+}
+
+export async function testAgent(
+  deps: AgentDeps,
+  analysis: In<typeof RequirementAnalysis>,
+  data: In<typeof DataDesign>,
+  iface: In<typeof InterfaceDesign>,
+  scopes: string[],
+  feedback?: string,
+): Promise<In<typeof TestPlan>> {
+  const p = testPrompt(analysis, data, iface, scopes, feedback);
+  return structured(deps, {
+    agent: `test:${scopes.join(',')}`,
+    promptVersion: PROMPT_VERSIONS.test,
+    schema: TestPlan,
+    system: p.system,
+    user: JSON.stringify(p.user),
     maxTokens: 64000,
   });
 }

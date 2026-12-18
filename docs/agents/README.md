@@ -15,6 +15,7 @@
 | [Agent Kiến trúc (Design Core)](arch.md) | LLM (model chọn riêng) | `spec`, `domain`, `acceptance`, `review` | `architecture` | G2a: hợp đồng chung đủ và nhất quán, mẫu kiến trúc có ADR, đã tính contractHash. |
 | [Agent thiết kế chuyên biệt (Design Module)](design.md) | LLM (model chọn riêng) | `architecture`, `domain`, `spec`, `acceptance` | `module:*` | G2: mỗi module chỉ dùng phần mình sở hữu, đúng quy tắc phụ thuộc của mẫu kiến trúc, mỗi bảng ứng với một entity của mô hình nghiệp vụ. |
 | [Agent UX/UI](ux.md) | LLM (model chọn riêng) | `proposal`, `spec`, `domain`, `acceptance`, `review`, `uiBrief`, `uiApproval` | `uiBrief`, `uiDirection`, `ui` | inspect.mjs 0 FAIL ở 3 kích thước; đạt cổng AIPSO; Bộ nhận diện có shared.css và logo; người dùng đã duyệt (trừ khi bật "Tự dùng giao diện đề xuất"). |
+| [Agent Test](test.md) | LLM (model chọn riêng) | `design`, `spec`, `domain`, `acceptance` | `tests`, `testFiles` | Validator 0 lỗi phần test (test-khớp-api, test-khớp-ui, đặt-tên, phủ-yêu-cầu). |
 | [Scaffold](scaffold.md) | Code (không dùng LLM) | `module:*`, `architecture`, `ui`, `domain`, `spec`, `acceptance` | `scaffold` | Tất định từng byte; mọi file qua Validator. |
 | [Validator](validator.md) | Code (không dùng LLM) | `scaffold`, `spec` | `g3` | G3: checklist không còn mục bắt buộc trượt, truy vết đủ. |
 | [Agent sửa khung](fix.md) | Claude Code | `g3`, `scaffold` | `scaffold-fix` | G3 đạt sau khi sửa. |

@@ -12,6 +12,7 @@ import { extractTasks } from './extract';
 import { approveUiFinalTask, approveUiTask, uxDirectionTask, uxPagesTask, type UxOptions } from './ux';
 import { uiBriefTask } from './ux-brief';
 import { g3Task, type G3Runtime } from './g3';
+import { testFilesTask, testPlanTask } from './test';
 
 export * from './accept';
 export * from './analysis';
@@ -29,6 +30,7 @@ export * from './skills';
 export * from './report';
 export * from './ux-brief';
 export * from './ux';
+export * from './test';
 export * from './ux-gates';
 
 export interface AipsoTeamOptions {
@@ -57,8 +59,14 @@ export interface AipsoTeamOptions {
  * Agent tắt thì không có trong kế hoạch; các việc phía sau khai báo đầu vào không bắt buộc nên Agent tổng tự xử lý.
  */
 export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
-  const on = { accept: true, critic: true, ux: true, ...o.input.agents };
+  const on = { accept: true, critic: true, ux: true, test: false, ...o.input.agents };
   const ux = o.ux && on.ux ? { ...o.ux, topic: o.input.topic } : null;
+  // Agent Test (S2-83): tắt mặc định; người dùng yêu cầu build thì tự bật (test sinh trước code, G4 chạy test).
+  const build = o.build && o.runtime ? o.build : null;
+  const testStep = on.test ? 'design' : 'build';
+  const test = on.test || build
+    ? [testPlanTask(o.input, testStep, o.packsDir), testFilesTask(o.input, testStep, o.writer, { packsDir: o.packsDir, aipsoDir: build?.rt.aipsoDir, afterG3: !!o.runtime })]
+    : [];
   return [
     // Đầu vào "Từ tài liệu yêu cầu": Agent Trích xuất đọc song song từng phần rồi gộp (UC-20).
     ...(o.input.topic.source.kind === 'docs' ? extractTasks(o.input.docs, o.input.keepExtracted) : []),
@@ -85,7 +93,8 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     ...(ux ? [uiBriefTask(o.input.topic, o.input.uiExtraPages ?? []), uxDirectionTask(ux), approveUiTask(o.input), uxPagesTask(ux, o.input), approveUiFinalTask(o.input, o.approvals)] : []),
     scaffoldTask(o.input, o.writer, o.packsDir, o.rescaffold, o.skills),
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
+    ...test,
     // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).
-    ...(o.build && o.runtime ? buildTeamTasks({ ...o.build, runMode: o.input.runMode, changes: o.input.changes, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
+    ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
   ] as TeamTask[];
 }

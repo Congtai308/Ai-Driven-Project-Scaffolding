@@ -338,6 +338,14 @@ describe('M4: Build đủ chức năng', () => {
     expect(renderResult(view({ ...base, busy: { here: false, name: 'Khác' } }))).not.toContain('data-action="change.submit"');
   });
 
+  it('M4 có test nghiệm thu (S2-83): bảng phần build ghi test đạt/tổng; cổng G4 ghi kết quả cả bộ ở phần tích hợp', () => {
+    const g4 = (passed: number, total: number) => ({ passed: passed === total, steps: [], hdsdMissing: [], acceptance: { ok: passed === total, total, passed, failed: [], ms: 1 } });
+    const part = (p: string, a: ReturnType<typeof g4>) => ({ part: p, tasks: ['T04'], commit: 'abcdef12', rounds: 1, g4: a, mode: 'sequential' as const, branch: null, reverted: [], assumptions: [], tokensIn: 10, tokensOut: 5, cacheReadTokens: 0, freshSessions: 0 });
+    const html = renderResult(view({ scaffold, g3, build: { request: null, parts: [part('menu', g4(6, 6)), part('_integration', g4(40, 40))], workers: 3 } }));
+    expect(html).toContain('test 6/6');
+    expect(html).toMatch(/vòng sửa · test 40\/40/);
+  });
+
   it('G3 đạt, chưa build: nút "Build đủ chức năng", chọn Lần lượt (mặc định) hoặc Song song N worker', () => {
     const html = renderResult(view({ scaffold, g3, build: { request: null, parts: [], workers: 3 } }));
     expect(html).toContain('data-action="build.start"');

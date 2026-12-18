@@ -142,8 +142,8 @@ describe('Build Agent trong Agent tổng', () => {
     s.rt.sys = { freeDiskGb: async (dir: string) => { asked.push(dir); return 1; }, freeRamGb: async () => 8 };
     const pre = s.tasks().find((t) => t.id === 'build-preflight')!;
     // Build chờ "Duyệt giao diện" (S2-80: khung không chờ nữa); dự án cũ giữ kết quả nhờ compat.
-    expect(pre.optionalInputs).toEqual(['uiFinal']);
-    expect(pre.compat).toEqual({ added: ['uiFinal'] });
+    expect(pre.optionalInputs).toEqual(['uiFinal', 'testFiles']);
+    expect(pre.compat).toEqual({ added: ['uiFinal', 'testFiles'] });
     const err = await pre.run({ inputs: { g3: { status: 'passed' } }, runId: 'r', progress: () => undefined } as never).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EnvBlockedError);
     expect(err).not.toBeInstanceOf(AwaitUserError);

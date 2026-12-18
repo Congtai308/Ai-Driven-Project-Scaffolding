@@ -91,6 +91,8 @@ export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: 
   const browser = ui.browser === undefined ? findBrowser() : ui.browser;
   return {
     ...(ui.skillsDir && browser ? { visual: { shoot: cdpShooter(ui.skillsDir, browser) } } : {}),
+    // Test nghiệm thu (S2-83) chạy bằng Edge/Chrome có sẵn; không có thì preflight cài chromium của Playwright.
+    pwChannel: browser ? (/msedge/i.test(browser) ? 'msedge' : /chrome(\.exe)?$/i.test(browser) ? 'chrome' : null) : null,
     shell: nodeShell(),
     codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
     projectDir,

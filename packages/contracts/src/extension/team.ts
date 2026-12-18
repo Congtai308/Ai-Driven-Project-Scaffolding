@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { GateId, PipelineStep, StepState, type StepStates } from './steps.js';
 
 /** Các Agent của đội (SRS mục 2.2). Tên khớp Settings aipso.models.*; orchestrator là Agent tổng (không dùng LLM). */
-export const AGENT_IDS = ['orchestrator', 'extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'scaffold', 'validator', 'fix', 'build'] as const;
+export const AGENT_IDS = ['orchestrator', 'extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'test', 'scaffold', 'validator', 'fix', 'build'] as const;
 export const AgentId = z.enum(AGENT_IDS);
 export type AgentId = z.infer<typeof AgentId>;
 

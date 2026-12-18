@@ -267,6 +267,24 @@ describe('đội Agent POC theo SRS', () => {
     }
   });
 
+  it('Agent Test (S2-83): tắt mặc định; bật ở M1 thì sinh test sau thiết kế; có build thì tự bật, build-preflight chờ test', () => {
+    const writer = { write: async () => ({ written: 0, skipped: [] }) };
+    const s = setup('auto');
+    const plain = aipsoTasks({ input: s.input, approvals: {}, writer });
+    expect(plain.some((t) => t.agent === 'test')).toBe(false);
+    const on = aipsoTasks({ input: { ...s.input, agents: { test: true } }, approvals: {}, writer });
+    expect(on.filter((t) => t.agent === 'test').map((t) => [t.id, t.step])).toEqual([['test-plan', 'design'], ['test-files', 'design']]);
+    expect(() => validatePlan(on)).not.toThrow();
+    const rt = { shell: {} as never, codeAgent: {} as never, projectDir: 'p', aipsoDir: 'p/.aipso', khungDir: 'p/k' };
+    const plan = { foundation: { key: 'foundation', moduleId: null, taskIds: ['T01'], dependsOn: [], zone: [], restricted: false }, modules: [], integration: { key: 'integration', moduleId: null, taskIds: ['T02'], dependsOn: [], zone: [], restricted: false } } as never;
+    const build = { request: { mode: 'sequential', workers: 1, requestedAt: '2026-12-18T00:00:00.000Z', rescaffoldOk: false }, plan, rt } as never;
+    const withBuild = aipsoTasks({ input: s.input, approvals: {}, writer, build, runtime: {} as never });
+    expect(withBuild.filter((t) => t.agent === 'test').map((t) => [t.id, t.step])).toEqual([['test-plan', 'build'], ['test-files', 'build']]);
+    expect(withBuild.find((t) => t.id === 'test-files')!.inputs).toContain('g3');
+    expect(withBuild.find((t) => t.id === 'build-preflight')!.optionalInputs).toContain('testFiles');
+    expect(() => validatePlan(withBuild)).not.toThrow();
+  });
+
   it('tắt cả ba Agent tick thêm: chạy tới khung, Validator 0 lỗi, không gọi AI Tiêu chí chấp nhận / Phản biện', async () => {
     const s = setup('auto', null, {}, 'du-an', { accept: false, critic: false, ux: false });
     const store = new MemoryStore();

@@ -13,7 +13,7 @@ export const LLM_MODELS = [
 export type LlmModel = (typeof LLM_MODELS)[number];
 
 /** Agent dùng AI, mỗi Agent một Settings aipso.models.<agent>. Agent tổng, Scaffold, Validator không dùng LLM. */
-export const LLM_AGENTS = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'fix', 'build'] as const;
+export const LLM_AGENTS = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'test', 'fix', 'build'] as const;
 export const LlmAgent = z.enum(LLM_AGENTS);
 export type LlmAgent = z.infer<typeof LlmAgent>;
 export type AgentModels = Record<LlmAgent, string>;
@@ -28,9 +28,9 @@ const O = 'claude-opus-5-5';
 
 /** Ba gói nhanh (FR-26), khớp mô tả trong Settings aipso.models.preset. Cân bằng trùng giá trị mặc định của Settings. */
 export const MODEL_PRESETS: Record<ModelPreset, AgentModels> = {
-  saving: { extract: H, spec: H, domain: H, accept: H, critic: S, arch: S, design: S, ux: S, fix: S, build: S },
-  balanced: { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, fix: S, build: S },
-  strongest: { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: O, ux: O, fix: O, build: O },
+  saving: { extract: H, spec: H, domain: H, accept: H, critic: S, arch: S, design: S, ux: S, test: S, fix: S, build: S },
+  balanced: { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, test: S, fix: S, build: S },
+  strongest: { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: O, ux: O, test: S, fix: O, build: O },
 };
 
 /** Model từng Agent: gói nhanh, rồi model người dùng tự đặt trong Settings đè lên. */

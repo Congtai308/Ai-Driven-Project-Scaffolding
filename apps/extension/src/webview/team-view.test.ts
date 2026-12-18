@@ -94,6 +94,12 @@ describe('nút Chạy/Tạm dừng đúng trạng thái', () => {
     expect(has(html, 'run.pause')).toBe(false);
   });
 
+  it('dừng vì còn lỗi Build chưa sửa được (vd. test đúng mà code sai): hiện lỗi, nút "Sửa lỗi"', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'fix', pauseDetail: 'còn 1/2 test nghiệm thu trượt (AT-R05-01)', tasks: { spec: task } }, view());
+    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Sửa lỗi/);
+    expect(html).toContain('AT-R05-01');
+  });
+
   it('lỗi: nút "Chạy lại"', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'failed', tasks: { spec: task } }, view());
     expect(acts(html)).toMatch(/data-action="run.resume"[^>]*>[\s\S]*?Chạy lại/);

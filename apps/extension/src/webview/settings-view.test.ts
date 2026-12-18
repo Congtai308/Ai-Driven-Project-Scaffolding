@@ -8,7 +8,7 @@ const models = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', tier: 3, usdInPerM: 4, usdOutPerM: 20 },
 ];
 const H = 'claude-haiku-5-5', S = 'claude-sonnet-5-5', O = 'claude-opus-5-5';
-const balanced = { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, fix: S, build: S };
+const balanced = { extract: H, spec: S, domain: S, accept: S, critic: O, arch: O, design: S, ux: S, test: S, fix: S, build: S };
 const view: SettingsView = {
   models,
   presets: { saving: { ...balanced, critic: S, arch: S }, balanced, strongest: { ...balanced, design: O, ux: O, fix: O, build: O } },

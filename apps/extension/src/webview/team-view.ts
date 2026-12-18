@@ -43,7 +43,7 @@ const PAUSE: Record<string, string> = {
   ai: 'AI chưa dùng được, làm lại cũng không khỏi',
   review: 'Chờ bạn xác nhận',
   env: 'Máy chưa sẵn sàng, sửa xong bấm Chạy tiếp',
-  fix: 'Cần bạn xem lỗi',
+  fix: 'Còn lỗi chưa sửa được sau các lượt sửa. Xem lỗi bên dưới, bấm Sửa lỗi để Build sửa tiếp theo đúng lý do',
 };
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -345,7 +345,7 @@ function runButton(s: TeamSnapshot, view: ProjectView | null, w: { waitDesign: b
   if (w.waitM2) return `<button type="button" class="cta" data-screen="M2">${icon('check')}Mở Chức năng &amp; hỏi lại</button>`;
   if (w.waitM11) return `<button type="button" class="cta" data-screen="M11">${icon('check')}Mở Duyệt giao diện</button>`;
   if (s.status === 'done' || !view) return '';
-  const label = s.status === 'failed' ? 'Chạy lại' : s.status === 'idle' && !Object.keys(s.tasks).length ? 'Bắt đầu chạy' : 'Chạy tiếp';
+  const label = s.status === 'paused' && s.pauseReason === 'fix' ? 'Sửa lỗi' : s.status === 'failed' ? 'Chạy lại' : s.status === 'idle' && !Object.keys(s.tasks).length ? 'Bắt đầu chạy' : 'Chạy tiếp';
   return `<button type="button" class="cta" data-action="run.resume">${icon('play')}${label}</button>`;
 }
 

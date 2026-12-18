@@ -1,6 +1,7 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import {
+  ALL_AGENTS,
   Answers,
   Approvals,
   ARTIFACT_PATHS,
@@ -94,7 +95,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',
-      agents: run?.agents ?? { accept: true, critic: true, ux: true },
+      agents: run?.agents ?? ALL_AGENTS,
       askLevel: run?.askLevel ?? 'basic',
       dirName: basename(dirname(store.root)),
       uiChoice: (await optional(store, STORE_PATHS.uiChoice, z.object({ direction: z.string() })))?.direction ?? null,
@@ -158,8 +159,16 @@ export function fsScaffoldWriter(projectDir: string, store: AipsoStore): Scaffol
         await writeFile(abs, content, 'utf8');
         written++;
       }
-      await store.writeJson(SCAFFOLD_MANIFEST, { files: mine });
+      // Giữ cả file AIPSO đã ghi ở lần trước (scaffold và test-files ghi riêng, S2-83): không bỏ quyền ghi đè của nhau.
+      await store.writeJson(SCAFFOLD_MANIFEST, { files: [...new Set([...before, ...mine])].sort() });
       return { written, skipped };
+    },
+    prune: async (dir, keep, match) => {
+      const owned = (await optional(store, SCAFFOLD_MANIFEST, Manifest))?.files ?? [];
+      const gone = owned.filter((p) => p.startsWith(dir) && match(p) && !keep.has(p));
+      for (const p of gone) await rm(join(projectDir, p), { force: true });
+      if (gone.length) await store.writeJson(SCAFFOLD_MANIFEST, { files: owned.filter((p) => !gone.includes(p)) });
+      return gone;
     },
   };
 }

@@ -131,6 +131,8 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
     "    timezoneId: 'Asia/Ho_Chi_Minh',",
     "    trace: 'retain-on-failure',",
     "    screenshot: 'only-on-failure',",
+    '    // Trình duyệt có sẵn trên máy (AIPSO_PW_CHANNEL=msedge|chrome); không đặt thì dùng chromium của Playwright.',
+    '    ...(process.env.AIPSO_PW_CHANNEL ? { channel: process.env.AIPSO_PW_CHANNEL } : {}),',
     '  },',
     '  webServer: [',
     `    { command: 'npm run dev:be', url: ${lit(apiHealth)}, reuseExistingServer: true, timeout: 180_000 },`,
