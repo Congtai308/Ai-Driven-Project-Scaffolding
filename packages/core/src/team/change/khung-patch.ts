@@ -33,7 +33,7 @@ export function gitMerge3(tmpRoot: string): Merge3 {
 }
 
 /** File AIPSO không ghi khi vá (nhật ký của Build Agent, báo cáo của lần dựng khung). */
-const NEVER = new Set(['DECISIONS.md', 'BAO-CAO-KHUNG.md']);
+const NEVER = new Set(['DECISIONS.md', 'BAO-CAO-KHUNG.md', 'docs/BAO-CAO-DU-AN.md']);
 const TASKS = 'docs/TASKS.md';
 
 /** Đặt lại dấu tick của các task đã xong vào bản TASKS.md mới. */

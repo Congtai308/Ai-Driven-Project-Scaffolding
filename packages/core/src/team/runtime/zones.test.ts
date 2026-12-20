@@ -27,6 +27,10 @@ describe('vùng sở hữu của Build Agent', () => {
     expect(zoneViolations(['docs/evidence/ghi-chu.md', 'docs/evidence/a/b.png'], ZONE)).toEqual(['docs/evidence/ghi-chu.md', 'docs/evidence/a/b.png']);
   });
 
+  it('báo cáo dự án và docs/input/ do AIPSO ghi giữa các phiên (S2-91): không tính là Build sửa; docs khác vẫn vi phạm', () => {
+    expect(zoneViolations(['docs/BAO-CAO-DU-AN.md', 'docs/input/SRS.docx', 'docs/input/README.md', 'docs/API.md'], ['backend/src/modules/orders/**'])).toEqual(['docs/API.md']);
+  });
+
   it('tickTasks chỉ đổi đúng task, chạy lại vẫn như nhau', () => {
     const md = '- [ ] **T04 – Module a**\n- [ ] **T05 – Module b**\n- [ ] **T50 – x**\n';
     const once = tickTasks(md, ['T05']);

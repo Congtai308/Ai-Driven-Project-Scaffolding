@@ -24,6 +24,9 @@ export const BUILD_FORBIDDEN: RegExp[] = [
   /^rules\//,
 ];
 
+/** File AIPSO tự ghi vào khung ngoài phiên Build (S2-91): báo cáo dự án, tài liệu đầu vào. */
+export const aipsoReport = (p: string) => p === 'docs/BAO-CAO-DU-AN.md' || p.startsWith('docs/input/');
+
 /** Glob đơn giản của vùng sở hữu: "thư/mục/**" (mọi file bên dưới) hoặc đường dẫn file chính xác. */
 export function inZone(path: string, zone: string[]): boolean {
   return zone.some((z) => (z.endsWith('/**') ? path.startsWith(z.slice(0, -2)) : path === z));
@@ -41,7 +44,8 @@ export function zoneViolations(changed: string[], zone: string[], o: ZoneOptions
   // Ảnh bằng chứng của skill browser-check (S2-25): mọi task được thêm ảnh vào docs/evidence/, không file khác.
   const evidence = (p: string) => /^docs\/evidence\/[^/]+\.(png|jpe?g|webp)$/i.test(p);
   const allowed = (p: string) => evidence(p) || (o.allowHdsd && p === 'docs/HDSD.md') || (o.allowNotes && (p === 'PROCESS.md' || p === 'HISTORY.md'));
-  return changed.filter((p) => !allowed(p) && (BUILD_FORBIDDEN.some((re) => re.test(p)) || (zone.length > 0 && !inZone(p, zone))));
+  // Báo cáo dự án và đầu vào do AIPSO ghi giữa các phiên (S2-91): không tính là Build sửa, không hoàn tác; Build bị chặn sửa bằng quyền.
+  return changed.filter((p) => !aipsoReport(p) && !allowed(p) && (BUILD_FORBIDDEN.some((re) => re.test(p)) || (zone.length > 0 && !inZone(p, zone))));
 }
 
 /**

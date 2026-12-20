@@ -28,7 +28,19 @@ export const RunnerCommand = z.discriminatedUnion('type', [
     /** Thư mục stack-packs đóng gói kèm .vsix (đội Agent thật cần để dựng khung). */
     packsDir: z.string().min(1).optional(),
     /** Chạy yêu cầu bổ sung CR-xx thay luồng chính (chỉ làm phần chênh). */
-    cr: z.string().regex(/^CR-\d{2,}$/).optional() }),
+    cr: z.string().regex(/^CR-\d{2,}$/).optional(),
+    /**
+     * Báo cáo dự án trong khung (S2-91): chép tài liệu yêu cầu vào docs/input/ (Settings aipso.report.copyInputs) và cách tính tiền
+     * theo chế độ AI (S2-89). Không có thì vẫn ghi báo cáo, chép đầu vào, tiền theo giá API.
+     */
+    report: z.object({
+      copyInputs: z.boolean(),
+      cost: z.object({
+        vndPerUsd: z.number().positive(),
+        plan: z.object({ usdPerMonth: z.number().positive(), tokensPerMonth: z.number().positive() }).nullable(),
+        buildModel: z.string().min(1),
+      }),
+    }).optional() }),
   z.object({ type: z.literal('pause') }),
   /** Thử kết nối AI: 1 lời gọi ngắn bằng model của Agent Trích xuất. */
   z.object({ type: z.literal('probe'), ai: AiRunConfig }),

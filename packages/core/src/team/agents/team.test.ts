@@ -1,3 +1,4 @@
+import { memoryReaders, renderProjectReport, reportDataFrom } from './project-report';
 import { FIXTURES } from '@aipco/blueprint';
 import type { Acceptance, Answers, SpecDoc, TeamEvent, TopicFile } from '@aipco/contracts';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -69,6 +70,16 @@ async function go(s: ReturnType<typeof setup>, store: MemoryStore) {
   return { res, events };
 }
 
+/**
+ * Báo cáo dự án (S2-91) dựng từ dữ liệu của lần chạy trong bộ nhớ: nội dung báo cáo khung cũ nằm ở mục 5; BAO-CAO-KHUNG.md ở
+ * gốc khung chỉ trỏ sang.
+ */
+function projectReport(s: { written: Map<string, string> }, store: MemoryStore): string {
+  expect(s.written.get('shopvn/BAO-CAO-KHUNG.md')).toContain('docs/BAO-CAO-DU-AN.md');
+  const khung = new Map([...s.written].filter(([k]) => k.startsWith('shopvn/')).map(([k, v]) => [k.slice('shopvn/'.length), v]));
+  return renderProjectReport(reportDataFrom(memoryReaders(store.files, khung)));
+}
+
 describe('đội Agent POC theo SRS', () => {
   it('dự án cũ đã dựng khung bằng cách thiết kế cũ (một lượt cho cả web): Chạy tiếp không thiết kế lại, 0 lời gọi AI (S2-78, L-15)', async () => {
     const store = new MemoryStore();
@@ -101,7 +112,7 @@ describe('đội Agent POC theo SRS', () => {
     expect(report.validator.errors).toBe(0);
     expect(report.validator.issues.some((x: string) => x.startsWith('[lỗi mẫu AIPSO] [prompt-anchor]') && x.includes('khong-co-muc-nay'))).toBe(true);
     expect(events.filter((e) => e.kind === 'gate' && e.gateId === 'G3').at(-1)).toMatchObject({ passed: true });
-    expect(s.written.get('shopvn/BAO-CAO-KHUNG.md')).toContain('lỗi mẫu AIPSO');
+    expect(projectReport(s, store)).toContain('lỗi mẫu AIPSO');
   });
 
   it('"Agent tự quyết": chạy một mạch tới khung đạt Validator, ghi khung vào dự án', async () => {
@@ -126,7 +137,7 @@ describe('đội Agent POC theo SRS', () => {
     expect(s.calls.some((c) => c.startsWith('team-data'))).toBe(false);
     expect(report.counts.entities).toBe(FIXTURES.ecommerce.data.entities.length);
     // Báo cáo khung dễ đọc, có số liệu thật.
-    const bao = s.written.get('shopvn/BAO-CAO-KHUNG.md')!;
+    const bao = projectReport(s, store);
     expect(bao).toContain('| Mục | Nội dung | Agent làm ra | File |');
     expect(bao).toContain('| Requirement | 41 |');
     expect(bao).toMatch(/\| Điểm chất lượng ISO\/IEC\/IEEE 29148 \| \d+\/100/);
@@ -234,7 +245,7 @@ describe('đội Agent POC theo SRS', () => {
     const archReview = JSON.parse(store.files.get('design/arch-review.json')!).data;
     expect(archReview.items).toEqual([expect.objectContaining({ name: 'Tích điểm thành viên', verdict: 'extend' })]);
     // Báo cáo khung có dòng Phản biện (code + AI) và bảng sức chịu kiến trúc.
-    const bao = s.written.get('shopvn/BAO-CAO-KHUNG.md')!;
+    const bao = projectReport(s, store);
     expect(bao).toContain('0 lỗ hổng AI tìm theo bảng tiêu chí');
     expect(bao).toContain('| Sức chịu kiến trúc | 1 chức năng lộ trình đã thử xếp, 0 phải sửa lõi |');
     expect(bao).toContain('| Tích điểm thành viên | Mở rộng, không sửa lõi | loyalty | Thêm bảng điểm, đọc đơn hàng |');
@@ -296,7 +307,7 @@ describe('đội Agent POC theo SRS', () => {
     expect(review.byCriterion).not.toHaveProperty('verifiable');
     const scaffold = JSON.parse(store.files.get('design/scaffold.json')!).data;
     expect(scaffold.validator.errors).toBe(0);
-    expect(s.written.get('shopvn/BAO-CAO-KHUNG.md')).toContain('Không bật Agent này');
+    expect(projectReport(s, store)).toContain('Không bật Agent này');
   });
 
   it('chỉ tắt Tiêu chí chấp nhận: vẫn tới khung Validator 0 lỗi', async () => {

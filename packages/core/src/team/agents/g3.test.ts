@@ -68,7 +68,8 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect(r).toMatchObject({ status: 'passed', rounds: 0, fixes: [], designIssue: null });
     expect(r.steps).toHaveLength(6);
     expect(agent.runs).toHaveLength(0);
-    expect(read('BAO-CAO-KHUNG.md')).toContain('<!-- G3:BEGIN -->');
+    // Báo cáo dự án (S2-91) ghi kết quả G3; BAO-CAO-KHUNG.md không còn mục G3.
+    expect(read('docs/BAO-CAO-DU-AN.md')).toContain('**Chạy thử khung (G3): Đạt**');
     expect(rt.shell.calls).toContain('git add -A');
     expect(rt.shell.calls).toContain('git commit -q -m chore: khung qua G3');
   });
@@ -94,7 +95,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect(agent.runs[0]!.prompt).toContain('main.ts: lỗi');
     expect(agent.runs[0]!.deny).toContain('Edit(docs/**)');
     expect(readdirSync(join(project, '.aipso/design/g3-fixes'))).toHaveLength(1);
-    expect(read('BAO-CAO-KHUNG.md')).toContain('[lỗi mẫu AIPSO]');
+    expect(read('docs/BAO-CAO-DU-AN.md')).toContain('[lỗi mẫu AIPSO] mẫu stack pack');
     expect(tickets).toEqual([]);
   });
 
@@ -122,7 +123,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     await expect(task(rt).run(ctxOf().ctx)).rejects.toBeInstanceOf(NeedsFixError);
     expect(read('docs/API.md')).toBe('# API');
     expect(read('backend/src/main.ts')).toBe('main lỗi');
-    expect(read('BAO-CAO-KHUNG.md')).toContain('Hoàn tác: Không được sửa docs/API.md');
+    expect(read('docs/BAO-CAO-DU-AN.md')).toContain('Hoàn tác: Không được sửa docs/API.md');
   });
 
   it('Agent tự quyết: 2 vòng vẫn lỗi thì vòng 3 dùng model mạnh hơn (FR-43); vẫn lỗi thì dừng kèm log, không để engine chạy lại cả G3', async () => {
@@ -132,7 +133,7 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect(agent.runs.map((x) => x.model)).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
     expect(err).toBeInstanceOf(NeedsFixError);
     expect((err as NeedsFixError).message).toContain('3 vòng sửa');
-    expect(read('BAO-CAO-KHUNG.md')).toContain('Chưa đạt');
+    expect(read('docs/BAO-CAO-DU-AN.md')).toContain('**Chạy thử khung (G3): Chưa đạt**');
   });
 
   it('gate: báo bước lỗi', () => {
