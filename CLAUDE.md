@@ -64,6 +64,8 @@
 - Tài liệu nộp mentor (25/11/2026): `docs/SRS-AIPSO-v1.0.docx`, `docs/KE-HOACH-THUC-HIEN-AIPSO.docx`, `docs/PHAN-CONG-AIPSO.xlsx`; mockup chờ duyệt ở `docs/mockups/`. Nguồn ý tưởng chuẩn: `docs/MO-TA-DE-TAI-NHOM4-v9.docx`.
 - AI thật, **không cần API key**: `aipso.ai.mode = subscription` (extension) hoặc `LLM_PROVIDER=claude-code` (CLI) gọi `claude -p` một lượt, không công cụ, không nạp cấu hình người dùng; dùng gói Claude đang đăng nhập. AI qua API: `aipso.ai.mode = apiKey` (key trong SecretStorage) hoặc `LLM_PROVIDER=anthropic|openai` + `LLM_MODEL` + API key (CLI). Ví dụ đề 20 chức năng: `examples/cafe-20.json`.
 
+**Danh mục test và tiêu chí đạt:** `docs/KIEM-THU-VA-TIEU-CHI.md` (A mã nguồn AIPSO, B cổng đội Agent G1/G2a/G2/G3, C test nghiệm thu của Agent Test, D cổng build G4, E thực nghiệm); đổi ngưỡng trong code thì sửa file này.
+
 **Test chập chờn khi máy bận:** test core và extension có giới hạn 20 giây; đặt `AIPSO_TEST_TMP` (ví dụ `D:/aipso-test-tmp`) để thư mục tạm của test nằm ngoài ổ hệ thống (`vitest.setup.ts`).
 
 **Kiểm tra trước khi giao:** `npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).

@@ -341,6 +341,8 @@ Người dùng **xem** phiên bản ở màn hình xác nhận và trong `docs/S
 ---
 
 ## 12. Kiểm chứng
+> Bản hiện tại (extension, cổng G1–G4, Agent Test, tiêu chí đạt): [`KIEM-THU-VA-TIEU-CHI.md`](KIEM-THU-VA-TIEU-CHI.md). Bảng dưới là cấp kiểm trong gói, vẫn đúng.
+
 | Cấp | Nội dung | Lệnh |
 |---|---|---|
 | L1 | lint (gồm forbidden-patterns), typecheck, build | `npm run lint && npm run typecheck && npm run build` |
@@ -419,6 +421,8 @@ Lỗi: `{ statusCode, message, errors? }`. Body JSON tối đa 2 MB.
 ---
 
 ## 19. Kiểm thử AIPCO
+> Bản hiện tại: [`KIEM-THU-VA-TIEU-CHI.md`](KIEM-THU-VA-TIEU-CHI.md) nhóm A. Bảng dưới là bản web cũ (dòng `api`, "E2E app" không còn).
+
 | Tầng | Nội dung |
 |---|---|
 | Unit | blueprint (fixture, khóa stack), llm (cache, retry, bị cắt, ngân sách), core (validator, tất định, checksum, task, PROMPT, cài 1 lệnh), api (ZodPipe) |
