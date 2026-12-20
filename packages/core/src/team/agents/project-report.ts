@@ -205,6 +205,21 @@ export function loadReportData(aipsoDir: string, khungDir: string, docsCopied: {
 
 /* ---------------------------------------------------------------- render */
 
+const SOURCE_LABEL = { requirement: 'Requirement', rule: 'Quy tắc', api: 'API', seed: 'Seed' } as const;
+/** Kỳ vọng của test (các bước kiểm), gọn một dòng để so trước/sau. */
+const expectOf = (t: { steps: Record<string, unknown>[] }) =>
+  t.steps.map((s) => (s.do === 'request' ? JSON.stringify(s.expect ?? {}) : 'text' in s ? `${String(s.do)} ${String(s.text)}` : 'count' in s ? `${String(s.do)} ${String(s.count)}` : '')).filter(Boolean).join('; ');
+
+/** Test Agent Test đã sửa lúc build (S2-93): căn cứ trích nguyên văn, kỳ vọng trước và sau. */
+function fixedTestsSection(d: TestDisputes | null): string[] {
+  const rows = (d?.disputes ?? []).filter((x) => x.verdict === 'test-wrong' && x.basis && x.before && x.after);
+  if (!rows.length) return [];
+  return ['', '**Test đã sửa và căn cứ** (code kiểm: chỉ đổi kỳ vọng, giá trị mới có trong câu trích nguyên văn):', '', table(
+    ['Test', 'Căn cứ', 'Câu trích', 'Kỳ vọng trước', 'Kỳ vọng sau'],
+    rows.map((x) => [x.id, `${SOURCE_LABEL[x.basis!.source]} ${x.basis!.ref}`, x.basis!.quote, expectOf(x.before as never), expectOf(x.after as never)]),
+  )];
+}
+
 const n = (x: number) => x.toLocaleString('vi-VN');
 const tok = (x: number) => (x >= 1_000_000 ? `${(x / 1_000_000).toFixed(1).replace('.', ',')} triệu` : n(x));
 const vnd = (usd: number, rate: number) => `${n(Math.round((usd * rate) / 500) * 500)} đ`;
@@ -371,6 +386,7 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
         ...(d.disputes?.disputes.length
           ? ['', '**Agent Test xét lại test trượt:**', '', table(['Test', 'Phần', 'Kết luận', 'Lý do'], d.disputes.disputes.map((x) => [x.id, partName(x.part), x.verdict === 'test-wrong' ? 'Test sai đặc tả, đã sửa test' : 'Test đúng, Build sửa code', x.reason]))]
           : []),
+        ...fixedTestsSection(d.disputes),
         '',
         d.hdsd ? 'Hướng dẫn sử dụng: [HDSD.md](HDSD.md).' : '_Chưa có hướng dẫn sử dụng (viết ở phần Tích hợp)._',
       ].join('\n')

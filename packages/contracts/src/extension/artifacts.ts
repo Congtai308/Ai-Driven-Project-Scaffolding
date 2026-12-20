@@ -451,6 +451,10 @@ export const TestDispute = z.object({
   verdict: z.enum(['test-wrong', 'code-wrong']),
   reason: z.string(),
   at: z.iso.datetime(),
+  /** Test sửa (S2-93): căn cứ trích nguyên văn trong đặc tả, bản trước và bản sau; dữ liệu cũ không có. */
+  basis: z.object({ source: z.enum(['requirement', 'rule', 'api', 'seed']), ref: z.string(), quote: z.string() }).optional(),
+  before: AcceptanceTest.optional(),
+  after: AcceptanceTest.optional(),
 });
 export const TestDisputes = z.object({ disputes: z.array(TestDispute).default([]), fixed: z.array(AcceptanceTest).default([]) });
 export type TestDisputes = z.infer<typeof TestDisputes>;

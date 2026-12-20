@@ -393,13 +393,17 @@ export function buildKit(o: BuildOptions): BuildKit {
         if (fresh.length) {
           const disputes = readDisputes(rt.aipsoDir);
           ctx.progress(`Agent Test xét lại ${fresh.length} test trượt`);
-          const r = await reviewFailingTests(ctx, { bp, tests: applyFixed(doc.tests, disputes.fixed), failures: fresh });
+          const r = await reviewFailingTests(ctx, { bp, tests: applyFixed(doc.tests, disputes.fixed), failures: fresh, fixedBefore: disputes.fixed.map((t) => t.id) });
           const at = new Date().toISOString();
           const fixed = disputes.fixed.filter((t) => !r.wrong.some((w) => w.id === t.id)).concat(r.wrong);
           writeDisputes(rt.aipsoDir, { disputes: [...disputes.disputes, ...r.verdicts.map((v) => ({ ...v, part: partDir(p), at }))], fixed });
           for (const v of r.verdicts) if (v.verdict === 'code-wrong') codeWrong.set(v.id, v);
           wrongIds = r.wrong.map((t) => t.id);
           if (r.wrong.length) await rewriteTests(p, bp, applyFixed(doc.tests, fixed), wrongIds);
+          // Vượt trần sửa test (S2-93): "Có điểm duyệt" dừng báo người dùng; các test này giữ nguyên, tính là code sai.
+          if (r.overCap.length && o.runMode === 'review') {
+            throw new NeedsFixError(`Agent Test muốn sửa thêm ${r.overCap.length} test (${r.overCap.join(', ')}) nhưng đã chạm trần sửa test của dự án. Các test này giữ nguyên và được coi là đúng đặc tả. Xem docs/BAO-CAO-DU-AN.md mục 6 (test đã sửa và căn cứ). Bấm Sửa lỗi để Build sửa code theo các test này.`);
+          }
         }
         const code = e.failed.filter((f) => codeWrong.has(f.id)).map((f) => codeWrong.get(f.id)!);
         ctx.progress(wrongIds.length ? `Agent Test sửa ${wrongIds.length} test sai đặc tả; Build chạy tiếp` : `Còn ${code.length} test đúng đặc tả trượt; Build sửa code theo lý do (lượt ${cycle})`);

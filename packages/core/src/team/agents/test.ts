@@ -11,10 +11,11 @@ import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, TeamTask } from '../types';
 import type { TeamInput } from './analysis';
+import { capFixes, guardFix, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
 import { blueprintOf, designInputs, type DesignBundle, type ScaffoldWriter } from './build';
 
 /** Phiên bản prompt của Agent Test trong đội Agent (S2-83); CLI giữ PROMPT_VERSIONS.test. */
-export const TEST_PROMPTS = { plan: 'team-test.v1', review: 'team-test-review.v1' } as const;
+export const TEST_PROMPTS = { plan: 'team-test.v1', review: 'team-test-review.v2' } as const;
 /** Số vòng làm lại lô test có lỗi (R-LLM-SCALE). */
 export const TEST_FIX_ROUNDS = 2;
 /** Số lượt tối đa Build sửa tiếp sau khi Agent Test xét lại test trượt (dừng sớm hơn nếu 2 lượt liền không giảm test trượt). */
@@ -164,14 +165,20 @@ export function testFilesTask(input: TeamInput, step: PipelineStep, writer: Scaf
 
 /** Kết quả xét lại một test trượt. */
 const Verdict = z.object({
-  verdicts: z.array(z.object({ id: z.string(), verdict: z.enum(['test-wrong', 'code-wrong']), reason: z.string().min(1), fixed: AcceptanceTest.optional() })),
+  verdicts: z.array(z.object({
+    id: z.string(),
+    verdict: z.enum(['test-wrong', 'code-wrong']),
+    reason: z.string().min(1),
+    fixed: AcceptanceTest.optional(),
+    basis: z.object({ source: z.enum(['requirement', 'rule', 'api', 'seed']), ref: z.string(), quote: z.string().min(1) }).optional(),
+  })),
 });
 
 const REVIEW_SYSTEM = `Bạn là Agent Test của AIPSO, xét lại test nghiệm thu bị trượt sau khi Build Agent đã sửa code nhiều vòng.
 Với mỗi test: đối chiếu test với requirement, quy tắc nghiệp vụ, API, trang, seed trong dữ liệu và lỗi khi chạy.
-- "test-wrong": test mâu thuẫn đặc tả (số kỳ vọng tính sai từ seed, thông báo khác nguyên văn đặc tả, sai route/testid/endpoint, thứ tự test trước làm đổi dữ liệu mà test sau không tính). Trả "fixed" là test đã sửa, giữ nguyên id, scope, level, polarity, ý định kiểm.
-- "code-wrong": test đúng đặc tả, code chưa làm đúng. Không sửa test cho dễ đạt; không nới kỳ vọng.
-Chỉ kết luận "test-wrong" khi chỉ ra được chỗ đặc tả nói khác test.`;
+- "test-wrong": giá trị kỳ vọng của test mâu thuẫn đặc tả (số tính sai từ seed, thông báo khác nguyên văn đặc tả, mã lỗi khác API, thứ tự test trước làm đổi dữ liệu mà test sau không tính). Trả "fixed": giữ nguyên id, scope, level, polarity và MỌI bước hành động (đường dẫn, testid, vai trò, dữ liệu gửi), chỉ đổi giá trị kỳ vọng. Trả "basis": nguồn ("requirement" + mã R, "rule" + mã BR, "api" + id endpoint, "seed" + tên entity) và "quote" trích NGUYÊN VĂN câu trong nguồn đó có chứa giá trị kỳ vọng mới (seed: trích đoạn JSON của bản ghi, số đếm phải bằng số bản ghi khớp).
+- "code-wrong": test đúng đặc tả, code chưa làm đúng. Không sửa test cho dễ đạt; không chép giá trị code đang trả về.
+Code kiểm lại căn cứ: thiếu căn cứ, câu không có nguyên văn trong nguồn, hay giá trị mới không có trong câu thì bản sửa bị bỏ và test tính là code sai.`;
 
 /**
  * Xét lại test trượt lúc build (S2-83): AI đối chiếu từng test với đặc tả. Test sai đặc tả và bản sửa qua Validator thì nhận;
@@ -179,10 +186,10 @@ Chỉ kết luận "test-wrong" khi chỉ ra được chỗ đặc tả nói kh�
  */
 export async function reviewFailingTests(
   ctx: AgentContext,
-  o: { bp: Blueprint; tests: AcceptanceTest[]; failures: { id: string; error: string }[] },
-): Promise<{ wrong: AcceptanceTest[]; verdicts: { id: string; verdict: 'test-wrong' | 'code-wrong'; reason: string }[] }> {
+  o: { bp: Blueprint; tests: AcceptanceTest[]; failures: { id: string; error: string }[]; fixedBefore?: string[] },
+): Promise<{ wrong: AcceptanceTest[]; verdicts: ReviewVerdict[]; overCap: string[] }> {
   const failing = o.tests.filter((t) => o.failures.some((f) => f.id === t.id));
-  if (!failing.length) return { wrong: [], verdicts: [] };
+  if (!failing.length) return { wrong: [], verdicts: [], overCap: [] };
   const scopes = new Set(failing.map((t) => t.scope));
   const bp = o.bp;
   const r = await askStructured(ctx, {
@@ -200,13 +207,45 @@ export async function reviewFailingTests(
     maxTokens: 32_000,
   });
   const verdicts = r.verdicts.filter((v) => failing.some((t) => t.id === v.id));
-  const wrong: AcceptanceTest[] = [];
+  const accepted: { fixed: AcceptanceTest; before: AcceptanceTest; basis: NonNullable<(typeof verdicts)[number]['basis']> }[] = [];
+  const rejected = new Map<string, string>();
   for (const v of verdicts) {
-    if (v.verdict !== 'test-wrong' || !v.fixed) continue;
+    if (v.verdict !== 'test-wrong') continue;
     const orig = failing.find((t) => t.id === v.id)!;
+    if (!v.fixed || !v.basis) {
+      rejected.set(v.id, 'không kèm bản sửa và căn cứ trong đặc tả');
+      continue;
+    }
     const fixed = { ...v.fixed, id: orig.id, scope: orig.scope, level: orig.level, polarity: orig.polarity };
+    // Chốt chặn bằng code (S2-93): chỉ đổi kỳ vọng, giá trị mới có trong căn cứ trích nguyên văn.
+    const guard = guardFix(orig, fixed, v.basis, { bp, received: receivedOf(o.failures.find((f) => f.id === v.id)!.error) });
+    if (!guard.ok) {
+      rejected.set(v.id, guard.reason);
+      continue;
+    }
     // Bản sửa cũng phải qua Validator (endpoint, testid, route có thật); không qua thì coi như code sai.
-    if (!testIssues({ ...bp, tests: applyFixed(o.tests, [fixed]) }).some((x) => x.ids.includes(fixed.id))) wrong.push(fixed);
+    if (testIssues({ ...bp, tests: applyFixed(o.tests, [fixed]) }).some((x) => x.ids.includes(fixed.id))) {
+      rejected.set(v.id, 'bản sửa không qua Validator');
+      continue;
+    }
+    accepted.push({ fixed, before: orig, basis: v.basis });
   }
-  return { wrong, verdicts: verdicts.map((v) => ({ id: v.id, verdict: v.verdict === 'test-wrong' && wrong.some((t) => t.id === v.id) ? 'test-wrong' : 'code-wrong', reason: v.reason })) };
+  // Trần số test được sửa trong cả dự án.
+  const fixedBefore = o.fixedBefore ?? [];
+  const cap = capFixes(accepted.map((a) => a.fixed.id), { alreadyFixed: fixedBefore.length, total: o.tests.length, previous: fixedBefore });
+  for (const id of cap.over) rejected.set(id, `vượt trần sửa test (${Math.round(100 * MAX_FIXED_SHARE)}% tổng số test)`);
+  const kept = accepted.filter((a) => cap.keep.includes(a.fixed.id));
+  return {
+    wrong: kept.map((a) => a.fixed),
+    overCap: cap.over,
+    verdicts: verdicts.map((v): ReviewVerdict => {
+      const k = kept.find((a) => a.fixed.id === v.id);
+      if (k) return { id: v.id, verdict: 'test-wrong', reason: v.reason, basis: k.basis, before: k.before, after: k.fixed };
+      const why = rejected.get(v.id);
+      return { id: v.id, verdict: 'code-wrong', reason: why ? `${v.reason} (Agent Test cho là test sai nhưng bị từ chối: ${why})` : v.reason };
+    }),
+  };
 }
+
+/** Phán quyết sau xét lại; test sửa được nhận kèm căn cứ, bản trước và bản sau (ghi báo cáo). */
+export type ReviewVerdict = { id: string; verdict: 'test-wrong' | 'code-wrong'; reason: string; basis?: FixBasis; before?: AcceptanceTest; after?: AcceptanceTest };

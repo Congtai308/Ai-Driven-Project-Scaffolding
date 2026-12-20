@@ -116,6 +116,23 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
     expect(md).toContain('Hướng dẫn sử dụng: [HDSD.md](HDSD.md).');
   });
 
+  it('S2-93: test Agent Test đã sửa hiện căn cứ trích nguyên văn, kỳ vọng trước và sau; phán quyết cũ không có căn cứ vẫn đọc được', () => {
+    const { aipso, khung, r1 } = project({ build: true });
+    const step = (count: number) => ({ id: `AT-${r1}-02`, scope: r1, level: 'e2e', polarity: 'happy', title: 't', when: 'w', then: 't', steps: [{ do: 'goto', path: '/' }, { do: 'expectCount', testid: 'card', count }] });
+    writeFileSync(join(aipso, STORE_PATHS.testDisputes), JSON.stringify({
+      disputes: [
+        { id: `AT-${r1}-01`, part: '_foundation', verdict: 'code-wrong', reason: 'API chưa đúng', at: '2026-12-20T00:00:00.000Z' },
+        { id: `AT-${r1}-02`, part: '_foundation', verdict: 'test-wrong', reason: 'seed có 4', at: '2026-12-20T00:00:00.000Z', basis: { source: 'requirement', ref: r1, quote: 'hiển thị 4 sản phẩm' }, before: step(3), after: step(4) },
+      ],
+      fixed: [step(4)],
+    }));
+    writeProjectReport(aipso, khung, { copyInputs: true });
+    const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
+    expect(md).toContain('**Test đã sửa và căn cứ**');
+    expect(md).toContain(`| AT-${r1}-02 | Requirement ${r1} | hiển thị 4 sản phẩm | expectCount 3 | expectCount 4 |`);
+    expect(md).toContain(`| AT-${r1}-01 | Nền tảng | Test đúng, Build sửa code | API chưa đúng |`);
+  });
+
   it('chi phí theo chế độ AI: gói Claude theo token chưa cache ÷ sức chứa; API key theo giá model; dòng calls hỏng bị bỏ qua', () => {
     const { aipso, khung } = project();
     const d = loadReportData(aipso, khung);

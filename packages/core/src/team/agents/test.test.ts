@@ -103,22 +103,31 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     const s = await setup();
     const tests = testsFor(s.bp, ['R01']);
     const good = { ...tests[0]!, title: 'sửa kỳ vọng theo seed' };
+    const r01 = s.bp.requirements.find((x) => x.id === 'R01')!;
+    const basis = { source: 'requirement', ref: 'R01', quote: r01.title };
     const bad = { ...tests[1]!, steps: [{ do: 'request', as: 'admin', method: 'GET', path: '/khong-co', expect: { status: 400 } }] } as unknown as AcceptanceTest;
     const { ctx } = s.ctxWith({}, {
       [TEST_PROMPTS.review]: { verdicts: [
-        { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', fixed: { ...good, id: 'AT-R01-99' } },
-        { id: 'AT-R01-02', verdict: 'test-wrong', reason: 'đổi endpoint', fixed: bad },
+        { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', fixed: { ...good, id: 'AT-R01-99' }, basis },
+        { id: 'AT-R01-02', verdict: 'test-wrong', reason: 'đổi endpoint', fixed: bad, basis },
       ] },
     });
     const r = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R01-01', error: 'Expected 2' }, { id: 'AT-R01-02', error: 'Expected 400' }] });
     // Giữ nguyên id/scope của test gốc dù AI trả id khác.
     expect(r.wrong.map((t) => [t.id, t.title])).toEqual([['AT-R01-01', 'sửa kỳ vọng theo seed']]);
     expect(r.verdicts).toEqual([
-      { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm' },
-      { id: 'AT-R01-02', verdict: 'code-wrong', reason: 'đổi endpoint' },
+      expect.objectContaining({ id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', basis, before: tests[0], after: expect.objectContaining({ id: 'AT-R01-01' }) }),
+      // Bản sửa đổi endpoint: chốt chặn S2-93 từ chối (chỉ được đổi kỳ vọng), tính là code sai, lý do ghi rõ.
+      { id: 'AT-R01-02', verdict: 'code-wrong', reason: expect.stringContaining('bị từ chối: Bản sửa đổi hành động') },
     ]);
     expect(applyFixed(tests, r.wrong)[0]!.title).toBe('sửa kỳ vọng theo seed');
+    // Trần sửa test (S2-93): bộ ít test (trần 1), đã sửa 1 test khác ở lần trước → hết chỗ; bản sửa hợp lệ bị giữ nguyên, tính code sai.
+    const few = tests.slice(0, 2);
+    const capped = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests: few, failures: [{ id: 'AT-R01-01', error: 'Expected 2' }], fixedBefore: ['AT-R99-01'] });
+    expect(capped.wrong).toEqual([]);
+    expect(capped.overCap).toEqual(['AT-R01-01']);
+    expect(capped.verdicts[0]).toMatchObject({ verdict: 'code-wrong', reason: expect.stringContaining('vượt trần sửa test (20% tổng số test)') });
     // Không có test trượt nào thuộc bộ test: không gọi AI.
-    expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [] });
+    expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [], overCap: [] });
   });
 });

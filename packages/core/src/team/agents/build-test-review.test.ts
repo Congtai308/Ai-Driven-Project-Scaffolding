@@ -83,7 +83,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   const llm = async (req: CallRequest) => {
     reviewed.push(req);
     const v = verdict === 'test-wrong'
-      ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle } }
+      ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle }, basis: { source: 'requirement', ref: scope, quote: bp.requirements.find((r) => r.id === scope)!.title } }
       : { id: tests[0]!.id, verdict, reason: 'API chưa trả đúng danh sách' };
     return { text: JSON.stringify({ verdicts: [v] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
   };
