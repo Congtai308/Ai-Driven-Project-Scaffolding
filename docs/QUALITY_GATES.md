@@ -1,5 +1,7 @@
 # Quality gates
 
+> Danh mục mọi loại test và tiêu chí đạt của từng loại: [`KIEM-THU-VA-TIEU-CHI.md`](KIEM-THU-VA-TIEU-CHI.md). File này chỉ ghi kết quả chạy từng lần.
+
 > Trạng thái: **phản ánh code** (2026-12-17, nhánh `feat/S2-75-yeu-cau-bo-sung`, Yêu cầu bổ sung sau khi xong 4 bước). Bước bỏ qua = `NOT RUN`, không phải PASS. Không tắt/sửa test để xanh.
 
 | # | Gate | Lệnh | Local (2026-12-17) | CI |
