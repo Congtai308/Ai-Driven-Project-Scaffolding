@@ -41,6 +41,15 @@ function plural(word: string): string {
 }
 
 /** Tên component trang từ route: "/" → HomePage, "/products/:code" → ProductsDetailPage, "*" → NotFoundPage. */
+/**
+ * Lệnh kiểm của khung (S2-93): G3, G4 chạy lint → typecheck → build → test nhiều lần trong một lần build. tsc và eslint giữ bộ
+ * nhớ đệm ở .cache/ (bỏ khỏi git), build của frontend dùng lại tsbuildinfo của typecheck; prisma generate chỉ chạy khi
+ * schema.prisma hoặc phiên bản Prisma đổi (scripts/prisma-generate.mjs).
+ */
+const TSC = 'tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile .cache/tsc.tsbuildinfo';
+const ESLINT = 'eslint . --cache --cache-location .cache/eslint/';
+const GEN = 'node ../scripts/prisma-generate.mjs';
+
 export function pageComponent(route: string): string {
   if (route === '*') return 'NotFoundPage';
   if (route === '/') return 'HomePage';
@@ -306,9 +315,9 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
     name: 'frontend', private: true, version: '0.1.0', type: 'module',
     scripts: {
       dev: `vite --port ${pack.ports.frontend} --strictPort`,
-      build: 'tsc -p tsconfig.json --noEmit && vite build',
-      typecheck: 'tsc -p tsconfig.json --noEmit',
-      lint: 'eslint .',
+      build: `${TSC} && vite build`,
+      typecheck: TSC,
+      lint: ESLINT,
       preview: `vite preview --port ${pack.ports.frontend} --strictPort`,
     },
     dependencies: { ...pick(fe, FE_RUNTIME), ...(font ? { [font.pkg]: font.version } : {}) },
@@ -319,12 +328,12 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
     name: 'backend', private: true, version: '0.1.0',
     scripts: {
       generate: 'prisma generate',
-      build: 'prisma generate && nest build',
-      dev: 'prisma generate && nest start --watch',
+      build: `${GEN} && nest build`,
+      dev: `${GEN} && nest start --watch`,
       start: 'node dist/main.js',
-      typecheck: 'prisma generate && tsc -p tsconfig.json --noEmit',
-      lint: 'eslint .',
-      test: 'prisma generate && jest',
+      typecheck: `${GEN} && ${TSC}`,
+      lint: ESLINT,
+      test: `${GEN} && jest`,
       'db:reset': 'prisma migrate reset --force && npm run db:reseed',
       'db:reseed': 'tsx prisma/reseed.ts',
     },
