@@ -21,6 +21,11 @@
 | 11 | Dependency audit | `npm audit --omit=dev --audit-level=high` | PASS – `npm audit --omit=dev --audit-level=high`: 0 lỗ hổng | — |
 | 12 | Quét bí mật trước khi đẩy | `node scripts/secret-scan.mjs .` | PASS – sạch | — |
 
+## S2-93 PR 1 (20/12/2026)
+- `AIPSO_TEST_TMP=D:/aipso-test-tmp npm run test:coverage` chạy 2 lần liền: cả 2 lần 149 file, 1206/1206 test đạt; độ phủ 91,28% câu lệnh, 80,05% nhánh, 89,89% hàm, 94,24% dòng.
+- `npm run golden`: Validator 0 lỗi, 0 cảnh báo.
+- Gói đầu ra (gate 10) với script mới: NOT RUN – ổ C đầy (0 byte) và npm bị ngắt mạng (`ECONNRESET`), không cài được thư viện vào `.golden/ecommerce`. `scripts/prisma-generate.mjs` kiểm bằng test chạy thật với Prisma giả (`prisma-generate.test.ts`).
+
 ## Còn thiếu
 - Chạy thật một yêu cầu bổ sung (S2-75) trên bản sao dự án đã build, đo token và thời gian so với chạy lại cả bài.
 - Test vượt 5 giây khi chạy cả bộ kèm độ phủ trên máy bận: cân nhắc tăng `testTimeout`.
