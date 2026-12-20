@@ -162,4 +162,21 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
   it('nhãn lỗi mẫu AIPSO trong báo cáo khớp nhãn của Build (báo nhóm phát triển)', () => {
     expect(TEMPLATE_TAG).toBe(AIPSO_TEMPLATE_TAG);
   });
+
+  it('S2-95: mục 7 ghi NFR nào có test tự động, NFR nào không kèm lý do', () => {
+    const { aipso, khung, r1 } = project();
+    const wrap = (data: unknown) => JSON.stringify({ meta: { kind: 'x', owner: 'x', schemaVersion: 1, inputs: {}, hash: 'a'.repeat(64), runId: 'r', producedAt: '2026-12-20T00:00:00.000Z' }, data });
+    const nonFunctional = [
+      { id: 'NFR-01', category: 'performance', statement: 'Mỗi trang 12 bản ghi', metric: '12' },
+      { id: 'NFR-02', category: 'performance', statement: 'Trang chủ tải dưới 2 giây', metric: '2 giây' },
+    ];
+    writeFileSync(join(aipso, ARTIFACT_PATHS.spec), wrap({ ...f.inputs.spec, nonFunctional }));
+    writeFileSync(join(aipso, ARTIFACT_PATHS.tests), wrap({ tests: [{ id: `AT-${r1}-01`, scope: r1, title: 'a' }, { id: `AT-${r1}-90`, scope: r1, title: 'NFR-01 phân trang mặc định 12, tối đa 48' }], dropped: [], uncovered: [] }));
+    const bp = { ...f.prevBp, nfrTrace: [{ id: 'NFR-02', statement: '', metric: '', setting: '', value: '', reason: 'Số đo hiệu năng: đo khi build và nghiệm thu, không phải cấu hình' }] };
+    writeFileSync(join(khung, 'blueprint.json'), JSON.stringify(bp));
+    writeProjectReport(aipso, khung, { copyInputs: false });
+    const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
+    expect(md).toContain('| NFR có test tự động | NFR-01 |');
+    expect(md).toContain('| NFR không có test tự động | NFR-02: Số đo hiệu năng: đo khi build và nghiệm thu, không phải cấu hình |');
+  });
 });

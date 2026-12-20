@@ -75,6 +75,19 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(out.uncovered).toEqual([]);
   });
 
+  it('S2-95: đặc tả có NFR phân trang: Agent Test thêm test NFR sinh bằng code (không gọi thêm AI), test qua Validator', async () => {
+    const s = await setup();
+    const spec = { ...s.inputs.spec, nonFunctional: [{ id: 'NFR-01', category: 'performance', statement: 'Danh sách hiển thị mỗi trang 12 bản ghi, tối đa 48 mỗi trang', metric: '12 bản ghi / trang' }] };
+    let calls = 0;
+    const { ctx } = s.ctxWith({ ...s.inputs, spec }, { [TEST_PROMPTS.plan]: (user: string) => (calls++, { tests: testsFor(s.bp, scopesOf(user)) }) });
+    const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
+    const nfr = out.tests.filter((t) => t.title.startsWith('NFR-01 '));
+    expect(nfr).toHaveLength(1);
+    expect(nfr[0]!.steps.map((x) => (x as { path: string }).path)).toEqual([expect.not.stringContaining('limit'), expect.stringContaining('limit=49')]);
+    expect(calls).toBe(Math.ceil(s.bp.requirements.length / 4) + 1);
+    expect(out.dropped).toEqual([]);
+  });
+
   it('ghi test vào khung qua đúng bộ sinh gói: spec theo scope + level, TESTING.md, .lock khóa cả spec; xóa spec cũ', async () => {
     const s = await setup();
     const tests = testsFor(s.bp, ['R01', 'R02', 'SEC']);

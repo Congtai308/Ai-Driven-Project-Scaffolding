@@ -350,7 +350,7 @@ export function renderArchitecture({ bp, pack }: DocCtx): string {
     table(['Cấu hình', 'Giá trị'], [
       ['Giới hạn tần suất', c.rateLimits.length ? c.rateLimits.map((r) => `${r.max} yêu cầu / ${r.windowSec} giây · ${r.path || 'mọi API'}${r.nfr ? ` (${r.nfr})` : ''}`).join('; ') : 'Không giới hạn'],
       ['Thời hạn JWT', `access ${c.jwtAccessTtl} · refresh ${c.jwtRefreshTtl}`],
-      ['Phân trang mặc định', `${c.pageSize} bản ghi, tối đa ${c.pageSizeMax}`],
+      ['Phân trang mặc định', `${c.pageSize} bản ghi (không gửi limit); tối đa ${c.pageSizeMax}: limit lớn hơn thì dùng ${c.pageSizeMax}, meta.limit trả số thật dùng`],
       ['CORS', [pack.env.CORS_ORIGIN ?? '', ...c.corsOrigins].filter(Boolean).join(', ')],
       ['Băm mật khẩu', `bcrypt ${c.bcryptRounds} vòng`],
       ['Ghi log', c.logLevel],

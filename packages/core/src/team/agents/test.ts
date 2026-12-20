@@ -7,6 +7,7 @@ import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256 } from '../../util';
+import { nfrTests } from '../../tests/nfr-tests';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, TeamTask } from '../types';
@@ -126,6 +127,9 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       for (const x of testIssues({ ...bp, tests })) for (const id of x.ids) if (!bad.has(id)) bad.set(id, x.message);
       dropped.push(...[...bad].map(([id, reason]) => ({ id, reason })));
       tests = tests.filter((t) => !bad.has(t.id));
+      // Test NFR có số đo (S2-95): sinh bằng code từ cấu hình đã ánh xạ, không tốn token.
+      const nfr = nfrTests(bp, tests);
+      tests = [...tests, ...nfr];
       const uncovered = bp.requirements.map((r) => r.id).filter((id) => !tests.some((t) => t.scope === id));
       ctx.progress(`${tests.length} test${dropped.length ? `, bỏ ${dropped.length} test sai thiết kế` : ''}${uncovered.length ? `, ${uncovered.length} requirement chưa có test` : ''}`);
       return { tests, dropped, uncovered };
