@@ -1,6 +1,7 @@
 import type { Blueprint } from '@aipco/blueprint';
 import type { Task } from './assemble/tasks';
 import type { ComposedPack } from './packs';
+import { BANNED_WORDS, wordSource } from './quality-words';
 import { anchor } from './util';
 
 export interface Issue {
@@ -127,7 +128,8 @@ export function validateBlueprint(bp: Blueprint): Issue[] {
 
 /* ------------------------------------------------------------ 2. Gói đầu ra */
 /** Chữ mơ hồ bị cấm trong tài liệu gói (Zero-Question). Đội Agent extension dùng lại để chặn ngay tại Agent viết ra. */
-export const AMBIGUOUS = /\bTBD\b|\bTODO\b|tùy chọn|nếu cần|v\.v\./i;
+/** Chữ bị cấm trong tài liệu sinh ra; dựng từ danh sách chung (quality-words.ts) để mọi cổng cùng một luật. */
+export const AMBIGUOUS = new RegExp(BANNED_WORDS.map(wordSource).join('|'), 'iu');
 const SECRETS: Array<[string, RegExp]> = [
   ['openai/anthropic key', /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/],
   ['AWS key', /\bAKIA[0-9A-Z]{16}\b/],
