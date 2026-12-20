@@ -11,6 +11,7 @@ import type { Shell } from '../runtime/shell';
 import { AiUnavailableError, EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 import type { TeamInput } from './analysis';
 import { AIPSO_TEMPLATE_TAG } from './build';
+import { writeProjectReport } from './project-report';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface G3Runtime {
@@ -22,6 +23,8 @@ export interface G3Runtime {
   /** Thư mục .aipso của dự án: bản vá, log từng bước. */
   aipsoDir: string;
   fixModel?: string;
+  /** Chép tài liệu yêu cầu vào docs/input/ của khung (Settings aipso.report.copyInputs); mặc định có. */
+  reportCopyInputs?: boolean;
   /** Model dùng khi Agent tổng leo thang (FR-43, nấc stronger-model). */
   strongerModel?: string;
 }
@@ -214,15 +217,19 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
         let next = Math.max(0, ...saved.map(order));
         for (const p of pending) writeFileSync(join(fixDir, `${key}-${++next}.json`), JSON.stringify(p), 'utf8');
       }
-      const bao = join(khung, 'BAO-CAO-KHUNG.md');
-      if (existsSync(bao)) writeFileSync(bao, upsertG3Section(readFileSync(bao, 'utf8'), report), 'utf8');
+      // Báo cáo dự án (S2-91): ghi ngay cả khi G3 trượt (kết quả chưa vào .aipso), commit cùng "khung qua G3" khi đạt.
+      try {
+        writeProjectReport(rt.aipsoDir, khung, { copyInputs: rt.reportCopyInputs !== false, g3: report });
+      } catch {
+        /* báo cáo không được làm hỏng G3 */
+      }
       if (report.status === 'passed' && existsSync(join(khung, '.git'))) {
         await rt.shell.run('git', ['add', '-A'], { cwd: khung, timeoutMs: 60_000 });
         await rt.shell.run('git', ['commit', '-q', '-m', 'chore: khung qua G3'], { cwd: khung, timeoutMs: 60_000 });
       }
       // Hết vòng sửa: dừng kèm log thay vì để Agent tổng chạy lại cả G3 (cài lại thư viện) nhiều lần.
       if (report.status === 'failed' && !designIssue && rt.codeAgent && rounds >= maxRounds) {
-        throw new NeedsFixError(`Khung chưa qua G3 sau ${rounds} vòng sửa. Xem mục "Chạy thử khung (G3)" trong BAO-CAO-KHUNG.md và log, sửa rồi bấm Chạy tiếp để thử lại.`);
+        throw new NeedsFixError(`Khung chưa qua G3 sau ${rounds} vòng sửa. Xem mục "Chạy thử khung" trong docs/BAO-CAO-DU-AN.md và log, sửa rồi bấm Chạy tiếp để thử lại.`);
       }
       return report;
     },

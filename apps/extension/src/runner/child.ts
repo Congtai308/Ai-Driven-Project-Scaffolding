@@ -31,6 +31,7 @@ import { applyChangeInput, changeSummary, finishChange, intakePages, isApplied, 
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 import { acquireLock } from '../store/lock.js';
+import { updateProjectReport } from './project-report.js';
 import { createRunStore } from './run-store.js';
 import { teamLlm, type ProviderFor } from './ai.js';
 import { fsScaffoldWriter, loadTeamInput } from './team-input.js';
@@ -74,8 +75,9 @@ async function acceptLeftoverTickets(store: AipsoStore, now: () => Date): Promis
 
 /** Chạy đội Agent trong tiến trình con: giữ run.lock, ghi run.json, steps.jsonl, project.json; gửi sự kiện lên extension. */
 /** Phần chạy thật của G3 (UC-18, UC-24): lệnh hệ thống và Claude Code có công cụ, model theo cài đặt Agent sửa khung. */
-export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConfig): G3Runtime {
+export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConfig, reportCopyInputs = true): G3Runtime {
   return {
+    reportCopyInputs,
     shell: nodeShell(),
     codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
     projectDir,
@@ -165,7 +167,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       const rescaffold = { buildStarted: await buildStarted(store), rescaffoldOk: request?.rescaffoldOk ?? false };
       const ux = cmd.skillsDir ? { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } : null;
       const mainOf = (input: TeamInput, approvals: Approvals) => aipsoTasks({ input, approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
-        runtime: g3RuntimeFor(cmd.projectDir, store.root, ai), skills: cliSkillSource(join(store.root, 'tmp', 'skills')), ...(ux ? { ux } : {}) });
+        runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false), skills: cliSkillSource(join(store.root, 'tmp', 'skills')), ...(ux ? { ux } : {}) });
       // Yêu cầu bổ sung (S2-75): tiếp nhận → áp vào input/ → kế hoạch CR (chính việc của luồng chính, chỉ làm phần chênh).
       if (cmd.cr) {
         const id = cmd.cr;
@@ -236,7 +238,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
         const plan = withBuild && request ? await loadBuildPlan(cmd.projectDir, store) : null;
         return aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
           // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
-          runtime: g3RuntimeFor(cmd.projectDir, store.root, ai),
+          runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false),
           rescaffold,
           // Tìm skill trên skills.sh theo ý người dùng ở M1, lấy về thư mục tạm của dự án (S2-24).
           skills: cliSkillSource(join(store.root, 'tmp', 'skills')),
@@ -319,6 +321,9 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     await queue;
     await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: totals.tokensIn, tokensOut: totals.tokensOut, pauseReason: res.pauseReason, pauseScreen, ...(res.status === 'paused' && pauseDetail ? { pauseDetail } : {}) });
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
+    // Báo cáo dự án trong khung (S2-91): cập nhật sau mỗi lần chạy (dựng khung, build, yêu cầu bổ sung, cả khi tạm dừng).
+    // Lỗi ghi báo cáo không làm hỏng lần chạy.
+    if (!cmd.demo) await updateProjectReport(store, cmd.projectDir, cmd.report).catch(() => []);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {
     deps.send({ type: 'error', message: msg(e) });

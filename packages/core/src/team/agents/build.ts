@@ -28,7 +28,7 @@ import type { SkillSource } from '../runtime/skills';
 import { answerMap, folderName, projectInput, toAnalysis } from './convert';
 import { actorsFrom, dataMatchesDomain, domainToData } from './data';
 import { mapNfr } from './nfr';
-import { renderScaffoldReport } from './report';
+import { PROJECT_REPORT_PATH } from './project-report';
 
 /** Thiết kế module: phần dữ liệu và giao diện của bộ khung, kèm kết quả phân tích đã chuyển dạng. */
 export const DesignBundle = z.object({
@@ -192,6 +192,16 @@ export function khungDir(input: TeamInput, slug: string): string {
 
 /** Dựng khung (Scaffold, không dùng AI) và Validator (cổng G3 phần tĩnh). Chỉ ghi vào dự án khi Validator 0 lỗi (FR-12). */
 /** Đã bắt đầu build (có phần build đã xong hoặc đang dở) và người dùng đã xác nhận dựng lại khung chưa (spec mục 7.2). */
+/** BAO-CAO-KHUNG.md ở gốc khung (S2-91): báo cáo đã gộp vào docs/BAO-CAO-DU-AN.md, file cũ giữ để link cũ không gãy. */
+export function scaffoldReportPointer(name: string): string {
+  return [
+    `# Báo cáo khung project: ${name}`,
+    '',
+    `Báo cáo đã gộp vào **[${PROJECT_REPORT_PATH}](${PROJECT_REPORT_PATH})**: đầu vào (tài liệu yêu cầu), làm rõ, phân tích, thiết kế và khung, build, test nghiệm thu, chi phí, ma trận truy vết.`,
+    '',
+  ].join('\n');
+}
+
 export interface RescaffoldGuard {
   buildStarted: boolean;
   rescaffoldOk: boolean;
@@ -222,7 +232,8 @@ export function scaffoldTask(input: TeamInput, writer: ScaffoldWriter, packsDir?
       // Luôn ghi khung (kể cả khi G3 còn lỗi): người dùng chấp nhận phiếu còn lại thì vẫn có khung để mở, BAO-CAO-KHUNG.md ghi số lỗi.
       // Lần sửa sau ghi đè các file AIPSO đã ghi (fsScaffoldWriter giữ danh sách).
       const files = new Map(k.files);
-      files.set('BAO-CAO-KHUNG.md', renderScaffoldReport({ ...k.i, bp: k.bp, report: k.report, runId: ctx.runId }));
+      // Báo cáo khung đã gộp vào docs/BAO-CAO-DU-AN.md (S2-91, ghi sau G3 và sau mỗi lần chạy); file cũ ở gốc trỏ sang.
+      files.set('BAO-CAO-KHUNG.md', scaffoldReportPointer(k.bp.project.name));
       const { skipped } = await writer.write(new Map([...files].map(([p, c]) => [`${k.prefix}${p}`, c])));
       k.report.validator.issues.push(...skipped.map((p) => `Không ghi đè file có sẵn: ${p}`));
       ticketKhungErrors(ctx, k.errors);

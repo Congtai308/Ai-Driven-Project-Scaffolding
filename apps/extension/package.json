@@ -188,6 +188,11 @@
           "minimum": 1,
           "description": "Sức chứa ước tính của gói Claude: số token chưa cache dùng được mỗi tháng khi dùng hết hạn mức (Pro ước khoảng 25 triệu/tuần, 100–110 triệu/tháng; Anthropic không công bố số chính xác). Tiền gói của một lần chạy = token chưa cache × giá gói ÷ số này."
         },
+        "aipso.report.copyInputs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Chép tài liệu yêu cầu (SRS, PRD…) và bản văn bản có số dòng vào docs/input/ của khung để báo cáo dự án (docs/BAO-CAO-DU-AN.md) dẫn nguồn. Tắt nếu tài liệu nhạy cảm: khung có thể được đẩy lên GitHub."
+        },
         "aipso.workers": {
           "type": "number",
           "minimum": 1,

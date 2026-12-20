@@ -168,8 +168,11 @@ export function activate(context: vscode.ExtensionContext): void {
         const out = (await readProjectView(dir))?.scaffold?.outDir ?? '.';
         const khung = join(dir, out);
         if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(khung, 'PROMPT.md')));
-        // Báo cáo khung dễ đọc: mở dạng xem trước Markdown (bảng số liệu).
-        else if (target === 'report') await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(join(khung, 'BAO-CAO-KHUNG.md')));
+        // Báo cáo dự án (S2-91) dạng xem trước Markdown; khung cũ chưa có thì mở báo cáo khung.
+        else if (target === 'report') {
+          const full = join(khung, 'docs', 'BAO-CAO-DU-AN.md');
+          await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(existsSync(full) ? full : join(khung, 'BAO-CAO-KHUNG.md')));
+        }
         // Mở khung ở cửa sổ mới để build bằng Claude Code ngay trong thư mục đó.
         else await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(khung), { forceNewWindow: true });
       }),
@@ -862,7 +865,12 @@ export function activate(context: vscode.ExtensionContext): void {
     // Còn yêu cầu bổ sung dở (chờ, tạm dừng, lỗi): Chạy tiếp chạy đúng yêu cầu đó, không chạy luồng chính (S2-75).
     const cr = await openChange(dir).catch(() => null);
     // Đang chạy dự án khác thì không đổi dự án đang xem sang trạng thái của dự án kia.
-    if (runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills'), ...(cr ? { cr: cr.id } : {}) })) await postView();
+    // Báo cáo dự án trong khung (S2-91): chép đầu vào theo Settings, tiền theo chế độ AI (S2-89).
+    const rcfg = vscode.workspace.getConfiguration('aipso');
+    const reader = { get: <T>(k: string) => rcfg.get<T>(k), isSet: () => true };
+    const pricing = projectPricing(reader);
+    const report = { copyInputs: rcfg.get<boolean>('report.copyInputs') !== false, cost: { vndPerUsd: pricing.vndPerUsd, plan: pricing.plan, buildModel: ai.models.build } };
+    if (runner.start({ type: 'start', projectDir: dir, untilStep: 'scaffold', demo: false, ai, packsDir: context.asAbsolutePath(join('dist', 'stack-packs')), skillsDir: context.asAbsolutePath('skills'), report, ...(cr ? { cr: cr.id } : {}) })) await postView();
   };
   /**
    * "Chạy tiếp" ở M3: chạy dự án đang xem. Chưa chọn dự án (vừa tải lại cửa sổ, mở M3 từ Dashboard) thì lấy dự án duy nhất

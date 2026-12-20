@@ -247,6 +247,16 @@ describe('sửa theo review: quyền và .aipso trong khung', () => {
     for (const d of ['Bash(npm ci:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)']) expect(p.deny).toContain(d);
   });
 
+  it('S2-91: mọi phần build (kể cả tích hợp được sửa docs/) bị chặn sửa báo cáo dự án và docs/input/', async () => {
+    const { buildPermissions } = await import('./build-agent');
+    const s = await setup('sequential');
+    for (const part of [PLAN.foundation, PLAN.modules[0]!, PLAN.integration]) {
+      const p = buildPermissions(s.khung, 'sequential', part);
+      expect(p.deny).toContain('Edit(docs/BAO-CAO-DU-AN.md)');
+      expect(p.deny).toContain('Edit(docs/input/**)');
+    }
+  });
+
   it('C2: khung nằm ngay thư mục dự án: chuẩn bị loại .aipso/ khỏi git của khung trước khi commit', async () => {
     const s = await setup('sequential');
     mkdirSync(join(s.khung, '.aipso', 'input'), { recursive: true });

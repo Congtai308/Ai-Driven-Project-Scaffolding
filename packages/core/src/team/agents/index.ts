@@ -28,6 +28,7 @@ export * from './nfr';
 export * from './asklevel';
 export * from './skills';
 export * from './report';
+export * from './project-report';
 export * from './ux-brief';
 export * from './ux';
 export * from './test';
