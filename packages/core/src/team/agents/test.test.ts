@@ -1,4 +1,4 @@
-import { TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
+import { assembleBlueprint, ecommerceFixture, TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
 import type { ScaffoldReport, TestsDoc } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { crFixture } from '../change/cr-fixture';
@@ -73,6 +73,17 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(out.tests.some((t) => t.id === 'AT-R01-02')).toBe(false);
     expect(out.tests.some((t) => t.id === 'AT-R01-01')).toBe(true);
     expect(out.uncovered).toEqual([]);
+  });
+
+  it('S2-93: cổng sinh test có cả máy tính seed: số kỳ vọng vượt seed là lỗi của đúng test đó (lô làm lại kèm lỗi, như lỗi Validator)', async () => {
+    // Blueprint ShopVN đủ seed (5 Category); test mẫu của nó đã đúng nên chỉ test thêm vào bị báo.
+    const bp = assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' });
+    const cat = bp.endpoints.find((e) => e.method === 'GET' && e.path === '/categories');
+    expect(cat).toBeDefined();
+    const scope = cat!.requirements[0]!;
+    const t = { id: `AT-${scope}-77`, scope, level: 'api', polarity: 'happy', title: 't', when: 'w', then: 't', steps: [{ do: 'request', as: 'none', method: 'GET', path: '/categories', headers: {}, save: {}, expect: { status: 200, equals: {}, truthy: [], absentKeys: [], length: { '': 999 } } }] } as unknown as AcceptanceTest;
+    const issues = testIssues({ ...bp, tests: [...bp.tests, t] });
+    expect(issues).toEqual([{ message: expect.stringMatching(/^\[seed\] AT-.*-77: \/categories: kỳ vọng 999 phần tử/), ids: [t.id] }]);
   });
 
   it('ghi test vào khung qua đúng bộ sinh gói: spec theo scope + level, TESTING.md, .lock khóa cả spec; xóa spec cũ', async () => {

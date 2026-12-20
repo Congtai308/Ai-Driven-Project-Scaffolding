@@ -7,6 +7,7 @@ import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256 } from '../../util';
+import { seedIssues } from '../../tests/seed-oracle';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, TeamTask } from '../types';
@@ -28,11 +29,17 @@ const TEST_ID = /AT-(?:R\d{2}|SEC)-\d{2}/g;
 export const TEST_FILE = (p: string) => p.startsWith('acceptance/') || p === 'playwright.config.ts' || p === 'docs/TESTING.md';
 const SPEC_FILE = /^acceptance\/(api|e2e|security)\/[^/]+\.spec\.ts$/;
 
-/** Lỗi phần test của Validator (test khớp API/UI, đặt tên, trùng id, phủ requirement); bỏ lỗi thiết kế không do test. */
+/**
+ * Lỗi phần test: Validator (test khớp API/UI, đặt tên, trùng id, phủ requirement; bỏ lỗi thiết kế không do test) và máy tính
+ * seed (số kỳ vọng không khớp seed, S2-93). Dùng ở cổng sinh test và khi nhận bản sửa test lúc build.
+ */
 export function testIssues(bp: Blueprint): { message: string; ids: string[] }[] {
-  return validateBlueprint(bp)
-    .filter((x) => x.severity === 'error' && (x.check === 'phủ-yêu-cầu' || x.message.match(TEST_ID)))
-    .map((x) => ({ message: `[${x.check}] ${x.message}`, ids: [...new Set(x.message.match(TEST_ID) ?? [])] }));
+  return [
+    ...validateBlueprint(bp)
+      .filter((x) => x.severity === 'error' && (x.check === 'phủ-yêu-cầu' || x.message.match(TEST_ID)))
+      .map((x) => ({ message: `[${x.check}] ${x.message}`, ids: [...new Set(x.message.match(TEST_ID) ?? [])] })),
+    ...seedIssues(bp, bp.tests).map((x) => ({ message: `[seed] ${x.id}: ${x.message}`, ids: [x.id] })),
+  ];
 }
 
 /** Thay test theo id (bản đã sửa khi xét lại), giữ thứ tự. */
