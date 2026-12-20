@@ -393,10 +393,12 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
     : NOT_YET('Build');
 
   const uncovered = reqs.filter((r) => !testsOf(r.id).length).map((r) => r.id);
+  const flaky = [...new Set(d.parts.flatMap((p) => p.g4.acceptance?.flaky ?? []))].sort();
   const pending = [
     ['Requirement chưa có test nghiệm thu', d.tests ? (uncovered.length > 30 ? `${uncovered.length}: ${uncovered.slice(0, 30).join(', ')} và ${uncovered.length - 30} requirement khác` : uncovered.join(', ') || 'Không có') : 'Chưa sinh test'],
     ['Test bị bỏ khi sinh (sai thiết kế)', d.tests?.dropped.length ? d.tests.dropped.map((x) => `${x.id}: ${x.reason}`).join('; ') : 'Không có'],
     ['Test nghiệm thu còn trượt', failedIds.length ? failedIds.join(', ') : accTotal ? 'Không có' : 'Chưa chạy'],
+    ...(flaky.length ? [['Test chập chờn (trượt lần đầu, đạt khi chạy lại)', flaky.join(', ')]] : []),
     ['Giả định Agent tự chọn', d.decisions ? `${d.decisions} giả định, xem [DECISIONS.md](../DECISIONS.md)` : 'Không có'],
   ];
 

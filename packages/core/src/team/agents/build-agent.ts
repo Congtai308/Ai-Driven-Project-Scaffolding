@@ -9,7 +9,8 @@ import { sha256 } from '../../util';
 import { askStructured } from '../llm-task';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
 import { AcceptanceFailedError, fileProgress, runBuildSession } from '../runtime/build-session';
-import { grepFor, hasAcceptanceSpecs } from '../runtime/acceptance';
+import { hasAcceptanceSpecs } from '../runtime/acceptance';
+import { acceptanceGrep, regressionSet } from '../runtime/regression';
 import { applyFixed, readDisputes, reviewFailingTests, TEST_REVIEW_CYCLES, testFilesFor } from './test';
 import type { CodeAgent } from '../runtime/code-agent';
 import { runG4 } from '../runtime/g4';
@@ -342,7 +343,7 @@ export function buildKit(o: BuildOptions): BuildKit {
           git,
           finalize: 'main',
           note: (s) => ctx.progress(s),
-          g4: (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal, ...acceptanceFor(p) }),
+          g4: async (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal, ...(await acceptanceFor(p)) }),
         });
       });
   };
@@ -350,12 +351,21 @@ export function buildKit(o: BuildOptions): BuildKit {
   /**
    * Test nghiệm thu trong G4 (S2-83): module chạy lần lượt chạy test của requirement trong module; tích hợp chạy cả bộ.
    * Nền tảng chưa có chức năng; module song song chạy trong worktree cùng lúc nên không bật web (trùng cổng): tích hợp kiểm.
+   * S2-93: module chạy thêm bộ hồi quy của các module đã xong (sửa file chung thì chạy hết test của chúng); test trượt được chạy
+   * lại một lần trước khi tính là trượt.
    */
-  const acceptanceFor = (p: BuildPart) => {
+  const acceptanceFor = async (p: BuildPart) => {
     if (p.key === 'foundation' || !hasAcceptanceSpecs(khung)) return {};
-    if (p.key === 'integration') return { acceptance: { grep: null, channel: rt.pwChannel ?? null } };
-    const grep = grepFor(blueprintAt(khung)?.modules.find((m) => m.id === p.moduleId)?.requirements ?? []);
-    return grep ? { acceptance: { grep, channel: rt.pwChannel ?? null } } : {};
+    const channel = rt.pwChannel ?? null;
+    if (p.key === 'integration') return { acceptance: { grep: null, channel, rerunFailed: true } };
+    const bp = blueprintAt(khung);
+    if (!bp || !p.moduleId) return {};
+    const done = bp.modules.map((m) => m.id).filter((m) => m !== p.moduleId && existsSync(join(rt.aipsoDir, buildPartPath(m))));
+    // Code của phần này chưa commit lúc G4 (AIPSO commit sau khi đạt): diff với HEAD là đúng phần đang build.
+    const changed = done.length ? (await git.raw(['diff', '--name-only', 'HEAD']).catch(() => '')).split('\n').map((x) => x.trim()).filter(Boolean) : [];
+    const set = regressionSet(bp, readTests(rt.aipsoDir)?.tests ?? [], { done, changed, current: p.moduleId });
+    const grep = acceptanceGrep(set);
+    return grep ? { acceptance: { grep, channel, rerunFailed: true } } : {};
   };
 
   /**

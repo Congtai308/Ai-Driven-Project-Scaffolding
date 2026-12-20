@@ -474,6 +474,8 @@ export const AcceptanceResult = z.object({
   ms: z.number().int().nonnegative(),
   /** Lỗi trước khi chạy test (DB, .lock bị sửa, không có báo cáo). */
   setupError: z.string().optional(),
+  /** Test trượt lần đầu, đạt khi chạy lại (S2-93): chập chờn, không tính trượt, ghi vào báo cáo. */
+  flaky: z.array(z.string()).optional(),
 });
 export type AcceptanceResult = z.infer<typeof AcceptanceResult>;
 

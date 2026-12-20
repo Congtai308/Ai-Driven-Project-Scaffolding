@@ -56,7 +56,7 @@ function project(o: { build?: boolean } = {}) {
   put(ARTIFACT_PATHS.tests, { tests: [{ id: `AT-${r1}-01`, scope: r1 }, { id: `AT-${r1}-02`, scope: r1 }], dropped: [], uncovered: [] });
   if (o.build) {
     const part = (p: string, commit: string, extra: Partial<BuildPartResult> = {}): BuildPartResult => ({ part: p, tasks: ['T01'], commit, rounds: 1, g4: { passed: true, steps: [], hdsdMissing: [] }, mode: 'sequential', branch: null, reverted: [], assumptions: [], tokensIn: 50_000, tokensOut: 10_000, cacheReadTokens: 40_000, freshSessions: 0, ...extra }) as BuildPartResult;
-    put(buildPartPath('_foundation'), part('_foundation', '1a2b3c4d5e', { g4: { passed: true, steps: [], hdsdMissing: [], acceptance: { ok: false, total: 2, passed: 1, failed: [{ id: `AT-${r1}-02`, title: 'x', error: '409' }], ms: 1 } } }));
+    put(buildPartPath('_foundation'), part('_foundation', '1a2b3c4d5e', { g4: { passed: true, steps: [], hdsdMissing: [], acceptance: { ok: false, total: 2, passed: 1, failed: [{ id: `AT-${r1}-02`, title: 'x', error: '409' }], ms: 1, flaky: [`AT-${r1}-01`] } } }));
     put(buildPartPath('_integration'), part('_integration', '9f8e7d6c5b'));
     writeFileSync(join(khung, 'DECISIONS.md'), '| D001 | Giả định |\n| D002 | Giả định |\n');
     mkdirSync(join(khung, 'docs'), { recursive: true });
@@ -112,6 +112,7 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
     const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
     expect(md).toContain(`| Nền tảng | T01 | \`1a2b3c4\` | Đạt | 1/2 (trượt AT-${r1}-02) | 1 | 20.000 |`);
     expect(md).toContain(`| Test nghiệm thu còn trượt | AT-${r1}-02 |`);
+    expect(md).toContain(`| Test chập chờn (trượt lần đầu, đạt khi chạy lại) | AT-${r1}-01 |`);
     expect(md).toContain('2 giả định, xem [DECISIONS.md](../DECISIONS.md)');
     expect(md).toContain('Hướng dẫn sử dụng: [HDSD.md](HDSD.md).');
   });

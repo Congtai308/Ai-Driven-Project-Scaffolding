@@ -48,6 +48,32 @@ describe('test nghiệm thu trong G4 (S2-83)', () => {
     expect(r).toMatchObject({ ok: false, total: 2, passed: 1, failed: [{ id: 'AT-R01-02' }] });
   });
 
+  it('S2-93: test trượt được chạy lại một lần (cả file chứa nó, vì test sau dựa vào dữ liệu test trước); đạt ở lần 2 là chập chờn, không tính trượt', async () => {
+    const k = khung();
+    let n = 0;
+    const write = (specs: { title: string; ok: boolean; error?: string }[]) => { mkdirSync(join(k, 'acceptance-report'), { recursive: true }); writeFileSync(join(k, 'acceptance-report', 'results.json'), report(specs)); };
+    const sh = fakeShell({ onRun: (line) => { if (line.startsWith('npx playwright test')) write(n++ === 0 ? [{ title: 'AT-R01-01 a', ok: true }, { title: 'AT-R01-02 b', ok: false, error: 'timeout' }, { title: 'AT-R03-01 c', ok: true }] : [{ title: 'AT-R01-01 a', ok: true }, { title: 'AT-R01-02 b', ok: true }]); } });
+    const r = await runAcceptance(k, sh, { grep: null, logDir: join(k, 'log'), rerunFailed: true });
+    // Lần 2 chỉ chạy file của requirement có test trượt (R01), không chạy lại cả bộ.
+    expect(sh.calls).toEqual(['npm run db:up', 'npx playwright test', 'npx playwright test --grep @(R01)\\b']);
+    expect(r).toMatchObject({ ok: true, total: 3, passed: 3, failed: [], flaky: ['AT-R01-02'] });
+  });
+
+  it('S2-93: lần 2 vẫn trượt thì là trượt thật; trượt nhiều (lỗi thật gần như chắc) hay lỗi dựng thì không chạy lại', async () => {
+    const k = khung();
+    const write = (specs: { title: string; ok: boolean }[]) => { mkdirSync(join(k, 'acceptance-report'), { recursive: true }); writeFileSync(join(k, 'acceptance-report', 'results.json'), report(specs)); };
+    const still = fakeShell({ onRun: (line) => { if (line.startsWith('npx playwright test')) write([{ title: 'AT-R01-01 a', ok: true }, { title: 'AT-R01-02 b', ok: false }]); } });
+    expect(await runAcceptance(k, still, { grep: null, logDir: k, rerunFailed: true })).toMatchObject({ ok: false, total: 2, passed: 1, failed: [{ id: 'AT-R01-02' }], flaky: [] });
+    expect(still.calls).toHaveLength(3);
+    const many = Array.from({ length: 10 }, (_, i) => ({ title: `AT-R0${i % 9 + 1}-0${i}`, ok: i > 5 }));
+    const lots = fakeShell({ onRun: (line) => { if (line.startsWith('npx playwright test')) write(many); } });
+    expect((await runAcceptance(k, lots, { grep: null, logDir: k, rerunFailed: true })).ok).toBe(false);
+    expect(lots.calls).toEqual(['npm run db:up', 'npx playwright test']);
+    const broken = fakeShell({ results: { 'npm run db:up': { code: 1, tail: 'docker' } } });
+    await runAcceptance(k, broken, { grep: null, logDir: k, rerunFailed: true });
+    expect(broken.calls).toEqual(['npm run db:up']);
+  });
+
   it('không có test khớp grep thì đạt; không có báo cáo thì báo lỗi kèm log; DB không lên thì không chạy test', async () => {
     const k = khung();
     expect(await runAcceptance(k, fakeShell({ results: { 'npx playwright test': { code: 1, tail: 'Error: No tests found' } } }), { grep: null, logDir: k })).toMatchObject({ ok: true, total: 0 });
