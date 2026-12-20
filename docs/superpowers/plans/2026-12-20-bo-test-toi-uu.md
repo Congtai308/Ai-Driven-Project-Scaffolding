@@ -82,7 +82,7 @@ Test + 1 lượt Build). Bước kiểm mới đều bằng code, chạy mili gi
 - [ ] Code, rồi đổi 4 chỗ gọi sang module mới; test cũ của Validator, G1, Tiêu chí chấp nhận đều đạt
 - [ ] `npm run golden`: 0 lỗi, 0 cảnh báo; commit `refactor(quality): một danh sách từ chất lượng cho mọi cổng [S2-93]`
 
-### T2: Chốt chặn Agent Test sửa test (L1)
+### T2: Chốt chặn Agent Test sửa test (L1) (xong 20/12, PR S2-94)
 
 **File:**
 - Sửa `agents/test.ts` (`reviewFailingTests`), prompt xét lại (tăng phiên bản)
@@ -109,7 +109,7 @@ dừng. Có điểm duyệt: hỏi người dùng (danh sách test, bản cũ/b�
 - [ ] Code, tăng phiên bản prompt xét lại; báo cáo dự án (mục 6) liệt kê bản cũ, bản mới, căn cứ của mỗi test bị sửa
 - [ ] Chạy `build-test-review.test.ts`, `test.test.ts`; commit `feat(test): chốt chặn Agent Test sửa test bằng căn cứ trong đặc tả [S2-93]`
 
-### T3: Máy tính seed: kiểm số kỳ vọng ngay lúc sinh test (L5, G5)
+### T3: Máy tính seed: kiểm số kỳ vọng ngay lúc sinh test (L5, G5) (xong 20/12, PR S2-94)
 
 **File:** tạo `packages/core/src/tests/seed-oracle.ts` (+ `.test.ts`); sửa `agents/test.ts` (cổng của `test-plan`)
 
@@ -127,7 +127,7 @@ Chỉ kiểm khi suy được chắc chắn, còn lại bỏ qua (không báo đ
 - [ ] `npm run golden` (208 test ShopVN): nếu lộ test sai số thì sửa fixture, ghi vào `NHAT-KY-SUA-LOI.md`
 - [ ] Commit `feat(test): máy tính seed kiểm số kỳ vọng lúc sinh test [S2-93]`
 
-### T4: Chạy lại test trượt và bộ hồi quy ở G4 module (L6, L7, G4)
+### T4: Chạy lại test trượt và bộ hồi quy ở G4 module (L6, L7, G4) (xong 20/12, PR S2-94)
 
 **File:** sửa `runtime/acceptance.ts`, `runtime/g4.ts`, `agents/build-agent.ts` (chỗ tạo `grep`); tạo `runtime/regression.ts` (+ `.test.ts`)
 
@@ -150,7 +150,11 @@ Chỉ kiểm khi suy được chắc chắn, còn lại bỏ qua (không báo đ
 - [ ] Sinh golden, rồi trong `.golden/ecommerce`: `npm install && npm run lint && npm run typecheck` 2 lần, ghi thời gian lần 1 và lần 2 vào `QUALITY_GATES.md`
 - [ ] Commit `perf(khung): lint, typecheck có bộ nhớ đệm; Validator không chạy trùng [S2-93]`
 
-### T6: Unit test bắt buộc cho service của module (L2)
+### T6: Unit test bắt buộc cho service của module (L2) – BỎ (20/12)
+
+Rà code: Agent Test tự bật khi người dùng yêu cầu build, nên lúc build luôn có test nghiệm thu đầu-cuối kiểm hành vi. Bắt
+Build viết thêm unit test service là kiểm trùng và tốn token ở mọi module. Bước `test` của khung giữ vai trò không để Build làm
+hỏng test sẵn có.
 
 **File:** sửa `assemble/tasks.ts` (điều kiện xong của task module), `runtime/g4.ts`, `scaffold/s1.ts` (cấu hình Jest `coverageThreshold` theo thư mục); stack pack `rules/testing.md`
 
@@ -163,7 +167,11 @@ Chỉ kiểm khi suy được chắc chắn, còn lại bỏ qua (không báo đ
 - [ ] Golden 0/0; thử trong `.golden/ecommerce`: `npx jest src/modules/auth --coverage` chạy được
 - [ ] Commit `feat(g4): unit test service của module có ngưỡng độ phủ [S2-93]`
 
-### T7: Test NFR có số đo (L3)
+### T7: Test NFR có số đo (L3) (xong 20/12, PR S2-95, thu gọn)
+
+Làm: test phân trang sinh bằng code từ cấu hình đã ánh xạ (`tests/nfr-tests.ts`), tài liệu khung ghi rõ limit vượt tối đa
+thì dùng mức tối đa, báo cáo ghi NFR có/không test. Không làm: giới hạn tần suất (gửi dồn yêu cầu làm file test sau bị 429;
+middleware do AIPSO viết sẵn), CORS (SEC đã kiểm), độ trễ p95 (chập chờn trên máy dev). Phần dưới là thiết kế ban đầu.
 
 **File:** tạo `packages/core/src/tests/nfr.ts` (+ `.test.ts`); sửa bộ biên dịch test (`tests/compiler.ts`), `runtime/g4.ts` (tích hợp)
 
@@ -176,7 +184,11 @@ Chỉ kiểm khi suy được chắc chắn, còn lại bỏ qua (không báo đ
 - [ ] Báo cáo dự án mục 7: NFR nào kiểm tự động, NFR nào không (kèm câu gốc)
 - [ ] Commit `feat(test): test NFR có số đo từ đặc tả [S2-93]`
 
-### T8: Kiểm giao diện build ra khớp mockup M11 (L4)
+### T8: Kiểm giao diện build ra khớp mockup M11 (L4) – BỎ (20/12)
+
+Rà code: đã có `build-visual` (S2-81, `runtime/visual.ts`): chụp web, AI so với mockup đã duyệt, dưới 7/10 thì Build sửa một
+vòng; bật bằng tùy chọn ở M1. Theme đã duyệt do AIPSO tự áp vào `index.css` (không qua AI), nên đo màu/font bằng code gần như
+không bắt thêm lỗi. Lỗ hổng L4 trong phân tích ban đầu là kết luận sai.
 
 **File:** tạo `runtime/ui-match.ts` (+ `.test.ts`); sửa `runtime/g4.ts` (tích hợp), `agents/build-agent.ts` (đọc `DesignTheme` đã duyệt)
 
