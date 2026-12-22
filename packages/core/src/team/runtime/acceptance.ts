@@ -56,10 +56,29 @@ export function parseAcceptanceReport(json: string): Omit<AcceptanceResult, 'ok'
  * global-setup kiểm .lock và reset DB về seed). grep chọn test của module; null = cả bộ. Trình duyệt: Edge/Chrome có sẵn
  * qua channel, không có thì chromium của Playwright.
  */
-export async function runAcceptance(dir: string, shell: Shell, o: { grep: string | null; channel?: string | null; logDir: string; signal?: AbortSignal }): Promise<AcceptanceResult> {
+export async function runAcceptance(dir: string, shell: Shell, o: { grep: string | null; channel?: string | null; logDir: string; signal?: AbortSignal; rerunFailed?: boolean }): Promise<AcceptanceResult> {
   const t0 = Date.now();
+  const first = await runOnce(dir, shell, o, t0);
+  if (!o.rerunFailed || first.ok || first.setupError || !first.failed.length || first.failed.length > rerunLimit(first.total)) return first;
+  // Chạy lại một lần (S2-93): cả file của các requirement có test trượt (test sau dựa vào dữ liệu test trước, chạy riêng sẽ sai).
+  const scopes = [...new Set(first.failed.map((f) => /^AT-(R\d{2}|SEC)-/.exec(f.id)?.[1]).filter((x): x is string => !!x))];
+  if (!scopes.length) return first;
+  // DB vừa bật ở lần đầu: không bật lại.
+  const again = await runOnce(dir, shell, { ...o, grep: grepFor(scopes) }, t0, false);
+  if (again.setupError) return { ...first, ms: again.ms };
+  const stillFailed = first.failed.filter((f) => again.failed.some((g) => g.id === f.id)).map((f) => again.failed.find((g) => g.id === f.id)!);
+  const newly = again.failed.filter((g) => !first.failed.some((f) => f.id === g.id));
+  const failed = [...stillFailed, ...newly];
+  const flaky = first.failed.filter((f) => !again.failed.some((g) => g.id === f.id)).map((f) => f.id);
+  return { ok: !failed.length, total: first.total, passed: first.total - failed.length, failed, ms: again.ms, flaky };
+}
+
+/** Chỉ chạy lại khi ít test trượt (≤ 3 hoặc ≤ 20% tổng): trượt nhiều thì gần như chắc là lỗi thật, chạy lại chỉ tốn thời gian. */
+const rerunLimit = (total: number) => Math.max(3, Math.floor(total * 0.2));
+
+async function runOnce(dir: string, shell: Shell, o: { grep: string | null; channel?: string | null; logDir: string; signal?: AbortSignal }, t0: number, dbUp = true): Promise<AcceptanceResult> {
   rmSync(join(dir, REPORT), { force: true });
-  const db = await shell.run('npm', ['run', 'db:up'], { cwd: dir, timeoutMs: 3 * 60_000, logFile: join(o.logDir, 'acceptance-db.log'), signal: o.signal });
+  const db = !dbUp ? { code: 0, tail: '' } : await shell.run('npm', ['run', 'db:up'], { cwd: dir, timeoutMs: 3 * 60_000, logFile: join(o.logDir, 'acceptance-db.log'), signal: o.signal });
   if (db.code !== 0) return { ok: false, total: 0, passed: 0, failed: [], ms: Date.now() - t0, setupError: `Không bật được PostgreSQL (npm run db:up):\n${db.tail.split('\n').slice(-15).join('\n')}` };
   const args = ['playwright', 'test', ...(o.grep ? ['--grep', o.grep] : [])];
   const r = await shell.run('npx', args, { cwd: dir, timeoutMs: ACCEPTANCE_MS, logFile: join(o.logDir, 'acceptance.log'), signal: o.signal, ...(o.channel ? { env: { AIPSO_PW_CHANNEL: o.channel } } : {}) });

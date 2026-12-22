@@ -56,7 +56,7 @@ function project(o: { build?: boolean } = {}) {
   put(ARTIFACT_PATHS.tests, { tests: [{ id: `AT-${r1}-01`, scope: r1 }, { id: `AT-${r1}-02`, scope: r1 }], dropped: [], uncovered: [] });
   if (o.build) {
     const part = (p: string, commit: string, extra: Partial<BuildPartResult> = {}): BuildPartResult => ({ part: p, tasks: ['T01'], commit, rounds: 1, g4: { passed: true, steps: [], hdsdMissing: [] }, mode: 'sequential', branch: null, reverted: [], assumptions: [], tokensIn: 50_000, tokensOut: 10_000, cacheReadTokens: 40_000, freshSessions: 0, ...extra }) as BuildPartResult;
-    put(buildPartPath('_foundation'), part('_foundation', '1a2b3c4d5e', { g4: { passed: true, steps: [], hdsdMissing: [], acceptance: { ok: false, total: 2, passed: 1, failed: [{ id: `AT-${r1}-02`, title: 'x', error: '409' }], ms: 1 } } }));
+    put(buildPartPath('_foundation'), part('_foundation', '1a2b3c4d5e', { g4: { passed: true, steps: [], hdsdMissing: [], acceptance: { ok: false, total: 2, passed: 1, failed: [{ id: `AT-${r1}-02`, title: 'x', error: '409' }], ms: 1, flaky: [`AT-${r1}-01`] } } }));
     put(buildPartPath('_integration'), part('_integration', '9f8e7d6c5b'));
     writeFileSync(join(khung, 'DECISIONS.md'), '| D001 | Giả định |\n| D002 | Giả định |\n');
     mkdirSync(join(khung, 'docs'), { recursive: true });
@@ -112,8 +112,26 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
     const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
     expect(md).toContain(`| Nền tảng | T01 | \`1a2b3c4\` | Đạt | 1/2 (trượt AT-${r1}-02) | 1 | 20.000 |`);
     expect(md).toContain(`| Test nghiệm thu còn trượt | AT-${r1}-02 |`);
+    expect(md).toContain(`| Test chập chờn (trượt lần đầu, đạt khi chạy lại) | AT-${r1}-01 |`);
     expect(md).toContain('2 giả định, xem [DECISIONS.md](../DECISIONS.md)');
     expect(md).toContain('Hướng dẫn sử dụng: [HDSD.md](HDSD.md).');
+  });
+
+  it('S2-93: test Agent Test đã sửa hiện căn cứ trích nguyên văn, kỳ vọng trước và sau; phán quyết cũ không có căn cứ vẫn đọc được', () => {
+    const { aipso, khung, r1 } = project({ build: true });
+    const step = (count: number) => ({ id: `AT-${r1}-02`, scope: r1, level: 'e2e', polarity: 'happy', title: 't', when: 'w', then: 't', steps: [{ do: 'goto', path: '/' }, { do: 'expectCount', testid: 'card', count }] });
+    writeFileSync(join(aipso, STORE_PATHS.testDisputes), JSON.stringify({
+      disputes: [
+        { id: `AT-${r1}-01`, part: '_foundation', verdict: 'code-wrong', reason: 'API chưa đúng', at: '2026-12-20T00:00:00.000Z' },
+        { id: `AT-${r1}-02`, part: '_foundation', verdict: 'test-wrong', reason: 'seed có 4', at: '2026-12-20T00:00:00.000Z', basis: { source: 'requirement', ref: r1, quote: 'hiển thị 4 sản phẩm' }, before: step(3), after: step(4) },
+      ],
+      fixed: [step(4)],
+    }));
+    writeProjectReport(aipso, khung, { copyInputs: true });
+    const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
+    expect(md).toContain('**Test đã sửa và căn cứ**');
+    expect(md).toContain(`| AT-${r1}-02 | Requirement ${r1} | hiển thị 4 sản phẩm | expectCount 3 | expectCount 4 |`);
+    expect(md).toContain(`| AT-${r1}-01 | Nền tảng | Test đúng, Build sửa code | API chưa đúng |`);
   });
 
   it('chi phí theo chế độ AI: gói Claude theo token chưa cache ÷ sức chứa; API key theo giá model; dòng calls hỏng bị bỏ qua', () => {

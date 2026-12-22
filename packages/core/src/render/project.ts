@@ -44,7 +44,7 @@ export function renderProjectFiles(bp: Blueprint, pack: ComposedPack): Map<strin
   files.set('.nvmrc', pack.toolchain.node);
   files.set('.gitattributes', ['* text=auto eol=lf', '*.sh text eol=lf', 'mvnw text eol=lf', '*.png binary', '*.jpg binary'].join('\n'));
   files.set('.editorconfig', ['root = true', '', '[*]', 'charset = utf-8', 'end_of_line = lf', 'indent_style = space', 'indent_size = 2', 'insert_final_newline = true', 'trim_trailing_whitespace = true'].join('\n'));
-  files.set('.gitignore', ['node_modules/', 'dist/', '.env', 'acceptance-report/', 'test-results/', 'backend/src/generated/', 'coverage/', '.metrics/', 'backend/uploads/'].join('\n'));
+  files.set('.gitignore', ['node_modules/', 'dist/', '.env', 'acceptance-report/', 'test-results/', 'backend/src/generated/', 'coverage/', '.metrics/', 'backend/uploads/', '.cache/'].join('\n'));
   // Hook đo chỉ số build (scripts/metrics-hook.mjs chỉ ghi mốc thời gian + đường dẫn transcript, luôn exit 0)
   const hook = [{ hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/scripts/metrics-hook.mjs"', timeout: 10 }] }];
   const hooks = Object.fromEntries(['SessionStart', 'UserPromptSubmit', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd'].map((e) => [e, hook]));

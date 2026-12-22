@@ -26,7 +26,7 @@ Nguyên tắc chung cho mọi nhóm:
 
 | Loại | Phạm vi | Lệnh | Tiêu chí đạt | Nguồn |
 |---|---|---|---|---|
-| A1. Unit + tích hợp (vitest) | 145 file test, khoảng 1.160 test: `packages/core` (72 file: đội Agent, cổng, build, Agent Test, báo cáo, git thật), `apps/extension` (59 file: webview, runner, store, cài đặt), `contracts` (9), `llm` (3), `blueprint` (1), `design-kb` (1) | `npm test` / `npm run test:coverage` | Mọi test đạt. Độ phủ sàn: câu lệnh ≥ 85%, nhánh ≥ 75%, hàm ≥ 85%, dòng ≥ 90% | `vitest.config.ts` |
+| A1. Unit + tích hợp (vitest; giới hạn 20 giây mỗi test, `AIPSO_TEST_TMP` đặt thư mục tạm) | 145 file test, khoảng 1.160 test: `packages/core` (72 file: đội Agent, cổng, build, Agent Test, báo cáo, git thật), `apps/extension` (59 file: webview, runner, store, cài đặt), `contracts` (9), `llm` (3), `blueprint` (1), `design-kb` (1) | `npm test` / `npm run test:coverage` | Mọi test đạt. Độ phủ sàn: câu lệnh ≥ 85%, nhánh ≥ 75%, hàm ≥ 85%, dòng ≥ 90% | `vitest.config.ts` |
 | A2. Lint + ranh giới package | ESLint, cấm import xuyên package (`apps → packages` một chiều) | `npm run lint` | Thoát 0, 0 lỗi | `eslint.config.*` |
 | A3. Typecheck | Toàn monorepo | `npm run typecheck` | Thoát 0 | `tsconfig*.json` |
 | A4. Golden (gói mẫu ShopVN 41 chức năng) | Sinh gói bằng mock, chạy Validator | `npm run golden` | Validator **0 lỗi, 0 cảnh báo**; hai lần chạy cho kết quả **giống từng byte** | `packages/core/src/cli.ts`, CI |
@@ -58,8 +58,8 @@ Mỗi Agent ghi kết quả qua cổng: kiểm schema zod trước, rồi hàm k
 
 | Tiêu chí | Một requirement đạt khi | Không áp dụng khi |
 |---|---|---|
-| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…; `agents/vague.ts`) ở tiêu đề, mô tả, luồng, kết quả, ràng buộc, lỗi | — |
-| Đơn nhất | Tiêu đề chỉ một hành vi: không có "và", "hoặc", dấu `,` `;` `/` | — |
+| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…). Một danh sách chung cho G1, cổng Tiêu chí chấp nhận, G2 và Validator: `packages/core/src/quality-words.ts` ở tiêu đề, mô tả, luồng, kết quả, ràng buộc, lỗi | — |
+| Đơn nhất | Tiêu đề chỉ một hành vi: không nối bằng " và ", " hoặc ", ";" (`multiAction`). Dấu `/` và `,` không tính ("Đăng nhập / đăng xuất" là một chức năng) | — |
 | Kiểm chứng được | Có kịch bản Given/When/Then đủ loại: thuận, lỗi (khi requirement có lỗi), biên | Tắt Agent Tiêu chí chấp nhận |
 | Truy vết được | Requirement trỏ đúng chức năng có thật, vai trò có trong mô hình; chức năng nào cũng có requirement; kịch bản trỏ đúng requirement | — |
 | Đầy đủ | Requirement nào cũng có vai trò được phép trong ma trận quyền; trạng thái nào cũng có đường vào | — |
@@ -91,6 +91,8 @@ Nguồn: `packages/core/src/validate.ts`.
 | Build | `npm run build` | Thoát 0 |
 | Test | `npm test` (Jest backend, có `health.controller.spec.ts`) | Thoát 0 |
 | Health | `npm run db:up`, chạy backend | `GET /api/health` trả **200** và `db: "ok"` (backend chạy `SELECT 1` vào PostgreSQL) |
+
+Lệnh kiểm của khung không làm lại việc đã làm (S2-93): eslint `--cache`, tsc `--incremental` dùng chung tsbuildinfo giữa typecheck và build, `prisma generate` chỉ chạy khi `schema.prisma`, `prisma.config.ts` hoặc phiên bản Prisma đổi (`scripts/prisma-generate.mjs`); bộ nhớ đệm ở `.cache/`, bỏ khỏi git.
 
 Trượt: Agent sửa khung sửa tối đa **2 vòng** (`MAX_FIX_ROUNDS`), "Agent tự quyết" thêm 1 vòng bằng model mạnh hơn. Agent
 tổng kiểm diff bằng code: không được sửa `docs/`, `acceptance/`, `schema.prisma`, `PROMPT.md`; sửa sai chỗ thì hoàn tác
@@ -128,7 +130,7 @@ tự động, NFR nào không kèm lý do.
 | Mỗi requirement có **ít nhất 1 luồng đúng và 1 luồng lỗi** | Validator `phủ-yêu-cầu` |
 | Test chỉ dùng endpoint, testid, route **có thật** trong thiết kế | `test-khớp-api`, `test-khớp-ui` |
 | Id không trùng, đúng scope requirement, đặt tên đúng quy ước | `trùng-id`, `đặt-tên` |
-| Số kỳ vọng tính từ dữ liệu seed (không đoán); tài khoản test có trong seed | Prompt yêu cầu tính từ seed; Validator kiểm tài khoản (`tham-chiếu`). Số kỳ vọng sai chỉ lộ khi chạy, do vòng xét lại C3 xử lý |
+| Số kỳ vọng khớp seed; tài khoản test có trong seed | **Máy tính seed** (`tests/seed-oracle.ts`, S2-94), chỉ kiểm khi chắc chắn: quản trị xem danh sách không lọc thì số phần tử = số bản ghi seed; danh sách khác không vượt seed; giá trị một trường và mã trong đường dẫn chi tiết (test luồng đúng) có trong seed; có thao tác ghi đứng trước (API ghi, bấm/điền/chọn trên giao diện) trong cùng file thì bỏ qua. Validator kiểm tài khoản (`tham-chiếu`). Trường hợp không kiểm được do vòng xét lại C3 xử lý |
 
 Sinh theo lô 4 requirement + 1 lô bảo mật, chạy song song. Lô lỗi làm lại kèm danh sách lỗi tối đa **2 vòng**
 (`TEST_FIX_ROUNDS`); test vẫn sai thì **bỏ** và ghi lý do, không để test sai chắc chắn vào khung. Test được biên dịch ra
@@ -138,12 +140,25 @@ Playwright, khóa bằng checksum `acceptance/.lock`; Build Agent bị chặn qu
 
 | Thời điểm | Chạy | Đạt khi |
 |---|---|---|
-| G4 mỗi module | Test của requirement thuộc module đó | Playwright thoát 0, **0 test trượt**, không lỗi dựng (bật được PostgreSQL, có báo cáo) |
+| G4 mỗi module | Test của requirement thuộc module đó + **bộ hồi quy**: test luồng đúng đứng đầu file của mỗi module đã xong; phần build sửa file chung (`schema.prisma`, `app.module.ts`, `router.tsx`) thì mọi test của các module đã xong (`runtime/regression.ts`) | Playwright thoát 0, **0 test trượt**, không lỗi dựng (bật được PostgreSQL, có báo cáo) |
 | G4 tích hợp | Toàn bộ bộ test | Như trên, cho cả bộ |
+
+**Chạy lại test trượt** (S2-94): còn ít test trượt (≤ 3 hoặc ≤ 20% tổng) thì chạy lại một lần các file chứa chúng (không chạy riêng một test, vì test sau dựa vào dữ liệu test trước). Đạt ở lần 2 là **chập chờn**: không tính trượt, ghi vào báo cáo dự án mục 7. Trượt nhiều hay lỗi dựng thì không chạy lại.
 
 Một phần build **không bao giờ tính là xong khi còn test nghiệm thu trượt**. Hết vòng sửa mà còn trượt thì Agent Test xét
 lại từng test trượt với đặc tả:
-- **Test sai đặc tả** (`test-wrong`): Agent Test sửa test, khóa lại checksum, commit riêng; Build chạy tiếp.
+- **Test sai đặc tả** (`test-wrong`): Agent Test sửa test, khóa lại checksum, commit riêng; Build chạy tiếp. Bản sửa chỉ được
+  nhận khi qua **chốt chặn bằng code** (`agents/test-guard.ts`, S2-94):
+  1. Chỉ đổi giá trị kỳ vọng; bước, đường dẫn, testid, vai trò, dữ liệu gửi giữ nguyên.
+  2. Kèm căn cứ: câu trích **nguyên văn** từ requirement, quy tắc BR, API hoặc bản ghi seed; code kiểm câu có thật.
+  3. Mỗi giá trị kỳ vọng mới phải có trong câu trích (seed: số đếm bằng số bản ghi khớp).
+  4. Giá trị mới trùng đúng giá trị code đang trả về mà không có căn cứ: từ chối ("chép theo code").
+  5. Qua Validator và máy tính seed.
+  6. **Trần**: tối đa 20% tổng số test được sửa trong cả dự án (`MAX_FIXED_SHARE`, ít nhất 1). Vượt trần thì phần vượt giữ
+     nguyên, tính là code sai; "Có điểm duyệt" dừng báo người dùng.
+
+  Bản sửa bị từ chối thì test tính là code sai, lý do từ chối ghi kèm. Báo cáo dự án mục 6 liệt kê từng test đã sửa: căn cứ,
+  câu trích, kỳ vọng trước và sau.
 - **Test đúng, code sai** (`code-wrong`): Build nhận id test, lý do và lỗi, sửa code; từ lượt 3 dùng model mạnh hơn.
 - **Dừng** khi 2 lượt liền số test trượt không giảm, hoặc quá **5 lượt** xét lại (`TEST_REVIEW_CYCLES`): thông báo VS Code
   ghi id và lý do từng test, nút "Sửa lỗi" cho Build sửa tiếp theo đúng các lý do đó.

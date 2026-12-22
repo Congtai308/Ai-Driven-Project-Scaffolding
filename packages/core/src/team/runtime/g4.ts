@@ -16,7 +16,7 @@ export interface G4Options {
   healthTimeoutMs?: number;
   pollMs?: number;
   /** Test nghiệm thu (S2-83): grep chọn test của phần (null = cả bộ); không có = không chạy. Chỉ chạy khi các bước khác đạt. */
-  acceptance?: { grep: string | null; channel?: string | null };
+  acceptance?: { grep: string | null; channel?: string | null; rerunFailed?: boolean };
 }
 
 /** Mục HDSD còn thiếu: tìm tiêu đề markdown (##, ###) có chứa tên mục, không phân biệt hoa thường. */
@@ -42,6 +42,6 @@ export async function runG4(dir: string, shell: Shell, o: G4Options): Promise<G4
   const want = o.integration ? 5 : 4;
   const base = steps.length === want && steps.every((s) => s.ok) && !missing.length;
   // Code chưa qua lint/build thì chạy test nghiệm thu chỉ tốn thời gian: sửa bước trước đã.
-  const acceptance = base && o.acceptance ? await runAcceptance(dir, shell, { grep: o.acceptance.grep, channel: o.acceptance.channel, logDir: o.logDir, signal: o.signal }) : undefined;
+  const acceptance = base && o.acceptance ? await runAcceptance(dir, shell, { grep: o.acceptance.grep, channel: o.acceptance.channel, rerunFailed: o.acceptance.rerunFailed, logDir: o.logDir, signal: o.signal }) : undefined;
   return { passed: base && (!acceptance || acceptance.ok), steps, hdsdMissing: missing, ...(acceptance ? { acceptance } : {}) };
 }

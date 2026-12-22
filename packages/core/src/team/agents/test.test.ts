@@ -1,4 +1,4 @@
-import { TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
+import { assembleBlueprint, ecommerceFixture, TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
 import type { ScaffoldReport, TestsDoc } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { crFixture } from '../change/cr-fixture';
@@ -88,6 +88,17 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(out.dropped).toEqual([]);
   });
 
+  it('S2-93: cổng sinh test có cả máy tính seed: số kỳ vọng vượt seed là lỗi của đúng test đó (lô làm lại kèm lỗi, như lỗi Validator)', async () => {
+    // Blueprint ShopVN đủ seed (5 Category); test mẫu của nó đã đúng nên chỉ test thêm vào bị báo.
+    const bp = assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' });
+    const cat = bp.endpoints.find((e) => e.method === 'GET' && e.path === '/categories');
+    expect(cat).toBeDefined();
+    const scope = cat!.requirements[0]!;
+    const t = { id: `AT-${scope}-77`, scope, level: 'api', polarity: 'happy', title: 't', when: 'w', then: 't', steps: [{ do: 'request', as: 'none', method: 'GET', path: '/categories', headers: {}, save: {}, expect: { status: 200, equals: {}, truthy: [], absentKeys: [], length: { '': 999 } } }] } as unknown as AcceptanceTest;
+    const issues = testIssues({ ...bp, tests: [...bp.tests, t] });
+    expect(issues).toEqual([{ message: expect.stringMatching(/^\[seed\] AT-.*-77: \/categories: kỳ vọng 999 phần tử/), ids: [t.id] }]);
+  });
+
   it('ghi test vào khung qua đúng bộ sinh gói: spec theo scope + level, TESTING.md, .lock khóa cả spec; xóa spec cũ', async () => {
     const s = await setup();
     const tests = testsFor(s.bp, ['R01', 'R02', 'SEC']);
@@ -116,22 +127,31 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     const s = await setup();
     const tests = testsFor(s.bp, ['R01']);
     const good = { ...tests[0]!, title: 'sửa kỳ vọng theo seed' };
+    const r01 = s.bp.requirements.find((x) => x.id === 'R01')!;
+    const basis = { source: 'requirement', ref: 'R01', quote: r01.title };
     const bad = { ...tests[1]!, steps: [{ do: 'request', as: 'admin', method: 'GET', path: '/khong-co', expect: { status: 400 } }] } as unknown as AcceptanceTest;
     const { ctx } = s.ctxWith({}, {
       [TEST_PROMPTS.review]: { verdicts: [
-        { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', fixed: { ...good, id: 'AT-R01-99' } },
-        { id: 'AT-R01-02', verdict: 'test-wrong', reason: 'đổi endpoint', fixed: bad },
+        { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', fixed: { ...good, id: 'AT-R01-99' }, basis },
+        { id: 'AT-R01-02', verdict: 'test-wrong', reason: 'đổi endpoint', fixed: bad, basis },
       ] },
     });
     const r = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R01-01', error: 'Expected 2' }, { id: 'AT-R01-02', error: 'Expected 400' }] });
     // Giữ nguyên id/scope của test gốc dù AI trả id khác.
     expect(r.wrong.map((t) => [t.id, t.title])).toEqual([['AT-R01-01', 'sửa kỳ vọng theo seed']]);
     expect(r.verdicts).toEqual([
-      { id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm' },
-      { id: 'AT-R01-02', verdict: 'code-wrong', reason: 'đổi endpoint' },
+      expect.objectContaining({ id: 'AT-R01-01', verdict: 'test-wrong', reason: 'seed có 3 sản phẩm', basis, before: tests[0], after: expect.objectContaining({ id: 'AT-R01-01' }) }),
+      // Bản sửa đổi endpoint: chốt chặn S2-93 từ chối (chỉ được đổi kỳ vọng), tính là code sai, lý do ghi rõ.
+      { id: 'AT-R01-02', verdict: 'code-wrong', reason: expect.stringContaining('bị từ chối: Bản sửa đổi hành động') },
     ]);
     expect(applyFixed(tests, r.wrong)[0]!.title).toBe('sửa kỳ vọng theo seed');
+    // Trần sửa test (S2-93): bộ ít test (trần 1), đã sửa 1 test khác ở lần trước → hết chỗ; bản sửa hợp lệ bị giữ nguyên, tính code sai.
+    const few = tests.slice(0, 2);
+    const capped = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests: few, failures: [{ id: 'AT-R01-01', error: 'Expected 2' }], fixedBefore: ['AT-R99-01'] });
+    expect(capped.wrong).toEqual([]);
+    expect(capped.overCap).toEqual(['AT-R01-01']);
+    expect(capped.verdicts[0]).toMatchObject({ verdict: 'code-wrong', reason: expect.stringContaining('vượt trần sửa test (20% tổng số test)') });
     // Không có test trượt nào thuộc bộ test: không gọi AI.
-    expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [] });
+    expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [], overCap: [] });
   });
 });
