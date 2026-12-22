@@ -99,3 +99,4 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
   ] as TeamTask[];
 }
+export * from './test-guard';

@@ -37,19 +37,25 @@ function testsOf(bp: Blueprint, scope: string): AcceptanceTest[] {
  * Khung ShopVN có test của một module: Playwright giả trượt AT-<R>-01 cho tới khi spec của test đó có tiêu đề đã sửa.
  * AI giả của Agent Test trả phán quyết verdict.
  */
-async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?: number } = {}) {
+async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?: number; doneOther?: boolean } = {}) {
   let told = 0;
   const f = await crFixture();
   const bp = f.prevBp;
   const m = bp.modules.find((x) => x.requirements.length && x.id !== 'auth')!;
   const scope = m.requirements[0]!;
-  const tests = testsOf(bp, scope);
+  // Một module khác đã build xong (S2-93): G4 của module này chạy thêm test luồng đúng đầu file của nó.
+  const other = opt.doneOther ? bp.modules.find((x) => x.requirements.length && x.id !== 'auth' && x.id !== m.id) : undefined;
+  const tests = [...testsOf(bp, scope), ...(other ? testsOf(bp, other.requirements[0]!) : [])];
   const files = testFilesFor(bp, tests);
   const TASKS = ['T01 – Nền tảng', 'T02 – Module', 'T03 – Tích hợp'].map((x) => `- [ ] **${x}**\n  - Đạt khi: ${x}\n`).join('');
   const khung = await tempRepo({ '.gitignore': 'node_modules/\nacceptance-report/\n', 'docs/TASKS.md': TASKS, 'DECISIONS.md': '## Giả định\n', 'blueprint.json': JSON.stringify(bp), ...Object.fromEntries(files) });
   const aipso = join(khung, '..', '.aipso');
   mkdirSync(join(aipso, 'design'), { recursive: true });
   writeFileSync(join(aipso, 'design', 'tests.json'), JSON.stringify({ meta: {}, data: { tests, dropped: [], uncovered: [] } }));
+  if (other) {
+    mkdirSync(join(aipso, 'modules', other.id), { recursive: true });
+    writeFileSync(join(aipso, 'modules', other.id, 'module.json'), '{}');
+  }
   const specFile = join(khung, 'acceptance', 'api', `${scope.toLowerCase()}.api.spec.ts`);
   const fixedTitle = 'đã sửa theo seed';
   const shell = fakeShell({
@@ -83,7 +89,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   const llm = async (req: CallRequest) => {
     reviewed.push(req);
     const v = verdict === 'test-wrong'
-      ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle } }
+      ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle }, basis: { source: 'requirement', ref: scope, quote: bp.requirements.find((r) => r.id === scope)!.title } }
       : { id: tests[0]!.id, verdict, reason: 'API chưa trả đúng danh sách' };
     return { text: JSON.stringify({ verdicts: [v] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
   };
@@ -93,6 +99,16 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
 }
 
 describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83)', () => {
+  it('S2-93: module thứ hai chạy thêm bộ hồi quy (test luồng đúng đầu file của module đã xong); test trượt được chạy lại một lần trước khi xét lại', async () => {
+    const s = await setup('test-wrong', { doneOther: true });
+    const res = await s.run();
+    expect(res.status).toBe('done');
+    const other = s.tests.find((t) => !s.reqs.includes(t.scope))!;
+    expect(s.shell.calls).toContain(`npx playwright test --grep @(${s.reqs.join('|')})\\b|(${other.id}) `);
+    // Lần chạy lại chỉ chạy file của requirement có test trượt.
+    expect(s.shell.calls).toContain(`npx playwright test --grep @(${s.scope})\\b`);
+  });
+
   it('module chạy test của requirement mình; hết vòng còn trượt → Agent Test xét lại → test sai đặc tả thì sửa test, commit riêng, Build chạy tiếp và đạt', async () => {
     const s = await setup('test-wrong');
     const res = await s.run();
