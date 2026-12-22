@@ -1,4 +1,5 @@
 import { AGENT_IDS, ESCALATION_LEVELS, type AgentId } from '@aipco/contracts';
+import { STUCK_LIMIT } from './engine';
 import { DEFAULT_CONCURRENCY, LEVEL_TABLE, MAX_TICKET_ROUNDS, RATE_LIMIT_WAIT_MS } from './plan';
 import { AGENT_PROFILES } from './profiles';
 import type { AgentProfile, TeamTask } from './types';
@@ -39,16 +40,16 @@ function loopSection(): string {
 3. Checkpoint: trước mỗi việc so mã băm các đầu vào với \`meta.inputs\` của artifact cũ, kiểm \`meta.hash\` khớp dữ liệu và không còn phiếu mở gửi việc đó; đủ cả ba thì bỏ qua việc.
 4. Giao việc cho Agent với đầu vào, lần thử, nấc làm lại và phản hồi (lỗi cổng lần trước, phiếu mở gửi việc này).
 5. Cổng sau mỗi Agent: kiểm schema zod rồi hàm kiểm riêng. Đạt thì ghi artifact \`{ meta, data }\` (ghi tạm rồi đổi tên) và đóng phiếu đã gửi việc này. Trượt (kể cả Agent ném lỗi) thì giao làm lại.
-6. Nấc làm lại (FR-43), không giới hạn mặc định; chỉ dừng khi chạm ngân sách người dùng đặt (tạm dừng, chạy tiếp được):
+6. Nấc làm lại (FR-43), không giới hạn mặc định; dừng khi chạm ngân sách người dùng đặt, hoặc trượt cùng một lỗi ${STUCK_LIMIT} lần liền (lý do "fix", chạy tiếp được). Từ lần thứ ba của cùng một lỗi thì gọi AI thật, không lấy cache:
 
 | Lần thử | Nấc |
 |---|---|
 ${levelRows()}
 
 7. Sửa tại nguồn: phiếu mở gửi một việc đã xong thì việc đó chạy lại với phiếu trong phản hồi, các việc phía sau chạy lại nếu đầu vào đổi. Mỗi việc nhận tối đa ${MAX_TICKET_ROUNDS} vòng phiếu (phiếu của Phản biện và của G1 chỉ 1 vòng), tính cả vòng đã dùng ở lần chạy trước kể từ lần chốt M2 (Chạy tiếp không mở vòng mới). Hết vòng: phiếu thường được ghi nhận (đóng, \`resolution: accepted\`); phiếu \`critical\` thì tạm dừng để người dùng quyết ở chế độ Có điểm duyệt (bấm Chạy tiếp là chấp nhận), hoặc ghi nhận rồi đi tiếp ở chế độ Agent tự quyết.
-8. Gặp 429: chờ theo thời gian lỗi báo (mặc định ${RATE_LIMIT_WAIT_MS / 1000} giây), giảm số việc song song đi 1 (tối thiểu 1), không tính lần thử.
+8. Gặp 429 hoặc máy chủ Claude quá tải (529, 5xx): chờ theo thời gian lỗi báo (mặc định ${RATE_LIMIT_WAIT_MS / 1000} giây), giảm số việc song song đi 1 (tối thiểu 1), không tính lần thử.
 9. AI không dùng được (chưa cài hoặc chưa đăng nhập Claude Code, sai API key, model không dùng được, model từ chối, hết hạn mức gói Claude, mất mạng): tạm dừng ngay, không tính lần thử, báo người dùng cần làm gì; sửa xong bấm Chạy tiếp. Hết hạn mức mà CLI báo giờ mở lại thì extension tự chạy tiếp sau giờ đó 1 phút (khi cửa sổ còn mở, đúng dự án, không có lần chạy khác); bấm Hủy tự chạy để bỏ.
-10. Gọi AI qua cầu nối: model theo Settings \`aipso.models.<agent>\` và gói nhanh; nấc \`stronger-model\` và \`split\` dùng model cấp kế tiếp trong bảng năng lực; cùng model, phiên bản prompt và đầu vào thì dùng lại kết quả trong cache (không tốn token); đầu ra bị cắt thì tính là trượt lần thử; mỗi lời gọi ghi một dòng \`runs/<id>/calls.jsonl\` (model, phiên bản prompt, token, không có nội dung prompt).
+10. Gọi AI qua cầu nối: model theo Settings \`aipso.models.<agent>\` và gói nhanh; nấc \`stronger-model\` và \`split\` dùng model cấp kế tiếp trong bảng năng lực; cùng model, phiên bản prompt và đầu vào thì dùng lại kết quả trong cache (không tốn token); đầu ra bị cắt thì tính là trượt lần thử; mỗi lời gọi ghi một dòng \`runs/<id>/calls.jsonl\` (model, phiên bản prompt, token, không có nội dung prompt); lời gọi lỗi, phiên Claude Code và lệnh hệ thống ghi vào \`runs/<id>/log.jsonl\`, cuối lần chạy có \`report.md\` tự phân tích.
 11. Tạm dừng: không giao việc mới, việc đang chạy làm xong. Chạy tiếp là lần chạy mới, phần đã đạt được bỏ qua nhờ checkpoint. Mặc định dừng sau bước Dựng khung; bước Build chỉ chạy khi người dùng yêu cầu.
 
 Các nấc: ${ESCALATION_LEVELS.map((l) => `\`${l}\``).join(', ')}.

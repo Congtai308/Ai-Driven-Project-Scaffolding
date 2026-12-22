@@ -135,7 +135,7 @@ export function compileTests(bp: Blueprint, pack: ComposedPack): CompiledTests {
     '    ...(process.env.AIPSO_PW_CHANNEL ? { channel: process.env.AIPSO_PW_CHANNEL } : {}),',
     '  },',
     '  webServer: [',
-    `    { command: 'npm run dev:be', url: ${lit(apiHealth)}, reuseExistingServer: true, timeout: 180_000 },`,
+    `    { command: 'npm run dev:be', url: ${lit(apiHealth)}, env: { AIPSO_ACCEPTANCE: '1' }, reuseExistingServer: true, timeout: 180_000 },`,
     `    { command: 'npm run dev:fe', url: ${lit(pack.urls.frontend)}, reuseExistingServer: true, timeout: 180_000 },`,
     '  ],',
     '});',

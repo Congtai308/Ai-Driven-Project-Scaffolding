@@ -8,7 +8,7 @@ import type { CodeAgent } from '../runtime/code-agent';
 import { applyPatch, diffSnapshots, fixViolations, parseFixVerdict, restore, snapshot, type FileChange } from '../runtime/fix-guard';
 import { G3Blocked, runG3Checks } from '../runtime/g3-checks';
 import type { Shell } from '../runtime/shell';
-import { AiUnavailableError, EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
+import { AiUnavailableError, EnvBlockedError, NeedsFixError, RateLimitError, type AgentContext, type TeamTask } from '../types';
 import type { TeamInput } from './analysis';
 import { AIPSO_TEMPLATE_TAG } from './build';
 import { writeProjectReport } from './project-report';
@@ -169,6 +169,7 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
         const before = snapshot(khung);
         const res = await rt.codeAgent.run({
           cwd: khung,
+          label: `G3 vòng sửa ${rounds}`,
           prompt: fixPrompt(bad, lastLines(join(logDir, `${bad.id}.log`), bad.tail)),
           allow: FIX_ALLOW,
           deny: FIX_DENY,
@@ -179,7 +180,9 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
         ctx.usage?.(res.tokensIn - res.cacheReadTokens, res.tokensOut);
         if (ctx.signal?.aborted) throw new Error('Đã hủy G3 theo yêu cầu.');
         if (res.unavailable) throw new AiUnavailableError(res.unavailable);
-        if (res.limited) throw new AiUnavailableError('Hết hạn mức gói Claude khi Agent sửa khung đang chạy. Chờ mở lại rồi bấm Chạy tiếp.');
+        // 429 tạm thời: Agent tổng chờ rồi làm lại; hết hạn mức gói: giữ giờ mở lại để extension tự chạy tiếp (L-43).
+        if (res.limitKind === 'rate') throw new RateLimitError();
+        if (res.limited) throw new AiUnavailableError('Hết hạn mức gói Claude khi Agent sửa khung đang chạy. Chờ mở lại rồi bấm Chạy tiếp.', res.resumeAt ?? undefined);
         const changes = diffSnapshots(before, snapshot(khung));
         const files = changes.map((c) => ({ path: c.path, origin: templates.has(c.path) || STACK_RENDERED.has(c.path) ? ('template' as const) : ('design' as const) }));
         const summary = res.text.split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('{'))?.slice(0, 200) ?? '';

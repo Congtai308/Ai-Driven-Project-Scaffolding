@@ -135,7 +135,11 @@ export const STORE_PATHS = {
   events: (id: string) => `runs/${id}/events.jsonl`,
   /** Mỗi lời gọi AI một dòng LlmCallRecord (NFR-04). */
   calls: (id: string) => `runs/${id}/calls.jsonl`,
+  /** Nhật ký đo (S2-97): lời gọi AI lỗi, phiên Claude Code, lệnh hệ thống, lỗi bộ chạy; mỗi dòng RunLogEntry. */
+  log: (id: string) => `runs/${id}/log.jsonl`,
+  /** Báo cáo tự phân tích sau mỗi lần chạy (RunReport), bản đọc được ở reportMd. */
   report: (id: string) => `runs/${id}/report.json`,
+  reportMd: (id: string) => `runs/${id}/report.md`,
   module: (name: string) => `modules/${name}/module.json`,
   /** Phần build đang dở (BuildProgress). */
   buildProgress: (part: string) => `modules/${part}/progress.json`,
@@ -148,4 +152,4 @@ export const STORE_PATHS = {
 export const STORE_DIRS = ['input', 'spec', 'design', 'modules', 'issues', 'requests', 'runs', 'metrics', 'tmp'] as const;
 
 /** Nội dung .aipso/.gitignore */
-export const STORE_GITIGNORE = ['runs/*/events.jsonl', 'tmp/', 'run.lock'] as const;
+export const STORE_GITIGNORE = ['runs/*/events.jsonl', 'runs/*/log.jsonl', 'tmp/', 'run.lock'] as const;

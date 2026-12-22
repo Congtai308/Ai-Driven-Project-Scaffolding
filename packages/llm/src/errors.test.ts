@@ -51,8 +51,12 @@ describe('ClaudeCodeProvider phân loại lỗi', () => {
     await expect(p.complete(req)).rejects.toBeInstanceOf(LlmUnavailableError);
   });
 
+  it('máy chủ quá tải → chờ rồi gọi lại (L-39)', async () => {
+    await expect(new ClaudeCodeProvider({ run: cli(errJson('Overloaded'), 1) }).complete(req)).rejects.toBeInstanceOf(LlmRateLimitError);
+  });
+
   it('lỗi khác vẫn là Error thường (làm lại được)', async () => {
-    const p = new ClaudeCodeProvider({ run: cli(errJson('Overloaded'), 1) });
+    const p = new ClaudeCodeProvider({ run: cli(errJson('Execution error'), 1) });
     const e = await p.complete(req).catch((x: unknown) => x);
     expect(e).not.toBeInstanceOf(LlmUnavailableError);
     expect(e).not.toBeInstanceOf(LlmRateLimitError);

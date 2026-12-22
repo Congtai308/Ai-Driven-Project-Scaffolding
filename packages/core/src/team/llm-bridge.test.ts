@@ -80,6 +80,29 @@ describe('createTeamLlm', () => {
     expect((await llm({ ...req, maxTokens: 16_000 }, who())).cacheHit).toBe(true);
   });
 
+  it('token của lượt bị cắt vẫn cộng vào kết quả (ngân sách, chi phí không thiếu) (L-40)', async () => {
+    const f = fakeProviders(async (_m, r) => ({ text: '{"a":1}', inputTokens: 5, outputTokens: 100, truncated: r.maxTokens < 30_000 }));
+    const res = await createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor })({ ...req, maxTokens: 16_000 }, who());
+    expect(res).toMatchObject({ tokensIn: 10, tokensOut: 200 });
+  });
+
+  it('fresh: bỏ qua kết quả trong cache nhưng vẫn lưu bản mới (L-36)', async () => {
+    let n = 0;
+    const f = fakeProviders(async () => ({ text: `{"a":${++n}}`, inputTokens: 1, outputTokens: 1 }));
+    const llm = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor, cache: new MemoryCache() });
+    await llm(req, who());
+    expect((await llm({ ...req, fresh: true }, who())).text).toBe('{"a":2}');
+    expect(await llm(req, who())).toMatchObject({ text: '{"a":2}', cacheHit: true });
+  });
+
+  it('lời gọi lỗi hoặc bị cắt có báo onIssue để ghi log, không kèm nội dung prompt', async () => {
+    const issues: unknown[] = [];
+    const llm = createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: fakeProviders(async () => { throw new LlmRateLimitError('429', 3000); }).providerFor, onIssue: (x) => issues.push(x), now: () => 0 });
+    await llm(req, who()).catch(() => undefined);
+    expect(issues).toMatchObject([{ taskId: 'spec', kind: 'rate-limit', message: '429' }]);
+    expect(JSON.stringify(issues)).not.toMatch(/SYS|USER/);
+  });
+
   it('trần Agent đặt quá cao được hạ về MAX_OUTPUT_TOKENS', async () => {
     const f = fakeProviders(ok);
     await createTeamLlm({ models: MODEL_PRESETS.balanced, providerFor: f.providerFor })({ ...req, maxTokens: 200_000 }, who());

@@ -114,6 +114,36 @@ describe('máy chưa sẵn sàng (L-19)', () => {
   });
 });
 
+describe('nhật ký đo của lần chạy (S2-97, L-41)', () => {
+  const Out = z.object({ v: z.number() });
+  const mk = (run: TeamTask['run']) => ({ id: 'spec', agent: 'spec', step: 'analyze', inputs: [], output: { kind: 'spec', path: 'spec/spec.json', schema: Out }, run }) as unknown as TeamTask;
+  const last = async () => join(dir, '.aipso', 'runs', (await readdir(join(dir, '.aipso', 'runs'))).at(-1)!);
+
+  it('mỗi lần chạy có log.jsonl, report.json, report.md; lời gọi AI lỗi được ghi, không có nội dung prompt', async () => {
+    let n = 0;
+    const providerFor = (model: string) => ({ name: 'claude-code' as const, model, complete: async () => { if (n++ === 0) throw new Error('Quá thời gian 600 giây'); return { text: '1', inputTokens: 1, outputTokens: 1 }; } });
+    const task = mk(async (ctx) => { await ctx.call({ promptVersion: 'p.v1', system: 'BI-MAT-SYS', user: 'BI-MAT-USER' }); return { v: 1 }; });
+    await startRun({ ...cmd(), ai: { mode: 'subscription', models: MODEL_PRESETS.balanced, cacheDir: join(dir, 'c') } }, { send: () => undefined, control: { paused: false }, tasks: [task], providerFor });
+    const log = await readFile(join(await last(), 'log.jsonl'), 'utf8');
+    expect(log.trim().split('\n').map((l) => JSON.parse(l).event)).toEqual(['run.start', 'call.error', 'run.end']);
+    expect(log).not.toMatch(/BI-MAT/);
+    expect(JSON.parse(await readFile(join(await last(), 'report.json'), 'utf8'))).toMatchObject({ status: 'done', aiErrors: 1 });
+    expect(await readFile(join(await last(), 'report.md'), 'utf8')).toContain('Quá thời gian 600 giây');
+  });
+
+  it('kho .aipso hỏng giữa chừng: báo lỗi và ghi run.json "failed" kèm lý do, không để "running"', async () => {
+    const sent: RunnerMessage[] = [];
+    const tasks = [mk(async () => ({ v: 1 }))];
+    // Trộn thư mục vào issues/ không làm hỏng; cho kế hoạch ném lỗi ngoài Agent tổng bằng clock hỏng sau khi đã ghi run.json.
+    let calls = 0;
+    const now = () => { if (++calls === 6) throw new Error('đồng hồ hỏng'); return new Date('2026-12-23T00:00:00.000Z'); };
+    await startRun(cmd(), { send: (m) => sent.push(m), control: { paused: false }, tasks, now });
+    expect(sent.at(-1)).toMatchObject({ type: 'error', message: 'đồng hồ hỏng' });
+    expect(JSON.parse(await readFile(join(await last(), 'run.json'), 'utf8'))).toMatchObject({ status: 'failed', pauseDetail: 'đồng hồ hỏng' });
+    expect(await readFile(join(await last(), 'report.md'), 'utf8')).toContain('run.crash');
+  });
+});
+
 describe('startRun dọn lần chạy cũ', () => {
   it('keepRuns 1: chạy 2 lần chỉ còn thư mục của lần mới nhất', async () => {
     const run = async (day: string) => {

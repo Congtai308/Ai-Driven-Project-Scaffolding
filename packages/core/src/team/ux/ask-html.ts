@@ -54,15 +54,19 @@ export async function askHtml(ctx: AgentContext, a: AskHtmlSpec): Promise<{ html
   const system = [a.system, DATA_RULE, ...(hint ? [hint] : [])].join('\n\n');
   const base = [`<du_lieu>${asData(a.data)}</du_lieu>`, ...(a.text ? [a.text] : []), ...(ctx.feedback.length ? [`<phan_hoi>\n${ctx.feedback.map((f) => `- ${f}`).join('\n')}\n</phan_hoi>`] : [])].join('\n\n');
   let user = base;
+  // Lần trước cùng prompt này đã hỏng: bỏ qua cache (L-36).
+  let fresh = !!ctx.stuck && ctx.feedback.length > 0;
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
-    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, maxTokens: a.maxTokens ?? UX_MAX_TOKENS, ...(a.images?.length ? { images: a.images } : {}) });
+    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, maxTokens: a.maxTokens ?? UX_MAX_TOKENS, ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}) });
     const p = pickHtml(res.text);
     if (p) return p;
     const patched = a.base !== undefined ? applyPatches(a.base, res.text) : null;
     if (patched && 'html' in patched) return { html: patched.html, notes: notesOf(res.text) };
+    const before = user;
     user = patched
       ? `${base}\n\n<loi_dinh_dang>\nKhối vá lần trước không áp được: ${patched.error}. Gửi lại các khối vá đúng, hoặc cả file trong một khối \`\`\`html.\n</loi_dinh_dang>`
       : `${base}\n\n<loi_dinh_dang>\nLần trước thiếu khối \`\`\`html hoặc HTML bị cắt (không kết thúc bằng </html>)${a.base !== undefined ? ', và không có khối vá <replace>' : ''}. Trả lại <notes> ngắn và ${a.base !== undefined ? 'các khối vá, hoặc ' : ''}MỘT file HTML đầy đủ trong một khối \`\`\`html.\n</loi_dinh_dang>`;
+    fresh = fresh || user === before;
   }
   throw new Error(`Agent UX/UI trả HTML sai định dạng hoặc bị cắt ${MAX_FORMAT_RETRIES} lần liền`);
 }

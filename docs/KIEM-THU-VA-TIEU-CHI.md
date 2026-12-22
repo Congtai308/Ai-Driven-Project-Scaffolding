@@ -18,7 +18,8 @@ Nguyên tắc chung cho mọi nhóm:
   dùng ở hai chỗ có ghi rõ: Agent Phản biện (tìm lỗ hổng nặng) và chấm thẩm mỹ giao diện; cả hai không thay được cổng bằng code.
 - **Bước không chạy ghi `NOT RUN`, không tính là đạt.** Không tắt, không sửa test để xanh.
 - **Trượt thì làm lại theo nấc** (FR-43): 1 `normal` → 2–3 `fix-from-log` → 4 `root-cause` → 5 `stronger-model` → từ 6 `split`;
-  chỉ dừng khi chạm ngân sách người dùng đặt (`packages/core/src/team/plan.ts`).
+  chỉ dừng khi chạm ngân sách người dùng đặt (`packages/core/src/team/plan.ts`) hoặc trượt cùng một lỗi 10 lần liền
+  (`STUCK_LIMIT`, `packages/core/src/team/engine.ts`).
 
 ---
 

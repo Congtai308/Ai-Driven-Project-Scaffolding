@@ -20,6 +20,8 @@ export * from './runtime/visual';
 export * from './runtime/acceptance';
 export * from './runtime/fix-guard';
 export * from './runtime/code-agent';
+export * from './runtime/logged';
+export * from './run-report';
 export * from './runtime/git';
 export * from './runtime/zones';
 export * from './runtime/g4';

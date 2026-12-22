@@ -249,6 +249,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     i.note(round ? `vòng sửa ${round}` : session ? 'tiếp tục phiên' : 'đang làm');
     const res = await i.agent.run({
       cwd: i.dir,
+      label: `${part.moduleId ?? part.key} ${current()}${round ? ` vòng sửa ${round}` : ''}`,
       prompt,
       allow: [...new Set([...i.permissions.allow, ...LOG_TOOLS])],
       deny: i.permissions.deny,

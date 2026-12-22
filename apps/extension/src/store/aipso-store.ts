@@ -16,6 +16,19 @@ Không sửa tay các file trong thư mục này. AIPSO kiểm cấu trúc mọi
 sẽ làm lần chạy dừng lại. Không có bí mật (API key, token) trong thư mục này.
 `;
 
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+/** Trên Windows, phần mềm diệt virus hoặc cửa sổ khác đang đọc file làm rename lỗi trong chốc lát: thử lại tối đa ~1,5 giây (L-41). */
+export async function renameRetry(from: string, to: string, move: (a: string, b: string) => Promise<void> = rename): Promise<void> {
+  for (let i = 0; ; i++) {
+    try {
+      return await move(from, to);
+    } catch (e) {
+      if (i >= 5 || !BUSY.has((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      await new Promise((r) => setTimeout(r, 50 * 2 ** i));
+    }
+  }
+}
+
 /** Đọc ghi .aipso/ an toàn: ghi file tạm rồi đổi tên, nhật ký chỉ ghi thêm, kiểm zod khi đọc. */
 export class AipsoStore {
   readonly #root: string;
@@ -112,7 +125,7 @@ export class AipsoStore {
     const tmp = join(tmpDir, `${basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
     try {
       await writeFile(tmp, text, 'utf8');
-      await rename(tmp, file);
+      await renameRetry(tmp, file);
     } catch (e) {
       await rm(tmp, { force: true });
       throw e;

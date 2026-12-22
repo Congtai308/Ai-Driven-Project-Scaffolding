@@ -63,6 +63,11 @@ export class Ctx {
 
   constructor(private readonly request: APIRequestContext, private readonly page?: Page) {}
 
+  /** Mỗi test là một người dùng riêng với bộ đếm giới hạn tần suất của backend (chỉ khi AIPSO_ACCEPTANCE=1). */
+  private get testHeader(): Record<string, string> {
+    return { 'x-aipso-test': this.uniq };
+  }
+
   /* ---------------- biến & nội suy {{...}} */
   interpolate<T>(value: T): T {
     if (typeof value === 'string') {
@@ -89,7 +94,7 @@ export class Ctx {
     const email = 'at_' + this.uniq + '_new@test.com';
     const password = 'Matkhau@123';
     const body = JSON.parse(JSON.stringify(AUTH.registerBody).replace(/\\{\\{email\\}\\}/g, email).replace(/\\{\\{password\\}\\}/g, password));
-    const res = await this.request.post(API + AUTH.registerEndpoint, { data: body });
+    const res = await this.request.post(API + AUTH.registerEndpoint, { data: body, headers: this.testHeader });
     expect(res.status(), 'Tạo khách hàng mới cho test').toBe(201);
     const json = await res.json();
     this.tokens.set('new', String(getPath(json, AUTH.tokenField)));
@@ -111,7 +116,7 @@ export class Ctx {
     const cached = this.tokens.get(actor);
     if (cached) return cached;
     const cred = await this.credentials(actor);
-    const res = await this.request.post(API + AUTH.loginEndpoint, { data: cred });
+    const res = await this.request.post(API + AUTH.loginEndpoint, { data: cred, headers: this.testHeader });
     expect(res.status(), 'Đăng nhập ' + actor).toBe(200);
     const token = String(getPath(await res.json(), AUTH.tokenField));
     this.tokens.set(actor, token);
@@ -122,7 +127,7 @@ export class Ctx {
   async api(call: ApiCall): Promise<unknown> {
     const path = this.interpolate(call.path);
     const token = await this.token(call.as);
-    const headers: Record<string, string> = { ...(call.headers ?? {}) };
+    const headers: Record<string, string> = { ...this.testHeader, ...(call.headers ?? {}) };
     if (token) headers.Authorization = 'Bearer ' + token;
     const res: APIResponse = await this.request.fetch(API + path, {
       method: call.method,
@@ -170,6 +175,7 @@ export class Ctx {
 
   async login(actor: Actor): Promise<void> {
     const cred = await this.credentials(actor);
+    await this.p.setExtraHTTPHeaders(this.testHeader);
     await this.p.goto(FE + AUTH.loginRoute);
     await this.p.getByTestId(AUTH.loginTestids.email).fill(cred.email);
     await this.p.getByTestId(AUTH.loginTestids.password).fill(cred.password);
@@ -178,6 +184,7 @@ export class Ctx {
   }
 
   async goto(path: string): Promise<void> {
+    await this.p.setExtraHTTPHeaders(this.testHeader);
     await this.p.goto(FE + this.interpolate(path));
   }
 

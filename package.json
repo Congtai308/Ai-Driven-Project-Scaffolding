@@ -27,6 +27,7 @@
     "test:coverage": "vitest run --coverage",
     "package:ext": "npm run build:packages && npm run package -w aipso",
     "dev:ext": "npm run dev -w aipso --",
+    "run:report": "tsx packages/core/scripts/run-report.ts",
     "agents:doc": "tsx packages/core/scripts/agents-doc.ts"
   },
   "devDependencies": {

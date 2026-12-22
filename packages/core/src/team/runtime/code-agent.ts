@@ -4,6 +4,8 @@ import { CLAUDE_CLI_PATTERNS, parseResetAt } from '@aipco/llm';
 /** Một phiên Claude Code có công cụ trong thư mục khung (Agent sửa khung, Build Agent). */
 export interface CodeAgentRun {
   cwd: string;
+  /** Tên phiên trong nhật ký đo (vd. "G3 vòng 1", "orders vòng 2"). */
+  label?: string;
   prompt: string;
   /** Công cụ cho phép / cấm, truyền tường minh; không nạp .claude/settings.json của khung (quyền và hook của khung không áp vào phiên). */
   allow: string[];
@@ -107,7 +109,7 @@ function spawnProcess(bin: string): AgentProcess {
 interface StreamLine {
   type?: string;
   session_id?: string;
-  message?: { usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }; content?: { type?: string; name?: string }[] };
+  message?: { id?: string; usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }; content?: { type?: string; name?: string }[] };
 }
 
 interface ResultLine {
@@ -134,6 +136,8 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
 
       let session: string | null = null;
       let context = 0;
+      // Token từng lượt theo mã message (một message có thể ra nhiều dòng, cùng usage): dùng khi phiên bị dừng, không có dòng result.
+      const turns = new Map<string, NonNullable<NonNullable<StreamLine['message']>['usage']>>();
       const onStdoutLine = (line: string) => {
         let j: StreamLine;
         try {
@@ -149,6 +153,7 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
           const u = j.message.usage;
           const tool = j.message.content?.find((c) => c.type === 'tool_use')?.name ?? null;
           const turnIn = (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0);
+          if (u) turns.set(j.message.id ?? `#${turns.size}`, u);
           if (turnIn) context = turnIn;
           if (u || tool) r.onProgress?.({ tokensIn: turnIn, tokensOut: u?.output_tokens ?? 0, tool });
         }
@@ -166,7 +171,9 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
         .filter((x): x is ResultLine => x?.type === 'result')
         .pop();
       const text = res?.result ?? out.stderr.trim();
-      const u = res?.usage ?? {};
+      const sum = (k: 'input_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens' | 'output_tokens') => [...turns.values()].reduce((n, x) => n + (x[k] ?? 0), 0);
+      // Hết giờ, Tạm dừng: không có dòng result nhưng token đã tốn thật (L-40).
+      const u = res?.usage ?? { input_tokens: sum('input_tokens'), cache_creation_input_tokens: sum('cache_creation_input_tokens'), cache_read_input_tokens: sum('cache_read_input_tokens'), output_tokens: sum('output_tokens') };
       const { LIMIT, PLAN_LIMIT, LOGIN, NETWORK } = CLAUDE_CLI_PATTERNS;
       const all = `${text}
 ${out.stderr}`;
