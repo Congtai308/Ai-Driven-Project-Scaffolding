@@ -66,6 +66,8 @@
 
 **Danh mục test và tiêu chí đạt:** `docs/KIEM-THU-VA-TIEU-CHI.md` (A mã nguồn AIPSO, B cổng đội Agent G1/G2a/G2/G3, C test nghiệm thu của Agent Test, D cổng build G4, E thực nghiệm); đổi ngưỡng trong code thì sửa file này.
 
+**Test chập chờn khi máy bận:** test core và extension có giới hạn 20 giây; đặt `AIPSO_TEST_TMP` (ví dụ `D:/aipso-test-tmp`) để thư mục tạm của test nằm ngoài ổ hệ thống (`vitest.setup.ts`).
+
 **Kiểm tra trước khi giao:** `npm run lint && npm run build:packages && npm run typecheck && npm run test:coverage && npm run golden` (golden phải: Validator 0 lỗi, 0 cảnh báo).
 
 ---

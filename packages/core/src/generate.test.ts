@@ -198,6 +198,20 @@ describe('health check kiểm PostgreSQL (G3 chạy thật)', () => {
     const jest = JSON.parse(files.get('backend/package.json')!).jest;
     expect(jest.moduleNameMapper).toEqual({ '^(\\.{1,2}/.*)\\.js$': '$1' });
   });
+
+  it('S2-93: G3/G4 chạy lint → typecheck → build → test không làm lại việc đã làm: tsc, eslint có bộ nhớ đệm dùng chung; prisma generate bỏ qua khi schema không đổi', () => {
+    const fe = JSON.parse(files.get('frontend/package.json')!).scripts;
+    const be = JSON.parse(files.get('backend/package.json')!).scripts;
+    const tsc = 'tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile .cache/tsc.tsbuildinfo';
+    // typecheck và build của frontend dùng cùng một tsbuildinfo: build sau typecheck gần như không tốn thời gian.
+    expect(fe.typecheck).toBe(tsc);
+    expect(fe.build).toBe(`${tsc} && vite build`);
+    for (const s of [fe, be]) expect(s.lint).toBe('eslint . --cache --cache-location .cache/eslint/');
+    for (const k of ['typecheck', 'build', 'test', 'dev']) expect(be[k]).toMatch(/^node \.\.\/scripts\/prisma-generate\.mjs && /);
+    expect(be.typecheck).toBe(`node ../scripts/prisma-generate.mjs && ${tsc}`);
+    expect(files.get('scripts/prisma-generate.mjs')).toContain('prisma/build/index.js');
+    expect(files.get('.gitignore')!.split('\n')).toContain('.cache/');
+  });
 });
 
 describe('gói giao diện của khung (S2-81)', () => {

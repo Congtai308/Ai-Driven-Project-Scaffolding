@@ -20,16 +20,13 @@ import {
 } from '@aipco/contracts';
 import { askStructured } from '../llm-task';
 import { extractedData } from './analysis';
-import { VAGUE_WORDS } from './vague';
+import { findWords, multiAction } from '../../quality-words';
 import type { AgentContext, TeamTask } from '../types';
 
 type Criterion = (typeof QUALITY_CRITERIA)[number];
 type Finding = QualityReview['findings'][number];
 
 export { VAGUE_WORDS } from './vague';
-
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const VAGUE_RE = VAGUE_WORDS.map((w) => ({ w, re: new RegExp(`(^|[^\\p{L}])${esc(w)}(?=$|[^\\p{L}])`, 'iu') }));
 
 /** Tỉ lệ đạt (0–100), một chữ số thập phân; không có mục nào thì 100. */
 const pct = (ok: number, total: number) => (total ? Math.round((ok / total) * 1000) / 10 : 100);
@@ -44,7 +41,7 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
   let unambOk = 0;
   for (const r of reqs) {
     const text = [r.title, r.story, r.description, ...r.preconditions, ...r.flow, r.result, ...r.constraints, ...r.errors.flatMap((e) => [e.case, e.message])].join(' \n ');
-    const hits = VAGUE_RE.filter((v) => v.re.test(text)).map((v) => v.w);
+    const hits = findWords(text, 'vague');
     if (hits.length) add(r.id, 'unambiguous', 'spec', `${r.id} dùng từ mơ hồ: ${hits.join(', ')}. Thay bằng số đo hoặc hành vi cụ thể.`);
     else unambOk++;
   }
@@ -52,7 +49,7 @@ export function scoreQuality(confirmed: Confirmed, spec: SpecDoc, domain: Domain
   // Đơn nhất: tên requirement chỉ một hành vi.
   let singleOk = 0;
   for (const r of reqs) {
-    if (/\s(và|hoặc)\s|[,;/]/u.test(r.title)) add(r.id, 'singular', 'spec', `${r.id} "${r.title}" gộp nhiều hành vi; tách thành nhiều requirement.`);
+    if (multiAction(r.title)) add(r.id, 'singular', 'spec', `${r.id} "${r.title}" gộp nhiều hành vi; tách thành nhiều requirement.`);
     else singleOk++;
   }
 

@@ -26,7 +26,7 @@ Nguyên tắc chung cho mọi nhóm:
 
 | Loại | Phạm vi | Lệnh | Tiêu chí đạt | Nguồn |
 |---|---|---|---|---|
-| A1. Unit + tích hợp (vitest) | 145 file test, khoảng 1.160 test: `packages/core` (72 file: đội Agent, cổng, build, Agent Test, báo cáo, git thật), `apps/extension` (59 file: webview, runner, store, cài đặt), `contracts` (9), `llm` (3), `blueprint` (1), `design-kb` (1) | `npm test` / `npm run test:coverage` | Mọi test đạt. Độ phủ sàn: câu lệnh ≥ 85%, nhánh ≥ 75%, hàm ≥ 85%, dòng ≥ 90% | `vitest.config.ts` |
+| A1. Unit + tích hợp (vitest; giới hạn 20 giây mỗi test, `AIPSO_TEST_TMP` đặt thư mục tạm) | 145 file test, khoảng 1.160 test: `packages/core` (72 file: đội Agent, cổng, build, Agent Test, báo cáo, git thật), `apps/extension` (59 file: webview, runner, store, cài đặt), `contracts` (9), `llm` (3), `blueprint` (1), `design-kb` (1) | `npm test` / `npm run test:coverage` | Mọi test đạt. Độ phủ sàn: câu lệnh ≥ 85%, nhánh ≥ 75%, hàm ≥ 85%, dòng ≥ 90% | `vitest.config.ts` |
 | A2. Lint + ranh giới package | ESLint, cấm import xuyên package (`apps → packages` một chiều) | `npm run lint` | Thoát 0, 0 lỗi | `eslint.config.*` |
 | A3. Typecheck | Toàn monorepo | `npm run typecheck` | Thoát 0 | `tsconfig*.json` |
 | A4. Golden (gói mẫu ShopVN 41 chức năng) | Sinh gói bằng mock, chạy Validator | `npm run golden` | Validator **0 lỗi, 0 cảnh báo**; hai lần chạy cho kết quả **giống từng byte** | `packages/core/src/cli.ts`, CI |
@@ -58,8 +58,8 @@ Mỗi Agent ghi kết quả qua cổng: kiểm schema zod trước, rồi hàm k
 
 | Tiêu chí | Một requirement đạt khi | Không áp dụng khi |
 |---|---|---|
-| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…; `agents/vague.ts`) ở tiêu đề, mô tả, luồng, kết quả, ràng buộc, lỗi | — |
-| Đơn nhất | Tiêu đề chỉ một hành vi: không có "và", "hoặc", dấu `,` `;` `/` | — |
+| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…). Một danh sách chung cho G1, cổng Tiêu chí chấp nhận, G2 và Validator: `packages/core/src/quality-words.ts` ở tiêu đề, mô tả, luồng, kết quả, ràng buộc, lỗi | — |
+| Đơn nhất | Tiêu đề chỉ một hành vi: không nối bằng " và ", " hoặc ", ";" (`multiAction`). Dấu `/` và `,` không tính ("Đăng nhập / đăng xuất" là một chức năng) | — |
 | Kiểm chứng được | Có kịch bản Given/When/Then đủ loại: thuận, lỗi (khi requirement có lỗi), biên | Tắt Agent Tiêu chí chấp nhận |
 | Truy vết được | Requirement trỏ đúng chức năng có thật, vai trò có trong mô hình; chức năng nào cũng có requirement; kịch bản trỏ đúng requirement | — |
 | Đầy đủ | Requirement nào cũng có vai trò được phép trong ma trận quyền; trạng thái nào cũng có đường vào | — |
@@ -91,6 +91,8 @@ Nguồn: `packages/core/src/validate.ts`.
 | Build | `npm run build` | Thoát 0 |
 | Test | `npm test` (Jest backend, có `health.controller.spec.ts`) | Thoát 0 |
 | Health | `npm run db:up`, chạy backend | `GET /api/health` trả **200** và `db: "ok"` (backend chạy `SELECT 1` vào PostgreSQL) |
+
+Lệnh kiểm của khung không làm lại việc đã làm (S2-93): eslint `--cache`, tsc `--incremental` dùng chung tsbuildinfo giữa typecheck và build, `prisma generate` chỉ chạy khi `schema.prisma`, `prisma.config.ts` hoặc phiên bản Prisma đổi (`scripts/prisma-generate.mjs`); bộ nhớ đệm ở `.cache/`, bỏ khỏi git.
 
 Trượt: Agent sửa khung sửa tối đa **2 vòng** (`MAX_FIX_ROUNDS`), "Agent tự quyết" thêm 1 vòng bằng model mạnh hơn. Agent
 tổng kiểm diff bằng code: không được sửa `docs/`, `acceptance/`, `schema.prisma`, `PROMPT.md`; sửa sai chỗ thì hoàn tác
