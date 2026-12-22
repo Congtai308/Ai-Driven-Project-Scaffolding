@@ -116,6 +116,13 @@ Agent Test viết **Definition of Done** của website từ đặc tả, **trư�
 
 Mỗi test gắn mã requirement (`@R05`) để chạy riêng: `npx playwright test --grep "@R05"`.
 
+**Test NFR** (S2-95, `tests/nfr-tests.ts`): sinh bằng code (không AI) từ NFR đã ánh xạ thành cấu hình, thêm vào bộ test của
+Agent Test, chạy cùng file `api` của requirement có danh sách đó (id `AT-Rxx-9x`, tiêu đề bắt đầu bằng mã NFR). Hiện có:
+phân trang (`PAGE_SIZE`, `PAGE_SIZE_MAX`): không gửi `limit` thì `meta.limit` = mức mặc định; `limit` vượt tối đa thì dùng
+mức tối đa. Không sinh test cho giới hạn tần suất (middleware AIPSO viết sẵn; gửi dồn yêu cầu làm các file test chạy sau bị
+429), CORS (test SEC đã kiểm), thời hạn JWT, độ trễ (đo trên máy dev chập chờn). Báo cáo dự án mục 7 ghi NFR nào có test
+tự động, NFR nào không kèm lý do.
+
 ### C2. Tiêu chí một bộ test được nhận vào khung (lúc sinh)
 
 | Tiêu chí | Kiểm bằng |

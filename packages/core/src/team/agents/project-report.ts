@@ -205,6 +205,22 @@ export function loadReportData(aipsoDir: string, khungDir: string, docsCopied: {
 
 /* ---------------------------------------------------------------- render */
 
+/** NFR có test tự động (test NFR sinh bằng code, tiêu đề bắt đầu bằng mã NFR) và NFR không, kèm lý do (S2-95). */
+function nfrRows(d: ReportData): string[][] {
+  const nfrs = d.spec?.nonFunctional ?? [];
+  if (!nfrs.length) return [];
+  const tested = nfrs.filter((n) => (d.tests?.tests ?? []).some((t) => t.title.startsWith(`${n.id} `)));
+  const reason = (id: string) => d.bp?.nfrTrace.find((x) => x.id === id);
+  const rest = nfrs.filter((n) => !tested.includes(n)).map((n) => {
+    const t = reason(n.id);
+    return `${n.id}: ${t?.setting ? `đã thành cấu hình ${t.setting}, kiểm khi nghiệm thu` : t?.reason || 'kiểm khi nghiệm thu'}`;
+  });
+  return [
+    ['NFR có test tự động', tested.length ? tested.map((n) => n.id).join(', ') : 'Không có'],
+    ...(rest.length ? [['NFR không có test tự động', rest.join('; ')]] : []),
+  ];
+}
+
 const SOURCE_LABEL = { requirement: 'Requirement', rule: 'Quy tắc', api: 'API', seed: 'Seed' } as const;
 /** Kỳ vọng của test (các bước kiểm), gọn một dòng để so trước/sau. */
 const expectOf = (t: { steps: Record<string, unknown>[] }) =>
@@ -398,6 +414,7 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
     ['Requirement chưa có test nghiệm thu', d.tests ? (uncovered.length > 30 ? `${uncovered.length}: ${uncovered.slice(0, 30).join(', ')} và ${uncovered.length - 30} requirement khác` : uncovered.join(', ') || 'Không có') : 'Chưa sinh test'],
     ['Test bị bỏ khi sinh (sai thiết kế)', d.tests?.dropped.length ? d.tests.dropped.map((x) => `${x.id}: ${x.reason}`).join('; ') : 'Không có'],
     ['Test nghiệm thu còn trượt', failedIds.length ? failedIds.join(', ') : accTotal ? 'Không có' : 'Chưa chạy'],
+    ...nfrRows(d),
     ...(flaky.length ? [['Test chập chờn (trượt lần đầu, đạt khi chạy lại)', flaky.join(', ')]] : []),
     ['Giả định Agent tự chọn', d.decisions ? `${d.decisions} giả định, xem [DECISIONS.md](../DECISIONS.md)` : 'Không có'],
   ];
