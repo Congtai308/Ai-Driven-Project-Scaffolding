@@ -238,6 +238,13 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect((err as Error).message).toBe('Chưa cài Claude Code CLI.');
   });
 
+  it('429 khi sửa khung: chờ rồi làm lại (RateLimitError); hết hạn mức gói: giữ giờ mở lại để tự chạy tiếp (L-43)', async () => {
+    const base = { code: 1, text: '', sessionId: null, tokensIn: 0, tokensOut: 0, limited: true, cacheReadTokens: 0, unavailable: null };
+    const run = (r: object) => task(runtime({ results: { 'npm run lint': { code: 1 } } }, { run: async () => ({ ...base, ...r }) as never })).run(ctxOf().ctx).catch((e: unknown) => e);
+    expect(await run({ limitKind: 'rate', resumeAt: null })).toMatchObject({ name: 'RateLimitError' });
+    expect(await run({ limitKind: 'plan', resumeAt: '2026-12-23T03:00:00.000Z' })).toMatchObject({ name: 'AiUnavailableError', resumeAt: '2026-12-23T03:00:00.000Z' });
+  });
+
   it('Docker tắt: dừng "Máy chưa sẵn sàng" (L-26), không phải chờ duyệt, kèm câu hướng dẫn', async () => {
     const rt = runtime({ results: { 'docker info': { code: 1 } } });
     const err = await task(rt).run(ctxOf().ctx).catch((e: unknown) => e);

@@ -20,12 +20,14 @@ import {
   Ticket,
   STORE_SCHEMA_VERSION,
   type PipelineStep,
+  redact,
   type RunFile,
+  type RunLogEntry,
   type RunnerCommand,
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, cdpShooter, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, findBrowser, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { analyzeRun, readRun, renderRunReport, loggedCodeAgent, loggedShell, type RunLog, affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, cdpShooter, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, findBrowser, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
 import { intakeApproved } from '../projects/changes.js';
 import { applyChangeInput, changeSummary, finishChange, intakePages, isApplied, loadPrev, snapshotPrev } from './change-run.js';
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
@@ -75,11 +77,10 @@ async function acceptLeftoverTickets(store: AipsoStore, now: () => Date): Promis
 
 /** Chạy đội Agent trong tiến trình con: giữ run.lock, ghi run.json, steps.jsonl, project.json; gửi sự kiện lên extension. */
 /** Phần chạy thật của G3 (UC-18, UC-24): lệnh hệ thống và Claude Code có công cụ, model theo cài đặt Agent sửa khung. */
-export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConfig, reportCopyInputs = true): G3Runtime {
+export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConfig, reportCopyInputs = true, log?: RunLog): G3Runtime {
   return {
     reportCopyInputs,
-    shell: nodeShell(),
-    codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
+    ...tools(ai, log),
     projectDir,
     aipsoDir,
     fixModel: ai.models.fix,
@@ -88,15 +89,14 @@ export function g3RuntimeFor(projectDir: string, aipsoDir: string, ai: AiRunConf
 }
 
 /** Phần chạy thật của Build Agent (UC-19): Claude Code có công cụ trong khung, model theo cài đặt Agent build. */
-export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: string, ai: AiRunConfig, ui: { skillsDir?: string; browser?: string | null } = {}): BuildRuntime {
+export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: string, ai: AiRunConfig, ui: { skillsDir?: string; browser?: string | null; log?: RunLog } = {}): BuildRuntime {
   // So web với mockup (S2-81): chụp bằng Edge/Chrome có sẵn qua cdp.mjs của taste; không có trình duyệt thì bỏ bước so.
   const browser = ui.browser === undefined ? findBrowser() : ui.browser;
   return {
     ...(ui.skillsDir && browser ? { visual: { shoot: cdpShooter(ui.skillsDir, browser) } } : {}),
     // Test nghiệm thu (S2-83) chạy bằng Edge/Chrome có sẵn; không có thì preflight cài chromium của Playwright.
     pwChannel: browser ? (/msedge/i.test(browser) ? 'msedge' : /chrome(\.exe)?$/i.test(browser) ? 'chrome' : null) : null,
-    shell: nodeShell(),
-    codeAgent: claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey }),
+    ...tools(ai, ui.log),
     projectDir,
     aipsoDir,
     khungDir,
@@ -104,6 +104,16 @@ export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: 
     strongerModel: MODEL_PRESETS.strongest.build,
   };
 }
+
+/** Lệnh hệ thống và Claude Code có công cụ, có ghi nhật ký đo khi đang trong một lần chạy (S2-97). */
+function tools(ai: AiRunConfig, log?: RunLog) {
+  const shell = nodeShell();
+  const codeAgent = claudeCodeAgent({ mode: ai.mode, apiKey: ai.apiKey });
+  return log ? { shell: loggedShell(shell, log), codeAgent: loggedCodeAgent(codeAgent, log) } : { shell, codeAgent };
+}
+
+/** Nhật ký của lần chạy đang có: child-main ghi thẳng khi tiến trình chết vì lỗi không ai bắt. */
+export const activeRun: { logFile: string | null } = { logFile: null };
 
 /** Ngân sách còn lại sau khi đã dùng `used` token và `elapsedMs` (không đặt thì không giới hạn). */
 export function remainingBudget(b: TeamBudget | undefined, used: number, elapsedMs: number): TeamBudget | undefined {
@@ -126,6 +136,29 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     deps.send({ type: 'error', message: msg(e) });
     return;
   }
+  let failRun: ((message: string) => Promise<void>) | null = null;
+  // Nhật ký đo (S2-97): ghi nối tiếp, dòng đầu có trước khi biết mã lần chạy thì giữ lại rồi ghi sau.
+  let logRunId: string | null = null;
+  const early: RunLogEntry[] = [];
+  let logQueue = Promise.resolve();
+  const log: RunLog = (e) => {
+    const line = { at: now().toISOString(), ...e };
+    if (!logRunId) return void early.push(line);
+    const id = logRunId;
+    logQueue = logQueue.then(() => store.appendJsonl(STORE_PATHS.log(id), line)).catch(() => undefined);
+  };
+  /** Báo cáo tự phân tích của lần chạy; lỗi ở đây không làm hỏng lần chạy. */
+  const writeRunReport = async () => {
+    await logQueue;
+    if (!logRunId) return;
+    try {
+      const r = analyzeRun(readRun(store.root, logRunId));
+      await store.writeJson(STORE_PATHS.report(logRunId), r);
+      await store.writeText(STORE_PATHS.reportMd(logRunId), renderRunReport(r));
+    } catch (e) {
+      log({ level: 'warn', source: 'runner', event: 'report', message: redact(msg(e)) });
+    }
+  };
   try {
     let project = await store.readJson(STORE_PATHS.project, ProjectFile).catch((e: unknown) => {
       if (e instanceof AipsoStoreError && e.code === 'NOT_FOUND') return null;
@@ -167,7 +200,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       const rescaffold = { buildStarted: await buildStarted(store), rescaffoldOk: request?.rescaffoldOk ?? false };
       const ux = cmd.skillsDir ? { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } : null;
       const mainOf = (input: TeamInput, approvals: Approvals) => aipsoTasks({ input, approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
-        runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false), skills: cliSkillSource(join(store.root, 'tmp', 'skills')), ...(ux ? { ux } : {}) });
+        runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false, log), skills: cliSkillSource(join(store.root, 'tmp', 'skills')), ...(ux ? { ux } : {}) });
       // Yêu cầu bổ sung (S2-75): tiếp nhận → áp vào input/ → kế hoạch CR (chính việc của luồng chính, chỉ làm phần chênh).
       if (cmd.cr) {
         const id = cmd.cr;
@@ -212,7 +245,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             const ch = changedRequirements(prev.spec, spec);
             const touched = [...ch.added, ...ch.modified, ...ch.removed];
             affected = affectedParts(prev.blueprint, newBp, { requirements: touched, uiPages: intake.uiTargets.map((t) => t.page) });
-            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai, { skillsDir: cmd.skillsDir }), runMode: next.input.runMode, changes: next.input.changes });
+            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai, { skillsDir: cmd.skillsDir, log }), runMode: next.input.runMode, changes: next.input.changes });
             const report = (await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport))).data;
             const conflicts = report.validator.issues.filter((x) => x.startsWith('Xung đột ghép: ')).map((x) => x.slice('Xung đột ghép: '.length));
             const layout = moduleLayout(newBp);
@@ -238,12 +271,12 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
         const plan = withBuild && request ? await loadBuildPlan(cmd.projectDir, store) : null;
         return aipsoTasks({ input: loaded.input, approvals: loaded.approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
           // G3 chạy thật trên khung + Agent sửa khung (Claude Code có công cụ, theo chế độ AI đang dùng).
-          runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false),
+          runtime: g3RuntimeFor(cmd.projectDir, store.root, ai, cmd.report?.copyInputs !== false, log),
           rescaffold,
           // Tìm skill trên skills.sh theo ý người dùng ở M1, lấy về thư mục tạm của dự án (S2-24).
           skills: cliSkillSource(join(store.root, 'tmp', 'skills')),
           // Build Agent (UC-19): chỉ khi người dùng yêu cầu và khung đã có blueprint.json.
-          ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai, { skillsDir: cmd.skillsDir }) } } : {}),
+          ...(plan && request ? { build: { request, plan: plan.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, plan.khungDir, ai, { skillsDir: cmd.skillsDir, log }) } } : {}),
           // Agent UX/UI (FR-68): mockup, ảnh chụp và thư mục làm việc trong .aipso/design/ui của dự án.
           ...(cmd.skillsDir ? { ux: { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } } : {}) });
       };
@@ -254,18 +287,31 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     const runId = newRunId(now());
     const run: RunFile = { id: runId, startedAt: now().toISOString(), finishedAt: null, status: 'running', fromStep: nextStep(project.steps) ?? 'analyze', tokensIn: 0, tokensOut: 0, ...(cmd.cr ? { cr: cmd.cr } : {}) };
     await store.writeJson(STORE_PATHS.run(runId), run);
+    logRunId = runId;
+    activeRun.logFile = join(store.root, STORE_PATHS.log(runId));
+    log({ level: 'info', source: 'runner', event: 'run.start', message: `Bắt đầu lần chạy tới bước ${cmd.untilStep}`, data: { phienBan: project.aipsoVersion, node: process.version, may: `${process.platform} ${process.arch}`, cheDoAi: cmd.ai?.mode ?? 'khong', chayThu: cmd.demo, ...(cmd.ai ? Object.fromEntries(Object.entries(cmd.ai.models).map(([k, v]) => [`model.${k}`, v])) : {}) } });
+    for (const l of early.splice(0)) log(l);
 
     // Ghi file theo đúng thứ tự sự kiện.
     let queue = Promise.resolve();
     const enqueue = (f: () => Promise<void>) => {
-      queue = queue.then(f);
+      // Một lần ghi hỏng không được giết bộ chạy (unhandledRejection) hay chặn các lần ghi sau (L-41).
+      queue = queue.then(f).catch((e: unknown) => log({ level: 'error', source: 'runner', event: 'write', message: `Ghi .aipso lỗi: ${redact(msg(e))}` }));
     };
     const steps = { ...project.steps };
+    // Bộ chạy lỗi giữa chừng: ghi lý do vào run.json và bước đang dở, không để "đang chạy" mãi (L-41).
+    failRun = async (message) => {
+      await queue;
+      for (const k of Object.keys(steps) as PipelineStep[]) if (steps[k] === 'running') steps[k] = 'failed';
+      await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: 'failed', pauseDetail: redact(message) });
+      await store.writeJson(STORE_PATHS.project, { ...project!, steps });
+    };
     // Có cấu hình AI thì nối cầu nối AI; mỗi lời gọi một dòng calls.jsonl (NFR-04).
     let pauseScreen: string | null = null;
     let pauseDetail: string | null = null;
     let scaffoldRan = false;
-    const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor) : undefined;
+    const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor, (i) =>
+      log({ level: i.kind === 'error' ? 'error' : 'warn', source: 'ai', event: `call.${i.kind}`, taskId: i.taskId, message: redact(i.message), durationMs: i.durationMs, data: { agent: i.agent, model: i.model, prompt: i.promptVersion, tokenVao: i.tokensIn, tokenRa: i.tokensOut } })) : undefined;
     const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number, phaseBudget = budget) => runTeam({
       llm,
       runId,
@@ -320,14 +366,21 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     if (scaffoldRan) await clearRescaffoldOk(store);
     await queue;
     await store.writeJson(STORE_PATHS.run(runId), { ...run, finishedAt: now().toISOString(), status: res.status, tokensIn: totals.tokensIn, tokensOut: totals.tokensOut, pauseReason: res.pauseReason, pauseScreen, ...(res.status === 'paused' && pauseDetail ? { pauseDetail } : {}) });
+    log({ level: 'info', source: 'runner', event: 'run.end', message: `Kết thúc: ${res.status}${res.pauseReason ? ` (${res.pauseReason})` : ''}` });
+    await writeRunReport();
     if (cmd.keepRuns) await store.pruneRuns(cmd.keepRuns);
     // Báo cáo dự án trong khung (S2-91): cập nhật sau mỗi lần chạy (dựng khung, build, yêu cầu bổ sung, cả khi tạm dừng).
     // Lỗi ghi báo cáo không làm hỏng lần chạy.
     if (!cmd.demo) await updateProjectReport(store, cmd.projectDir, cmd.report).catch(() => []);
     deps.send({ type: 'done', status: res.status });
   } catch (e) {
+    log({ level: 'error', source: 'runner', event: 'run.crash', message: redact(e instanceof Error ? (e.stack ?? e.message) : String(e), 2000) });
+    await failRun?.(msg(e)).catch(() => undefined);
+    await writeRunReport();
     deps.send({ type: 'error', message: msg(e) });
   } finally {
+    activeRun.logFile = null;
+    await logQueue;
     await release();
   }
 }

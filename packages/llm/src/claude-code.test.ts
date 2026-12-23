@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ClaudeCodeProvider, parseResetAt, type ClaudeCodeRun } from './claude-code';
-import { LlmUnavailableError } from './errors';
+import { ClaudeCodeProvider, parseResetAt, timeoutFor, type ClaudeCodeRun } from './claude-code';
+import { LlmRateLimitError, LlmUnavailableError } from './errors';
 import { createProvider } from './index';
 
 const okJson = (over: Record<string, unknown> = {}) => JSON.stringify({
@@ -95,6 +95,18 @@ describe('ClaudeCodeProvider', () => {
     const e = await p.complete({ system: 's', user: 'u', maxTokens: 10 }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(LlmUnavailableError);
     expect((e as Error).message).toMatch(/Mất kết nối mạng/);
+  });
+
+  it('máy chủ quá tải (529, 500, 503) → LlmRateLimitError: chờ rồi gọi lại, không tính Agent làm sai (L-39)', async () => {
+    for (const result of ['API Error: 529 {"type":"overloaded_error","message":"Overloaded"}', 'API Error: 500 Internal server error', 'API Error: 503 Service Unavailable']) {
+      const p = new ClaudeCodeProvider({ run: fakeRun(okJson({ is_error: true, result })).run });
+      await expect(p.complete({ system: 's', user: 'u', maxTokens: 10 })).rejects.toBeInstanceOf(LlmRateLimitError);
+    }
+  });
+
+  it('giới hạn thời gian theo trần token: 64 nghìn token đủ giờ viết xong ở 50 token/giây (L-38)', () => {
+    expect(timeoutFor(4_000)).toBe(10 * 60_000);
+    expect(timeoutFor(64_000)).toBeGreaterThanOrEqual((64_000 / 50) * 1000);
   });
 
   it('hết hạn mức 5 giờ có giờ mở lại → LlmUnavailableError mang resumeAt', async () => {

@@ -68,6 +68,8 @@ export interface AskSpec<T> {
   text?: string;
   /** Ảnh gửi kèm (vd. ảnh chụp mockup để chấm thẩm mỹ). */
   images?: LlmImage[];
+  /** Bỏ qua cache (việc chia lô không đưa phản hồi vào prompt mà lần trước đã trượt). */
+  fresh?: boolean;
 }
 
 /**
@@ -79,10 +81,13 @@ export async function askStructured<T>(ctx: AgentContext, a: AskSpec<T>): Promis
   const base = [buildUser(a.data, ctx.feedback), ...(a.text ? [a.text] : [])].join('\n\n');
   let user = base;
   let lastError = '';
+  // Prompt sẽ y hệt một lần đã hỏng (cùng phản hồi, hoặc cùng lỗi định dạng): bỏ qua cache (L-36).
+  let fresh = !!a.fresh || (!!ctx.stuck && ctx.feedback.length > 0);
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
-    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}) });
+    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}) });
     const p = parse(a.schema, res.text);
     if (p.ok) return p.data;
+    fresh = fresh || p.error === lastError;
     lastError = p.error;
     user = `${base}\n\n<loi_dinh_dang>\nLần trả lời trước sai định dạng: ${p.error}. Trả lại đúng JSON Schema.\n</loi_dinh_dang>`;
   }

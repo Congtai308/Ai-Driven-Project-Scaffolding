@@ -12,6 +12,7 @@ import { seedIssues } from '../../tests/seed-oracle';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, TeamTask } from '../types';
+import { mapLimit } from '../ux/limit';
 import type { TeamInput } from './analysis';
 import { capFixes, guardFix, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
 import { blueprintOf, designInputs, type DesignBundle, type ScaffoldWriter } from './build';
@@ -66,19 +67,6 @@ export function readDisputes(aipsoDir: string | undefined): TestDisputes {
   }
 }
 
-async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]!);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
-  return out;
-}
-
 const blueprintFor = (input: TeamInput, inputs: Record<string, unknown>, packsDir?: string) =>
   blueprintOf(input, designInputs(inputs), inputs.design as DesignBundle, loadComposedPack(PACK_ID, packsDir).version);
 
@@ -114,7 +102,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         }).then((r) => r.tests.filter((t) => scopes.includes(t.scope)));
       };
       ctx.progress(`${batches.length} lô test (${bp.requirements.length} requirement + bảo mật)`);
-      const byBatch = await pool(batches, BATCH_CONCURRENCY, (b) => ask(b));
+      const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, (b) => ask(b));
       const all = () => byBatch.flat();
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
         const issues = testIssues({ ...bp, tests: all() });
@@ -122,7 +110,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         const hit = batches.map((b, i) => [b, i] as const).filter(([b]) => issues.some((x) => b.some((id) => x.message.includes(id === 'SEC' ? 'AT-SEC-' : id))));
         if (!hit.length) break;
         ctx.progress(`vòng sửa ${round}: ${hit.length} lô có ${issues.length} lỗi`);
-        await pool([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
+        await mapLimit([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
           const mine = issues.filter((x) => b.some((id) => x.message.includes(id === 'SEC' ? 'AT-SEC-' : id))).map((x) => `- ${x.message}`);
           byBatch[i] = await ask(b, mine.join('\n'));
         });

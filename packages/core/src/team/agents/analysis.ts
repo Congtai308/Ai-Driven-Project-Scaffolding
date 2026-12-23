@@ -26,7 +26,7 @@ import { domainByModule, DOMAIN_MODULES } from './domain-batch';
 import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
-import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { AiUnavailableError, AwaitUserError, RateLimitError, type AgentContext, type TeamTask } from '../types';
 import { z } from 'zod';
 
 /** Đầu vào người dùng của một lần chạy, extension đọc từ .aipso/input/ trước khi chạy. */
@@ -400,7 +400,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
     ...t,
     run: async (ctx) => {
       if (last && ctx.feedback.length) {
-        const fixed = await patchSpec(ctx, last).catch(() => null);
+        const fixed = await patchSpec(ctx, last).catch(rewriteUnlessAi);
         if (fixed) return (last = fixed);
       }
       // Đề lớn: chia lô theo nhóm chức năng (S2-79); đề nhỏ: một lượt như cũ (cùng prompt, trúng cache).
@@ -408,6 +408,15 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
       return (last = c.features.length > SPEC_BATCH ? await specBatched(ctx, input) : await t.run(ctx));
     },
   };
+}
+
+/**
+ * Lượt sửa hỏng thì viết lại đầy đủ (null). Hết hạn mức, mất mạng, 429 không phải lượt sửa hỏng: báo cho Agent tổng để tạm
+ * dừng hoặc chờ, không nuốt lỗi rồi gọi AI viết lại cả bản (L-37).
+ */
+function rewriteUnlessAi(e: unknown): null {
+  if (e instanceof AiUnavailableError || e instanceof RateLimitError) throw e;
+  return null;
 }
 
 /** Số chức năng mỗi lô của Spec: đề lớn hơn thì chia lô, mỗi lô một lời gọi song song (không chạm trần token). */
@@ -465,7 +474,7 @@ ${BATCH_RULES}`;
       chucNang: b, chucNangKhac: c.features.filter((f) => !mine.has(f.id)).map((f) => ({ id: f.id, name: f.name, module: f.module })),
       traLoi: c.answers.map((a) => ({ hoi: a.question, dap: a.answer })), loTrinh: p.roadmap, ...changeData(input),
     };
-    const ask = (extra: object = {}) => askStructured({ ...ctx, feedback: [], level: 'normal' }, { promptVersion, system, schema: SpecBatchOut, data: { ...data, ...extra }, maxTokens: 48_000 });
+    const ask = (extra: object = {}) => askStructured({ ...ctx, feedback: [], level: 'normal' }, { promptVersion, system, schema: SpecBatchOut, data: { ...data, ...extra }, maxTokens: 48_000, fresh: ctx.stuck });
     let out = await ask();
     const missing = (o: z.infer<typeof SpecBatchOut>) => b.filter((f) => !o.requirements.some((r) => r.featureId === f.id)).map((f) => f.id);
     const miss = missing(out);
@@ -560,7 +569,7 @@ ${DOC_RULES}`,
     ...t,
     run: async (ctx) => {
       if (last && ctx.feedback.length) {
-        const fixed = await patchDomain(ctx, last, ctx.inputs.spec as SpecDoc).catch(() => null);
+        const fixed = await patchDomain(ctx, last, ctx.inputs.spec as SpecDoc).catch(rewriteUnlessAi);
         if (fixed) return (last = fixed);
       }
       // Đề lớn (nhiều module): lượt nền + mỗi module một lượt song song (S2-79); đề nhỏ một lượt như cũ.

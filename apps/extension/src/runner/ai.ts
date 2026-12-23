@@ -1,5 +1,5 @@
 import type { AiRunConfig, LlmCallRecord, RunnerMessage } from '@aipco/contracts';
-import { createTeamLlm } from '@aipco/core/team';
+import { createTeamLlm, type LlmIssue } from '@aipco/core/team';
 import { AnthropicProvider, ClaudeCodeProvider, FileCache, type LlmProvider } from '@aipco/llm';
 
 export type ProviderFor = (model: string) => LlmProvider;
@@ -11,8 +11,8 @@ export function providerFactory(ai: AiRunConfig): ProviderFor {
 }
 
 /** Cầu nối AI của một lần chạy: cache ở globalStorage/llm-cache, mỗi lời gọi một bản ghi. */
-export function teamLlm(ai: AiRunConfig, onCall: (r: LlmCallRecord) => void, providerFor: ProviderFor = providerFactory(ai)) {
-  return createTeamLlm({ models: ai.models, providerFor, cache: new FileCache(ai.cacheDir), onCall });
+export function teamLlm(ai: AiRunConfig, onCall: (r: LlmCallRecord) => void, providerFor: ProviderFor = providerFactory(ai), onIssue?: (i: LlmIssue) => void) {
+  return createTeamLlm({ models: ai.models, providerFor, cache: new FileCache(ai.cacheDir), onCall, ...(onIssue ? { onIssue } : {}) });
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));

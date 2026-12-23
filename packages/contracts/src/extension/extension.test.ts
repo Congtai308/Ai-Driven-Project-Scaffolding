@@ -62,7 +62,7 @@ describe('.aipso/', () => {
     expect(FeatureList.safeParse({ features }).success).toBe(true);
   });
   it('gitignore của .aipso chặn run.lock, tmp và events', () => {
-    expect(STORE_GITIGNORE).toEqual(['runs/*/events.jsonl', 'tmp/', 'run.lock']);
+    expect(STORE_GITIGNORE).toEqual(['runs/*/events.jsonl', 'runs/*/log.jsonl', 'tmp/', 'run.lock']);
     expect(STORE_PATHS.run('abc')).toBe('runs/abc/run.json');
   });
 });

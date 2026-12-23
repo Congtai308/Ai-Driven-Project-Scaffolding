@@ -54,6 +54,20 @@ describe('claudeCodeAgent cho Build Agent: settings khung, tiến độ, hạn m
   });
 });
 
+describe('claudeCodeAgent: phiên bị dừng giữa chừng (L-40)', () => {
+  it('không có dòng result (hết giờ, tạm dừng): token cộng từ từng lượt, một message nhiều dòng chỉ tính một lần', async () => {
+    const usage = { input_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 7 };
+    const line = (id: string) => JSON.stringify({ type: 'assistant', session_id: 's1', message: { id, usage, content: [{ type: 'tool_use', name: 'Edit' }] } });
+    const lines = [line('m1'), line('m1'), line('m2')];
+    const run: AgentProcess = async (_a, _s, _e, _c, o) => {
+      for (const l of lines) o.onStdoutLine?.(l);
+      return { code: 1, stdout: lines.join('\n'), stderr: 'Quá thời gian' };
+    };
+    const r = await claudeCodeAgent({ mode: 'subscription', run }).run(base);
+    expect(r).toMatchObject({ tokensIn: 230, tokensOut: 14, cacheReadTokens: 200 });
+  });
+});
+
 describe('claudeCodeAgent: lỗi nhỏ sau review', () => {
   it('Agent đã làm việc rồi nhắc ECONNREFUSED của DB trong câu trả lời: không báo nhầm "mất mạng tới Claude"', async () => {
     const out = [

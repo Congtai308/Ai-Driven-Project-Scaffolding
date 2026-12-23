@@ -147,6 +147,12 @@ export class RunnerHost {
       if (this.#cmd) this.d.onDone?.(m.status, this.#cmd);
     } else if (m.type === 'error') {
       this.#finished = true;
+      // Đang hiện "đang chạy" thì đổi sang lỗi, không để M3 quay mãi (L-41).
+      if (this.#snapshot.status === 'running') {
+        this.#snapshot = { ...this.#snapshot, status: 'failed' };
+        this.d.post(this.#snapshot);
+      }
+      this.d.log(`Bộ chạy báo lỗi: ${m.message}`);
       this.d.notify(`AIPSO: ${m.message}`);
     }
   }

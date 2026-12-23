@@ -58,6 +58,7 @@ export async function domainByModule(ctx: AgentContext, o: { confirmed: Confirme
     schema: CoreOut,
     data: { modules, chucNang: o.confirmed.features.map((f) => ({ id: f.id, name: f.name, module: f.module })), requirements: o.spec.requirements.map((r) => ({ id: r.id, title: r.title, featureId: r.featureId, roles: r.roles, db: r.db })), ...taiLieu },
     maxTokens: 16_000,
+    fresh: ctx.stuck,
   });
   const catalog = core.catalog;
   const codes = new Set(catalog.map((e) => e.code));
@@ -71,6 +72,7 @@ export async function domainByModule(ctx: AgentContext, o: { confirmed: Confirme
       schema: ModuleOut,
       data: { module: m, vaiTro: core.roles, danhMucBang: catalog, requirements: reqs, chucNang: o.confirmed.features.filter((f) => f.module === m), ...taiLieu, ...extra },
       maxTokens: 32_000,
+      fresh: ctx.stuck,
     });
     const problems = (x: ModuleOut) => [
       ...catalog.filter((e) => e.module === m && !x.entities.some((y) => y.code === e.code)).map((e) => `Thiếu trường của bảng ${e.code}.`),

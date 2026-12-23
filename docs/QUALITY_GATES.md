@@ -28,7 +28,17 @@
 - `npm run golden`: Validator 0 lỗi, 0 cảnh báo.
 - Gói đầu ra (gate 10) với script mới: NOT RUN – ổ C đầy (0 byte) và npm bị ngắt mạng (`ECONNRESET`), không cài được thư viện vào `.golden/ecommerce`. `scripts/prisma-generate.mjs` kiểm bằng test chạy thật với Prisma giả (`prisma-generate.test.ts`).
 
+## S2-97 (23/12/2026)
+- Gate 3, 4, 7: `lint`, `typecheck`, `build:packages` thoát 0.
+- Gate 5: `test:coverage` 157 file, 1267/1267 test; độ phủ 91,33% câu lệnh, 80,03% nhánh, 90,04% hàm, 94,3% dòng.
+- Gate 6: `golden` 332 file, Validator 0 lỗi, 0 cảnh báo.
+- Gate 7b: `package:ext` 252 file, 3,29 MB.
+- Gate 10: gói mẫu `npm install`, `lint`, `typecheck`, `build`, `test` đều thoát 0 (2/2 test backend).
+- Gate 11, 12: audit 0 lỗ hổng high/critical; secret-scan sạch.
+- NOT RUN: gate 7d (chạy AI thật đề Phím Số), test nghiệm thu Playwright với `AIPSO_ACCEPTANCE` (L-44) trên web thật, gate 9 (không đổi giao diện), extension trong VS Code thật.
+
 ## Còn thiếu
+- Chạy AI thật đề Phím Số (`examples/srs/SRS-PHIM-SO.md`) rồi đọc `npm run run:report` (S2-97).
 - Chạy thật một yêu cầu bổ sung (S2-75) trên bản sao dự án đã build, đo token và thời gian so với chạy lại cả bài.
 - Test vượt 5 giây khi chạy cả bộ kèm độ phủ trên máy bận: cân nhắc tăng `testTimeout`.
 - Chạy thật một đề ở chế độ Có điểm duyệt để đo thời gian chờ giảm nhờ việc độc lập chạy trong lúc chờ duyệt (S2-73).

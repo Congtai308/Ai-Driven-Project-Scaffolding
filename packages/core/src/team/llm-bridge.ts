@@ -16,7 +16,22 @@ export interface TeamLlmOptions {
   cache?: LlmCache;
   /** Bản ghi mỗi lời gọi (NFR-04): model, phiên bản prompt, token; không có nội dung prompt. */
   onCall?: (r: LlmCallRecord) => void;
+  /** Lời gọi lỗi hoặc bị cắt: ghi vào nhật ký lần chạy (không có nội dung prompt). */
+  onIssue?: (i: LlmIssue) => void;
   now?: () => number;
+}
+
+/** Một lời gọi AI không dùng được, để ghi nhật ký: loại lỗi, lời nhắn, thời gian đã chờ. */
+export interface LlmIssue {
+  taskId: string;
+  agent: string;
+  model: string;
+  promptVersion: string;
+  kind: 'rate-limit' | 'unavailable' | 'truncated' | 'error';
+  message: string;
+  durationMs: number;
+  tokensIn: number;
+  tokensOut: number;
 }
 
 /** Nấc FR-43 dùng model mạnh hơn: "đổi model mạnh hơn" và các nấc sau nó. */
@@ -35,7 +50,7 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
     const record = (r: Omit<LlmCallRecord, 'at' | 'taskId' | 'agent' | 'provider' | 'model' | 'promptVersion'>) =>
       o.onCall?.({ at: new Date(now()).toISOString(), taskId: who.taskId, agent: agent.data, provider: provider.name, model, promptVersion: req.promptVersion, ...r });
 
-    const hit = await o.cache?.get(key);
+    const hit = req.fresh ? undefined : await o.cache?.get(key);
     if (hit) {
       record({ tokensIn: 0, tokensOut: 0, cacheHit: true, durationMs: 0 });
       return { text: hit.text, tokensIn: 0, tokensOut: 0, cacheHit: true };
@@ -45,22 +60,31 @@ export function createTeamLlm(o: TeamLlmOptions): (req: CallRequest, who: Caller
     // Bị cắt thì gọi lại ngay với trần gấp đôi (tới MAX_OUTPUT_TOKENS) thay vì trượt lần thử và làm lại y nguyên (L-24).
     let limit = Math.min(req.maxTokens ?? DEFAULT_MAX_TOKENS, MAX_OUTPUT_TOKENS);
     let res;
+    // Token của lượt bị cắt đã tốn thật: cộng vào kết quả để ngân sách và chi phí không thiếu (L-40).
+    let tokensIn = 0;
+    let tokensOut = 0;
+    const issue = (kind: LlmIssue['kind'], message: string, ms: number, tin = 0, tout = 0) =>
+      o.onIssue?.({ taskId: who.taskId, agent: agent.data, model, promptVersion: req.promptVersion, kind, message, durationMs: Math.max(0, Math.round(ms)), tokensIn: tin, tokensOut: tout });
     for (;;) {
       const t0 = now();
       try {
         res = await provider.complete({ system: req.system, user: req.user, maxTokens: limit, ...(req.images?.length ? { images: req.images } : {}) });
       } catch (e) {
+        issue(e instanceof LlmRateLimitError ? 'rate-limit' : e instanceof LlmUnavailableError ? 'unavailable' : 'error', e instanceof Error ? e.message : String(e), now() - t0);
         if (e instanceof LlmRateLimitError) throw new RateLimitError(e.retryAfterMs);
         if (e instanceof LlmUnavailableError) throw new AiUnavailableError(e.message, e.resumeAt?.toISOString());
         throw e;
       }
       record({ tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false, durationMs: Math.max(0, Math.round(now() - t0)) });
+      tokensIn += res.inputTokens;
+      tokensOut += res.outputTokens;
+      if (res.truncated) issue('truncated', `Đầu ra bị cắt ở trần ${limit} token`, now() - t0, res.inputTokens, res.outputTokens);
       if (!res.truncated || limit >= MAX_OUTPUT_TOKENS) break;
       limit = Math.min(limit * 2, MAX_OUTPUT_TOKENS);
     }
     // Vẫn bị cắt ở trần cao nhất: không lưu cache, báo trượt lần thử để Agent tổng leo nấc (tới "chia nhỏ") theo NFR-05.
     if (res.truncated) throw new Error(`Đầu ra của model ${model} vẫn bị cắt ở ${limit} token; cần chia nhỏ việc`);
     await o.cache?.set(key, res);
-    return { text: res.text, tokensIn: res.inputTokens, tokensOut: res.outputTokens, cacheHit: false };
+    return { text: res.text, tokensIn, tokensOut, cacheHit: false };
   };
 }

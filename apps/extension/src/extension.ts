@@ -10,7 +10,7 @@ import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -274,7 +274,13 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   // Đội Agent chạy ở tiến trình con (dist/runner.cjs) để editor không bị đơ.
   const runner = new RunnerHost({
-    fork: (script) => fork(script, [], { silent: true }),
+    fork: (script) => {
+      const child = fork(script, [], { silent: true });
+      // Lỗi và cảnh báo của tiến trình con hiện ở Output "AIPSO"; không đọc thì mất dấu vết khi bộ chạy chết (L-41).
+      child.stderr?.setEncoding('utf8').on('data', (s: string) => log.append(redact(s, 4000)));
+      child.stdout?.resume();
+      return child;
+    },
     script: context.asAbsolutePath(join('dist', 'runner.cjs')),
     post: (snapshot) => {
       panels.post({ type: 'run.snapshot', snapshot });

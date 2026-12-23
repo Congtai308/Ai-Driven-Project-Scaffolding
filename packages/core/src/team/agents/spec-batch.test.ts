@@ -1,6 +1,6 @@
 import type { Confirmed, TopicFile } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import type { AgentContext, CallRequest } from '../types';
+import { AiUnavailableError, RateLimitError, type AgentContext, type CallRequest } from '../types';
 import { ANALYSIS_PROMPTS, SPEC_BATCH, specBatches, specTask, type TeamInput } from './analysis';
 
 const topic: TopicFile = { name: 'Đề lớn', description: 'Hệ thống quản lý đào tạo', source: { kind: 'knowledge', system: 'Quản lý' }, uiStyle: 'doanh-nghiep', autoUi: true };
@@ -23,6 +23,20 @@ function ctxFor(features: ReturnType<typeof f>[], reply: (d: { chucNang: { id: s
   } as unknown as AgentContext;
   return { ctx, calls };
 }
+
+describe('Lượt sửa Spec (L-37)', () => {
+  it('hết hạn mức hoặc 429 giữa lượt sửa: báo cho Agent tổng, không nuốt lỗi rồi viết lại cả đặc tả', async () => {
+    for (const err of [new AiUnavailableError('hết hạn mức'), new RateLimitError(1000)]) {
+      const fs = Array.from({ length: 2 }, (_, i) => f(i + 1, 'a'));
+      const { ctx, calls } = ctxFor(fs, () => ({ requirements: fs.map((x, i) => req(`R0${i + 1}`, x.id)), nonFunctional: nfr }));
+      const task = specTask(input);
+      await task.run(ctx);
+      const again = { ...ctx, feedback: ['R01: viết lại'], call: async () => { throw err; } } as unknown as AgentContext;
+      await expect(task.run(again)).rejects.toBe(err);
+      expect(calls).toHaveLength(1);
+    }
+  });
+});
 
 describe('Spec chia lô khi đề lớn (S2-79)', () => {
   it('chia lô: giữ chức năng cùng module trong một lô, mỗi lô tối đa SPEC_BATCH', () => {

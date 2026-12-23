@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectFile, RunEvent } from '@aipco/contracts';
-import { AipsoStore, AipsoStoreError } from './aipso-store.js';
+import { AipsoStore, AipsoStoreError, renameRetry } from './aipso-store.js';
 
 const project: ProjectFile = {
   schemaVersion: 1,
@@ -24,6 +24,18 @@ beforeEach(async () => {
   await store.init(project);
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
+
+describe('renameRetry (L-41)', () => {
+  const err = (code: string) => Object.assign(new Error(code), { code });
+  it('file đang bị giữ trong chốc lát (EPERM): thử lại rồi xong; lỗi khác ném ngay', async () => {
+    let n = 0;
+    await renameRetry('a', 'b', async () => { if (++n < 3) throw err('EPERM'); });
+    expect(n).toBe(3);
+    n = 0;
+    await expect(renameRetry('a', 'b', async () => { n++; throw err('ENOSPC'); })).rejects.toThrow('ENOSPC');
+    expect(n).toBe(1);
+  });
+});
 
 describe('AipsoStore', () => {
   it('init xong đọc lại được project.json', async () => {

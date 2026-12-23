@@ -723,3 +723,61 @@ khung (commit riêng, dời mốc kiểm vùng để không bị coi là Build s
 
 **Cùng kiểu, cần để ý.** Hai việc cùng ghi khung qua `ScaffoldWriter` thì manifest phải giữ file của cả hai (trước đây mỗi lần ghi
 thay cả danh sách). File cấm của Build (acceptance/) mà AIPSO đổi giữa phiên thì phải commit và dời `base` của tiến độ phiên.
+
+---
+
+# Đợt dò luồng Agent trước lần chạy mẫu thật (23/12/2026, S2-97)
+
+Dò bằng cách đọc code và đối chiếu `.aipso/runs` của các lần chạy thật (tin tức, cà phê). Các lỗi dưới đây tìm thấy khi đọc code và
+tái hiện bằng test, trừ chỗ ghi rõ là thấy trong dữ liệu chạy thật.
+
+## L-36 · Trượt cùng một lỗi thì nhận lại câu trả lời hỏng từ cache, lặp vô hạn (23/12/2026)
+
+**Nguyên nhân gốc.** Phản hồi giống lần trước thì prompt giống hệt, khóa cache trùng nên trả lại đúng câu trả lời vừa trượt. Từ lần thử
+thứ 6 nấc không đổi nữa (`split`) nên vòng lặp không bao giờ thoát; không tốn token nên ngân sách cũng không chặn. Đề từ 6 module
+(Nghiệp vụ chia module) và trên 24 chức năng (Spec chia lô) dễ gặp hơn vì lượt chia lô không đưa phản hồi vào prompt.
+
+**Cách sửa.** Trượt cùng lỗi từ hai lần liền thì `ctx.stuck`, lời gọi mang `fresh` bỏ qua cache (`engine.ts`, `llm-task.ts`, `ask-html.ts`,
+`llm-bridge.ts`). Trượt y hệt `STUCK_LIMIT` (10) lần liền thì dừng lý do `fix` kèm lỗi. **Test.** `engine-stuck.test.ts`.
+
+## L-37 · Lượt sửa Spec, Nghiệp vụ nuốt lỗi hết hạn mức (23/12/2026)
+
+`patchSpec`/`patchDomain` bắt mọi lỗi rồi viết lại cả bản, kể cả 429, hết hạn mức, mất mạng. Nay hai loại lỗi đó được ném tiếp cho Agent
+tổng. **Test.** `spec-batch.test.ts`. **Cùng kiểu.** Không viết `.catch(() => null)` quanh lời gọi AI.
+
+## L-38 · Lời gọi `claude -p` bị cắt ở 10 phút dù sắp viết xong (23/12/2026)
+
+Chạy thật đo được opus khoảng 114 token/giây: 64 nghìn token cần hơn 9 phút. Nay giới hạn tính theo trần token (`timeoutFor`, 50 token/giây
+cộng 2 phút, tối thiểu 10 phút). **Test.** `claude-code.test.ts`.
+
+## L-39 · Máy chủ Claude quá tải (529, 5xx) bị tính là Agent làm sai (23/12/2026)
+
+Lỗi tạm thời làm leo nấc, đổi sang model đắt hơn. Nay chờ rồi gọi lại như 429 ở cả CLI và API. **Test.** `claude-code.test.ts`, `errors.test.ts`.
+
+## L-40 · Thiếu token của lượt bị cắt và phiên bị dừng (23/12/2026)
+
+Lượt chạm trần rồi gọi lại chỉ tính token lần cuối; phiên Claude Code hết giờ hoặc bị Tạm dừng không có dòng `result` nên tính 0. Nay cộng
+đủ (theo mã message, không đếm trùng). **Test.** `llm-bridge.test.ts`, `code-agent.test.ts`.
+
+## L-41 · Một lần ghi `.aipso/` hỏng làm bộ chạy chết, `run.json` kẹt "running" (23/12/2026)
+
+Hàng đợi ghi không bắt lỗi (unhandledRejection), `rename` trên Windows không thử lại khi file bị giữ, lỗi ngoài Agent tổng không cập nhật
+`run.json`, M3 nhận thông điệp `error` mà vẫn hiện đang chạy, stderr của tiến trình con không ai đọc. Đã sửa cả năm chỗ
+(`child.ts`, `child-main.ts`, `host.ts`, `aipso-store.ts`, `extension.ts`). **Test.** `child.test.ts`, `host.test.ts`, `aipso-store.test.ts`.
+
+## L-42 · Tạm dừng lúc đang chờ 429 không có tác dụng; việc bị hủy ghi thành "làm lại" (23/12/2026)
+
+Nay chờ 429 dừng ngay khi bấm Tạm dừng; việc bị hủy không tính lần thử, không báo trượt cổng. **Test.** `engine-stuck.test.ts`.
+
+## L-43 · Agent sửa khung coi 429 là hết hạn mức gói, mất giờ mở lại (23/12/2026)
+
+Nay 429 thì chờ rồi làm lại, hết hạn mức thì giữ `resumeAt` để tự chạy tiếp, như Build Agent. **Test.** `g3.test.ts`.
+
+## L-44 · SRS có giới hạn đăng nhập thì test nghiệm thu tự dính 429 (23/12/2026)
+
+**Nguyên nhân gốc.** Mỗi test tự đăng nhập lại, backend đếm theo IP, cả bộ test chạy từ một máy. SRS ghi "tối đa 10 yêu cầu đăng nhập trong
+1 phút" thì từ lần thứ 11 trong một phút mọi test trượt dù code đúng; Build và Agent Test sửa vòng vòng.
+
+**Cách sửa.** `playwright.config.ts` bật backend với `AIPSO_ACCEPTANCE=1`, mỗi test gửi `x-aipso-test`, middleware đếm riêng theo test. Không có
+hiệu lực khi chạy thường hay production; trong một test giới hạn vẫn đúng. **Test.** `rate-limit.test.ts`. Khung đã dựng trước đó phải
+dựng lại mới có. Backend người dùng tự bật sẵn ở cổng 4000 không có biến này.

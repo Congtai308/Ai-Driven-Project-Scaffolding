@@ -64,7 +64,13 @@ export function levelFor(attempt: number): EscalationLevel {
   return level;
 }
 
-type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; ticketRounds: number; stale: boolean; passes: number };
+/**
+ * Trượt y hệt bấy nhiêu lần liền thì dừng lý do "fix" cho người dùng xem lỗi (L-36). "Làm lại đến khi đạt" chỉ có nghĩa khi
+ * mỗi lần ra kết quả khác; lỗi lặp nguyên văn 10 lần (đã qua model mạnh hơn và nấc chia nhỏ) thì chạy tiếp cũng không khỏi.
+ */
+export const STUCK_LIMIT = 10;
+
+type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; same: number; ticketRounds: number; stale: boolean; passes: number };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -114,7 +120,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const budget = o.budget ?? {};
   emit({ kind: 'plan', order, concurrency: limit });
 
-  const runs = new Map<string, TaskRun>(tasks.map((t) => [t.id, { status: 'pending', attempt: 0, problems: [], ticketRounds: 0, stale: false, passes: 0 }]));
+  const runs = new Map<string, TaskRun>(tasks.map((t) => [t.id, { status: 'pending', attempt: 0, problems: [], same: 0, ticketRounds: 0, stale: false, passes: 0 }]));
   const st = (id: string) => runs.get(id)!;
   const data = new Map<string, unknown>();
   const hashes = new Map<string, string>();
@@ -235,6 +241,16 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     routeTickets();
   };
 
+  /** Chờ hết hạn 429; bấm Tạm dừng thì thôi chờ ngay (có khi phải chờ hàng giờ) (L-42). */
+  const sleepOrPause = async (ms: number) => {
+    const sig = o.control?.signal;
+    if (!sig) return clock.sleep(ms);
+    if (sig.aborted) return;
+    let onAbort = () => {};
+    await Promise.race([clock.sleep(ms), new Promise<void>((resolve) => sig.addEventListener('abort', (onAbort = resolve as () => void), { once: true }))]);
+    sig.removeEventListener('abort', onAbort);
+  };
+
   async function runOne(t: TeamTask): Promise<void> {
     const r = st(t.id);
     if (!stepState.has(t.step) || stepState.get(t.step) === 'pending') setStep(t.step, 'running');
@@ -313,6 +329,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       inputs,
       ...(o.control?.signal ? { signal: o.control.signal } : {}),
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
+      ...(r.same >= 2 ? { stuck: true } : {}),
       progress: (note: string) => emit({ kind: 'task.progress', taskId: t.id, note }),
       usage: (tin: number, tout: number) => {
         tokensIn += tin;
@@ -372,7 +389,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
           limit--;
         }
         await Promise.all(writes);
-        await clock.sleep(waitMs);
+        await sleepOrPause(waitMs);
         r.status = 'pending';
         return;
       }
@@ -408,6 +425,14 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         } else stop ??= 'review';
         return;
       }
+      // Người dùng bấm Tạm dừng nên lệnh dài bị hủy: không phải Agent làm sai, không tính lần thử, không báo trượt cổng (L-42).
+      if (o.control?.signal?.aborted) {
+        r.attempt--;
+        await Promise.all(writes);
+        stop ??= 'user';
+        r.status = 'pending';
+        return;
+      }
       problems = [message(e)];
     }
     await Promise.all(writes);
@@ -430,6 +455,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       routeTickets();
       if (openedNow.some((tk) => tk.status === 'open')) {
         r.problems = [];
+        r.same = 0;
         r.attempt = 0;
         r.status = 'pending';
         checkBudget();
@@ -462,6 +488,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         emit({ kind: 'ticket.close', ticketId: tk.id });
       }
       r.problems = [];
+      r.same = 0;
       r.attempt = 0;
       emit({ kind: 'task.done', taskId: t.id, durationMs: Math.max(0, clock.now() - t0), hash });
       if (r.stale) {
@@ -472,9 +499,13 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         afterDone(t);
       }
     } else {
+      r.same = stableJson(problems) === stableJson(r.problems) ? r.same + 1 : 1;
       r.problems = problems;
       r.status = 'pending';
-      if (budget.maxAttemptsPerTask !== undefined && r.attempt + 1 > budget.maxAttemptsPerTask) stop ??= 'budget';
+      if (r.same >= STUCK_LIMIT) {
+        envDetail ??= `Việc "${t.id}" trượt cùng một lỗi ${r.same} lần liền: ${problems.join('; ').slice(0, 500)}. Xem nhật ký trong .aipso/runs/${runId}/, sửa đầu vào hoặc đổi model rồi bấm Chạy tiếp.`;
+        stop ??= 'fix';
+      } else if (budget.maxAttemptsPerTask !== undefined && r.attempt + 1 > budget.maxAttemptsPerTask) stop ??= 'budget';
       else emit({ kind: 'retry', taskId: t.id, attempt: r.attempt + 1, level: levelFor(r.attempt + 1), reason: problems.join('; ') });
       routeTickets();
     }

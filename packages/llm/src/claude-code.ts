@@ -28,8 +28,15 @@ interface CliJson {
   usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
 }
 
-function defaultRun(bin: string, timeoutMs: number): ClaudeCodeRun {
+/**
+ * Giới hạn thời gian một lời gọi theo trần token đầu ra (L-38). Đo thật: opus khoảng 114 token/giây, nên 64 nghìn token mất
+ * hơn 9 phút; mức cố định 10 phút cắt ngang lời gọi sắp xong. Tính theo 50 token/giây cộng 2 phút, tối thiểu 10 phút.
+ */
+export const timeoutFor = (maxTokens: number): number => Math.max(10 * 60_000, (maxTokens / 50) * 1000 + 2 * 60_000);
+
+function defaultRun(bin: string, fixedMs?: number): ClaudeCodeRun {
   return (args, stdin, env, cwd) => new Promise((resolve) => {
+    const timeoutMs = fixedMs ?? timeoutFor(Number(env.CLAUDE_CODE_MAX_OUTPUT_TOKENS) || 0);
     const child = spawn(bin, args, { cwd, env: env as NodeJS.ProcessEnv, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -50,6 +57,8 @@ const PLAN_LIMIT = /hit your [\w -]{0,20}limit/i;
 const NETWORK = /can'?t reach the api server|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|network error|getaddrinfo/i;
 /** Mẫu nhận diện lỗi trong đầu ra của Claude Code CLI; Agent chạy Claude Code có công cụ (sửa khung, build) dùng lại. */
 export const CLAUDE_CLI_PATTERNS = { LOGIN, LIMIT, PLAN_LIMIT, NETWORK } as const;
+/** Máy chủ Claude quá tải hoặc lỗi tạm thời (529, 5xx): chờ rồi gọi lại như 429, không tính là Agent làm sai (L-39). */
+const OVERLOADED = /overloaded|api error: 5\d\d|\b529\b/i;
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /**
@@ -97,6 +106,7 @@ function classify(text: string): Error {
     const wait = reset ? Number(reset[1]) * 1000 - Date.now() : undefined;
     return new LlmRateLimitError(`Gói Claude gặp giới hạn tần suất hoặc hết hạn mức: ${short}`, wait !== undefined && wait > 0 ? wait : undefined);
   }
+  if (OVERLOADED.test(text)) return new LlmRateLimitError(`Máy chủ Claude quá tải hoặc lỗi tạm thời: ${short}`);
   if (LOGIN.test(text)) return new LlmUnavailableError(`Claude Code chưa đăng nhập hoặc phiên đăng nhập hết hạn. Mở terminal, chạy "claude" rồi gõ /login, sau đó bấm Chạy tiếp. (${short})`);
   if (MODEL.test(text)) return new LlmUnavailableError(`Gói Claude không dùng được model này. Chọn model khác trong Settings aipso.models.*. (${short})`);
   return new Error(`Claude Code lỗi: ${short}`);
@@ -114,7 +124,7 @@ export class ClaudeCodeProvider implements LlmProvider {
 
   constructor(private readonly opts: ClaudeCodeOptions = {}) {
     this.model = opts.model || 'claude-code';
-    this.run = opts.run ?? defaultRun(opts.bin ?? 'claude', opts.timeoutMs ?? 10 * 60 * 1000);
+    this.run = opts.run ?? defaultRun(opts.bin ?? 'claude', opts.timeoutMs);
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {

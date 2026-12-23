@@ -52,6 +52,15 @@ describe('RunnerHost', () => {
     expect(host.snapshot.status).toBe('idle');
   });
 
+  it('bộ chạy báo lỗi khi đang chạy: M3 chuyển sang "failed", không quay mãi (L-41)', () => {
+    const { child, d, host } = setup();
+    host.start(startCmd);
+    child.emit('message', { type: 'event', event: { seq: 1, at: '2026-12-03T00:00:00.000Z', runId: 'r1', kind: 'run.start', untilStep: 'scaffold' } });
+    child.emit('message', { type: 'error', message: 'hỏng' });
+    expect(host.snapshot.status).toBe('failed');
+    expect(d.notify).toHaveBeenCalledWith('AIPSO: hỏng');
+  });
+
   it('tiến trình con thoát trước done → failed và notify', () => {
     const { child, d, host } = setup();
     host.start(startCmd);
