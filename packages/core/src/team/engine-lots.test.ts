@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { runTeam, type TeamOptions } from './engine';
 import { askStructured } from './llm-task';
 import { MemoryStore } from './memory-store';
-import { AiUnavailableError, type AgentContext, type CallRequest, type TeamTask } from './types';
+import { AiUnavailableError, NeedsFixError, type AgentContext, type CallRequest, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 const Lot = z.object({ n: z.number() });
@@ -82,5 +82,16 @@ describe('không trả tiền hai lần cho lô đã đạt', () => {
     const f = fake((lot, n) => (lot === 2 && n === 1 ? new Error('lỗi lô 2') : null));
     await go(lotTask({ run: async (ctx: AgentContext) => ({ v: (await ask(ctx, 1, false)).n + (await ask(ctx, 2, false)).n }) } as Partial<TeamTask>), store, f.llm);
     expect(f.lots()).toEqual([1, 2, 1, 2]);
+  });
+
+  it('việc dừng vì Agent chưa xong (NeedsFix): bấm Chạy tiếp hỏi lại AI, đổi model có tác dụng (L-74)', async () => {
+    const store = new MemoryStore();
+    let ready = false;
+    const f = fake(() => null);
+    const t = lotTask({ run: async (ctx: AgentContext) => { const n = (await ask(ctx, 1)).n; if (!ready) throw new NeedsFixError('chưa đạt'); return { v: n }; } } as Partial<TeamTask>);
+    expect((await go(t, store, f.llm)).status).toBe('paused');
+    ready = true;
+    await go(t, store, f.llm);
+    expect(f.lots()).toEqual([1, 1]);
   });
 });

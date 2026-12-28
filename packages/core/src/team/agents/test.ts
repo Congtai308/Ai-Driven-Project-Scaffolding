@@ -17,6 +17,7 @@ import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import type { TeamInput } from './analysis';
 import { capFixes, guardFix, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
+import { rewriteUnlessAi } from './analysis';
 import { blueprintOf, designInputs, type DesignBundle, type ScaffoldWriter } from './build';
 
 /** Phiên bản prompt của Agent Test trong đội Agent (S2-83); CLI giữ PROMPT_VERSIONS.test. */
@@ -224,7 +225,11 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         ctx.progress(`sinh bù test cho ${empty.flat().length} requirement chưa có test`);
         const extra = await mapLimit(empty, BATCH_CONCURRENCY, (b) => {
           const why = dropped.filter((d) => b.some((id) => mentionsId(d.reason, id) || mentionsId(d.id, id))).map((d) => `- ${d.id}: ${d.reason}`);
-          return ask(b, ['Sinh bù: các requirement này chưa còn test nào hợp lệ.', ...why].join('\n'));
+          // Lượt thêm: hỏng thì giữ kết quả đã có (requirement vẫn ghi là chưa có test), không làm trượt cả việc (L-74).
+          return ask(b, ['Sinh bù: các requirement này chưa còn test nào hợp lệ.', ...why].join('\n')).catch((e: unknown) => {
+            rewriteUnlessAi(e);
+            return [];
+          });
         });
         const ids = new Set(tests.map((t) => t.id));
         const got = extra.flat().filter((t) => !ids.has(t.id) && !!ids.add(t.id));

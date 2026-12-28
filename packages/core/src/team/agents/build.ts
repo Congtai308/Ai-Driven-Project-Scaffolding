@@ -148,8 +148,9 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows, ...changeData(input) };
       // Kết quả từng module của lần thử trước (cùng đầu vào): lỗi cổng chỉ hỏi lại module có lỗi (S2-78).
       const key = sha256(stableJson(ctx.inputs));
-      if (memo.key !== key) memo = { key, ...newDesignMemo() };
-      const last = DesignBundle.safeParse(ctx.previous?.data).data;
+      // Kẹt cùng một lỗi: phần giữ lại có thể chính là chỗ sai mà cổng không chỉ được module, thiết kế lại hết (L-74).
+      if (memo.key !== key || ctx.stuck) memo = { key, ...newDesignMemo() };
+      const last = ctx.stuck ? undefined : DesignBundle.safeParse(ctx.previous?.data).data;
       const before = last?.parts;
       // Nghiệp vụ đổi so với lúc thiết kế lần trước (bản cũ lấy từ history/): để kiểm ảnh hưởng chéo (L-72).
       const moduleOfReq = new Map([...(last?.analysis.modules ?? []), ...analysis.modules].flatMap((m) => (m.requirements ?? []).map((r) => [r, m.id] as const)));

@@ -438,7 +438,7 @@ export function specTask(input: TeamInput): TeamTask<SpecDoc> {
  * Lượt sửa hỏng thì viết lại đầy đủ (null). Hết hạn mức, mất mạng, 429 không phải lượt sửa hỏng: báo cho Agent tổng để tạm
  * dừng hoặc chờ, không nuốt lỗi rồi gọi AI viết lại cả bản (L-37).
  */
-function rewriteUnlessAi(e: unknown): null {
+export function rewriteUnlessAi(e: unknown): null {
   if (e instanceof AiUnavailableError || e instanceof RateLimitError) throw e;
   return null;
 }
