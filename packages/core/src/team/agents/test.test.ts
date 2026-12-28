@@ -98,6 +98,12 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(asked).toEqual([id]);
     expect(again.tests.map((t) => t.id)).toEqual(first.tests.map((t) => t.id));
 
+    // Bộ test sinh bằng bản cũ (chưa ghi `sources`): suy từ thiết kế cũ, cũng không sinh lại toàn bộ (L-73).
+    asked.length = 0;
+    const { sources: _dropped, ...old } = first;
+    await testPlanTask(s.input, 'design').run({ ...s.ctxWith(inputs, answers).ctx, previous: { data: old, inputs: s.inputs, changed: ['design'] } });
+    expect(asked).toEqual([id]);
+
     // Không đổi gì trong phần của lô nào thì không gọi AI.
     asked.length = 0;
     await testPlanTask(s.input, 'design').run({ ...s.ctxWith(inputs, answers).ctx, previous: { data: again, inputs, changed: ['acceptance'] } });

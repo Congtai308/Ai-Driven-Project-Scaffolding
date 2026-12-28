@@ -175,15 +175,20 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
       // Phần thiết kế + kịch bản của từng scope không đổi so với bản trước thì giữ test đã có (R3). Phiếu gửi Agent Test thì
       // làm lại cả, vì phiếu có thể nêu chính test đang giữ.
-      const sources = Object.fromEntries(
-        batches.flat().map((id) => {
-          const p = testPrompt(design.analysis, design.data, design.iface, [id]);
-          return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: scenarios.filter((s) => s.requirement === id) }))];
-        }),
-      );
+      const sourcesOf = (d: DesignBundle, gwt: Acceptance['scenarios']) =>
+        Object.fromEntries(
+          batches.flat().map((id) => {
+            const p = testPrompt(d.analysis, d.data, d.iface, [id]);
+            return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: gwt.filter((s) => s.requirement === id) }))];
+          }),
+        );
+      const sources = sourcesOf(design, scenarios);
       const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
+      // Bộ test của bản cũ chưa ghi `sources`: tính từ thiết kế và kịch bản lúc đó (lấy từ history/) (L-73).
+      const was = ctx.previous?.inputs as { design?: DesignBundle; acceptance?: Acceptance } | undefined;
+      const had = before?.sources ?? (before && was?.design ? sourcesOf(was.design, was.acceptance?.scenarios ?? []) : undefined);
       // Test NFR (id 90–99) sinh lại bằng code bên dưới.
-      const kept = (before?.tests ?? []).filter((t) => before!.sources?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
+      const kept = (before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
       const have = new Set(kept.map((t) => t.scope));
       const todo = batches.map((b) => b.filter((id) => !have.has(id)));
       ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);

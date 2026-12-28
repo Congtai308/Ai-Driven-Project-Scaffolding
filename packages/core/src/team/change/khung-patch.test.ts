@@ -68,7 +68,7 @@ describe('scaffoldChangeRun trên khung ShopVN', async () => {
   const { patchDesignRun } = await import('./patch-design');
   const { scaffoldChangeRun } = await import('./khung-patch');
   const f = await crFixture();
-  const design = await patchDesignRun({ prev: f.prev, prevSpec: f.spec, prevBp: f.prevBp, input: f.changed })(f.ctxWith(f.inputs2, { [DESIGN_PROMPTS.api]: { endpoints: [f.ep] }, [DESIGN_PROMPTS.ui]: { pages: [f.page] } }).ctx);
+  const design = await patchDesignRun({ prev: f.prev, prevSpec: f.spec, prevDomain: f.inputs.domain, prevBp: f.prevBp, input: f.changed })(f.ctxWith(f.inputs2, { [DESIGN_PROMPTS.api]: { endpoints: [f.ep] }, [DESIGN_PROMPTS.ui]: { pages: [f.page] } }).ctx);
   const prefix = `${f.prevBp.project.slug}/`;
 
   it('khung có sẵn (đã build, người dùng sửa router) được vá: thêm trang mới, giữ sửa của người dùng, giữ tick, không ghi báo cáo cũ', async () => {

@@ -45,6 +45,10 @@ Một sự thật một nơi:
 - Mỗi con số, thông báo, công thức, thứ tự sắp xếp ghi đầy đủ ở một chỗ (BR); nơi khác dẫn mã kèm vài chữ, ví dụ "BR-16 (cách tính doanh thu)".
 - Một trường hợp lỗi có đúng một câu thông báo và một mã HTTP. Ngoại lệ ghi ngay cạnh quy tắc chung. Một khái niệm một từ.
 - Không dùng chữ mơ hồ: "nhanh", "thân thiện", "phù hợp", "có thể", "v.v.", "tùy trường hợp".
+Ảnh hưởng giữa các chức năng:
+- Quy tắc đụng nhiều chức năng ghi một lần ở BR, kèm "Áp cho: FR-.., FR-.." liệt kê đủ.
+- Chức năng dùng dữ liệu hay kết quả của chức năng khác ghi "Dựa vào: FR-..". Mỗi dữ liệu gọi đúng một tên ở mọi nơi.
+- Mỗi trạng thái ghi nút và màn nào bị ẩn hoặc khóa, kể cả ở chức năng khác.
 Chức năng đủ vòng:
 - Có tạo thì có xem, sửa hoặc hủy, cho từng vai trò liên quan. Có gửi thì có nơi nhận, mở, trả lời.
 - Mỗi chuyển trạng thái có nút hoặc API thực hiện; mỗi chức năng trong đặc tả có chỗ bấm trên một màn cụ thể.
@@ -76,6 +80,7 @@ Kiểm thử:
 - [ ] Mỗi FR có màn hình, có đủ tiêu chí thuận, lỗi, biên; hỏi thử "không có, sai trạng thái, của người khác, bấm hai lần".
 - [ ] Có đủ trang đăng nhập, đăng ký; vai trò nào cũng có tài khoản mẫu.
 - [ ] Dữ liệu mẫu và kịch bản đúng mọi giới hạn.
+- [ ] Mỗi BR có dòng "Áp cho" đủ FR; mỗi FR dựa vào FR khác có dòng "Dựa vào".
 ````
 
 Mẫu tham khảo đã chạy qua kiểm luật của đội Agent: `examples/srs/SRS-PHIM-SO.md`.
