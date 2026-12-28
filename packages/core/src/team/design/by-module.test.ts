@@ -216,3 +216,65 @@ describe('phần giữ lại không lệch với phần đã đổi (L-71)', () 
     expect(w.sent.find((x) => x.module === 'a')!.data.trangHienTai).toBeDefined();
   });
 });
+
+describe('nghiệp vụ đổi mà hợp đồng không đổi chữ nào (L-72)', () => {
+  /** b đổi luật; a có trang gọi b.list; c không liên quan. `flag`: AI kiểm ảnh hưởng nêu phần nào. */
+  function world(flag: { module: string; phan: 'api' | 'ui'; lyDo: string }[]) {
+    const sent: { version: string; data: Record<string, unknown> & { module?: { id: string }; phan?: { module: string; phan: string }[] } }[] = [];
+    const ctx = {
+      inputs: {}, feedback: [], level: 'normal',
+      call: async (r: CallRequest) => {
+        const data = JSON.parse(r.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!);
+        const reply = (x: unknown) => ({ text: JSON.stringify(x), tokensIn: 1, tokensOut: 1, cacheHit: false });
+        if (r.promptVersion === DESIGN_PROMPTS.core) return reply(core);
+        sent.push({ version: r.promptVersion, data });
+        if (r.promptVersion === DESIGN_PROMPTS.impact) return reply({ canSua: flag });
+        const id = data.module.id as string;
+        if (r.promptVersion === DESIGN_PROMPTS.api) return reply({ endpoints: [{ ...ep(`${id}.list`, id, `/${id}`), response: data.apiHienTai ? '{ sửa }' : '{}' }] });
+        const pg = { ...page(`/${id}`, R(id)), apis: id === 'a' ? ['a.list', 'b.list'] : [`${id}.list`] };
+        return reply({ pages: [data.trangHienTai ? { ...pg, description: 'bỏ nút hủy' } : pg] });
+      },
+    } as unknown as AgentContext;
+    return { ctx, sent, asked: () => sent.map((x) => (x.version === DESIGN_PROMPTS.impact ? 'kiểm' : `${x.version === DESIGN_PROMPTS.api ? 'api' : 'ui'}:${x.data.module!.id}`)) };
+  }
+  const three = () => input([mod('a'), mod('b'), mod('c')]);
+  const changes = [{ ma: 'BR-01', modules: ['b'], truoc: 'hủy được', sau: 'đã thanh toán thì không hủy' }];
+  const built = async () => {
+    const memo = newDesignMemo();
+    await designByModule(world([]).ctx, three(), memo);
+    return memo.parts;
+  };
+
+  it('hỏi một lần về các phần giữ lại có dính tới; chỉ sửa phần được nêu; phần không liên quan không gửi đi', async () => {
+    const before = await built();
+    const w = world([{ module: 'a', phan: 'ui', lyDo: 'còn nút hủy' }]);
+    const out = await designByModule(w.ctx, { ...three(), before, changes }, newDesignMemo());
+    expect(w.asked()).toEqual(['kiểm', 'ui:a']);
+    expect(w.sent[0]!.data.phan!.map((p) => `${p.module}.${p.phan}`)).toEqual(['a.api', 'a.ui', 'b.api', 'b.ui']);
+    expect(w.sent[1]!.data).toMatchObject({ lyDo: 'còn nút hủy', thayDoiNghiepVu: changes });
+    expect(out.pages.find((p) => p.route === '/a')!.description).toBe('bỏ nút hủy');
+  });
+
+  it('AI nói không ảnh hưởng thì dừng ở một lời gọi', async () => {
+    const before = await built();
+    const w = world([]);
+    await designByModule(w.ctx, { ...three(), before, changes }, newDesignMemo());
+    expect(w.asked()).toEqual(['kiểm']);
+  });
+
+  it('API được nêu: sửa API rồi sửa lệch trang của chính module, không thiết kế lại từ đầu', async () => {
+    const before = await built();
+    const w = world([{ module: 'b', phan: 'api', lyDo: 'thiếu lỗi 409' }]);
+    await designByModule(w.ctx, { ...three(), before, changes }, newDesignMemo());
+    expect(w.asked().slice(0, 2)).toEqual(['kiểm', 'api:b']);
+    expect(w.sent.find((x) => x.version === DESIGN_PROMPTS.ui && x.data.module!.id === 'b')!.data.trangHienTai).toBeDefined();
+  });
+
+  it('yêu cầu bổ sung: module được giữ cũng được kiểm', async () => {
+    const prev = await designByModule(world([]).ctx, three());
+    const w = world([{ module: 'a', phan: 'ui', lyDo: 'còn nút hủy' }]);
+    await designByModule(w.ctx, { ...three(), reuse: { iface: prev, keep: new Set(['a', 'c']) }, changes });
+    expect(w.asked()).toContain('kiểm');
+    expect(w.sent.find((x) => x.data.module?.id === 'a')!.data.trangHienTai).toBeDefined();
+  });
+});

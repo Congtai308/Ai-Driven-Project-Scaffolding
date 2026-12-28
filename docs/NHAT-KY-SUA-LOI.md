@@ -1013,3 +1013,9 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 - **Nguyên nhân gốc.** Phần được giữ không ghi nó dựa vào hợp đồng nào của module khác; lời gọi thiết kế trang chỉ thấy id và đường dẫn API module khác.
 - **Sửa** (`design/drift.ts`): `parts.deps` là mã băm API module khác mà trang gọi (kèm object) và bảng có quan hệ mà API dùng. Lệch thì gọi AI sửa đúng chỗ kèm hợp đồng mới; code giữ route, id, testid, không nhận trang hay API thêm. Object bị module chủ bỏ mà còn dùng thì giữ định nghĩa cũ. Áp cả cho yêu cầu bổ sung (module được giữ).
 - **Test.** `design/by-module.test.ts`. **Cùng kiểu.** Chỗ nào giữ kết quả cũ thì phải ghi cả cái nó dựa vào.
+
+## L-72 · Nghiệp vụ đổi mà hợp đồng API y nguyên thì phần giữ lại sai, tới lúc build mới lộ (28/12/2026)
+
+- **Sửa** (`design/impact.ts`): so requirement, quy tắc, trạng thái với bản đặc tả lúc thiết kế lần trước (lấy từ `history/`); code tìm module dính tới (chính nó, `dependsOn`, gọi API, bảng có quan hệ, nhắc tên dữ liệu); hỏi AI một lần (tối đa 16 phần mỗi lượt) phần giữ lại nào sẽ sai; chỉ sửa phần bị nêu, giữ route, id, testid. API module nào chỉ sửa một phần thì trang của nó cũng chỉ sửa theo. Không đổi nghiệp vụ hoặc không phần nào dính tới thì không gọi.
+- **Test.** `design/impact.test.ts`, `design/by-module.test.ts`.
+- **Còn hở.** AI có thể bỏ sót; liên hệ không để lại dấu vết nào thì không thấy; prompt viết SRS đã thêm quy tắc 40–42 (BR liệt kê đủ FR chịu ảnh hưởng). Yêu cầu bổ sung chỉ so được requirement, quy tắc khi còn bản domain cũ.

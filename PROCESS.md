@@ -25,6 +25,7 @@
 
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
+| 28/12/2026 | S2-105 kiểm ảnh hưởng chéo khi nghiệp vụ đổi (L-72), thêm quy tắc SRS 40–42: `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 165 file, 1366/1366 test; độ phủ nhánh 80,32% / dòng 94,47%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả; đường nối ở việc Thiết kế (lấy bản đặc tả cũ) chưa thử trọn lần chạy. NOT RUN: chạy thật |
 | 28/12/2026 | S2-104 thiết kế giữ lại không lệch phần đã đổi (L-71): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1359/1359 test; độ phủ nhánh 80,37% / dòng 94,42%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả. NOT RUN: chạy thật |
 | 28/12/2026 | S2-103 thiết kế chỉ làm lại module đổi (L-70): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1355/1355 test; độ phủ nhánh 80,48% / dòng 94,4%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả. NOT RUN: chạy thật |
 | 28/12/2026 | S2-102 sinh bù test cho requirement còn trống (L-69): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1353/1353 test; độ phủ nhánh 80,46% / dòng 94,39%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả |

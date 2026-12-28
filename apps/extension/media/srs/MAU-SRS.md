@@ -102,6 +102,8 @@ Mỗi bảng một mục. Không cần ghi cột id, ngày tạo, ngày sửa (A
 | BR-01 | <Mỗi đơn tối đa 20 món> |
 | BR-02 | <Mã giảm giá chỉ dùng 1 lần mỗi tài khoản> |
 
+> Quy tắc đụng nhiều chức năng ghi thêm "Áp cho: F05, F09" đủ mọi chức năng chịu ảnh hưởng, kèm nút hay màn nào bị ẩn hoặc khóa. Chức năng dựa vào chức năng khác ghi "Dựa vào: Fxx" ở mục 4.
+
 ## 7. Màn hình và điều hướng (K4)
 
 | Trang | Đường dẫn gợi ý | Ai vào được | Có gì / sau khi xong đi đâu |

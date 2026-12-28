@@ -65,6 +65,12 @@ Rút ra khi duyệt giao diện đề Source Code Store (24/12/2026, L-52). Ghi 
 38. Mỗi tiêu chí chấp nhận phải tự dựng được dữ liệu của nó qua chức năng của web (tạo sản phẩm, đặt đơn). Tiêu chí cần thứ không dựng được từ web (chữ ký cổng thanh toán, chờ hết hạn, dữ liệu cũ) thì SRS phải mô tả cách giả lập (nút "Giả lập", API cho môi trường thử).
 39. SRS có mục "Dữ liệu mẫu": vài danh mục, sản phẩm, gói, mã giảm giá, cấu hình cửa hàng để xem web; nêu rõ đây là dữ liệu trưng bày, test không được dựa vào.
 
+## Ảnh hưởng giữa các chức năng (L-72)
+
+40. Quy tắc đụng tới nhiều chức năng ghi một lần ở BR và **liệt kê mọi FR chịu ảnh hưởng**, ví dụ "BR-07: đơn đã thanh toán không hủy được. Áp cho FR-05 Đơn của tôi, FR-09 Quản lý đơn, FR-12 Hoàn tiền". Đội Agent dựa vào danh sách này để biết đổi quy tắc thì phải xem lại chỗ nào.
+41. Chức năng dùng dữ liệu hay kết quả của chức năng khác ghi "Dựa vào: FR-xx". Dữ liệu gọi đúng một tên như trong mục Dữ liệu (không lúc "đơn", lúc "giao dịch").
+42. Với mỗi trạng thái, ghi nút và màn nào bị ẩn hoặc khóa ở trạng thái đó, kể cả ở chức năng khác. Điều không viết ra thì Agent không thể biết.
+
 ## 7. Kiểm trước khi đưa vào AIPSO
 
 - [ ] Tìm từng thông báo lỗi trong tài liệu: cùng trường hợp chỉ có một câu.
@@ -74,5 +80,6 @@ Rút ra khi duyệt giao diện đề Source Code Store (24/12/2026, L-52). Ghi 
 - [ ] Mỗi chức năng: thử hỏi "bản ghi không có, sai trạng thái, của người khác, bấm hai lần thì sao".
 - [ ] Phần giao diện trả lời đủ quy tắc 27–37.
 - [ ] Dữ liệu mẫu và kịch bản nghiệm thu đúng mọi giới hạn ở trên.
+- [ ] Mỗi BR liệt kê đủ FR chịu ảnh hưởng; chức năng dựa vào chức năng khác có dòng "Dựa vào" (quy tắc 40–42).
 
 Sau khi đội Agent phân tích xong, mở M3 xem "Chất lượng requirement". Còn lỗ hổng thì sửa ở đó trước khi sang Thiết kế.

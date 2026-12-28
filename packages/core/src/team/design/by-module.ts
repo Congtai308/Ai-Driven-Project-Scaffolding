@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COMMON } from '../agents/analysis';
 import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
+import { IMPACT_BATCH, IMPACT_SYSTEM, ImpactOut, linkedTo, type LinkWorld, type SemanticChange } from './impact';
 import { calledElsewhere, mergeEndpoints, mergePages, pageDeps, relatedTables, restoreObjects, type ApiObj } from './drift';
 import type { AgentContext } from '../types';
 import { mapLimit } from '../ux/limit';
@@ -12,7 +13,7 @@ import { mapLimit } from '../ux/limit';
  * token, trượt G2 là viết lại cả bài). Lượt nền chốt hợp đồng chung; API từng module chạy song song theo tầng phụ thuộc;
  * trang từng module chạy song song; code ghép thành đúng InterfaceDesign như trước nên G2, Dựng khung, UX/UI không đổi.
  */
-export const DESIGN_PROMPTS = { core: 'interface-core.v1', api: 'interface-api-module.v1', ui: 'interface-ui-module.v1' } as const;
+export const DESIGN_PROMPTS = { core: 'interface-core.v1', api: 'interface-api-module.v1', ui: 'interface-ui-module.v1', impact: 'interface-impact.v1' } as const;
 
 /** Số lời gọi thiết kế cùng lúc (như UX/UI): đủ nhanh mà không chạm giới hạn tốc độ của gói Claude. */
 export const DESIGN_CONCURRENCY = 4;
@@ -57,11 +58,13 @@ export interface ByModuleInput {
   answers: Record<string, string>;
   ports: { api: string; frontend: string };
   /** Dữ liệu thêm cho AI: mô hình nghiệp vụ, kiến trúc, luồng màn hình, yêu cầu bổ sung. */
-  extra?: { moHinhNghiepVu?: { rules?: { code: string; statement: string; requirements: string[] }[]; states?: unknown[] }; luongManHinh?: unknown; kienTruc?: unknown; yeuCauBoSung?: string[] };
+  extra?: { moHinhNghiepVu?: { rules?: { code: string; statement: string; requirements: string[] }[]; states?: unknown[]; entities?: { name: string; module: string }[] }; luongManHinh?: unknown; kienTruc?: unknown; yeuCauBoSung?: string[] };
   /** Yêu cầu bổ sung: module giữ nguyên API và trang của bản trước (không gọi AI). */
   reuse?: { iface: In<typeof InterfaceDesign>; keep: Set<string> };
   /** `parts` của bản thiết kế trước. */
   before?: DesignParts;
+  /** Requirement, quy tắc, trạng thái đổi so với bản đặc tả lúc thiết kế lần trước (L-72). */
+  changes?: SemanticChange[];
 }
 
 const RULES_API = `- endpoints: id dạng "<module>.<action>" với <module> đúng id module đang thiết kế; path bắt đầu "/" (không gồm /api); auth là public, auth (mọi người đã đăng nhập) hoặc id vai trò có trong roles, nhiều vai trò nối bằng dấu phẩy; requirements là mã R của module; errors liệt kê MỌI lỗi với status + message nguyên văn (field khi là lỗi validate).
@@ -189,6 +192,10 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   }
 
   // 2. API từng module theo tầng phụ thuộc, song song trong tầng.
+  const seen = new Set(Object.keys(memo.parts));
+  /** API giữ lại nguyên từ bản trước (ứng viên kiểm ảnh hưởng) và API chỉ được sửa một phần (trang cũng chỉ sửa theo). */
+  const keptAsIs = new Set<string>();
+  const aligned = new Set<string>();
   const apis = new Map<string, ApiOut>();
   const known: Ep[] = [...core.endpoints];
   const keptApi = (m: Mod): ApiOut => ({ endpoints: (prev?.endpoints ?? []).filter((e) => e.module === m.id) as Ep[], objects: [] });
@@ -196,7 +203,10 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   const entities = (m: Mod) => o.data.entities.filter((e) => (m.entities ?? []).includes(e.name));
   for (const level of levelsOf(mods)) {
     const got = await mapLimit(level, DESIGN_CONCURRENCY, async (m) => {
-      if (keep.has(m.id)) return [m.id, keptApi(m)] as const;
+      if (keep.has(m.id)) {
+        keptAsIs.add(m.id);
+        return [m.id, keptApi(m)] as const;
+      }
       const mine = new Set(m.requirements ?? []);
       const data = {
         duAn: { name: o.project.name },
@@ -220,8 +230,11 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
       const old = prior(part, h, ApiOut, m.id);
       let r: ApiOut;
       if (!old) r = await ask(m.id, DESIGN_PROMPTS.api, apiSystem(m), ApiOut, data);
-      else if (old.deps === undefined || old.deps === deps) r = old.out;
-      else {
+      else if (old.deps === undefined || old.deps === deps) {
+        r = old.out;
+        if (!seen.has(part)) keptAsIs.add(m.id);
+      } else {
+        aligned.add(m.id);
         const fix = await ask(m.id, DESIGN_PROMPTS.api, apiSystem(m) + FIX_API, ApiOut, { ...data, apiHienTai: old.out.endpoints, bangLienQuan: related });
         r = { endpoints: mergeEndpoints(old.out.endpoints as Ep[], fix.endpoints as Ep[]), objects: [...fix.objects, ...old.out.objects.filter((x) => !fix.objects.some((y) => y.name === x.name))] };
       }
@@ -236,7 +249,57 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
     }
   }
 
-  // 3. Trang từng module, song song (đã có đủ API của mọi module).
+  const keptUi = (m: Mod): UiOut => ({ pages: (prev?.pages ?? []).filter((p) => pageModule(p, mods) === m.id) as Pg[] });
+  // Trang đã có của lần trước (trong bản thiết kế hoặc lần thử trước).
+  const storedPages = (m: Mod) => (keep.has(m.id) ? keptUi(m).pages : ((UiOut.safeParse(stored[`ui:${m.id}`]?.out).data?.pages ?? []) as Pg[]));
+
+  // 3. Nghiệp vụ đổi: hỏi một lần xem phần giữ lại nào sai; không đổi hoặc không phần nào dính tới thì không gọi (L-72).
+  const why = new Map<string, string>();
+  if (o.changes?.length) {
+    const changes = o.changes;
+    const domain = o.extra?.moHinhNghiepVu;
+    const all = [...known];
+    const owner = new Map(mods.flatMap((m) => (m.entities ?? []).map((e) => [e, m.id] as const)));
+    const world: LinkWorld = {
+      dependsOn: new Map(mods.map((m) => [m.id, m.dependsOn ?? []])),
+      calls: new Map(mods.map((m) => [m.id, storedPages(m).flatMap((p) => p.apis ?? []).flatMap((id) => all.find((e) => e.id === id)?.module ?? [])])),
+      tables: new Map(mods.map((m) => [m.id, relatedTables(o.data.entities, m.entities ?? []).flatMap((t) => owner.get(t.name) ?? [])])),
+      text: new Map(mods.map((m) => [m.id, JSON.stringify([reqs(m), (domain?.rules ?? []).filter((b) => b.requirements.some((r) => (m.requirements ?? []).includes(r)))])])),
+      names: new Map(mods.map((m) => [m.id, (domain?.entities ?? []).filter((e) => e.module === m.id).map((e) => e.name)])),
+    };
+    const touching = (m: Mod) => changes.filter((c) => linkedTo(m.id, c, world));
+    const candidates = mods.flatMap((m) => {
+      if (!touching(m).length) return [];
+      const api = keptAsIs.has(m.id) ? [{ module: m.id, phan: 'api' as const, api: (apis.get(m.id)?.endpoints.length ? apis.get(m.id)!.endpoints : keptApi(m).endpoints).map((e) => ({ id: e.id, auth: e.auth, summary: e.summary, body: e.body, errors: e.errors })) }] : [];
+      const pages = !seen.has(`ui:${m.id}`) ? storedPages(m) : [];
+      const ui = pages.length ? [{ module: m.id, phan: 'ui' as const, trang: pages.map((p) => ({ route: p.route, name: p.name, description: p.description, behaviors: p.behaviors, messages: p.messages, testids: p.testids })) }] : [];
+      return [...api, ...ui];
+    });
+    for (let k = 0; k < candidates.length; k += IMPACT_BATCH) {
+      const phan = candidates.slice(k, k + IMPACT_BATCH);
+      const asked = new Set(phan.flatMap((p) => touching(mods.find((m) => m.id === p.module)!).map((c) => c.ma)));
+      const out = await askStructured(quiet(ctx, []), { promptVersion: DESIGN_PROMPTS.impact, system: IMPACT_SYSTEM, schema: ImpactOut, data: { thayDoi: changes.filter((c) => asked.has(c.ma)), phan }, maxTokens: 4_000 });
+      for (const x of out.canSua) if (phan.some((p) => p.module === x.module && p.phan === x.phan)) why.set(`${x.phan}:${x.module}`, x.lyDo);
+    }
+  }
+  const reason = (k: string, id: string) => (why.has(`${k}:${id}`) ? { thayDoiNghiepVu: o.changes!.filter((c) => c.modules.length), lyDo: why.get(`${k}:${id}`) } : {});
+
+  // API bị nêu: sửa đúng chỗ, trang của module đó cũng chỉ sửa theo.
+  await mapLimit(mods.filter((m) => why.has(`api:${m.id}`)), DESIGN_CONCURRENCY, async (m) => {
+    const cur = apis.get(m.id)?.endpoints.length ? apis.get(m.id)!.endpoints : keptApi(m).endpoints;
+    const fix = await ask(m.id, DESIGN_PROMPTS.api, apiSystem(m) + FIX_API, ApiOut, { module: { id: m.id, name: m.name }, requirements: reqs(m), quyUoc: core.api, apiHienTai: cur, ...reason('api', m.id) });
+    const merged = mergeEndpoints(cur as Ep[], fix.endpoints as Ep[]);
+    apis.set(m.id, { endpoints: merged, objects: [...fix.objects, ...(apis.get(m.id)?.objects ?? []).filter((x) => !fix.objects.some((y) => y.name === x.name))] });
+    const at = memo.parts[`api:${m.id}`];
+    if (at) memo.parts[`api:${m.id}`] = { ...at, out: apis.get(m.id) };
+    for (const e of merged) {
+      const n = known.findIndex((x) => x.id === e.id);
+      if (n >= 0) known[n] = e;
+    }
+    aligned.add(m.id);
+  });
+
+  // 4. Trang từng module, song song (đã có đủ API của mọi module).
   const endpoints = dedupeEndpoints(known);
   let objects: ApiObj[] = [...core.api.objects];
   for (const m of mods) {
@@ -250,7 +313,6 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   const previous = Object.values(o.before ?? {}).flatMap((p) => ApiOut.safeParse(p.out).data?.objects ?? []);
   objects = restoreObjects(objects, endpoints, previous);
 
-  const keptUi = (m: Mod): UiOut => ({ pages: (prev?.pages ?? []).filter((p) => pageModule(p, mods) === m.id) as Pg[] });
   const routes = [...core.pages.map((p) => p.route), ...mods.filter((m) => keep.has(m.id)).flatMap((m) => keptUi(m).pages.map((p) => p.route))];
   const uis = await mapLimit(mods, DESIGN_CONCURRENCY, async (m) => {
     const data = {
@@ -268,19 +330,22 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
       ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
     };
     const align = async (pages: Pg[]) => {
-      const fix = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m) + FIX_UI, UiOut, { ...data, trangHienTai: pages, endpointKhacDangDung: calledElsewhere(pages, endpoints, m.id) });
+      const fix = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m) + FIX_UI, UiOut, { ...data, trangHienTai: pages, endpointKhacDangDung: calledElsewhere(pages, endpoints, m.id), ...reason('ui', m.id) });
       return { pages: mergePages(pages, fix.pages as Pg[]) };
     };
     if (keep.has(m.id)) {
       const kept = keptUi(m);
       const same = pageDeps(kept.pages, prev!.endpoints as Ep[], prev!.api.objects ?? [], m.id) === pageDeps(kept.pages, endpoints, objects, m.id);
-      return same ? kept : align(kept.pages);
+      return same && !why.has(`ui:${m.id}`) ? kept : align(kept.pages);
     }
     const part = `ui:${m.id}`;
     const h = hashOf(DESIGN_PROMPTS.ui, uiSystem(m), { ...data, endpointKhac: undefined, routeDaCo: undefined, luongManHinh: undefined });
     const old = prior(part, h, UiOut, m.id);
     let r: UiOut;
-    if (!old) r = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m), UiOut, data);
+    // API của chính module chỉ sửa một phần, hoặc trang bị nêu: sửa trang đã có, không thiết kế lại.
+    const mending = (why.has(`ui:${m.id}`) || aligned.has(m.id)) && !redo(m.id) ? storedPages(m) : [];
+    if (mending.length) r = await align(mending);
+    else if (!old) r = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m), UiOut, data);
     else if (old.deps === undefined || old.deps === pageDeps(old.out.pages as Pg[], endpoints, objects, m.id)) r = old.out;
     else r = await align(old.out.pages as Pg[]);
     memo.parts[part] = { h, deps: pageDeps(r.pages as Pg[], endpoints, objects, m.id), out: r };
