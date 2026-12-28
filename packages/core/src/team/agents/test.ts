@@ -16,7 +16,7 @@ import type { AgentContext, PreviousResult, TeamTask } from '../types';
 import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import type { TeamInput } from './analysis';
-import { capFixes, guardFix, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
+import { capFixes, guardFix, without, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
 import { rewriteUnlessAi } from './analysis';
 import { blueprintOf, designInputs, type DesignBundle, type ScaffoldWriter } from './build';
 
@@ -112,10 +112,21 @@ function mergeFixed(old: AcceptanceTest[], got: AcceptanceTest[], bad: Set<strin
   return [...old.filter((t) => !back.has(t.scope)), ...fresh, ...[...good.values()].filter((t) => !have.has(t.id))];
 }
 
-/** Thay test theo id (bản đã sửa khi xét lại), giữ thứ tự. */
-export function applyFixed(tests: AcceptanceTest[], fixed: AcceptanceTest[]): AcceptanceTest[] {
+/** Hành động của test (bỏ giá trị kỳ vọng), đúng luật của chốt chặn bản sửa. */
+const actionsOf = (t: AcceptanceTest) => t.steps.map((s) => without(s as Record<string, unknown>)).join('\n');
+
+/**
+ * Áp bản sửa đã xét lại lên bộ test. Chỉ áp khi test hiện tại đúng là bản đã được xét (bằng `before` của một lần xét):
+ * Agent Test viết lại test (đặc tả đổi) thì bản sửa cũ không còn đè lên. Bản ghi cũ không có `before`: so phần hành động.
+ */
+export function applyFixed(tests: AcceptanceTest[], fixed: AcceptanceTest[], log: TestDisputes['disputes'] = []): AcceptanceTest[] {
   const by = new Map(fixed.map((t) => [t.id, t]));
-  return tests.map((t) => by.get(t.id) ?? t);
+  return tests.map((t) => {
+    const f = by.get(t.id);
+    if (!f) return t;
+    const seen = log.flatMap((d) => (d.id === t.id && d.before ? [stableJson(d.before)] : []));
+    return (seen.length ? seen.includes(stableJson(t)) : actionsOf(t) === actionsOf(f)) ? f : t;
+  });
 }
 
 /** File test của khung từ blueprint + test: đi qua đúng bộ sinh gói (tất định, cùng .lock với golden). */
@@ -229,9 +240,9 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         const gwt = scenarios.filter((s) => scopes.includes(s.requirement));
         return askStructured(ctx, {
           promptVersion: TEST_PROMPTS.plan,
-          system: `${p.system}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}${levels ? `\n${levelNote(levels)}` : ''}`,
+          system: `${p.system.replace(`CHỈ cho phạm vi: ${scopes.join(', ')}.`, 'CHỈ cho phạm vi ghi ở trường "phamVi" trong dữ liệu.')}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}${levels ? `\n${levelNote(levels)}` : ''}`,
           schema: TestPlan,
-          data: { ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
+          data: { phamVi: scopes, ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
           maxTokens: 64_000,
           split,
           // Lỗi của lượt trước nằm trong dữ liệu (fixIssues) khi cần sửa; phản hồi của Agent tổng chỉ là lỗi của lô khác.
@@ -328,7 +339,8 @@ export function testFilesTask(input: TeamInput, step: PipelineStep, writer: Scaf
     run: async (ctx) => {
       const bp = blueprintFor(input, ctx.inputs, o.packsDir);
       const doc = ctx.inputs.tests as TestsDoc;
-      const tests = applyFixed(doc.tests, readDisputes(o.aipsoDir).fixed);
+      const { fixed, disputes } = readDisputes(o.aipsoDir);
+      const tests = applyFixed(doc.tests, fixed, disputes);
       const files = testFilesFor(bp, tests, o.packsDir);
       const outDir = (ctx.inputs.scaffold as ScaffoldReport).outDir;
       const prefix = outDir === '.' ? '' : `${outDir}/`;
@@ -340,6 +352,44 @@ export function testFilesTask(input: TeamInput, step: PipelineStep, writer: Scaf
       return { outDir, specs, tests: tests.length, testsHash: sha256(doc.tests.map((t) => t.id).join(',')) };
     },
   };
+}
+
+/** Số test trượt tối đa trong một lượt xét: nhiều hơn thì câu trả lời dài quá trần. */
+const REVIEW_LOT = 12;
+
+/** Gom test trượt theo requirement thành các lô. */
+function reviewLots(failing: AcceptanceTest[]): AcceptanceTest[][] {
+  const lots: AcceptanceTest[][] = [];
+  for (const scope of new Set(failing.map((t) => t.scope))) {
+    const mine = failing.filter((t) => t.scope === scope);
+    for (let i = 0; i < mine.length; i += REVIEW_LOT) {
+      const part = mine.slice(i, i + REVIEW_LOT);
+      const last = lots.at(-1);
+      if (last && last.length + part.length <= REVIEW_LOT) last.push(...part);
+      else lots.push(part);
+    }
+  }
+  return lots;
+}
+
+/** API mà các bước request của test thật sự gọi (biến và tham số đường dẫn khớp mọi giá trị). */
+function calledBy(endpoints: Blueprint['endpoints'], tests: AcceptanceTest[]) {
+  const calls = tests.flatMap((t) => t.steps.flatMap((s) => (s.do === 'request' ? [{ method: s.method, parts: s.path.split('?')[0]!.split('/') }] : [])));
+  return endpoints.filter((e) => {
+    const want = e.path.split('/');
+    return calls.some((c) => c.method === e.method && c.parts.length === want.length && want.every((w, i) => w.startsWith(':') || w.startsWith('{') || c.parts[i]!.includes('{{') || w === c.parts[i]));
+  });
+}
+
+/** Test cùng file chạy trước test trượt (ảnh hưởng dữ liệu), gửi một lần cho mỗi requirement. */
+function earlierOf(all: AcceptanceTest[], lot: AcceptanceTest[]) {
+  return Object.fromEntries(
+    [...new Set(lot.map((t) => t.scope))].map((scope) => {
+      const mine = lot.filter((t) => t.scope === scope);
+      const before = all.filter((x) => x.scope === scope && mine.some((t) => x.level === t.level && x.id < t.id));
+      return [scope, before.map((x) => ({ id: x.id, title: x.title, then: x.then }))];
+    }),
+  );
 }
 
 /** Kết quả xét lại một test trượt. */
@@ -355,7 +405,7 @@ const Verdict = z.object({
 
 const REVIEW_SYSTEM = `Bạn là Agent Test của AIPSO, xét lại test nghiệm thu bị trượt sau khi Build Agent đã sửa code nhiều vòng.
 Với mỗi test: đối chiếu test với requirement, quy tắc nghiệp vụ, API, trang, seed trong dữ liệu và lỗi khi chạy.
-- "test-wrong": giá trị kỳ vọng của test mâu thuẫn đặc tả (số tính sai từ seed, thông báo khác nguyên văn đặc tả, mã lỗi khác API, thứ tự test trước làm đổi dữ liệu mà test sau không tính). Trả "fixed": giữ nguyên id, scope, level, polarity và MỌI bước hành động (đường dẫn, testid, vai trò, dữ liệu gửi), chỉ đổi giá trị kỳ vọng. Trả "basis": nguồn ("requirement" + mã R, "rule" + mã BR, "api" + id endpoint, "seed" + tên entity) và "quote" trích NGUYÊN VĂN câu trong nguồn đó có chứa giá trị kỳ vọng mới (seed: trích đoạn JSON của bản ghi, số đếm phải bằng số bản ghi khớp).
+- "test-wrong": giá trị kỳ vọng của test mâu thuẫn đặc tả (số tính sai từ seed, thông báo khác nguyên văn đặc tả, mã lỗi khác API, thứ tự test trước (liệt kê ở "truocDo") làm đổi dữ liệu mà test sau không tính). Trả "fixed": giữ nguyên id, scope, level, polarity và MỌI bước hành động (đường dẫn, testid, vai trò, dữ liệu gửi), chỉ đổi giá trị kỳ vọng. Trả "basis": nguồn ("requirement" + mã R, "rule" + mã BR, "api" + id endpoint, "seed" + tên entity) và "quote" trích NGUYÊN VĂN câu trong nguồn đó có chứa giá trị kỳ vọng mới (seed: trích đoạn JSON của bản ghi, số đếm phải bằng số bản ghi khớp).
 - "code-wrong": test đúng đặc tả, code chưa làm đúng. Không sửa test cho dễ đạt; không chép giá trị code đang trả về.
 Code kiểm lại căn cứ: thiếu căn cứ, câu không có nguyên văn trong nguồn, hay giá trị mới không có trong câu thì bản sửa bị bỏ và test tính là code sai.`;
 
@@ -369,23 +419,29 @@ export async function reviewFailingTests(
 ): Promise<{ wrong: AcceptanceTest[]; verdicts: ReviewVerdict[]; overCap: string[] }> {
   const failing = o.tests.filter((t) => o.failures.some((f) => f.id === t.id));
   if (!failing.length) return { wrong: [], verdicts: [], overCap: [] };
-  const scopes = new Set(failing.map((t) => t.scope));
   const bp = o.bp;
-  const r = await askStructured(ctx, {
-    promptVersion: TEST_PROMPTS.review,
-    system: REVIEW_SYSTEM,
-    schema: Verdict,
-    data: {
-      failing: failing.map((t) => ({ test: t, error: o.failures.find((f) => f.id === t.id)!.error.slice(0, 1500), before: o.tests.filter((x) => x.scope === t.scope && x.level === t.level && x.id < t.id).map((x) => ({ id: x.id, title: x.title, then: x.then })) })),
-      requirements: bp.requirements.filter((x) => scopes.has(x.id)),
-      businessRules: (bp.businessRules ?? []).filter((x) => x.requirements?.some((id: string) => scopes.has(id))),
-      endpoints: bp.endpoints.filter((e) => e.requirements.some((id) => scopes.has(id)) || scopes.has('SEC')),
-      pages: bp.pages.filter((p) => (p.requirements ?? []).some((id) => scopes.has(id))),
-      seed: bp.seed,
-    },
-    maxTokens: 32_000,
+  const answers = await mapLimit(reviewLots(failing), BATCH_CONCURRENCY, async (lot) => {
+    const scopes = new Set(lot.map((t) => t.scope));
+    const sec = lot.filter((t) => t.scope === 'SEC');
+    const own = bp.endpoints.filter((e) => e.requirements.some((id) => scopes.has(id)));
+    const r = await askStructured(ctx, {
+      promptVersion: TEST_PROMPTS.review,
+      system: REVIEW_SYSTEM,
+      schema: Verdict,
+      data: {
+        failing: lot.map((t) => ({ test: t, error: o.failures.find((f) => f.id === t.id)!.error.slice(0, 1500) })),
+        truocDo: earlierOf(o.tests, lot),
+        requirements: bp.requirements.filter((x) => scopes.has(x.id)),
+        businessRules: (bp.businessRules ?? []).filter((x) => x.requirements?.some((id: string) => scopes.has(id))),
+        endpoints: sec.length ? [...new Set([...own, ...calledBy(bp.endpoints, sec)])] : own,
+        pages: bp.pages.filter((p) => (p.requirements ?? []).some((id) => scopes.has(id))),
+        seed: bp.seed,
+      },
+      maxTokens: 32_000,
+    });
+    return r.verdicts.filter((v) => lot.some((t) => t.id === v.id));
   });
-  const verdicts = r.verdicts.filter((v) => failing.some((t) => t.id === v.id));
+  const verdicts = answers.flat();
   const accepted: { fixed: AcceptanceTest; before: AcceptanceTest; basis: NonNullable<(typeof verdicts)[number]['basis']> }[] = [];
   const rejected = new Map<string, string>();
   for (const v of verdicts) {
