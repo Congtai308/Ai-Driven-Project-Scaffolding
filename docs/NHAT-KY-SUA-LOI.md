@@ -1073,3 +1073,7 @@ Gói Claude: cache prompt đang tắt (L-50) nên lời hướng dẫn vẫn tí
 | Không có nút sinh thêm | M4 thẻ Cấu hình có nút "Sinh thêm test" |
 
 Cùng kiểu cần để ý: kết quả chứa số đo máy (RAM, ổ đĩa, thời gian) làm việc phía sau tưởng đầu vào đã đổi.
+
+## L-79 · Nút "Sinh thêm test" gây hiểu lầm, chữ "ca biên" khó hiểu (28/12/2026)
+
+Bỏ nút. Đổi bộ test rồi lưu thì thông báo hỏi "Áp dụng ngay" (dự án đã xong không còn nút chạy khác). Giao diện gọi "ca biên" là "tình huống ngoại lệ"; lời hướng dẫn cho AI giữ nguyên để bộ test cũ không phải sinh lại.

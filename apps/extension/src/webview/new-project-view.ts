@@ -233,7 +233,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <label class="tg-line">${toggle('compareUi', 'So web với mockup sau build', d.compareUi)}<span>So web với mockup sau build</span></label>
 <span class="l">Bộ test (khi có Agent Test)</span><p class="note4">API cơ bản và phi chức năng luôn có. Bật thêm thì tốn thêm token.</p>
 <label class="tg-line">${toggle('testSecurity', 'Test bảo mật', d.testSecurity)}<span>Bảo mật</span></label>
-<label class="tg-line">${toggle('testEdge', 'Test ca biên', d.testEdge)}<span>Ca biên và lỗi nhập</span></label>
+<label class="tg-line">${toggle('testEdge', 'Test ngoại lệ', d.testEdge)}<span>Tình huống ngoại lệ</span></label>
 <label class="tg-line">${toggle('testUi', 'Test giao diện', d.testUi)}<span>Giao diện trên trình duyệt</span></label>
 <button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng <kbd>Ctrl ⏎</kbd></button>
 <p class="note4">${d.buildAfterScaffold ? 'Xong khung thì build tiếp đủ chức năng.' : 'Dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.'}</p></aside>`;
