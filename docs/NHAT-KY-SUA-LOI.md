@@ -1089,3 +1089,7 @@ Bước gọi API nhận `files` (gửi multipart), thêm bước giao diện `u
 ## L-82 · Bản vá đặc tả hỏng một lần là viết lại cả đặc tả (28/12/2026)
 
 Lô sửa trả lời hỏng thì xin lại từng requirement trong lô đó (R7). Từng cái vẫn hỏng mới viết lại đầy đủ như cũ.
+
+## L-83 · Agent giao diện tự sửa lỗi cổng vẫn gửi 4 file skill (28/12/2026)
+
+Sửa lỗi cổng chỉ gửi quy tắc bắt buộc, không gửi file skill (R5); sửa theo điểm chấm thẩm mỹ giữ nguyên. Chưa so chất lượng bằng lần chạy thật.

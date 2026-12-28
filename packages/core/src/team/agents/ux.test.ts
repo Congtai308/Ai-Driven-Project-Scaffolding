@@ -112,6 +112,9 @@ describe('uxDirectionTask (FR-68)', () => {
     expect(fixes).toHaveLength(d.directions.length);
     expect(fixes[0]!.images).toHaveLength(2);
     expect(fixes[0]!.user).toMatch(/edge-text/);
+    // Sửa lỗi cổng là việc cơ học: không gửi lại file skill, vẫn giữ quy tắc bắt buộc (S2-113, R5).
+    expect(fixes[0]!.system).not.toContain('<skill file=');
+    expect(fixes[0]!.system).toContain('BƯỚC TỰ RÀ');
     expect(d.pages.every((p) => p.rounds === 1 && p.check.fails.length === 0)).toBe(true);
   }, 120_000);
 });

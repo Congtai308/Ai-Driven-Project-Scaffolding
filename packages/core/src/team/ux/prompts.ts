@@ -76,6 +76,8 @@ export interface UxSystemOptions {
   projectName: string;
   /** Kết quả tra cứu ui-ux-pro-max (kbBrief) và bộ thông số draw.mjs, dạng chữ. */
   kb: string;
+  /** Sửa lỗi cổng (S2-113): lỗi đã nêu cụ thể nên không gửi lại file skill. */
+  bare?: boolean;
 }
 
 const TASK: Record<UxStep, string> = {
@@ -89,7 +91,7 @@ const TASK: Record<UxStep, string> = {
 
 /** System prompt của từng bước: vai trò, nguyên văn skill bước đó cần, quy tắc AIPSO, định dạng đầu ra. */
 export function uxSystem(step: UxStep, o: UxSystemOptions): string {
-  const skills = filesFor(step, o.kind).map((f) => {
+  const skills = (o.bare ? [] : filesFor(step, o.kind)).map((f) => {
     const p = join(o.skillsDir, f);
     if (!existsSync(p)) throw new Error(`Thiếu file skill ${f} trong ${o.skillsDir}; đóng gói lại skill (npm run skills:bundle -w aipso).`);
     return `<skill file="${f}">\n${readFileSync(p, 'utf8')}\n</skill>`;
