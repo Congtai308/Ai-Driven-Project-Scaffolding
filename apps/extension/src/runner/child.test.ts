@@ -88,7 +88,7 @@ describe('startRun với AI', () => {
     const runId = (sent.find((m) => m.type === 'event') as Extract<RunnerMessage, { type: 'event' }>).event.runId;
     const raw = await readFile(join(dir, '.aipso', 'runs', runId, 'calls.jsonl'), 'utf8');
     expect(raw).not.toMatch(/BI-MAT/);
-    expect(JSON.parse(raw.trim())).toMatchObject({ agent: 'spec', model: 'claude-sonnet-5-5', promptVersion: 'spec.v1', tokensIn: 12, tokensOut: 3, cacheHit: false });
+    expect(JSON.parse(raw.trim())).toMatchObject({ agent: 'spec', model: 'claude-sonnet-5-6', promptVersion: 'spec.v1', tokensIn: 12, tokensOut: 3, cacheHit: false });
     const run = JSON.parse(await readFile(join(dir, '.aipso', 'runs', runId, 'run.json'), 'utf8'));
     expect(run).toMatchObject({ tokensIn: 12, tokensOut: 3 });
   });

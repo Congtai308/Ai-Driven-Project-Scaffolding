@@ -2,10 +2,15 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join } from 'node:path';
 import {
   ARTIFACT_PATHS,
+  COST_EXTRA,
+  COST_EXTRA_LABEL,
   EXTRACT_FLAG_LABEL,
   G3_STEP_LABEL,
   STORE_PATHS,
   buildPartPath,
+  callUsd,
+  freshTokens,
+  paidUsd,
   tokenUsd,
   type Acceptance,
   type ArchReview,
@@ -13,11 +18,13 @@ import {
   type BuildPartResult,
   type ChangeRequest,
   type Confirmed,
+  type CostPart,
   type CriticReview,
   type DomainModel,
   type Extracted,
   type G3Report,
   type LlmCallRecord,
+  type ProjectCost,
   type Proposal,
   type QualityReview,
   type ScaffoldReport,
@@ -29,6 +36,7 @@ import {
 import type { Blueprint } from '@aipco/blueprint';
 import { buildPlan } from '../../assemble/modules';
 import { table } from '../../util';
+import { projectCost } from '../project-cost';
 import { renderScaffoldReport } from './report';
 
 /** Đường dẫn báo cáo dự án và thư mục đầu vào trong khung (S2-91). Build Agent không được sửa (zones.ts). */
@@ -77,6 +85,8 @@ export interface ReportData {
   disputes: TestDisputes | null;
   changes: ChangeRequest[];
   calls: LlmCallRecord[];
+  /** Tổng thật và một lần chạy không lỗi (L-50); đọc từ ổ đĩa nên chỉ có khi viết báo cáo thật. */
+  spend?: ProjectCost;
   decisions: number;
   hdsd: boolean;
 }
@@ -278,8 +288,8 @@ function costRows(d: ReportData, cost?: ReportCost) {
     const c = by.get(agent) ?? { calls: 0, tokens: 0, api: 0 };
     by.set(agent, { calls: c.calls + calls, tokens: c.tokens + tokens, api: c.api + api });
   };
-  for (const r of d.calls) add(r.agent, 1, r.tokensIn + r.tokensOut, tokenUsd(r.model, r.tokensIn, r.tokensOut) ?? 0);
-  for (const p of d.parts) add('build', 1, freshOf(p), tokenUsd(cost?.buildModel ?? 'claude-sonnet-5-5', p.tokensIn, p.tokensOut, p.cacheReadTokens ?? 0) ?? 0);
+  for (const r of d.calls) add(r.agent, 1, r.tokensIn + r.tokensOut, r.cacheHit ? 0 : callUsd(r));
+  for (const p of d.parts) add('build', 1, freshOf(p), tokenUsd(cost?.buildModel ?? 'claude-sonnet-5-6', p.tokensIn, p.tokensOut, p.cacheReadTokens ?? 0) ?? 0);
   const rows = [...by].sort((a, b) => b[1].tokens - a[1].tokens);
   const total = rows.reduce((a, [, v]) => ({ calls: a.calls + v.calls, tokens: a.tokens + v.tokens, api: a.api + v.api }), { calls: 0, tokens: 0, api: 0 });
   return { rows, total };
@@ -419,8 +429,18 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
     ['Giả định Agent tự chọn', d.decisions ? `${d.decisions} giả định, xem [DECISIONS.md](../DECISIONS.md)` : 'Không có'],
   ];
 
+  const spendPart = (p: CostPart) => [n(p.calls), tok(freshTokens(p)), vnd(paidUsd(p, cost?.plan ?? null, d.spend?.quota), cost?.vndPerUsd ?? 26_000)];
   const costMd = costByAgent.length
     ? [
+        ...(d.spend?.total.calls ? [
+          table(['Cả dự án', 'Lời gọi / phiên', 'Token chưa cache', 'Tiền'], [
+            ['**Một lần chạy không lỗi**', ...spendPart(d.spend.clean)],
+            ...COST_EXTRA.filter((k) => d.spend!.extra[k]?.calls).map((k) => [`Tốn thêm: ${COST_EXTRA_LABEL[k].toLowerCase()}`, ...spendPart(d.spend!.extra[k]!)]),
+            ['**Tổng thực tế**', ...spendPart(d.spend.total)],
+          ]),
+          '',
+          ...(d.spend.unfinished.length ? [`Số của một lần chạy không lỗi còn thiếu phần của: ${d.spend.unfinished.join(', ')} (chưa xong).`, ''] : []),
+        ] : []),
         `Tiền ${modeNote}.`,
         '',
         table(['Agent', 'Lời gọi / phiên', 'Token chưa cache', 'Tiền'], [
@@ -604,7 +624,8 @@ export function writeProjectReport(aipsoDir: string, khungDir: string, o: Projec
     }
     return { file, copied, textCopied };
   });
-  const d = loadReportData(aipsoDir, khungDir, docs);
+  const loaded = loadReportData(aipsoDir, khungDir, docs);
+  const d: ReportData = { ...loaded, spend: projectCost(aipsoDir, loaded.parts) };
   if (writeIfChanged(join(khungDir, REPORT_INPUT_DIR, 'README.md'), inputReadme(d, o.copyInputs))) changed.push(`${REPORT_INPUT_DIR}/README.md`);
   if (writeIfChanged(join(khungDir, PROJECT_REPORT_PATH), renderProjectReport(d, o.cost, o.g3))) changed.push(PROJECT_REPORT_PATH);
   return changed;

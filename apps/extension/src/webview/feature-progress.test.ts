@@ -1,6 +1,6 @@
 import { emptySnapshot, type BuildPartResult, type ProjectView, type TaskView, type TeamSnapshot } from '@aipco/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { featureRows, fpUi, renderFpBody, renderProgress, pctTxt, runCostText, runCostUsd, runFreshTokens, vnd } from './feature-progress.js';
+import { featureRows, fpUi, renderFpBody, renderProgress, renderProjectCost, pctTxt, runCostText, runCostUsd, runFreshTokens, vnd } from './feature-progress.js';
 
 const t = (agent: string, step: string, state: TaskView['state'], extra: Partial<TaskView> = {}): TaskView =>
   ({ agent, step, state, attempt: 1, level: 'L0', durationMs: 60_000, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0, ...extra }) as TaskView;
@@ -105,6 +105,27 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(html).not.toContain('<table');
   });
 
+  it('chưa có requirement mà đội Agent đang chạy: đủ 5 ô, ba cột theo việc thật; Agent tắt ở M1 không hiện ở cột Chờ', () => {
+    const s = snap({
+      'extract-P01': done('extract', 'analyze'),
+      'extract-P03': t('extract', 'analyze', 'running', { startedAt: '2026-12-23T06:55:19.000Z', note: '<b>' }),
+      'extract-P05': t('extract', 'analyze', 'retrying', { attempt: 2 }),
+    }, { steps: { analyze: 'running', design: 'pending', scaffold: 'pending', build: 'pending' } });
+    const v = { reqs: [], options: { agents: { accept: true, critic: false, ux: true, test: true } } } as unknown as ProjectView;
+    const html = renderProgress(s, v, '');
+    expect(html.match(/class="fp-kpi /g)).toHaveLength(5);
+    const col = (k: string) => html.split(`fp-col ${k}`)[1]!.split('</section>')[0]!;
+    expect(col('done')).toContain('Đọc tài liệu, phần 1');
+    expect(col('live')).toContain('Đọc tài liệu, phần 3');
+    expect(col('live')).toContain('Làm lại · lần 2');
+    expect(col('wait')).toContain('Viết danh sách chức năng');
+    expect(col('wait')).toContain('Viết kịch bản chấp nhận');
+    expect(col('wait')).not.toContain('Phản biện');
+    expect(html).not.toContain('<b>&');
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).not.toMatch(/style="/);
+  });
+
   it('Chạy thử (Agent giả, không có dự án): bảng chạy với chức năng mẫu theo việc của bộ Agent giả', () => {
     const demo = snap({ ...ANALYSIS, ux: done('ux', 'design'), build: t('build', 'build', 'running', { startedAt: '2026-12-18T07:20:00.000Z' }) });
     const rows = featureRows(demo, null);
@@ -161,5 +182,23 @@ describe('Tiến độ chức năng (S2-86)', () => {
     const s = snap({ 'build-module:order': t('build', 'build', 'done', { tokensIn: 9_999, tokensOut: 9_999 }), spec: t('spec', 'analyze', 'done', { tokensIn: 100, tokensOut: 10 }) });
     // Kết quả phần build: 5.000 vào (4.000 đọc cache) + 1.000 ra = 2.000; spec 110.
     expect(runFreshTokens(s, view([result('order')]))).toBe(2110);
+  });
+
+  it('chi phí cả dự án (L-50): tổng, chạy không lỗi, tốn thêm; ô bên trên ghi rõ là của lần chạy này; chưa gọi AI thì không hiện', () => {
+    const p = (calls: number, tokensIn: number, usd: number) => ({ calls, tokensIn, tokensOut: 0, cacheRead: 0, usd });
+    const cost = { total: p(10, 10_000_000, 30), clean: p(6, 6_000_000, 20), extra: { bad: p(1, 1_000_000, 3), retry: p(0, 0, 0), fix: p(3, 3_000_000, 7), change: p(0, 0, 0) }, unfinished: ['design'], estimated: false, quota: null };
+    const pricing = { vndPerUsd: 26_000, agents: {}, plan: { usdPerMonth: 20, tokensPerMonth: 100_000_000 } };
+    const v = { ...view(), pricing, cost } as unknown as ProjectView;
+    const html = renderProjectCost(v);
+    expect(html).toContain('tới lúc này');
+    expect(html).toContain('<b>10,0 tr</b> token<span class="m">≈ 52.000 đ gói</span>');
+    expect(html).toContain('<b>6,0 tr</b> token<span class="m">≈ 31.000 đ gói</span><span class="s">60% tổng</span>');
+    expect(html).toContain('<b>4,0 tr</b> token');
+    expect(html).toContain('còn thiếu design (chưa xong)');
+    expect(renderProgress(snap({ spec: done('spec', 'analyze') }), v, '')).toContain('Lần chạy này');
+    expect(renderProjectCost({ ...v, done4: true } as ProjectView)).toContain('Tổng chi phí AI của dự án');
+    // API key: tiền theo giá API.
+    expect(renderProjectCost({ ...v, pricing: { ...pricing, plan: null } } as unknown as ProjectView)).toContain('≈ 780.000 đ<');
+    expect(renderProjectCost({ ...v, cost: { ...cost, total: p(0, 0, 0) } } as unknown as ProjectView)).toBe('');
   });
 });

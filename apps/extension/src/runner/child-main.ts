@@ -6,7 +6,9 @@ import { activeRun, startRun } from './child.js';
 
 const abort = new AbortController();
 // Tạm dừng: ngừng nhận việc mới và hủy lệnh dài đang chạy (G3, Agent sửa khung).
-const control = { paused: false, signal: abort.signal };
+// Dừng ngay: thêm việc hủy lời gọi AI đang chờ.
+const halt = new AbortController();
+const control = { paused: false, signal: abort.signal, halt: halt.signal };
 const pending: Promise<void>[] = [];
 const send = (m: RunnerMessage) => {
   pending.push(new Promise((resolve) => process.send?.(m, undefined, undefined, () => resolve()) ?? resolve()));
@@ -29,9 +31,10 @@ process.on('unhandledRejection', crash);
 process.on('message', (raw) => {
   const r = RunnerCommand.safeParse(raw);
   if (!r.success) return;
-  if (r.data.type === 'pause') {
+  if (r.data.type === 'pause' || r.data.type === 'stop') {
     control.paused = true;
     abort.abort();
+    if (r.data.type === 'stop') halt.abort();
     return;
   }
   const job = r.data.type === 'probe' ? probeAi(r.data.ai, send) : startRun(r.data, { send, control });

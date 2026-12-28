@@ -5,6 +5,7 @@ import { generatePackage } from './generate';
 import { analyzeProject, buildPackage, designProject, mockResponses } from './pipeline';
 import { sha256 } from './util';
 import { validateBlueprint, validatePackage } from './validate';
+import { grepTag, mentionsId } from './util';
 
 const bp = assembleBlueprint({ ...ecommerceFixture, answers: {}, packVersion: '0.1.0' });
 
@@ -242,5 +243,24 @@ describe('gói giao diện của khung (S2-81)', () => {
 
   it('màu chữ trên nút chính (--color-on-primary) đủ tương phản với màu nhấn', () => {
     expect(file('frontend/src/styles/index.css')).toMatch(/--color-on-primary: #(FFFFFF|111111);/);
+  });
+});
+
+describe('đề từ 100 requirement (L-48)', () => {
+  // R20 trở lên đổi thành R1xx: có cả R10 lẫn R110, cách so mã theo tiền tố sẽ lộ ngay.
+  const big = JSON.parse(JSON.stringify(ecommerceFixture).replace(/\bR(2\d|3\d|4\d)\b/g, 'R1$1')) as typeof ecommerceFixture;
+
+  it('dựng khung và test nghiệm thu như thường, Validator 0 lỗi', () => {
+    const g = generatePackage(assembleBlueprint({ ...big, answers: {}, packVersion: '0.1.0' }));
+    expect(g.report.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(g.files.get('docs/REQUIREMENTS.md')).toContain('R141');
+    expect([...g.files.keys()].some((p) => p.startsWith('acceptance/') && p.includes('r141.'))).toBe(true);
+  });
+
+  it('R10 không khớp R100; grep của đề lớn có ranh giới', () => {
+    expect(mentionsId('R100 thiếu test', 'R10')).toBe(false);
+    expect(mentionsId('AT-R10-01 sai', 'R10')).toBe(true);
+    expect(new RegExp(grepTag(['R10'], 212)).test('@R100')).toBe(false);
+    expect(grepTag(['R10', 'R11'])).toBe('@R10|@R11');
   });
 });

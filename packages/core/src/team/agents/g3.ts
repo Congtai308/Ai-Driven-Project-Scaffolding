@@ -37,6 +37,8 @@ const FIX_DENY = [
   'Edit(docs/**)', 'Edit(acceptance/**)', 'Edit(CONSTITUTION.md)', 'Edit(PROMPT.md)', 'Edit(backend/prisma/schema.prisma)',
   'Edit(.aipso/**)', 'Edit(node_modules/**)', 'Edit(**/dist/**)', 'Edit(**/generated/**)',
   'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npx prisma migrate reset:*)',
+  // Sửa khung là việc nhỏ: không mở Agent con, không tra mạng (tốn token; đo thật L-51).
+  'Agent', 'Task', 'WebFetch', 'WebSearch',
 ];
 /**
  * File stack do bộ sinh của AIPSO viết (không phụ thuộc nghiệp vụ): lỗi ở đây là lỗi mẫu của AIPSO như file stack pack,
@@ -157,6 +159,11 @@ export function g3Task(input: Pick<TeamInput, 'runMode'>, rt: G3Runtime, o: { te
       }
 
       let steps = await check();
+      // Cài thư viện lỗi (mạng, registry, cache): Agent sửa khung bị cấm cài gói nên gọi AI chỉ tốn token (L-51).
+      const install = steps.find((s) => s.id === 'install' && !s.ok);
+      if (install) {
+        throw new EnvBlockedError(`Cài thư viện cho khung lỗi (chưa gọi AI). Kiểm tra mạng rồi bấm Chạy tiếp. ${install.tail.split('\n').filter(Boolean).slice(0, 4).join(' ')}`.slice(0, 600));
+      }
       const fixes: G3Fix[] = [];
       /** Bản vá của các vòng hợp lệ: chỉ lưu khi G3 đạt (không giữ bản vá dẫn tới khung vẫn lỗi). */
       const pending: FileChange[][] = [];

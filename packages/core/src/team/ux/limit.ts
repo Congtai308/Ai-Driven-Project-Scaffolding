@@ -6,6 +6,9 @@ import { totalmem } from 'node:os';
  */
 export const UX_CONCURRENCY = totalmem() >= 12 * 2 ** 30 ? 3 : 2;
 
+/** Số lô gửi AI cùng lúc của một việc chia lô. */
+export const BATCH_CONCURRENCY = 4;
+
 /**
  * Chạy `fn` cho từng phần tử, tối đa `limit` việc cùng lúc, giữ thứ tự kết quả. Một việc lỗi thì không bắt đầu thêm,
  * chờ các việc đang chạy xong rồi mới ném lỗi đầu tiên (tránh việc chạy ngầm ghi đè mockup khi Agent tổng làm lại).

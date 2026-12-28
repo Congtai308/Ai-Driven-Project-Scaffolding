@@ -57,6 +57,12 @@ describe('buildUiBrief', () => {
 describe('pagesFromDesign (trang vẽ đúng thiết kế, như FRONTEND.md)', () => {
   const page = (route: string, over: Record<string, unknown> = {}) => ({ route, name: `Trang ${route}`, auth: 'public', group: 'g', requirements: ['R01'], layout: 'shop' as const, description: `Mô tả ${route}`, apis: [], testids: [{ id: 'menu-list', element: 'danh sách món' }], messages: [{ text: 'Đã gửi đơn', when: 'gửi xong' }], behaviors: ['Hết món thì ẩn nút Thêm'], ...over });
 
+  it('vẽ cả trang chỉ gắn yêu cầu bảo mật (SEC) mà có thành phần: trang đăng nhập (L-53)', () => {
+    const s = sample();
+    const pages = pagesFromDesign([page('/'), page('/login', { layout: 'auth', requirements: ['SEC'] }), page('/chuyen-huong', { requirements: ['SEC'], testids: [] })], s.domain);
+    expect(pages.map((p) => p.route)).toEqual(['/', '/login']);
+  });
+
   it('lấy route, đặc tả (testid, thông báo, hành vi); vẽ cả trang chủ và đăng nhập, bỏ 404 và trang không requirement; trang nhiều requirement nhất đứng đầu', () => {
     const s = sample();
     const pages = pagesFromDesign([page('/', { requirements: [] }), page('/login', { layout: 'auth' }), page('/xac-nhan'), page('/menu', { requirements: ['R01', 'R02', 'SEC'] }), page('/quan-tri/don', { auth: 'STAFF', layout: 'admin' }), page('*')], s.domain);

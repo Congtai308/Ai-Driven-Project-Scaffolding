@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Blueprint, type DesignTheme } from '@aipco/blueprint';
 import type { G3Report, UiDoc } from '@aipco/contracts';
@@ -23,6 +23,8 @@ const WHOLE_FILE_MAX = 6_000;
 const SECTION_MAX = 12_000;
 /** Cả gói tối đa: quá thì các mục sau chỉ trỏ tới (giữ phiên gọn, không chép lại cả bộ tài liệu). */
 const BRIEF_MAX = 60_000;
+
+type CriticGap = { target: string; severity: string; message: string; suggestion?: string };
 
 export const briefPath = (partDir: string) => `docs/build/${partDir}.md`;
 
@@ -95,6 +97,8 @@ export interface BriefInput {
   rules?: { code: string; statement: string; requirements: string[] }[];
   /** Test nghiệm thu của Agent Test (S2-83): phần build thấy trước test của requirement mình làm. */
   tests?: { id: string; scope: string; level: string; title: string }[];
+  /** Lỗ hổng nặng Phản biện còn để lại sau các vòng sửa (.aipso/spec/critic.json): build làm đúng luôn, khỏi quay lại phân tích. */
+  gaps?: { target: string; message: string; suggestion?: string }[];
 }
 
 /** Nội dung docs/build/<phần>.md. Tất định: cùng đầu vào ra cùng chữ (không thời gian). */
@@ -138,6 +142,7 @@ export function buildBrief(i: BriefInput): string {
       '- Dữ liệu trong mẫu chỉ là ví dụ. Token màu, chữ, bo góc ở `docs/DESIGN.md` (đã theo giao diện này).',
       '- Ảnh trong mẫu có bản tải sẵn ở `frontend/public/images/` (bảng đổi link trong `README.md` ở đó): trang và dữ liệu mẫu (seed) dùng đường dẫn `/images/...`, không để link ngoài.',
       '- `docs/mockups/bo-nhan-dien.html` là Bộ nhận diện (nếu có): biến CSS, nút, ô nhập, thẻ, bảng, badge, thanh trên, chân trang trong `docs/mockups/shared.css` dùng chung mọi trang; logo ở `docs/mockups/logo.svg`. Dựng các thành phần dùng chung của frontend theo bộ này trước rồi mới ráp trang.',
+      '- Có `docs/mockups/skin.css`, `skin.js` thì đó là lớp giao diện đã chốt cho mọi trang (làm theo, đè lên `shared.css`). Hình ở `docs/mockups/art/` là tài sản của web: chép vào `frontend/public/art/` và dùng đúng chỗ như mẫu (`skin.js` cho biết cách chọn hình theo sản phẩm).',
     );
     out.push(...pages.map((m) => `- \`${m.path}\`${m.route ? ` → trang \`${m.route}\`` : ''}: ${m.name}${m.requirements.length ? ` (${m.requirements.join(', ')})` : ''}`));
   }
@@ -176,16 +181,23 @@ export function buildBrief(i: BriefInput): string {
     out.push('', '## Quy tắc nghiệp vụ (Mô hình nghiệp vụ)', '', 'Bắt buộc làm đúng; test và kiểm tra theo đúng các quy tắc này:');
     out.push(...mine.map((r) => `- \`${r.code}\` ${r.statement}${r.requirements.length ? ` (${r.requirements.join(', ')})` : ''}`));
   }
+  const gaps = (i.gaps ?? []).filter((g) => reqs.has(/R\d{2,}/.exec(g.target)?.[0] ?? ''));
+  if (gaps.length) {
+    out.push('', '## Chỗ tiêu chí còn mâu thuẫn (làm theo cách sửa dưới đây)', '', 'Phản biện đã chỉ ra mà chưa vá ở bước phân tích. Tiêu chí hay mô tả chức năng nói khác thì theo mục này (đúng tài liệu yêu cầu và quy tắc BR):');
+    out.push(...gaps.map((g) => `- \`${g.target}\` ${g.message.replace(/^Lỗi còn[^.]*\.\s*/, '')}${g.suggestion ? ` Cách làm: ${g.suggestion}` : ''}`));
+  }
   const tests = (i.tests ?? []).filter((t) => part.key === 'integration' || reqs.has(t.scope));
   if (tests.length) {
     const fileOf = (t: { scope: string; level: string }) => (t.level === 'security' ? `acceptance/security/${t.scope.toLowerCase()}.sec.spec.ts` : `acceptance/${t.level}/${t.scope.toLowerCase()}.${t.level}.spec.ts`);
-    const grep = part.key === 'integration' ? 'AT-' : `@(${[...new Set(tests.map((t) => t.scope))].sort().join('|')})`;
+    const grep = part.key === 'integration' ? 'AT-' : `@(${[...new Set(tests.map((t) => t.scope))].sort().join('|')})\\b`;
     out.push(
       '',
       '## Test nghiệm thu phải đạt',
       '',
       `AIPSO chạy các test này ở G4 sau phần này (${part.key === 'integration' ? 'cả bộ' : 'test của requirement trong phần'}). Đặc tả từng bước ở \`docs/TESTING.md\`; test KHÔNG được sửa (checksum \`acceptance/.lock\`). Làm code đúng route, \`data-testid\`, thông báo nguyên văn, mã lỗi và dữ liệu seed mà test dùng.`,
-      `- Tự chạy trước khi báo xong: \`npm run db:up\` rồi \`npx playwright test --grep "${grep}"\` (máy có Edge: đặt biến \`AIPSO_PW_CHANNEL=msedge\`).`,
+      part.key === 'integration'
+        ? '- KHÔNG tự chạy bộ test (quá lâu); AIPSO chạy ở G4 và gửi lại lỗi nếu có.'
+        : `- Tự chạy trước khi báo xong: \`npm run db:up\` rồi \`npx playwright test --grep "${grep}"\` (máy có Edge: đặt biến \`AIPSO_PW_CHANNEL=msedge\`).`,
       `- File: ${[...new Set(tests.map(fileOf))].map((f) => `\`${f}\``).join(', ')}`,
       ...(part.key === 'integration' ? [`- ${tests.length} test.`] : tests.map((t) => `- ${t.id} ${t.title}`)),
     );
@@ -310,8 +322,11 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
   }
   // Bộ nhận diện của hướng đã duyệt (S2-80): các trang mẫu link shared.css nằm cạnh chúng.
   for (const dir of [...new Set(mockups.map((m) => dirname(m.src)))]) {
-    for (const f of ['shared.css', 'logo.svg']) {
+    // skin.css, skin.js, art/ là lớp giao diện chung và hình minh họa mà trang mẫu link tới (L-54).
+    const art = existsSync(join(dir, 'art')) ? readdirSync(join(dir, 'art')).filter((f) => f.endsWith('.svg')).sort().map((f) => `art/${f}`) : [];
+    for (const f of ['shared.css', 'skin.css', 'skin.js', 'logo.svg', 'logo-dark.svg', ...art]) {
       if (!existsSync(join(dir, f))) continue;
+      mkdirSync(dirname(join(o.khung, 'docs/mockups', f)), { recursive: true });
       copyFileSync(join(dir, f), join(o.khung, 'docs/mockups', f));
       written.push(`docs/mockups/${f}`);
     }
@@ -323,8 +338,10 @@ export function writeBuildContext(o: { khung: string; aipsoDir: string; parts: {
   // Test của Agent Test (S2-83): có khi đề có test nghiệm thu.
   const testDoc = readJson(join(o.aipsoDir, 'design', 'tests.json')) as { tests?: { id: string; scope: string; level: string; title: string }[] } | null;
   const tests = (testDoc?.tests ?? []).map((t) => ({ id: t.id, scope: t.scope, level: t.level, title: t.title }));
+  const critic = readJson(join(o.aipsoDir, 'spec', 'critic.json')) as { data?: { issues?: CriticGap[] }; issues?: CriticGap[] } | null;
+  const gaps = (critic?.data?.issues ?? critic?.issues ?? []).filter((g) => g.severity === 'critical');
   for (const { part, dir } of o.parts) {
-    write(briefPath(dir), buildBrief({ part, tasksMd, read, g3: o.g3, rules, tests, mockups: mockups.map((m) => ({ path: m.dest, name: m.name, requirements: m.requirements, ...(m.route ? { route: m.route } : {}) })) }));
+    write(briefPath(dir), buildBrief({ part, tasksMd, read, g3: o.g3, rules, tests, gaps, mockups: mockups.map((m) => ({ path: m.dest, name: m.name, requirements: m.requirements, ...(m.route ? { route: m.route } : {}) })) }));
   }
   return written;
 }

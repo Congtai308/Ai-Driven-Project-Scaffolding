@@ -108,6 +108,7 @@ export const BUILD_SYSTEM = [
   '- KHÔNG sửa acceptance/, PROMPT.md, CONSTITUTION.md, backend/prisma/schema.prisma, playwright.config.ts, package-lock.json, docs/build/, docs/mockups/.',
   '- KHÔNG đổi dependencies, scripts, jest trong package.json; KHÔNG npm install gói mới, --force, db:reset.',
   '- Không hỏi lại người dùng: tự quyết theo PROMPT.md mục 3 và ghi giả định.',
+  '- Không chạy cả bộ test nghiệm thu và không chạy lệnh nền (AIPSO tự chạy ở G4). Cần thì chạy đúng file của test đang sửa.',
   'Giữ ngữ cảnh gọn:',
   '- Đọc gói ngữ cảnh docs/build/<phần>.md trước. Cần thêm thì Grep đúng tiêu đề hoặc đoạn cần, không đọc lại cả file dài.',
   '- Lệnh kiểm có output dài (npm run build, npm test, npm run lint, npm run typecheck): chạy kèm "2>&1 | tail -n 60"; cần thêm thì chạy lại với tail dài hơn hoặc grep đúng lỗi.',
@@ -116,6 +117,22 @@ export const BUILD_SYSTEM = [
 
 /** Lệnh đọc output được thêm vào quyền của phiên build (để lọc log). */
 export const LOG_TOOLS = ['Bash(tail:*)', 'Bash(head:*)', 'Bash(grep:*)'];
+
+/** Trượt nhiều hơn mức này (và hơn 10% tổng) là lỗi hệ thống của test hoặc dữ liệu mẫu, không giao AI sửa từng cái (L-58). */
+const MAX_AI_FAILURES = 30;
+
+/** Đếm nhóm lỗi giống nhau (bỏ số) để người dùng thấy gốc mà không tốn lời gọi AI. */
+export function failureGroups(failed: { error: string }[], top = 5): string {
+  const count = new Map<string, number>();
+  for (const f of failed) {
+    const key = f.error.split('\n')[0]!.replace(/\d+/g, 'N').slice(0, 110);
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1]).slice(0, top).map(([k, n]) => `${n} × ${k}`).join('; ');
+}
+
+/** Số vòng được cấp file chung mà không tính vào vòng sửa. */
+const MAX_SHARED_FREE_ROUNDS = 3;
 
 const VERDICT = 'Kết thúc câu trả lời bằng MỘT dòng JSON duy nhất: {"done":true,"assumptions":["vấn đề | quyết định | căn cứ"],"needShared":[{"path":"đường/dẫn","why":"lý do"}]} (done=false nếu task chưa xong).';
 
@@ -146,6 +163,7 @@ export function buildPrompt(part: BuildPart, mode: 'sequential' | 'parallel', br
     ...(mode === 'parallel'
       ? ['- Module khác đang chạy cùng lúc: KHÔNG chạy npm run dev*, npm run db:*, npx playwright. Kiểm bằng npm run lint, npm run typecheck, npm run build, npm test.']
       : ['- Xong thì chạy đúng lệnh "Kiểm tra" của task.']),
+    ...(integ ? ['- KHÔNG chạy npx playwright test hay npm run acceptance, kể cả khi task hoặc "Đạt khi" yêu cầu: AIPSO chạy cả bộ ở G4. Phần "Đạt khi" về test coi là do AIPSO kiểm.'] : []),
     ...(integ ? ['- Viết docs/HDSD.md có các mục: "Cài đặt", "Tài khoản dùng thử", "Chức năng", "Câu hỏi thường gặp"; cập nhật HISTORY.md, PROCESS.md nếu cần.'] : []),
     VERDICT,
   ].join('\n');
@@ -163,7 +181,7 @@ export class AcceptanceFailedError extends NeedsFixError {
 }
 
 /** Phần test nghiệm thu trượt trong prompt vòng sửa (S2-83): id, lỗi rút gọn, lệnh chạy lại đúng test. */
-export function acceptanceFeedback(a: G4Report['acceptance']): string[] {
+export function acceptanceFeedback(a: G4Report['acceptance'], integration = false): string[] {
   if (!a || a.ok) return [];
   if (a.setupError) return ['- Test nghiệm thu chưa chạy được:', '```', a.setupError, '```'];
   const shown = a.failed.slice(0, 15);
@@ -171,18 +189,20 @@ export function acceptanceFeedback(a: G4Report['acceptance']): string[] {
     `- Test nghiệm thu: ${a.passed}/${a.total} đạt. Test trượt (đặc tả trong docs/TESTING.md, KHÔNG sửa acceptance/; sửa code cho đúng):`,
     ...shown.flatMap((f) => [`  - ${f.title}`, '```', f.error, '```']),
     ...(a.failed.length > shown.length ? [`  - …và ${a.failed.length - shown.length} test khác (xem acceptance-report/results.json).`] : []),
-    `  Chạy lại từng test: npx playwright test --grep "${shown[0]?.id ?? 'AT-'}" (Edge có sẵn: đặt AIPSO_PW_CHANNEL=msedge).`,
+    integration
+      ? '  Không tự chạy lại test: sửa code theo lỗi trên, AIPSO chạy lại ở G4.'
+      : `  Chạy lại từng test: npx playwright test --grep "${shown[0]?.id ?? 'AT-'}" (Edge có sẵn: đặt AIPSO_PW_CHANNEL=msedge).`,
   ];
 }
 
 /** Prompt vòng sửa: bước G4 lỗi kèm log, file bị hoàn tác. */
-export function fixPromptFor(g4: G4Report | null, reverted: string[], extra: string[] = []): string {
+export function fixPromptFor(g4: G4Report | null, reverted: string[], extra: string[] = [], integration = false): string {
   const bad = g4?.steps.find((s) => !s.ok);
   return [
     'AIPSO kiểm phần bạn vừa làm và chưa đạt:',
     ...(bad ? [`- Bước ${G3_STEP_LABEL[bad.id]} lỗi, log cuối:`, '```', bad.tail.split('\n').slice(-60).join('\n'), '```'] : []),
     ...(g4?.hdsdMissing.length ? [`- docs/HDSD.md thiếu mục: ${g4.hdsdMissing.join(', ')}`] : []),
-    ...acceptanceFeedback(g4?.acceptance),
+    ...acceptanceFeedback(g4?.acceptance, integration),
     ...(reverted.length ? [`- Các file sau nằm ngoài vùng sở hữu hoặc bị cấm nên đã bị hoàn tác: ${reverted.join(', ')}. Làm lại trong vùng; cần file chung thì ghi "needShared".`] : []),
     ...extra.map((x) => `- ${x}`),
     'Sửa nguyên nhân gốc rồi chạy lại đúng lệnh kiểm. Không sửa test nghiệm thu.',
@@ -221,6 +241,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
 
   const integ = integrationOf(part);
   const sharedOk = new Set<string>();
+  let freeRounds = 0;
   const reverted: string[] = [];
   const assumptions: string[] = [];
   let tokensIn = 0;
@@ -241,7 +262,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     : session && i.feedback
       ? ['Phản hồi từ AIPSO về phần bạn đã làm:', i.feedback, VERDICT].join('\n')
       : session
-        ? [`Tiếp tục ${current()} đang dở (phiên trước bị dừng giữa chừng). Kiểm lại phần đã làm rồi làm nốt${steps > 1 ? `; chỉ làm ${current()}` : ''}.`, VERDICT].join('\n')
+        ? [`Tiếp tục ${current()} đang dở (phiên trước bị dừng giữa chừng). Kiểm lại phần đã làm rồi làm nốt${steps > 1 ? `; chỉ làm ${current()}` : ''}.`, `Trong lúc dừng, nhánh chính và gói ngữ cảnh docs/build/${part.moduleId ?? `_${part.key}`}.md có thể đã được sửa: đọc lại phần đầu file đó trước khi làm tiếp.`, VERDICT].join('\n')
         : await firstPrompt();
   let lastTool = 0;
 
@@ -325,9 +346,12 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     const verdict = parseBuildVerdict(res.text);
     for (const a of verdict.assumptions) if (!assumptions.includes(a)) assumptions.push(a);
     const extra: string[] = [];
+    let granted = false;
+    let onlyRefused = false;
     if (verdict.needShared.length) {
       const allowed = verdict.needShared.filter((r) => !BUILD_FORBIDDEN.some((re) => re.test(r.path)));
       const refused = verdict.needShared.filter((r) => !allowed.includes(r));
+      onlyRefused = !allowed.length;
       if (allowed.length && i.onShared) {
         const next = await i.onShared(allowed);
         if (next) {
@@ -335,8 +359,10 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
           await i.progress.update({ base });
         }
         const ok = next !== null;
+        granted = ok;
         extra.push(ok ? `AIPSO đã sửa file chung trên nhánh chính và đưa vào thư mục của bạn: ${allowed.map((r) => r.path).join(', ')}. Dùng lại, không sửa.` : `Không sửa được file chung ${allowed.map((r) => r.path).join(', ')}: làm cách khác trong vùng sở hữu.`);
       } else if (allowed.length) {
+        granted = allowed.some((r) => !sharedOk.has(r.path));
         for (const r of allowed) sharedOk.add(r.path);
         extra.push(`Được phép sửa file chung: ${allowed.map((r) => r.path).join(', ')} (sửa tối thiểu, không đổi hành vi module khác).`);
       }
@@ -368,7 +394,7 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       round++;
       await i.progress.update({ round });
       if (!verdict.done && !now.length && !extra.length) extra.push(`Bạn báo ${part.taskIds[step]} chưa xong (done=false hoặc thiếu dòng JSON): làm nốt phần còn thiếu.`);
-      prompt = fixPromptFor(null, now, extra);
+      prompt = fixPromptFor(null, now, extra, part.key === 'integration');
       continue;
     }
 
@@ -382,7 +408,9 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       throw e;
     }
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');
-    if (g4.passed && verdict.done && !now.length) {
+    // Chỉ còn đề nghị sửa file cấm (đã ghi vào giả định) mà G4 gồm cả test nghiệm thu đã đạt: phần này xong (L-28, L-57).
+    const done = verdict.done || (onlyRefused && g4.acceptance?.ok === true);
+    if (g4.passed && done && !now.length) {
       if (i.finalize === 'main') {
         const tasksMd = join(i.dir, 'docs', 'TASKS.md');
         if (existsSync(tasksMd)) writeFileSync(tasksMd, tickTasks(readFileSync(tasksMd, 'utf8'), part.taskIds), 'utf8');
@@ -397,7 +425,15 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       return { part: part.moduleId && part.key.startsWith('mod:') ? part.moduleId : `_${part.key}`, tasks: part.taskIds, commit, rounds: doneRounds + round, g4, mode: i.mode, branch: null, reverted, assumptions, tokensIn, tokensOut, cacheReadTokens: cacheRead, freshSessions: fresh };
     }
 
-    if (round >= maxRounds) {
+    const bulk = g4.acceptance;
+    if (bulk && !bulk.ok && bulk.failed.length > Math.max(MAX_AI_FAILURES, bulk.total * 0.1) && g4.steps.every((s) => s.ok)) {
+      throw new NeedsFixError(`${part.taskIds.join(', ')}: ${bulk.failed.length}/${bulk.total} test nghiệm thu trượt, quá nhiều để giao AI sửa từng cái (tốn hạn mức mà không hết). Nhóm lỗi: ${failureGroups(bulk.failed)}. Xem log acceptance.log ở .aipso/runs; thường do test đòi dữ liệu mẫu chưa có.`);
+    }
+
+    // Vừa được cấp file chung là tiến bộ, không tính vào 2 vòng sửa; có trần để không xin mãi (L-57).
+    const free = granted && !now.length && freeRounds < MAX_SHARED_FREE_ROUNDS;
+    if (free) freeRounds++;
+    if (!free && round >= maxRounds) {
       const a = g4.acceptance;
       // Chỉ còn test nghiệm thu trượt (lint, build, test đơn vị đã đạt): để Agent Test xét lại test trước khi dừng.
       if (a && !a.ok && a.failed.length && !a.setupError && g4.steps.every((s) => s.ok) && !g4.hdsdMissing.length) {
@@ -405,9 +441,9 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       }
       throw new NeedsFixError(`${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
     }
-    round++;
+    if (!free) round++;
     await i.progress.update({ round });
     if (!verdict.done && g4.passed && !now.length && !extra.length) extra.push('Bạn báo task chưa xong (done=false hoặc thiếu dòng JSON): làm nốt phần còn thiếu.');
-    prompt = fixPromptFor(g4.passed ? null : g4, now, extra);
+    prompt = fixPromptFor(g4.passed ? null : g4, now, extra, part.key === 'integration');
   }
 }

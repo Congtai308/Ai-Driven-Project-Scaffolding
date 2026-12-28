@@ -1,3 +1,4 @@
+import { ProjectCost } from './project-cost.js';
 import { z } from 'zod';
 import { ChangeIntake, ChangeRequest } from './change.js';
 import { DashboardView, StoryView } from './dashboard.js';
@@ -50,13 +51,14 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('env.recheck') }),
   z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
+  z.object({ type: z.literal('run.stop') }),
   z.object({ type: z.literal('run.resume') }),
   /** Hủy hẹn tự chạy tiếp khi gói Claude mở lại. */
   z.object({ type: z.literal('run.cancelAutoResume') }),
   z.object({ type: z.literal('ai.probe') }),
   z.object({ type: z.literal('ai.setKey') }),
   // review: mở màn duyệt (M2/M3/M11) của dự án mà không chạy đội Agent.
-  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build', 'review', 'github', 'addSkill']), screen: z.enum(['M2', 'M3', 'M11']).optional() }),
+  z.object({ type: z.literal('projects.action'), id: z.uuid(), action: z.enum(['open', 'remove', 'relocate', 'restore', 'resume', 'propose', 'build', 'review', 'github', 'addSkill', 'stop']), screen: z.enum(['M2', 'M3', 'M11']).optional() }),
   z.object({ type: z.literal('m1.pickDir') }),
   z.object({ type: z.literal('m1.pickDocs') }),
   z.object({ type: z.literal('m1.clearDocs') }),
@@ -69,6 +71,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m2.confirm'), features: z.array(Feature).min(1), answers: z.record(z.string(), z.string()), stackLocked: z.literal(true), skills: z.array(z.string().max(200)).max(30).optional() }),
   /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
   z.object({ type: z.literal('design.approve') }),
+  /** M3: gửi mọi lỗ hổng Phản biện còn ghi nhận cho Agent sở hữu sửa rồi chạy tiếp (L-49). */
+  z.object({ type: z.literal('critic.fix') }),
   /** M3: chọn mẫu kiến trúc khác mẫu code chấm cao nhất; Agent Kiến trúc và Thiết kế làm lại theo mẫu đó. */
   z.object({ type: z.literal('design.choosePattern'), pattern: z.string().regex(/^[a-z][a-z-]{1,40}$/) }),
   /** Yêu cầu bổ sung sau khi xong 4 bước (S2-75): gửi, duyệt phần AIPSO hiểu (M2), hủy. */
@@ -241,6 +245,8 @@ export const ProjectView = z.object({
       byAgent: z.array(z.object({ agent: z.string(), tokensIn: z.number().int().nonnegative(), tokensOut: z.number().int().nonnegative(), calls: z.number().int().nonnegative() })),
     })
     .optional(),
+  /** Chi phí AI cả dự án qua mọi lần chạy: tổng, một lần chạy không lỗi, phần do lỗi (L-50). */
+  cost: ProjectCost.optional(),
   /** Build Agent: yêu cầu build (input/build.json), kết quả từng phần (modules/<phần>/module.json), số worker của M1. */
   build: z.object({ request: BuildRequest.nullable(), parts: z.array(BuildPartResult), workers: z.number().int().min(1) }).optional(),
   /**
@@ -272,7 +278,7 @@ export const ProjectView = z.object({
   /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
   files: z.array(z.string()).optional(),
   /** Tab Cấu hình: cách chạy hiện tại của dự án (input/run-options.json). */
-  options: z.object({ runMode: z.enum(['auto', 'review']), workers: z.number().int(), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional() }).nullable().optional(),
+  options: z.object({ runMode: z.enum(['auto', 'review']), workers: z.number().int(), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), agents: z.object({ accept: z.boolean(), critic: z.boolean() }).optional() }).nullable().optional(),
   /** Yêu cầu Agent Trích xuất đọc từ tài liệu (đầu vào "Từ tài liệu yêu cầu"). */
   extracted: Extracted.nullable().optional(),
   /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */

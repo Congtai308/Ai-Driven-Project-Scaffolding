@@ -38,6 +38,15 @@ describe('ProjectRegistry', () => {
     expect((await reg.list()).map((p) => p.id)).toEqual([ID2]);
   });
 
+  it('một thư mục chỉ hiện một dự án: tạo lại .aipso/ (id mới) thì mục cũ bị thay, chỉ mục cũ đã trùng cũng gộp khi đọc (L-47)', async () => {
+    const e = (id: string, dir: string, at: string) => ({ id, name: 'Store', dir, addedAt: at, lastOpenedAt: at });
+    await writeFile(join(root, 'projects.json'), JSON.stringify({ projects: [e(ID, 'd:\\Shop', '2026-12-23T06:55:00.000Z'), e(ID2, 'D:/shop/', '2026-12-23T07:09:00.000Z')] }));
+    const reg = new ProjectRegistry(root, now);
+    expect((await reg.list()).map((p) => p.id)).toEqual([ID2]);
+    await reg.upsert({ id: ID, name: 'Store', dir: 'D:/shop' });
+    expect((await reg.list()).map((p) => p.id)).toEqual([ID]);
+  });
+
   it('file chỉ mục hỏng → coi như rỗng, không ném lỗi', async () => {
     await writeFile(join(root, 'projects.json'), '{hỏng');
     expect(await new ProjectRegistry(root, now).list()).toEqual([]);

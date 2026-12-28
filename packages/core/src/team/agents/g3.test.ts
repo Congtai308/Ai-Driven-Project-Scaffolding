@@ -80,6 +80,13 @@ describe('việc g3: G3 chạy thật và Agent sửa khung', () => {
     expect(rt.shell.calls.some((c) => c.startsWith('git '))).toBe(false);
   });
 
+  it('cài thư viện lỗi: dừng báo người dùng, không gọi AI (L-51)', async () => {
+    const agent = agentOf(() => '');
+    const rt = runtime({ results: { 'npm install --prefer-offline --no-audit --no-fund': { code: 1, tail: 'npm error code ENOTFOUND' } } }, agent);
+    await expect(task(rt).run(ctxOf().ctx)).rejects.toBeInstanceOf(EnvBlockedError);
+    expect(agent.runs).toHaveLength(0);
+  });
+
   it('lint lỗi ở file mẫu: Agent sửa, chạy lại từ lint, đạt; lưu bản vá, nhãn lỗi mẫu', async () => {
     const agent = agentOf(() => {
       put('backend/src/main.ts', 'main đã sửa');

@@ -125,6 +125,13 @@ export function remainingBudget(b: TeamBudget | undefined, used: number, elapsed
   };
 }
 
+/** Thời điểm mở phiếu gần nhất do người dùng bấm "Sửa lỗ hổng". */
+async function lastUserTicketAt(store: AipsoStore): Promise<string | null> {
+  const files = (await store.list('issues')).filter((f) => f.endsWith('.json'));
+  const all = await Promise.all(files.map((f) => store.readJson(`issues/${f}`, Ticket).catch(() => null)));
+  return all.filter((t) => t?.byUser).map((t) => t!.createdAt).sort().at(-1) ?? null;
+}
+
 export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, deps: StartDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const store = new AipsoStore(cmd.projectDir);
@@ -196,7 +203,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       budget = loaded.budget;
       // Agent tự quyết: phiếu nghiêm trọng còn lại sau 2 vòng được ghi nhận, đi tiếp. Vòng phiếu tính từ lần chốt M2 gần nhất.
       if (loaded.input.runMode === 'auto') leftoverTickets = 'accept';
-      ticketsSince = loaded.input.answers?.confirmedAt ?? null;
+      // Người dùng bấm "Sửa lỗ hổng" thì vòng phiếu tính lại từ lúc bấm (L-49).
+      ticketsSince = [loaded.input.answers?.confirmedAt, await lastUserTicketAt(store)].filter((x): x is string => !!x).sort().at(-1) ?? null;
       const rescaffold = { buildStarted: await buildStarted(store), rescaffoldOk: request?.rescaffoldOk ?? false };
       const ux = cmd.skillsDir ? { skillsDir: cmd.skillsDir, uiDir: join(store.root, 'design', 'ui') } : null;
       const mainOf = (input: TeamInput, approvals: Approvals) => aipsoTasks({ input, approvals, writer: fsScaffoldWriter(cmd.projectDir, store), packsDir: cmd.packsDir,
@@ -311,7 +319,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
     let pauseDetail: string | null = null;
     let scaffoldRan = false;
     const llm = cmd.ai ? teamLlm(cmd.ai, (r) => enqueue(() => store.appendJsonl(STORE_PATHS.calls(runId), r)), deps.providerFor, (i) =>
-      log({ level: i.kind === 'error' ? 'error' : 'warn', source: 'ai', event: `call.${i.kind}`, taskId: i.taskId, message: redact(i.message), durationMs: i.durationMs, data: { agent: i.agent, model: i.model, prompt: i.promptVersion, tokenVao: i.tokensIn, tokenRa: i.tokensOut } })) : undefined;
+      log({ level: i.kind === 'error' ? 'error' : 'warn', source: 'ai', event: `call.${i.kind}`, taskId: i.taskId, message: redact(i.message), durationMs: i.durationMs, data: { agent: i.agent, model: i.model, prompt: i.promptVersion, tokenVao: i.tokensIn, tokenRa: i.tokensOut } }), deps.control.halt) : undefined;
     const phase = (ts: TeamTask[], untilStep: PipelineStep, concurrency?: number, phaseBudget = budget) => runTeam({
       llm,
       runId,

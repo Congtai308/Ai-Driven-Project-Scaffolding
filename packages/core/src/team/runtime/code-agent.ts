@@ -40,6 +40,8 @@ export interface CodeAgentResult {
   tokensOut: number;
   /** Phần token vào đọc từ cache (đã gồm trong tokensIn): ngân sách không tính phần này. */
   cacheReadTokens: number;
+  /** Tiền theo giá API của phiên, do Claude Code báo. */
+  costUsd?: number;
   /** Ngữ cảnh của lượt cuối (token vào gồm cache): đo phiên đã dài tới đâu (ghi log, theo dõi). */
   contextTokens?: number;
   /** Hết hạn mức gói Claude hoặc bị giới hạn tần suất: Agent tổng tạm dừng rồi chạy tiếp. */
@@ -117,6 +119,7 @@ interface ResultLine {
   is_error?: boolean;
   result?: string;
   session_id?: string;
+  total_cost_usd?: number;
   usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
 }
 
@@ -131,7 +134,7 @@ export function claudeCodeAgent(o: { mode: 'subscription' | 'apiKey'; apiKey?: s
       if (r.model) args.push('--model', r.model);
       if (r.resume) args.push('--resume', r.resume);
       if (r.appendSystemPrompt) args.push('--append-system-prompt', r.appendSystemPrompt);
-      const env: Record<string, string | undefined> = { ...process.env, CI: '1', ANTHROPIC_API_KEY: o.mode === 'apiKey' ? o.apiKey : undefined };
+      const env: Record<string, string | undefined> = { ...process.env, CI: '1', CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', ANTHROPIC_API_KEY: o.mode === 'apiKey' ? o.apiKey : undefined };
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
       let session: string | null = null;
@@ -200,6 +203,7 @@ ${out.stderr}`;
         tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
         tokensOut: u.output_tokens ?? 0,
         cacheReadTokens: u.cache_read_input_tokens ?? 0,
+        ...(typeof res?.total_cost_usd === 'number' ? { costUsd: res.total_cost_usd } : {}),
         contextTokens: context,
         limited: limitKind !== null,
         limitKind,

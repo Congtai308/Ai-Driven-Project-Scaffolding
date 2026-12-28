@@ -63,6 +63,14 @@ async function detailOf(store: AipsoStore): Promise<string | null> {
   return proposed ? `${proposed} chức năng đề xuất` : null;
 }
 
+/**
+ * Mỗi thư mục chỉ có một dự án (một .aipso/). Xóa .aipso/ rồi tạo lại thì id mới, mục cũ còn trong chỉ mục nên một dự án hiện
+ * thành hai, trạng thái giống hệt nhau (L-47): giữ mục mở gần nhất.
+ */
+function uniqueDirs(all: ProjectIndexEntry[]): ProjectIndexEntry[] {
+  return all.filter((p, i) => !all.some((x, j) => j !== i && sameDir(x.dir, p.dir) && (x.lastOpenedAt > p.lastOpenedAt || (x.lastOpenedAt === p.lastOpenedAt && j > i))));
+}
+
 /** Chỉ mục dự án AIPSO trên máy (globalStorage/projects.json, FR-25) và tóm tắt cho M0. */
 export class ProjectRegistry {
   readonly file: string;
@@ -75,7 +83,7 @@ export class ProjectRegistry {
 
   async list(): Promise<ProjectIndexEntry[]> {
     try {
-      return ProjectIndex.parse(JSON.parse(await readFile(this.file, 'utf8'))).projects;
+      return uniqueDirs(ProjectIndex.parse(JSON.parse(await readFile(this.file, 'utf8'))).projects);
     } catch {
       return [];
     }
@@ -90,7 +98,7 @@ export class ProjectRegistry {
 
   async upsert(p: { id: string; name: string; dir: string }): Promise<void> {
     const at = this.now().toISOString();
-    const all = await this.list();
+    const all = (await this.list()).filter((x) => x.id === p.id || !sameDir(x.dir, p.dir));
     const cur = all.find((x) => x.id === p.id);
     if (cur) Object.assign(cur, { name: p.name, dir: p.dir, lastOpenedAt: at });
     else all.push({ id: p.id, name: p.name, dir: p.dir, addedAt: at, lastOpenedAt: at });

@@ -76,14 +76,15 @@ export function pageSpec(p: DesignPage): string {
 /**
  * Trang cần vẽ lấy đúng từ thiết kế (route, khối, testid như FRONTEND.md): mockup và web build ra cùng một đặc tả.
  * Vẽ đủ mọi trang có requirement (S2-80, L-31: trước đây tối đa 6 trang, bỏ cả trang chủ và trang đăng nhập); bỏ 404 và
- * trang không requirement (trang chuyển hướng). Trang đại diện (vẽ ở bước chia hướng) là trang chủ nếu có, không thì
+ * trang không requirement (trang chuyển hướng; trang gắn SEC có thành phần thì vẫn vẽ). Trang đại diện (vẽ ở bước chia hướng) là trang chủ nếu có, không thì
  * trang nhiều requirement nhất. Trang khu quản trị hoặc của nhân viên/quản trị là màn làm việc ('app'), còn lại trang web.
  */
 export function pagesFromDesign(pages: DesignPage[], domain: DomainModel, _extra: readonly string[] = [], scope: 'all' | 'main' = 'all'): UiBrief['pages'] {
   const out = pages
     .filter((p) => p.route !== '*')
     .map((p) => ({ p, reqs: p.requirements.filter((r) => /^R\d+$/.test(r)) }))
-    .filter((x) => x.reqs.length)
+    // Trang đăng nhập chỉ gắn SEC (không có mã R) vẫn phải vẽ; trang SEC không có thành phần nào thì bỏ (L-53).
+    .filter((x) => x.reqs.length || (x.p.requirements.includes('SEC') && x.p.testids.length))
     .map(({ p, reqs }) => {
       const role = roleOf(p.auth, domain);
       const kind: 'app' | 'page' = p.layout === 'admin' ? 'app' : kindOfRole(role, domain);

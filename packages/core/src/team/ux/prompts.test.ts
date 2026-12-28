@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AIPSO_RULES, UX_PROMPTS, uxSystem } from './prompts';
+import { UI_PLAYBOOK } from './ui-playbook';
 
 /** Thư mục skill giả: mỗi file chỉ một dòng đánh dấu để kiểm bước nào nạp file nào. */
 let dir = '';
@@ -41,6 +42,11 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
     expect(s).toContain('KB: warm cozy cafe');
     expect(s).toMatch(/<notes>/);
     expect(s).toMatch(/```html/);
+  });
+
+  it('skill giao diện AIPSO (L-55) đi cùng bước vẽ, bộ nhận diện, sửa; không gửi ở bước chấm và chọn hướng', () => {
+    for (const step of ['page', 'guide', 'fix', 'revise'] as const) expect(uxSystem(step, { ...base, skillsDir: dir }), step).toContain(UI_PLAYBOOK);
+    for (const step of ['critique', 'direction'] as const) expect(uxSystem(step, { ...base, skillsDir: dir }), step).not.toContain(UI_PLAYBOOK);
   });
 
   it('bước vẽ trang web (S2-80): layout, type, colour, imagery, copy của taste thay cho app-screens', () => {

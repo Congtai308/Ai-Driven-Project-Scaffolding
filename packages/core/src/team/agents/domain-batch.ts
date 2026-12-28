@@ -4,12 +4,13 @@ import { askStructured } from '../llm-task';
 import type { AgentContext } from '../types';
 import { mapLimit } from '../ux/limit';
 import { COMMON, extractedData } from './analysis';
+import { batchQuery, docsFor } from './relevant';
 
 /**
  * Mô hình nghiệp vụ theo module khi đề lớn (S2-79): một lượt nền (vai trò, danh mục bảng có mã ENT- và module) rồi mỗi
  * module một lượt song song (trường, quyền, quy tắc, trạng thái của chính module). Đề nhỏ vẫn một lượt như cũ.
  */
-export const DOMAIN_BATCH_PROMPTS = { core: 'domain-core.v1', module: 'domain-module.v1' } as const;
+export const DOMAIN_BATCH_PROMPTS = { core: 'domain-core.v1', module: 'domain-module.v2' } as const;
 
 /** Từ bấy nhiêu module trở lên thì chia theo module. */
 export const DOMAIN_MODULES = 6;
@@ -45,18 +46,20 @@ ${rules()}
 - entities: viết đủ trường cho MỌI bảng của module trong "danhMucBang" (giữ đúng code, module); ref chỉ tới mã ENT- có trong danh mục.
 - permissions: với MỖI requirement của module, liệt kê các vai trò được phép (role, requirement).
 - rules: quy tắc nghiệp vụ có số cụ thể, gắn requirement của module; code tạm BR-01, BR-02… (AIPSO đánh lại mã cho cả đề).
+  - Con số, thông báo trong ngoặc kép, tên trạng thái và vai trò trong statement chép NGUYÊN VĂN từ requirement; requirement và tài liệu khác nhau thì theo requirement.
+  - Nhắc tới quy tắc khác thì viết ra nội dung của nó, không ghi mã BR (mã BR trong tài liệu là mã khác).
 - states: vòng đời trạng thái (mã ST-…) cho bảng của module có trạng thái; trạng thái đầu là trạng thái khởi tạo; transitions ghi vai trò (by) và requirement.`;
 
 export async function domainByModule(ctx: AgentContext, o: { confirmed: Confirmed; spec: SpecDoc; extracted?: Extracted }): Promise<DomainModel> {
   const quiet: AgentContext = { ...ctx, feedback: [], level: 'normal' };
   const moduleOf = new Map(o.confirmed.features.map((f) => [f.id, f.module]));
   const modules = [...new Set(o.confirmed.features.map((f) => f.module))];
-  const taiLieu = o.extracted ? { taiLieu: extractedData(o.extracted) } : {};
+  const docs = (query: string) => (o.extracted ? { taiLieu: extractedData(docsFor(o.extracted, query)) } : {});
   const core = await askStructured(quiet, {
     promptVersion: DOMAIN_BATCH_PROMPTS.core,
     system: coreSystem(),
     schema: CoreOut,
-    data: { modules, chucNang: o.confirmed.features.map((f) => ({ id: f.id, name: f.name, module: f.module })), requirements: o.spec.requirements.map((r) => ({ id: r.id, title: r.title, featureId: r.featureId, roles: r.roles, db: r.db })), ...taiLieu },
+    data: { modules, chucNang: o.confirmed.features.map((f) => ({ id: f.id, name: f.name, module: f.module })), requirements: o.spec.requirements.map((r) => ({ id: r.id, title: r.title, featureId: r.featureId, roles: r.roles, db: r.db })), ...docs(`${batchQuery(o.confirmed.features)} dữ liệu bảng trường vai trò trạng thái`) },
     maxTokens: 16_000,
     fresh: ctx.stuck,
   });
@@ -66,11 +69,12 @@ export async function domainByModule(ctx: AgentContext, o: { confirmed: Confirme
   const all = [...new Set([...modules, ...catalog.map((e) => e.module)])];
   const outs = await mapLimit(all, DOMAIN_CONCURRENCY, async (m) => {
     const reqs = o.spec.requirements.filter((r) => moduleOf.get(r.featureId) === m);
+    const mineF = o.confirmed.features.filter((f) => f.module === m);
     const ask = (extra: object = {}) => askStructured(quiet, {
       promptVersion: DOMAIN_BATCH_PROMPTS.module,
       system: moduleSystem(m),
       schema: ModuleOut,
-      data: { module: m, vaiTro: core.roles, danhMucBang: catalog, requirements: reqs, chucNang: o.confirmed.features.filter((f) => f.module === m), ...taiLieu, ...extra },
+      data: { module: m, vaiTro: core.roles, danhMucBang: catalog, requirements: reqs, chucNang: mineF, ...docs(batchQuery(mineF, reqs, catalog.filter((e) => e.module === m).map((e) => `${e.code} ${e.name}`))), ...extra },
       maxTokens: 32_000,
       fresh: ctx.stuck,
     });
@@ -92,7 +96,11 @@ export async function domainByModule(ctx: AgentContext, o: { confirmed: Confirme
   const order = new Map(catalog.map((e, i) => [e.code, i]));
   entities.sort((a, b) => (order.get(a.code) ?? 1e9) - (order.get(b.code) ?? 1e9));
   let n = 0;
-  const rules = outs.flatMap((x) => x.rules).map((r) => ({ ...r, code: `BR-${String(++n).padStart(2, '0')}` }));
+  // Mỗi lượt module đánh BR-01, BR-02… riêng: đánh lại mã thì đổi luôn mã được nhắc trong câu, không thì trỏ sang quy tắc khác (L-50).
+  const rules = outs.flatMap((x) => {
+    const ids = new Map(x.rules.map((r) => [r.code, `BR-${String(++n).padStart(2, '0')}`]));
+    return x.rules.map((r) => ({ ...r, code: ids.get(r.code)!, statement: r.statement.replace(/\bBR-\d+\b/g, (m) => ids.get(m) ?? m) }));
+  });
   const seen = new Set<string>();
   const states = outs.flatMap((x) => x.states).filter((s) => (seen.has(s.code) ? false : (seen.add(s.code), true)));
   const uniq = <T>(xs: T[], key: (x: T) => string) => [...new Map(xs.map((x) => [key(x), x])).values()];

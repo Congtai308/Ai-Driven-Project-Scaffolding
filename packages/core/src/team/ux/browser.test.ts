@@ -45,4 +45,19 @@ describe('inspectPage', () => {
     expect(r.primaryAboveFold).toBe(false);
     expect(r.consoleErrors.join(' ')).toMatch(/tổng sai/);
   }, 180_000);
+
+  it.skipIf(!browser)('L-52: đo header lẫn nền và ô nhập bị thanh cố định che', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ux-insp-'));
+    const bad = join(dir, 'bad.html');
+    writeFileSync(bad, page('<header style="background:#fff;height:56px">Mộc</header><input id="ma" style="position:fixed;bottom:10px;left:20px"><div style="position:fixed;bottom:0;left:0;right:0;height:80px;background:#333"></div>'));
+    const r = await inspectPage({ skillsDir: SKILLS, htmlPath: bad, outDir: join(dir, 'out'), kind: 'app', browser });
+    expect(r.blends).toEqual(['header']);
+    expect(r.covered!.join()).toContain('input#ma');
+
+    const ok = join(dir, 'ok.html');
+    writeFileSync(ok, page('<header style="background:#3b2016;color:#fff;height:56px">Mộc</header><label>Tên <input id="ten"></label><button data-primary style="height:44px">Lưu</button>'));
+    const good = await inspectPage({ skillsDir: SKILLS, htmlPath: ok, outDir: join(dir, 'out2'), kind: 'app', browser });
+    expect(good.blends).toEqual([]);
+    expect(good.covered).toEqual([]);
+  }, 180_000);
 });

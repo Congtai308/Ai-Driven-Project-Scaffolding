@@ -36,7 +36,7 @@ describe('Dashboard (M8): số liệu thật từ .aipso', () => {
   it('gộp task, G4, thời gian, token, làm lại, can thiệp, token theo Agent, các lần chạy (mới nhất trước)', async () => {
     const p = await project('cafe');
     const v = await readDashboard([p], null, new Date('2026-12-07T12:00:00'));
-    expect(v.kpi).toEqual({ tasksDone: 2, tasksTotal: 3, g4Passed: 1, g4Total: 2, minutes: 40, tokens: 4000, usd: null, valueUsd: expect.closeTo(0.0153, 8), freshTokens: 3850, retries: 1, interventions: 1 });
+    expect(v.kpi).toEqual({ tasksDone: 2, tasksTotal: 3, g4Passed: 1, g4Total: 2, minutes: 40, tokens: 4000, usd: null, valueUsd: expect.closeTo(0.0173, 8), freshTokens: 3850, retries: 1, interventions: 1 });
     // Quy đổi theo giá API (Sonnet 2/10 USD mỗi triệu): lời gọi 0,0035 + Build 0,0118 (4.000 token cache đọc tính 1/10 giá).
     expect(v.vndPerUsd).toBe(26_000);
     // Build: token mới, bỏ 4.000 token đọc lại từ cache (1.200 + 5.500 − 4.000).
@@ -44,7 +44,7 @@ describe('Dashboard (M8): số liệu thật từ .aipso', () => {
     expect(v.runs.map((r) => r.runId)).toEqual(['20261206-020000-bbbb', '20261206-010000-aaaa']);
     expect(v.runs[0]).toMatchObject({ project: 'cafe', status: 'done', minutes: 30, tokens: 3400, pauseReason: null });
     // Theo dự án: task, G4, lần chạy cuối; kết quả các lần chạy; việc cần xử lý (G4 trượt).
-    expect(v.perProject).toEqual([{ id: 'id-cafe', name: 'cafe', steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 2, tokens: 4000, valueUsd: expect.closeTo(0.0153, 8), freshTokens: 3850, minutes: 40, tasksDone: 2, tasksTotal: 3, g4Passed: 1, g4Total: 2, lastRunAt: '2026-12-06T02:00:00.000Z', lastStatus: 'done', spark: v.perProject[0]!.spark }]);
+    expect(v.perProject).toEqual([{ id: 'id-cafe', name: 'cafe', steps: { analyze: 'pending', design: 'pending', scaffold: 'pending', build: 'pending' }, runs: 2, tokens: 4000, valueUsd: expect.closeTo(0.0173, 8), freshTokens: 3850, minutes: 40, tasksDone: 2, tasksTotal: 3, g4Passed: 1, g4Total: 2, lastRunAt: '2026-12-06T02:00:00.000Z', lastStatus: 'done', spark: v.perProject[0]!.spark, cost: v.perProject[0]!.cost }]);
     // Token 14 ngày: hai lần chạy ngày 06/12 nằm ở ô áp cuối (hôm nay 07/12); nhịp theo buổi cộng cùng số đó.
     expect(v.perProject[0]!.spark).toHaveLength(14);
     expect(v.perProject[0]!.spark[12]).toBe(4000);
@@ -57,7 +57,7 @@ describe('Dashboard (M8): số liệu thật từ .aipso', () => {
     const p = await project('cafe');
     const v = await readDashboard([p], null, new Date('2026-12-07T12:00:00'), { buildModel: 'claude-opus-5-5', vndPerUsd: 25_000 });
     // Build theo Opus 4/20: 0,008 + 0,0156; lời gọi vẫn theo model đã ghi (Sonnet) 0,0035.
-    expect(v.kpi.valueUsd).toBeCloseTo(0.0271, 8);
+    expect(v.kpi.valueUsd).toBeCloseTo(0.0291, 8);
     expect(v.vndPerUsd).toBe(25_000);
   });
 

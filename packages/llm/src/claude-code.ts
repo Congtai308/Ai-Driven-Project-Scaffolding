@@ -1,12 +1,12 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LlmRateLimitError, LlmUnavailableError } from './errors';
-import type { CompletionRequest, CompletionResult, LlmProvider } from './index';
+import type { CompletionRequest, CompletionResult, LlmProvider, PlanQuota } from './index';
 
 /** Chạy CLI: trả mã thoát + stdout/stderr. Tách ra để test không gọi Claude thật. */
-export type ClaudeCodeRun = (args: string[], stdin: string, env: Record<string, string | undefined>, cwd: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+export type ClaudeCodeRun = (args: string[], stdin: string, env: Record<string, string | undefined>, cwd: string, signal?: AbortSignal) => Promise<{ code: number; stdout: string; stderr: string }>;
 
 export interface ClaudeCodeOptions {
   /** Model ID chính xác; bỏ trống = model mặc định của Claude Code. */
@@ -20,12 +20,39 @@ export interface ClaudeCodeOptions {
 }
 
 interface CliJson {
+  type?: string;
   is_error?: boolean;
   subtype?: string;
   stop_reason?: string;
   result?: string;
   total_cost_usd?: number;
   usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number };
+}
+
+interface QuotaLine {
+  type?: string;
+  rate_limit_info?: { unifiedWindows?: { five_hour?: { utilization?: number }; seven_day?: { utilization?: number } } };
+}
+
+/**
+ * Đọc đầu ra của CLI: mỗi dòng một JSON (stream-json) hoặc một JSON duy nhất (json). Lấy dòng kết quả cuối và mức hạn mức gói
+ * Anthropic báo kèm (rate_limit_event). Dòng lạ bỏ qua.
+ */
+export function readCliOutput(stdout: string): { result?: CliJson; quota?: PlanQuota } {
+  const rows = stdout.split('\n').flatMap((l) => {
+    if (!l.trim()) return [];
+    try { return [JSON.parse(l) as CliJson & QuotaLine]; } catch { return []; }
+  });
+  if (!rows.length) {
+    try { return { result: JSON.parse(stdout) as CliJson }; } catch { return {}; }
+  }
+  const w = rows.filter((r) => r?.type === 'rate_limit_event').pop()?.rate_limit_info?.unifiedWindows;
+  const pct = (x?: number) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x * 1000) / 10 : undefined);
+  const fiveHour = pct(w?.five_hour?.utilization);
+  const week = pct(w?.seven_day?.utilization);
+  const quota = { ...(fiveHour !== undefined ? { fiveHour } : {}), ...(week !== undefined ? { week } : {}) };
+  const result = rows.filter((r) => r && typeof r === 'object' && (r.type === 'result' || (r.type === undefined && (r.result !== undefined || r.usage !== undefined)))).pop();
+  return { ...(result ? { result } : {}), ...(Object.keys(quota).length ? { quota } : {}) };
 }
 
 /**
@@ -35,16 +62,24 @@ interface CliJson {
 export const timeoutFor = (maxTokens: number): number => Math.max(10 * 60_000, (maxTokens / 50) * 1000 + 2 * 60_000);
 
 function defaultRun(bin: string, fixedMs?: number): ClaudeCodeRun {
-  return (args, stdin, env, cwd) => new Promise((resolve) => {
+  return (args, stdin, env, cwd, signal) => new Promise((resolve) => {
     const timeoutMs = fixedMs ?? timeoutFor(Number(env.CLAUDE_CODE_MAX_OUTPUT_TOKENS) || 0);
     const child = spawn(bin, args, { cwd, env: env as NodeJS.ProcessEnv, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => { stderr += `\nQuá thời gian ${Math.round(timeoutMs / 1000)} giây`; child.kill(); }, timeoutMs);
+    // Dừng cả cây tiến trình: trên Windows `claude` có thể mở tiến trình con, giết mỗi tiến trình cha thì con vẫn chạy ngầm tốn token.
+    const kill = () => {
+      if (child.exitCode !== null || child.pid === undefined) return;
+      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      else child.kill('SIGKILL');
+    };
+    signal?.addEventListener('abort', kill, { once: true });
+    const timer = setTimeout(() => { stderr += `\nQuá thời gian ${Math.round(timeoutMs / 1000)} giây`; kill(); }, timeoutMs);
+    const end = () => { clearTimeout(timer); signal?.removeEventListener('abort', kill); };
     child.stdout.setEncoding('utf8').on('data', (s: string) => { stdout += s; });
     child.stderr.setEncoding('utf8').on('data', (s: string) => { stderr += s; });
-    child.on('error', (err) => { clearTimeout(timer); resolve({ code: 127, stdout, stderr: `${stderr}${err.message}` }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? 1, stdout, stderr }); });
+    child.on('error', (err) => { end(); resolve({ code: 127, stdout, stderr: `${stderr}${err.message}` }); });
+    child.on('close', (code) => { end(); resolve({ code: code ?? 1, stdout, stderr }); });
     child.stdin.end(stdin, 'utf8');
   });
 }
@@ -94,7 +129,7 @@ function classify(text: string): Error {
     const at = parseResetAt(text, new Date());
     const hhmm = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
     return new LlmUnavailableError(
-      at ? `Gói Claude đã hết hạn mức sử dụng, mở lại lúc ${hhmm}. AIPSO tự chạy tiếp lúc đó nếu cửa sổ còn mở, hoặc bấm Chạy tiếp. (${short})` : `Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`,
+      at ? `Gói Claude đã hết hạn mức sử dụng, mở lại lúc ${hhmm}. Tới giờ đó bấm Chạy tiếp, phần đã xong được giữ. (${short})` : `Gói Claude đã hết hạn mức sử dụng. Chờ tới giờ mở lại rồi bấm Chạy tiếp. (${short})`,
       at,
     );
   }
@@ -136,8 +171,8 @@ export class ClaudeCodeProvider implements LlmProvider {
       const withImages = !!req.images?.length;
       const args = [
         '-p',
-        // Có ảnh: tin nhắn dạng stream-json (khối text + image base64), kết quả là dòng type "result" cuối.
-        ...(withImages ? ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
+        // stream-json: có dòng hạn mức gói thật (rate_limit_event) ngoài dòng kết quả cuối. Có ảnh thì tin nhắn vào cũng dạng này.
+        ...(withImages ? ['--input-format', 'stream-json'] : []), '--output-format', 'stream-json', '--verbose',
         '--system-prompt-file', sysFile,
         '--tools', '',
         '--setting-sources', 'project',
@@ -147,20 +182,18 @@ export class ClaudeCodeProvider implements LlmProvider {
       ];
       if (this.opts.model) args.push('--model', this.opts.model);
       const env: Record<string, string | undefined> = { ...process.env, ANTHROPIC_API_KEY: undefined, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(req.maxTokens) };
+      // Mỗi lời gọi là một prompt khác nhau, không đọc lại cache của lời gọi trước; để mặc định thì Claude Code ghi cache 1 giờ
+      // và tính token vào gấp đôi. Đo thật: 722 token vào, 0 token ghi cache, giá đúng bảng giá (L-50).
+      env.DISABLE_PROMPT_CACHING = '1';
       if (this.opts.apiKey) env.ANTHROPIC_API_KEY = this.opts.apiKey;
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
 
       const stdin = withImages
         ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: req.user }, ...req.images!.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.base64 } }))] } }) + '\n'
         : req.user;
-      const out = await this.run(args, stdin, env, dir);
+      const out = await this.run(args, stdin, env, dir, req.signal);
       if (out.code === 127 || /ENOENT/.test(out.stderr)) throw new LlmUnavailableError('Chưa cài Claude Code CLI hoặc không tìm thấy lệnh "claude". Mở AIPSO: Kiểm tra môi trường, bấm "Cài giúp tôi", rồi bấm Chạy tiếp.');
-      let json: CliJson | undefined;
-      try {
-        json = withImages
-          ? (out.stdout.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) as CliJson & { type?: string }; } catch { return null; } }).filter((x) => x?.type === 'result').pop() ?? undefined)
-          : (JSON.parse(out.stdout) as CliJson);
-      } catch { /* không phải JSON */ }
+      const { result: json, quota } = readCliOutput(out.stdout);
       if (!json) {
         const text = (out.stderr || out.stdout).trim();
         if (OUTPUT_CAP.test(text)) return { text: '', inputTokens: 0, outputTokens: 0, truncated: true };
@@ -169,9 +202,14 @@ export class ClaudeCodeProvider implements LlmProvider {
         throw new Error(`Claude Code lỗi (mã ${out.code}): ${text.slice(0, 300) || 'không có output'}`);
       }
       const u = json.usage ?? {};
+      const measured = {
+        ...(typeof json.total_cost_usd === 'number' ? { costUsd: json.total_cost_usd } : {}),
+        ...(u.cache_read_input_tokens ? { cacheReadTokens: u.cache_read_input_tokens } : {}),
+        ...(quota ? { quota } : {}),
+      };
       // CLI tự báo lỗi khi model viết quá CLAUDE_CODE_MAX_OUTPUT_TOKENS: đó là bị cắt, không phải lỗi lạ (L-24).
       if (json.is_error && OUTPUT_CAP.test(json.result ?? '')) {
-        return { text: '', inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), outputTokens: u.output_tokens ?? 0, truncated: true };
+        return { text: '', inputTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), outputTokens: u.output_tokens ?? 0, truncated: true, ...measured };
       }
       if (json.is_error || (json.subtype && json.subtype !== 'success')) throw classify(json.result ?? json.subtype ?? '');
       return {
@@ -180,7 +218,7 @@ export class ClaudeCodeProvider implements LlmProvider {
         outputTokens: u.output_tokens ?? 0,
         // Vượt maxTokens, CLI tự cho model viết tiếp sang lượt mới và `result` chỉ còn lượt cuối → coi như bị cắt
         truncated: json.stop_reason === 'max_tokens' || (u.output_tokens ?? 0) > req.maxTokens,
-        costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : undefined,
+        ...measured,
       };
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -6,7 +6,10 @@ import { z } from 'zod';
  */
 export const LLM_MODELS = [
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', tier: 1, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 0.1, usdOutPerM: 0.5 },
+  // Sonnet, Opus có hai bản cùng cấp: bản mới đứng trước để strongerModel() chọn bản mới.
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', tier: 2, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 2, usdOutPerM: 10 },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', tier: 2, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 2, usdOutPerM: 10 },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', tier: 3, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 4, usdOutPerM: 20 },
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', tier: 3, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 4, usdOutPerM: 20 },
   { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', tier: 4, contextTokens: 1_000_000, maxOutputTokens: 128_000, usdInPerM: 8, usdOutPerM: 40 },
 ] as const;
@@ -29,6 +32,19 @@ export function tokenUsd(model: string, tokensIn: number, tokensOut: number, cac
   return (fresh * m.usdInPerM + Math.min(cacheRead, tokensIn) * m.usdInPerM * CACHE_READ_RATE + tokensOut * m.usdOutPerM) / 1_000_000;
 }
 
+/** Prompt Haiku dài hơn mức này tính giá gấp 5 (bảng giá Anthropic). */
+const HAIKU_LONG_PROMPT = 100_000;
+
+/**
+ * Tiền theo giá API của MỘT lời gọi: số Claude Code báo, không có (bản ghi trước L-50) thì ước tính. Bản cũ gọi qua Claude Code
+ * bị ghi cache 1 giờ nên token vào tính gấp đôi. Model lạ → 0.
+ */
+export function callUsd(c: { provider: string; model: string; tokensIn: number; tokensOut: number; costUsd?: number | undefined }): number {
+  if (c.costUsd !== undefined) return c.costUsd;
+  const long = c.model.startsWith('claude-haiku') && c.tokensIn > HAIKU_LONG_PROMPT ? 5 : 1;
+  return (tokenUsd(c.model, c.tokensIn * (c.provider === 'claude-code' ? 2 : 1), c.tokensOut) ?? 0) * long;
+}
+
 /** Agent dùng AI, mỗi Agent một Settings aipso.models.<agent>. Agent tổng, Scaffold, Validator không dùng LLM. */
 export const LLM_AGENTS = ['extract', 'spec', 'domain', 'accept', 'critic', 'arch', 'design', 'ux', 'test', 'fix', 'build'] as const;
 export const LlmAgent = z.enum(LLM_AGENTS);
@@ -40,8 +56,8 @@ export const ModelPreset = z.enum(MODEL_PRESET_IDS);
 export type ModelPreset = z.infer<typeof ModelPreset>;
 
 const H = 'claude-haiku-5-5';
-const S = 'claude-sonnet-5-5';
-const O = 'claude-opus-5-5';
+const S = 'claude-sonnet-5-6';
+const O = 'claude-opus-5-6';
 
 /** Ba gói nhanh (FR-26), khớp mô tả trong Settings aipso.models.preset. Cân bằng trùng giá trị mặc định của Settings. */
 export const MODEL_PRESETS: Record<ModelPreset, AgentModels> = {
@@ -94,6 +110,16 @@ export const LlmCallRecord = z.object({
   tokensOut: z.number().int().nonnegative(),
   cacheHit: z.boolean(),
   durationMs: z.number().int().nonnegative(),
+  /** Các trường đo từ L-50; bản ghi cũ không có. */
+  /** Tiền theo giá API do Claude Code báo cho đúng lời gọi này. */
+  costUsd: z.number().nonnegative().optional(),
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  /** Đầu ra bị cắt hoặc sai định dạng phải gọi lại: phần tốn thêm do lỗi. */
+  bad: z.enum(['truncated', 'format']).optional(),
+  /** Trúng cache của AIPSO (không tốn gì lúc này): lời gọi gốc đã tốn bao nhiêu, để tính "một lần chạy sạch". */
+  original: z.object({ tokensIn: z.number().int().nonnegative(), tokensOut: z.number().int().nonnegative(), costUsd: z.number().nonnegative().optional() }).optional(),
+  /** Hạn mức gói Claude ngay sau lời gọi, phần trăm đã dùng (cả tài khoản). */
+  quota: z.object({ fiveHour: z.number().nonnegative().optional(), week: z.number().nonnegative().optional() }).optional(),
 });
 export type LlmCallRecord = z.infer<typeof LlmCallRecord>;
 

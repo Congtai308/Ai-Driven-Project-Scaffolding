@@ -13,7 +13,10 @@ export type RouteDeps = {
   log: (message: string) => void;
   runDemo: () => void;
   pauseRun: () => void;
+  /** Dừng ngay: hủy cả lời gọi AI đang chờ. */
+  stopRun: () => void;
   resumeRun: () => void;
+  fixCritic: () => void | Promise<void>;
   /** Hủy hẹn tự chạy tiếp (hết hạn mức gói Claude). */
   cancelAutoResume: () => void | Promise<void>;
   /** Thử kết nối AI: gọi AI 1 lượt ngắn trong thư mục tạm, không đụng workspace nên không cần Workspace Trust. */
@@ -129,6 +132,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       if (!trusted(d)) return;
       await d.confirmM2(msg.features, msg.answers, msg.skills);
       return;
+    case 'critic.fix':
+      if (!trusted(d)) return;
+      await d.fixCritic();
+      return;
     case 'design.approve':
       if (!trusted(d)) return;
       await d.approveDesign();
@@ -225,6 +232,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'run.pause':
       d.pauseRun();
+      return;
+    case 'run.stop':
+      d.stopRun();
       return;
     case 'run.cancelAutoResume':
       await d.cancelAutoResume();

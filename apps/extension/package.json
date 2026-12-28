@@ -122,52 +122,52 @@
         },
         "aipso.models.spec": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Spec Agent."
         },
         "aipso.models.domain": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent Mô hình nghiệp vụ."
         },
         "aipso.models.accept": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent Tiêu chí chấp nhận."
         },
         "aipso.models.critic": {
           "type": "string",
-          "default": "claude-opus-5-5",
+          "default": "claude-opus-5-6",
           "description": "Model của Agent Phản biện."
         },
         "aipso.models.arch": {
           "type": "string",
-          "default": "claude-opus-5-5",
+          "default": "claude-opus-5-6",
           "description": "Model của Agent Kiến trúc."
         },
         "aipso.models.design": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent thiết kế chuyên biệt."
         },
         "aipso.models.ux": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent UX/UI."
         },
         "aipso.models.test": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent Test (test nghiệm thu sinh trước code)."
         },
         "aipso.models.fix": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Agent sửa khung."
         },
         "aipso.models.build": {
           "type": "string",
-          "default": "claude-sonnet-5-5",
+          "default": "claude-sonnet-5-6",
           "description": "Model của Build Agent."
         },
         "aipso.cost.vndPerUsd": {
@@ -184,9 +184,14 @@
         },
         "aipso.cost.planTokensPerMonth": {
           "type": "number",
-          "default": 105000000,
+          "default": 400000000,
           "minimum": 1,
-          "description": "Sức chứa ước tính của gói Claude: số token chưa cache dùng được mỗi tháng khi dùng hết hạn mức (Pro ước khoảng 25 triệu/tuần, 100–110 triệu/tháng; Anthropic không công bố số chính xác). Tiền gói của một lần chạy = token chưa cache × giá gói ÷ số này."
+          "description": "Sức chứa ước tính của gói Claude: số token chưa cache dùng được mỗi tháng khi dùng hết hạn mức (Pro đo thật khoảng 95 triệu/tuần, khoảng 400 triệu/tháng; Anthropic không công bố số chính xác). Khi đã đo được hạn mức tuần thì tiền tính theo số đo, không dùng số này. Tiền gói của một lần chạy = token chưa cache × giá gói ÷ số này."
+        },
+        "aipso.autoResume": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hết hạn mức gói Claude: tới giờ mở lại thì đội Agent tự chạy tiếp (khi cửa sổ còn mở). Mặc định tắt: AIPSO chỉ hỏi, bạn bấm Chạy tiếp mới chạy và mới tốn hạn mức."
         },
         "aipso.report.copyInputs": {
           "type": "boolean",

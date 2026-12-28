@@ -21,7 +21,7 @@ import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
 import { validateBlueprint, type Issue } from '../../validate';
-import { AwaitUserError, type AgentContext, type TeamTask } from '../types';
+import { AwaitUserError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 import { bannedIn, changeData, topicKey, withChanges, type TeamInput } from './analysis';
 import { chosenSkills, fetchSkills, mergeSkillSection } from './skills';
 import type { SkillSource } from '../runtime/skills';
@@ -135,6 +135,11 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const owner = analysis.modules.find((m) => m.id === 'auth') ?? analysis.modules[0]!;
       const userAdded = data.entities.some((e) => e.name === 'User');
       if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
+      // Phân tích và dữ liệu ghép bằng code từ các bước trước: sai khuôn thì AI thiết kế viết lại bao nhiêu lần cũng trượt.
+      // Kiểm trước khi gọi AI (chạy thật 23/12: đề 212 requirement tốn khoảng 2,2 triệu token rồi mới trượt vì mã R100) (L-48).
+      const bad = [['analysis', RequirementAnalysis.safeParse(analysis)], ['data', DataDesign.safeParse(data)]] as const;
+      const errs = bad.flatMap(([k, r]) => (r.success ? [] : r.error.issues.map((x) => `${k}.${x.path.join('.')}: ${x.message}`)));
+      if (errs.length) throw new NeedsFixError(`Đặc tả chưa đúng khuôn để thiết kế, chưa gọi AI: ${errs.slice(0, 5).join('; ')}`);
       const pi = projectInput(input.topic, i.confirmed);
       const extra = { moHinhNghiepVu: i.domain, kienTruc: { mau: i.architecture.pattern, modules: i.architecture.modules }, luongManHinh: i.acceptance.flows, ...changeData(input) };
       // Kết quả từng module của lần thử trước (cùng đầu vào): lỗi cổng chỉ hỏi lại module có lỗi (S2-78).

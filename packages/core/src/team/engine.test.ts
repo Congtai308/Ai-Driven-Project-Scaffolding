@@ -394,6 +394,23 @@ describe('runTeam', () => {
     expect(of(events, 'retry')).toHaveLength(0);
   });
 
+  it('Dừng ngay: việc đang dở bị bỏ (kể cả khi Agent nuốt lỗi trả bản thiếu), không tính lần thử; việc đã xong giữ, chạy tiếp được (L-47)', async () => {
+    const store = new MemoryStore();
+    const halt = new AbortController();
+    const control = { paused: false, halt: halt.signal };
+    let first = true;
+    let runsA = 0;
+    const a = task('a', [], { run: async () => { runsA++; return { v: 1 }; } });
+    const b = task('b', ['a'], { run: async () => { if (first) { control.paused = true; halt.abort(); return { v: 99 }; } return { v: 2 }; } });
+    const r1 = await go([a, b], { control }, store);
+    expect(r1.res).toMatchObject({ status: 'paused', pauseReason: 'user' });
+    expect(store.files.has('a/b.json')).toBe(false);
+    expect(of(r1.events, 'retry')).toHaveLength(0);
+    first = false;
+    expect((await go([a, b], {}, store)).res.status).toBe('done');
+    expect(runsA).toBe(1);
+  });
+
   it('AwaitUserError: tạm dừng chờ người dùng, không tính lần thử, chạy tiếp được', async () => {
     const store = new MemoryStore();
     let ok = false;

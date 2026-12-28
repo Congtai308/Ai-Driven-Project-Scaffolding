@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentContext, CallRequest } from '../types';
-import { askHtml, UX_MAX_TOKENS } from './ask-html';
+import { askHtml, PatchError, UX_MAX_TOKENS } from './ask-html';
 
 const PAGE = '<!doctype html><html lang="vi"><head><title>Quán</title></head><body><h1>Đặt món</h1></body></html>';
 
@@ -67,5 +67,23 @@ describe('askHtml sửa bằng khối vá (S2-80)', () => {
   it('không có bản gốc thì khối <replace> không được nhận (bước vẽ mới phải trả cả file)', async () => {
     const { c } = ctx([patch('a', 'b'), patch('a', 'b'), patch('a', 'b')]);
     await expect(askHtml(c, { promptVersion: 'ux-page.v3', system: 'S', data: {} })).rejects.toThrow(/3 lần/);
+  });
+});
+
+describe('askHtml chỉ sửa thành phần (patchOnly)', () => {
+  const big = PAGE.replace('<h1>Đặt món</h1>', `<h1>Đặt món</h1>${'<p>dòng nội dung</p>'.repeat(200)}`);
+  const patch = (o: string, n: string) => `<replace><old>${o}</old><new>${n}</new></replace>`;
+  const ask = (c: AgentContext) => askHtml(c, { promptVersion: 'ux-fix.v3', system: 'S', data: {}, base: big, patchOnly: true });
+
+  it('trả cả file thì bị từ chối, phải gửi khối vá', async () => {
+    const { c, calls } = ctx([`\`\`\`html\n${PAGE}\n\`\`\``, patch('<h1>Đặt món</h1>', '<h1>Món</h1>')]);
+    expect((await ask(c)).html).toBe(big.replace('<h1>Đặt món</h1>', '<h1>Món</h1>'));
+    expect(calls[1]!.user).toMatch(/Không được trả cả trang/);
+  });
+  it('khối vá ôm gần cả trang cũng bị từ chối; <giu-nguyen/> giữ nguyên', async () => {
+    const whole = ctx([patch(big, PAGE), patch(big, PAGE), patch(big, PAGE)]);
+    await expect(ask(whole.c)).rejects.toThrow(PatchError);
+    const keep = ctx(['<notes>trang này không liên quan</notes><giu-nguyen/>']);
+    expect((await ask(keep.c)).html).toBe(big);
   });
 });

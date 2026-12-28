@@ -25,6 +25,17 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     expect(html.match(/<svg class="i"/g)!.length).toBeGreaterThanOrEqual(10);
   });
 
+  it('dự án đang chạy có nút Dừng riêng; đang dừng thì ghi rõ; trùng tên thì kèm tên thư mục (L-47)', () => {
+    const run = p('Shop', 'running', { id: 'r1', dir: 'D:\\a\\shop-1' });
+    const idle = p('Shop', 'paused', { id: 'r2', dir: 'D:/a/shop-2' });
+    const html = renderSidebar({ ...state, recent: [run, idle], stoppingId: null }, null);
+    expect(html.match(/data-stop="/g)).toHaveLength(1);
+    expect(html).toContain('data-stop="r1"');
+    expect(html).toContain('Shop · shop-1');
+    expect(html).toContain('Shop · shop-2');
+    expect(renderSidebar({ ...state, recent: [run, idle], stoppingId: 'r1' }, null)).toContain('Đang dừng</span>');
+  });
+
   it('đủ dữ liệu: số dự án, đang làm, dự án gần đây (thoát HTML), đội Agent, môi trường, hạn mức, kết nối AI', () => {
     const html = renderSidebar(state, null);
     expect(html).toMatch(/data-go="M0"[\s\S]*?<span class="r">5<\/span>/);
@@ -33,6 +44,10 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     expect(html).toContain('Khung chạy được');
     expect(html).toContain('data-project="7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61"');
     expect(html).toContain('2 / 3 worker');
+    // Số worker chỉ áp dụng cho Build; bước phân tích chạy tới 4 việc cùng lúc, không so với 3 worker.
+    const early = renderSidebar({ ...state, team: { status: 'running', agents: ['extract'], active: 4, workers: 3 } }, null);
+    expect(early).toContain('4 việc đang chạy');
+    expect(early).not.toContain('worker');
     expect(html).toContain('Đủ');
     expect(html).toContain('1,24');
     expect(html).toContain('5 triệu token');

@@ -14,7 +14,8 @@ export interface AutoResumeDeps {
 }
 
 /**
- * Hẹn tự chạy tiếp khi gói Claude hết hạn mức và CLI báo giờ mở lại. Chỉ sống trong cửa sổ editor đang mở:
+ * Hẹn giờ gói Claude mở lại khi hết hạn mức: tới giờ thì hỏi người dùng, hoặc tự chạy tiếp khi họ đã bật
+ * `aipso.autoResume` (mặc định tắt: chạy là tốn hạn mức nên phải do người dùng quyết, L-48). Chỉ sống trong cửa sổ editor đang mở:
  * tắt cửa sổ thì mất hẹn, mở lại vẫn bấm Chạy tiếp được. Một hẹn mỗi lúc; hẹn mới thay hẹn cũ.
  */
 export class AutoResume {

@@ -5,8 +5,11 @@ import { readAiConfig, type SettingsReader } from '../ai-config.js';
 
 type Pricing = NonNullable<ProjectView['pricing']>;
 
-/** Sức chứa ước tính mặc định của gói Claude Pro: token chưa cache mỗi tháng (khoảng 25 triệu/tuần). */
-export const DEFAULT_PLAN_TOKENS = 105_000_000;
+/**
+ * Sức chứa ước tính mặc định của gói Claude Pro: token chưa cache mỗi tháng. Đo thật 24/12 (hạn mức tuần tăng 13% sau 12,4
+ * triệu token) ra khoảng 95 triệu/tuần, tức khoảng 400 triệu/tháng (L-51).
+ */
+export const DEFAULT_PLAN_TOKENS = 400_000_000;
 
 /**
  * Gói Claude (S2-89): giá gói mỗi tháng (USD) và sức chứa ước tính (token chưa cache mỗi tháng); null khi dùng API key hoặc

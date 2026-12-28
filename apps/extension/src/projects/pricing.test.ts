@@ -13,7 +13,7 @@ describe('projectPricing (S2-88, S2-89)', () => {
     const p = projectPricing(reader({ 'models.preset': 'balanced', 'models.build': 'claude-opus-5-5' }));
     expect(p.vndPerUsd).toBe(26_000);
     expect(p.agents.build).toEqual({ model: 'claude-opus-5-5', usdInPerM: 4, usdOutPerM: 20 });
-    expect(p.agents.spec).toEqual({ model: 'claude-sonnet-5-5', usdInPerM: 2, usdOutPerM: 10 });
+    expect(p.agents.spec).toEqual({ model: 'claude-sonnet-5-6', usdInPerM: 2, usdOutPerM: 10 });
   });
 
   it('tỉ giá theo Settings; model không có trong bảng giá thì bỏ Agent đó (không đoán giá)', () => {
@@ -23,12 +23,12 @@ describe('projectPricing (S2-88, S2-89)', () => {
     expect(projectPricing(reader({ 'cost.vndPerUsd': 0 })).vndPerUsd).toBe(26_000);
   });
 
-  it('gói Claude: giá gói (mặc định 20 USD) và sức chứa ước tính (mặc định 105 triệu token/tháng) theo Settings; API key hoặc giá 0 thì không có', () => {
-    expect(planOf(reader({}))).toEqual({ usdPerMonth: 20, tokensPerMonth: 105_000_000 });
+  it('gói Claude: giá gói (mặc định 20 USD) và sức chứa ước tính (mặc định 400 triệu token/tháng) theo Settings; API key hoặc giá 0 thì không có', () => {
+    expect(planOf(reader({}))).toEqual({ usdPerMonth: 20, tokensPerMonth: 400_000_000 });
     expect(planOf(reader({ 'ai.mode': 'subscription', 'cost.planUsdPerMonth': 22, 'cost.planTokensPerMonth': 100_000_000 }))).toEqual({ usdPerMonth: 22, tokensPerMonth: 100_000_000 });
     expect(planOf(reader({ 'ai.mode': 'apiKey', 'cost.planUsdPerMonth': 22 }))).toBeNull();
     expect(planOf(reader({ 'cost.planUsdPerMonth': 0 }))).toBeNull();
-    expect(projectPricing(reader({ 'cost.planUsdPerMonth': 22 })).plan).toEqual({ usdPerMonth: 22, tokensPerMonth: 105_000_000 });
+    expect(projectPricing(reader({ 'cost.planUsdPerMonth': 22 })).plan).toEqual({ usdPerMonth: 22, tokensPerMonth: 400_000_000 });
     expect(projectPricing(reader({ 'ai.mode': 'apiKey' })).plan).toBeNull();
   });
 

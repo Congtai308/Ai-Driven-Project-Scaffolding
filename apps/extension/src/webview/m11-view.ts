@@ -31,16 +31,18 @@ function directionCards(ui: Ui, chosen: string | null, viewing: string): string 
     .join('');
 }
 
-function selfCheck(c: PageCheck | undefined, score?: number): string {
+function selfCheck(c: PageCheck | undefined, score?: number, notes = ''): string {
+  // Điểm chấm một lần trước lượt sửa; đã sửa theo góp ý và được giữ thì không còn là điểm của bản đang xem.
+  const fixed = score !== undefined && score < 7 && notes.includes('Thẩm mỹ (') && !notes.includes('giữ bản trước');
   if (!c) return '';
-  const row = (label: string, ok: boolean | null, extra = '') => `<tr><th scope="row">${label}</th><td><span class="chip ${ok === false ? 'missing' : 'ok'}">${ok === false ? 'Chưa đạt' : 'Đạt'}</span>${extra}</td></tr>`;
+  const row = (label: string, ok: boolean | null, extra = '', detail = '') => `<tr><th scope="row">${label}${detail}</th><td><span class="chip ${ok === false ? 'missing' : 'ok'}">${ok === false ? 'Chưa đạt' : 'Đạt'}</span>${extra}</td></tr>`;
   const list = (xs: string[]) => (xs.length ? `<ul class="muted">${xs.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   return `<section class="card"><h3>Agent tự kiểm</h3><table class="criteria"><tbody>
-${row('Tương phản và đo inspect (WCAG 2.2 AA, tràn ngang, 390–1440 px)', !c.fails.length, list(c.fails))}
+${row('Tương phản và đo inspect (WCAG 2.2 AA, tràn ngang, 390–1440 px)', !c.fails.length, '', list(c.fails))}
 ${row('Nút chính trong màn đầu', c.primaryAboveFold !== false)}
-${row('Số liệu khớp, không lỗi console', !c.consoleErrors.length, list(c.consoleErrors))}
-${score === undefined ? '' : row('Thẩm mỹ (art director chấm trên ảnh)', score >= 7, ` <b>${score}/10</b>`)}
-</tbody></table>${c.warns.length ? `<details><summary>${c.warns.length} cảnh báo</summary>${list(c.warns)}</details>` : ''}</section>`;
+${row('Số liệu khớp, không lỗi console', !c.consoleErrors.length, '', list(c.consoleErrors))}
+${score === undefined ? '' : row(fixed ? 'Thẩm mỹ (đã sửa theo góp ý; điểm là của bản trước khi sửa)' : 'Thẩm mỹ (art director chấm trên ảnh)', fixed || score >= 7, ` <b>${score}/10</b>`)}
+</tbody></table><p class="muted">Mục "Chưa đạt" chỉ là góp ý, không chặn duyệt giao diện.</p>${c.warns.length ? `<details><summary>${c.warns.length} cảnh báo</summary>${list(c.warns)}</details>` : ''}</section>`;
 }
 
 /** M11: ảnh trang đang chọn (1440 + 390), tab các trang, 3 hướng phong cách, tự kiểm, ô yêu cầu sửa, Duyệt giao diện. */
@@ -113,5 +115,5 @@ ${confirm ? confirmBox(confirm) : v.done4
     ? `<form class="m11-request" data-form="change.submit" data-page="${esc(cur?.name ?? '')}"><label>Sửa giao diện trang ${esc(cur?.name ?? '')} (gửi thành yêu cầu bổ sung)<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút Đặt món to hơn, khối tin nổi bật thành 3 cột"></textarea></label><button type="submit">Gửi yêu cầu</button></form>`
     : '<form class="m11-request" data-form="ui.request"><label>Yêu cầu sửa giao diện<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút đặt món màu xanh, menu dạng danh sách"></textarea></label><button type="submit">Gửi</button></form>'}
 </div>
-<aside class="m11-side">${selfCheck(cur?.check, cur?.score)}${morePages(v)}</aside></div></div>`;
+<aside class="m11-side">${selfCheck(cur?.check, cur?.score, cur?.notes)}${morePages(v)}</aside></div></div>`;
 }

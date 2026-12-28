@@ -61,6 +61,12 @@ export function uniq<T>(items: T[]): T[] {
   return [...new Set(items)];
 }
 
-export function grepTag(scopes: string[]): string {
-  return uniq(scopes).map((s) => `@${s}`).join('|');
+/** Đoạn chữ có nhắc mã requirement này không: R10 không khớp R100. 'SEC' chỉ tính id test AT-SEC-. */
+export function mentionsId(text: string, id: string): boolean {
+  return id === 'SEC' ? text.includes('AT-SEC-') : new RegExp(`${id}(?!\\d)`).test(text);
+}
+
+/** Tag Playwright của các requirement. Đề từ 100 requirement: thêm \b để @R10 không khớp @R100. */
+export function grepTag(scopes: string[], total = 0): string {
+  return uniq(scopes).map((s) => `@${s}${total > 99 ? '\\b' : ''}`).join('|');
 }

@@ -781,3 +781,195 @@ Nay 429 thì chờ rồi làm lại, hết hạn mức thì giữ `resumeAt` đ�
 **Cách sửa.** `playwright.config.ts` bật backend với `AIPSO_ACCEPTANCE=1`, mỗi test gửi `x-aipso-test`, middleware đếm riêng theo test. Không có
 hiệu lực khi chạy thường hay production; trong một test giới hạn vẫn đúng. **Test.** `rate-limit.test.ts`. Khung đã dựng trước đó phải
 dựng lại mới có. Backend người dùng tự bật sẵn ở cổng 4000 không có biến này.
+
+## L-45 · Bấm Tạm dừng rồi không có nút Chạy tiếp, bấm sớm thì bị bỏ qua (23/12/2026)
+
+**Triệu chứng.** Chạy thật: sau khi bấm Tạm dừng, đội Agent làm nốt việc dở gần nửa phút, màn chỉ có "Đang dừng…" bị khóa.
+
+**Nguyên nhân gốc.** (1) Không có trạng thái hẹn chạy tiếp. (2) `onDone` báo lúc tiến trình con chưa thoát: bấm Chạy tiếp hoặc tự chạy lại
+trong khoảng đó bị từ chối "đang chạy" mà nút vẫn tắt, M4 kẹt "Đang chạy…". (3) Bộ chạy lỗi hoặc chết giữa chừng thì không vẽ lại dự án.
+(4) Không chạy được vì hết hạn mức hay cấu hình AI lỗi thì nút vừa bấm kẹt ở trạng thái tắt. (5) Đã hẹn chạy lại sau khi duyệt mà bấm Tạm
+dừng thì vẫn tự chạy lại.
+
+**Cách sửa.** `RunnerHost`: `queueResume`, `ending`, `restartNow`; `onDone`/`onStop` chỉ báo khi tiến trình con đã thoát. Lúc đang dừng có nút
+Chạy tiếp để hẹn, hẹn rồi có Tạm dừng để bỏ hẹn. **Test.** `host.test.ts`, `team-view.test.ts`. **Cùng kiểu.** Chỗ nào từ chối một lần bấm
+thì phải gọi `postView()` để nút sáng lại; kiểm `runner.ending` trước khi báo "đang chạy".
+
+## L-46 · Spec bị cắt ở trần token rồi làm lại y nguyên, lặp mãi (23/12/2026)
+
+**Triệu chứng.** Chạy thật đề 40 chức năng bằng claude-haiku-5-5: "Đầu ra của model vẫn bị cắt ở 64000 token; cần chia nhỏ việc", lần thử 2 lại bị cắt
+đúng chỗ đó, khoảng 500 nghìn token mà chưa có đặc tả.
+
+**Nguyên nhân gốc.** Lỗi bảo chia nhỏ nhưng không nơi nào chia: lần thử nào cũng gửi đúng lô 24 chức năng đó. Trần 64 nghìn cũng thấp hơn mức
+model cho phép (128 nghìn).
+
+**Cách sửa.** `OutputTruncatedError` + `askSplit` (`team/split.ts`): lô bị cắt thì chia đôi ngay, tới một phần tử; lời gọi chia được đặt `split: true`
+để cầu nối không nới trần trước khi chia. Spec: lô 12 chức năng thay vì 24; đề nhỏ một lượt mà bị cắt cũng chuyển sang chia lô. Áp dụng cho Tiêu chí
+chấp nhận và Agent Test. Việc không chia được thì trần nới tới 128 nghìn. **Test.** `spec-batch.test.ts`, `llm-bridge.test.ts`. **Cùng kiểu.** Việc
+mới nhận danh sách dài thì đi qua `askSplit`, không gọi thẳng `askStructured`.
+
+## L-47 · Một dự án hiện thành hai, dừng một thì "cả hai" dừng, không có nút dừng (23/12/2026)
+
+**Triệu chứng.** Khung bên có hai "Source Code Store" cùng "Đang chạy"; tạm dừng một thì cả hai dừng.
+
+**Nguyên nhân gốc.** (1) Chỉ mục `projects.json` có hai mục cùng thư mục, khác id: tạo lại dự án trong thư mục đã xóa `.aipso/` thì sinh id mới mà
+không bỏ mục cũ. Thực ra chỉ có một lần chạy. (2) Tạm dừng luôn tác động lần chạy đang có, kể cả khi đang xem dự án khác (phím Space). (3) Chạy dự
+án thứ hai bị từ chối mà không nói đang chạy dự án nào; đã hẹn chạy dự án khác thì hẹn bị bỏ im lặng. (4) Chỉ có Tạm dừng, phải chờ lời gọi AI đang dở.
+
+**Cách sửa.** Chỉ mục giữ một mục mỗi thư mục (`uniqueDirs`). Nút Dừng theo từng dự án ở khung bên và M0, chỉ dừng đúng dự án đó. "Dừng ngay" (lệnh
+`stop`): hủy cả tiến trình `claude` đang chờ, bỏ kết quả dở, không tính lần thử; quá 20 giây chưa thoát thì tắt bộ chạy. Chạy dự án khác thì hỏi có
+dừng dự án đang chạy không. **Test.** `registry.test.ts`, `host.test.ts`, `engine.test.ts`, `llm-bridge.test.ts`, `sidebar-view.test.ts`. **Cùng
+kiểu.** Lệnh tác động lần chạy phải so `runner.runningDir` với dự án người dùng bấm.
+
+## L-48 · Đề trên 99 requirement trượt G2 mãi; hết hạn mức xong tự chạy lại không hỏi (23/12/2026)
+
+**Triệu chứng.** Chạy thật đề 40 chức năng ra 212 requirement: G2 trượt 4 lần liền vì mã R100, mỗi lần chạy đều trượt lại. Lần chạy đầu tự bắt đầu lúc 19:11,
+ngay khi gói Claude mở lại, người dùng không bấm; tốn khoảng 2 triệu token.
+
+**Nguyên nhân gốc.** (1) Khuôn cũ chỉ nhận `R\d{2}` và tối đa 10 câu làm rõ, câu nào cũng phải có từ 2 lựa chọn. (2) Khuôn này chỉ được kiểm sau khi AI
+thiết kế xong cả đề, trong khi phần sai do code ghép từ bước trước nên AI làm lại không sửa được. (3) `AutoResume` mặc định tự chạy.
+
+**Cách sửa.** Khuôn nhận R100 trở lên, bỏ trần câu làm rõ, câu nhập tự do không cần lựa chọn. Bước Thiết kế kiểm phần ghép bằng code trước khi gọi AI, sai thì
+dừng ngay. So mã qua `mentionsId` (R10 không khớp R100). Cache nhận cả khuôn cũ. `aipso.autoResume` mặc định tắt: tới giờ chỉ hỏi. **Test.** `generate.test.ts`,
+`team.test.ts`, `llm-bridge.test.ts`. **Cùng kiểu.** Lỗi do code ghép dữ liệu phải kiểm trước khi gọi AI; không đặt trần số lượng trong khuôn khi SRS không giới hạn.
+
+## L-49 · Phản biện báo 50 lỗ hổng rồi đi tiếp, code chấm 39 chỗ bắt nhầm (23/12/2026)
+
+**Triệu chứng.** Đề 212 requirement: M3 ghi 50 lỗ hổng (27 nghiêm trọng) và 39 chỗ code chấm, đội Agent vẫn sang Thiết kế.
+
+**Nguyên nhân gốc.** (1) Mỗi lô chỉ báo tối đa 5 lỗi, phần còn lại bị che: sửa xong 45 lỗi nặng, lượt sau lòi lỗi khác (26/27 ở mã mới). (2) Chỉ sửa một vòng,
+lượt sau chỉ ghi lại. (3) Phiếu cắt ở 20 dòng, phiếu Spec 23 lỗi rơi 3. (4) Lượt vá Spec không được thêm requirement nên lỗi "thiếu hẳn chức năng" (R166)
+không sửa được. (5) Code chấm "khoảng trắng", "khoảng ngày", "Sửa họ tên và số điện thoại" là lỗi.
+
+**Cách sửa.** Phản biện báo hết trong lượt đầu (trần 15 mỗi lô), sửa tối đa 2 vòng; lượt sau chỉ kiểm phần vừa đổi và lỗi cũ. Phiếu ghi đủ dòng, Spec vá theo
+lô 8 requirement và thêm được requirement mới. Agent tổng đưa `ctx.previous` (bản trước, đầu vào cũ lấy từ `.aipso/history/`) nên Nghiệp vụ, Tiêu chí, Phản biện
+chỉ làm phần đổi, kể cả sau khi bị ngắt. M3 có nút "Sửa N lỗ hổng" (`critic.fix`, phiếu `byUser`); bấm xong mà kiểm lại
+còn lỗi nặng thì tự sửa thêm một vòng. Phần do SRS bỏ ngỏ: `docs/QUY-TAC-VIET-SRS.md`. Luật chấm xét ngữ cảnh. **Test.** `critic.test.ts`,
+`team.test.ts`, `quality-words.test.ts`. **Cùng kiểu.** Cắt bớt danh sách lỗi phải báo rõ, không cắt im lặng; giới hạn số lỗi mỗi lượt làm lỗi lộ dần.
+
+## L-50 · Chạy tốn gấp nhiều lần mức cần, bộ đo sai, sửa requirement mà quy tắc còn nguyên (24/12/2026)
+
+**Triệu chứng.** Đề 216 requirement hết hạn mức 5 giờ hai lần mà chưa xong thiết kế: 218 lời gọi, 16,7 triệu token vào, khoảng 53 USD theo giá API. M3 chỉ hiện
+token của lần chạy đang mở, về 0 mỗi lần bấm Chạy tiếp. Sau vòng sửa thứ hai còn 10 lỗ hổng, phần lớn là "requirement đã sửa, quy tắc BR chưa sửa".
+
+**Nguyên nhân gốc.** (1) Claude Code mặc định ghi cache 1 giờ cho mọi lời gọi, token vào tính gấp đôi; prompt của các lời gọi khác nhau nên không đọc lại được
+cache đó. (2) Mỗi lô của Spec, Nghiệp vụ, Phản biện đều nhận cả tài liệu và cả 322 quy tắc: Phản biện 190 nghìn token vào một lô, chiếm hơn nửa chi phí. (3) Bộ đo cộng
+token vào, ra của mọi model như nhau, không biết chi phí thật, không tách phần do lỗi. (4) Mô hình theo module đánh lại mã BR mà không đổi mã được nhắc trong câu.
+Lượt vá nghiệp vụ gửi cả mô hình trong một lời gọi, không chỉ ra quy tắc nào phải khớp; lỗi giao cho Spec mà có nhắc BR thì Agent Nghiệp vụ không nhận được.
+
+**Cách sửa.** `DISABLE_PROMPT_CACHING` cho lời gọi một lượt. `agents/relevant.ts` chọn phần tài liệu và quy tắc liên quan tới lô: 80 nghìn ký tự vẫn chứa 103/105 đoạn mà các lỗ
+hổng thật từng trích. Mỗi dòng `calls.jsonl` ghi `costUsd`, `quota` (hạn mức 5 giờ và tuần Claude báo), `bad`, `original`. `project-cost.ts` tính tổng cả dự án = một lần chạy
+không lỗi + phần tốn thêm (bị cắt, trượt, sửa lại); hiện ở M3, Dashboard, `docs/BAO-CAO-DU-AN.md`, `npm run run:report`. `domain-fix.v2` vá theo lô 12 requirement, nêu đích danh quy
+tắc phải khớp; Spec sửa lỗi có nhắc BR/ENT/ST thì gửi phiếu cho Nghiệp vụ. **Test.** `project-cost.test.ts`, `relevant.test.ts`, `claude-code.test.ts`. **Cùng kiểu.** Việc chia
+lô không gửi nguyên cả tài liệu cho từng lô; đánh lại mã thì phải đổi mọi chỗ nhắc tới mã.
+
+## L-51 · Chạy tiếp vẫn đốt token, G3 kẹt, tiền gói sai hàng chục lần (24/12/2026)
+
+**Triệu chứng.** Đề 216 requirement: M3 báo 968.000 đ (hơn cả giá gói tháng) và "hạn mức tuần tăng 289%"; tạm dừng với lỗi G3 dù thật ra hết hạn mức;
+trang quản trị nào cũng sửa đủ 2 vòng.
+
+**Nguyên nhân gốc.** (1) Lời gọi song song trả số hạn mức lệch thứ tự, mỗi lần tụt bị coi là mở lại (thật: 13%). (2) `npm --prefer-offline` với cache
+cũ báo ETARGET; G3 vẫn gọi AI sửa, mà Agent sửa khung bị cấm cài gói. (3) AIPSO thay font Jost bằng Lexend (tiếng Việt) rồi cổng taste lại đòi Jost;
+luật ảnh lớn, hero của trang giới thiệu áp cho giỏ hàng, hồ sơ, form. (4) Lỗi G3 ghi trước che mất việc hết hạn mức nên không hẹn chạy tiếp.
+(5) Phiên sửa khung mở Agent con và tra mạng.
+
+**Cách sửa.** Chỉ tụt quá 10 điểm mới là mở lại; sức chứa mặc định 400 triệu/tháng. ETARGET thì cài lại với `--prefer-online`; cài vẫn lỗi thì dừng,
+không gọi AI. Cổng bỏ lỗi font do AIPSO thay và luật trang giới thiệu ở trang khác; hết 2 vòng thì lỗi thẩm mỹ chỉ ghi nhận. Trang vẽ dở lưu
+`<trang>.html.wip.json`, chạy lại làm tiếp. Hết hạn mức thì luôn báo giờ mở lại. Phiên có công cụ cấm Agent, WebFetch, WebSearch. Lỗ hổng nặng còn
+lại được đưa vào gói ngữ cảnh build. **Test.** `project-cost.test.ts`, `g3.test.ts`, `g3-checks.test.ts`, `ux-gates.test.ts`, `ux.test.ts`. **Cùng
+kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi trường không gọi AI; số đo từ lời gọi song song không coi là đơn điệu.
+
+**Bổ sung cùng ngày.** Bản sửa thẩm mỹ đã trả tiền bị vứt vì một góp ý đo nhỏ, và ảnh chụp vẫn là của bản bị vứt (7 trang giữ bản 4,5 đến 6/10). Nay chỉ bỏ khi phạm quy tắc bắt buộc, tương phản, tràn ngang hoặc ảnh hỏng; bỏ thì chụp lại.
+
+### L-52. Mockup qua cổng nhưng người duyệt thấy chưa ổn (24/12/2026)
+
+- **Thấy gì:** header và sidebar trắng lẫn vào nội dung; ảnh kiến trúc ở trang Đăng ký và Thông báo; tiêu đề cỡ quảng cáo ở trang chi tiết hỗ trợ; hai ký hiệu tiền (`đ`, `₫`); nhãn "Chờ thanh toán" hai màu; nút đáy trang Kho key che ô nhập.
+- **Vì sao:** cổng giao diện đo từng trang riêng (tương phản, tràn, testid), không so giữa các trang và không xét ảnh có liên quan hay không; luật prompt UX cho dùng ảnh picsum.
+- **Đã làm:** sửa tay mockup dự án; thêm quy tắc 27–34 vào `QUY-TAC-VIET-SRS.md`.
+- **Còn lại:** đưa các quy tắc này vào prompt Agent UX và thêm cổng so giữa các trang. Chưa làm vì đổi prompt sẽ vẽ lại dự án đang chờ duyệt.
+
+### L-53. Không vẽ trang đăng nhập (24/12/2026)
+
+- **Thấy gì:** M11 có trang Đăng ký mà không có trang Đăng nhập.
+- **Vì sao:** `pagesFromDesign` chỉ giữ trang có yêu cầu mã `R…`; trang `/login` trong thiết kế chỉ gắn `SEC` nên bị bỏ (L-31 đã sửa việc giới hạn số trang nhưng test dùng trang đăng nhập có mã R).
+- **Đã sửa:** giữ cả trang gắn `SEC` có thành phần (testid). Test: `ux-brief.test.ts`.
+- **Cùng kiểu cần để ý:** chỗ nào lọc requirement bằng `/^R\d+$/` sẽ bỏ sót phần chỉ có `SEC`.
+
+### L-54. Sửa giao diện sau khi vẽ thì khung không nhận đủ (24/12/2026)
+
+- **Thấy gì:** trước khi duyệt: bảng màu trong `ui.json` còn màu cũ (khung sẽ tô nút màu khác mockup), build chỉ chép `shared.css` và `logo.svg`.
+- **Vì sao:** `applyApprovedTheme` lấy màu từ hướng trong `ui.json`, không đọc mockup; danh sách file chép cố định.
+- **Đã sửa:** chép thêm `skin.css`, `skin.js`, `logo-dark.svg`, `art/*.svg`; gói ngữ cảnh nhắc Build dùng. Dự án Source Code Store cập nhật token tay.
+- **Cùng kiểu cần để ý:** sửa mockup (Agent hoặc tay) đổi màu thì phải đổi cả token của hướng.
+- **Sửa tay artifact trong `.aipso/`:** phải ghi lại `meta.hash = sha256(stableJson(data))`, nếu không engine coi là cũ và chạy lại việc tạo ra nó (vẽ lại cả giao diện). Thử trước trên bản sao với AI bị chặn.
+
+## L-55 · Vẽ giao diện rút hạn mức nhanh
+
+- **Triệu chứng:** dự án thật, Agent UX/UI chiếm 88% chi phí (31,22 USD quy đổi, 358 lời gọi); mỗi lượt vẽ, sửa trang 100–118k token vào.
+- **Nguyên nhân:** mỗi lượt gửi cả bản tóm tắt giao diện, trong đó đặc tả của 32 trang chiếm 80k/86k ký tự.
+- **Sửa:** `pageData` (agents/ux.ts) chỉ gửi đặc tả của trang đang vẽ, trang khác còn tên, route, vai trò. Đo trên dự án thật: prompt ngắn hơn 29% (vẽ) và 38% (sửa), chưa đo lại bằng AI thật. Không đổi phiên bản prompt để dự án cũ không phải vẽ lại.
+- **Kèm:** skill giao diện `ux/ui-playbook.ts` gửi ở bước vẽ, bộ nhận diện, sửa.
+- **Để ý cùng kiểu:** lời gọi lặp theo trang hay module chỉ gửi phần của nó. Còn lại: đang tắt prompt cache (L-50) dù system prompt giống nhau giữa các trang; muốn bật phải đo thật trước.
+
+## L-56 · Chạm hạn mức giữa việc chia lô: bỏ rơi lời gọi đang chạy
+
+- **Nguyên nhân:** Phản biện và Tiêu chí chấp nhận (cả bản vá yêu cầu bổ sung) dùng `Promise.all` không giới hạn: 15 lô chạy cùng lúc, một lô lỗi là việc báo lỗi ngay trong khi lô khác còn chạy, tiến trình kết thúc thì mất kết quả đã trả tiền.
+- **Sửa:** dùng `mapLimit` với `BATCH_CONCURRENCY = 4`: chờ lô đang chạy xong (vào cache) rồi mới báo, không bắn thêm lô.
+- **Để ý cùng kiểu:** việc gửi AI theo lô hay theo trang luôn dùng `mapLimit`, không `Promise.all` trên danh sách lô.
+
+## L-57 · Build trượt G4 vì khung và test sai từ đầu, phiên build không được sửa
+
+- **Triệu chứng:** module `catalog`, `settings` trượt sau 2 vòng; G3 vẫn đạt. Build Agent đã ghi nhận 5 enum sai từ T01 (D008) nhưng bị cấm sửa schema, nên viết ánh xạ đi đường vòng.
+- **Nguyên nhân:** (1) trường danh sách có chữ "trạng thái" gần đó bị gắn nhầm vòng đời, enum khung lấy trạng thái thay vì giá trị của quy tắc; G3 chỉ kiểm khung chạy được, không kiểm dữ liệu khớp đặc tả. (2) Test e2e mở trang `/cart` (chỉ khách) khi đang là quản trị hoặc chưa đăng nhập. (3) File chung xin theo thư mục bị coi là ngoài vùng nên file mới bị hoàn tác; lượt xin file chung còn tính vào số vòng sửa.
+- **Sửa:** chỉ gắn vòng đời cho trường tên trạng thái và không liệt kê giá trị riêng; cổng dữ liệu báo enum thiếu giá trị; cổng test báo test mở trang sai quyền (`guardIssues`); `inZone` tính cả file trong thư mục; xin file chung đạt thì không trừ vòng, tối đa 3 lượt; câu tiếp phiên bảo đọc lại `docs/build/<phần>.md`.
+- **Để ý cùng kiểu:** cổng phải bắt lỗi đặc tả trước khi build, vì phiên build không được sửa schema và test. Phiên build ghi "đề nghị sửa file cấm" (DECISIONS.md) là tín hiệu lỗi của khung, đừng bỏ qua.
+- **Bổ sung cùng ngày:** cổng mới soi cả bản đã có khi bỏ qua việc, nên sửa khung mà không sửa `design/modules.json` thì G2 đỏ. Thêm cổng mới thì phải sửa dữ liệu nguồn của dự án đang chạy (đổi `meta.hash` và `meta.inputs` phía sau) rồi chạy thử. So enum theo nhãn, không bắt đúng mã (API có thể đặt `KEY` thay vì `KEY_TRONG_KHO`).
+
+## L-58 · Bước tích hợp kẹt: bộ test lớn quá giờ, Claude tự chạy lại cả bộ ở chế độ nền
+
+- **Triệu chứng:** "Tích hợp + HDSD" chạy hơn một giờ ở "vòng sửa 1".
+- **Nguyên nhân:** (1) G4 cho 25 phút cố định, 1310 test mới tới test 891 thì bị cắt, không có báo cáo, lỗi ghi là "chưa chạy được". (2) Phiên sửa tự chạy cả bộ ở chế độ nền rồi ngồi chờ; bấm Tạm dừng vẫn còn playwright và máy chủ web. (3) Test bị bỏ qua được đếm là đạt. (4) Gốc của phần lớn test trượt: seed không có bản ghi nào, test đòi dữ liệu có sẵn hoặc bịa biến (`webhookSignature`, `fx-*`).
+- **Sửa:** giới hạn thời gian theo số test (`acceptanceTimeout`, kèm `--global-timeout` để vẫn có báo cáo); tắt lệnh nền của Claude (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`) và cấm chạy cả bộ; trượt quá 30 test và quá 10% thì dừng ngay kèm nhóm lỗi, không gọi AI; không đếm test bỏ qua là đạt; cổng test chặn biến không ai `save`.
+- **Còn mở:** cổng test chưa bắt test đòi dữ liệu mẫu không có trong seed; bộ biên dịch test chưa hỗ trợ tải file và ký HMAC.
+
+## L-59 · Test nghiệm thu mỗi lô một "thế giới dữ liệu": hơn 190 test trượt không gỡ được bằng seed
+
+- **Triệu chứng:** tích hợp trượt hàng loạt 404 và sai số đếm; seed thiết kế chỉ có tài khoản.
+- **Nguyên nhân:** Agent Test chia lô, mỗi lô tự giả định dữ liệu có sẵn (hoặc rỗng), bịa mã (`fx-*`, `DH-1001`), biến (`webhookSignature`), ghi "GIẢ ĐỊNH SEED" rồi vẫn nộp. Các giả định chọi nhau nên không seed nào làm cùng đạt.
+- **Sửa:** skill `TEST_DATA_PLAYBOOK` (test tự tạo dữ liệu qua API, không giả định seed, không kiểm tổng số dùng chung); cổng sinh test `generationIssues` bỏ test tự khai thiếu dữ liệu; `varIssues` bỏ biến không ai `save`; quy tắc dữ liệu trong `QUY-TAC-VIET-SRS.md`.
+- **Để ý cùng kiểu:** việc chia lô mà các lô cần cùng một giả định thì phải đưa giả định đó vào prompt của mọi lô. Test cũ của dự án đã sinh trước bản sửa này không tự đúng lại.
+
+## L-60 · Bộ chạy test không thay biến trong header; test dựng sai kiểu lặp lại
+
+- **Triệu chứng:** test gửi `Authorization: Bearer {{token}}` nhận 401; webhook luôn "Chữ ký không hợp lệ"; đơn hàng 400 vì thiếu đồng ý điều khoản; tạo sản phẩm 400 vì thiếu danh mục.
+- **Nguyên nhân:** `ctx.api` không nội suy `call.headers`; không có ai tính chữ ký webhook; Agent Test bỏ sót trường bắt buộc.
+- **Sửa:** nội suy header; `{{webhookSignature}}` được ký HMAC trên body với khóa thử (khung nạp `storeSetting` cùng khóa). Test cũ của dự án được vá trường thiếu bằng script, không đổi giá trị kỳ vọng.
+- **Để ý cùng kiểu:** bộ chạy test (`tests/runtime.ts`) phải có test chạy thật với request có biến ở path, header, body. Trượt hàng loạt thì nghi bộ chạy trước khi nghi code web.
+
+## L-61 · Cổng giao diện không bắt header lẫn nền, ảnh lạc đề, nút che ô nhập (28/12/2026)
+
+- **Thấy gì:** L-52; skill `ui-playbook` chỉ là lời dặn, Agent làm trái vẫn qua cổng.
+- **Nguyên nhân:** không cổng nào đo ba điều đó; quy tắc 2 của prompt UX còn bắt dùng ảnh picsum cho mọi "sản phẩm".
+- **Sửa:** `browser.ts` đo `blends` (header, aside cùng màu nền) và `covered` (ô nhập, nút bị che ở 390 và 1440 px); `ux-gates.ts` báo lỗi `LOOK_FAIL`, sản phẩm số dùng ảnh ngẫu nhiên cũng lỗi; sửa quy tắc 2, thêm quy tắc 16; bước chấm thẩm mỹ tính ba lỗi này là nặng. Hết 2 vòng vẫn lỗi thì ghi "CÒN LỖI" vào ghi chú trang, không vẽ lại (tránh tốn token). Không đổi phiên bản prompt, trang đo bằng bản cũ không bị xét.
+- **Test.** `l52.test.ts`, `browser.test.ts`. **Còn mở:** chưa so giữa các trang (menu, màu trạng thái); chưa chạy thật bằng AI.
+
+## L-62 · Phiên tích hợp vẫn tự chạy cả bộ test (phần còn lại của L-58) (28/12/2026)
+
+- **Nguyên nhân:** khung cho phép `npx playwright`, còn gói ngữ cảnh (`--grep "AT-"`), task Tích hợp và lời nhắc sửa đều bảo chạy.
+- **Sửa:** phần tích hợp bị deny `playwright test`, `npm run acceptance`; gói ngữ cảnh, lời giao việc, lời nhắc sửa bảo không chạy, AIPSO chạy ở G4.
+- **Test.** `l58.test.ts`. **Cùng kiểu.** Cấm trong system prompt mà chỗ khác bảo làm thì AI vẫn làm: cấm bằng deny và bỏ lời bảo làm.
+
+- **Ghi bù:** bộ chạy test so `message`, `fieldError` sau khi thay `{{biến}}` (`tests/runtime.ts`, phần còn lại của L-60).
+
+
+## L-63 · Trang đã vẽ bị vẽ lại cả trang dù người dùng không yêu cầu (28/12/2026)
+
+- **Nguyên nhân:** (1) `drawPage` khóa theo đặc tả, dữ liệu mẫu, phong cách, bộ nhận diện, phiên bản prompt; khóa đổi là vẽ lại từ đầu. (2) Sửa theo yêu cầu ở M11 xóa khóa, lần chạy sau vẽ lại mọi trang. (3) Bộ nhận diện vẽ lại kéo theo mọi trang. (4) Lượt tự sửa, sửa theo yêu cầu được phép trả cả file.
+- **Sửa:** trang đã có đi `keepPage`: đặc tả trang đổi thì sửa bằng khối vá, còn lại giữ nguyên, lỗi quy tắc bắt buộc thì vá. `askHtml` có `patchOnly`: từ chối cả file và khối vá ôm quá 60% trang, không được thì giữ trang (`PatchError`). Bộ nhận diện đã có không vẽ lại. Cả trang chỉ viết lại khi người dùng nói "vẽ lại cả/toàn trang" hoặc yêu cầu bổ sung có `wholePage`.
+- **Test.** `ux.test.ts`, `ask-html.test.ts`.
+- **Cùng kiểu.** Khóa dùng lại đổi không có nghĩa là làm lại từ đầu: có bản cũ thì sửa phần lệch. Trang vẽ trước bản này không lưu mã đặc tả nên đổi đặc tả chỉ được vá khi trượt cổng.
+
+## L-64 · Nhắn sửa giao diện ở M11 gửi cả trang và trọn skill cho mọi trang (28/12/2026)
+
+- **Sửa:** `applyRequests` (ux.ts): một lượt định vị (`ux-plan.v1`: yêu cầu, shared.css, dàn ý khối) quyết định CSS chung (ghi `skin.css` một lần, mọi trang link) hay khối của trang nào (`patchParts`, chỉ gửi khối đó). Chỉ áp yêu cầu mới (`mockups/<hướng>/requests.json`), hết hạn mức thì làm tiếp phần còn lại.
+- **Test.** `ux.test.ts` (đổi màu chung đúng 1 lời gọi; sửa một trang 2 lời gọi). **Cùng kiểu.** Yêu cầu sửa thì định vị trước, không gửi mọi thứ cho mọi nơi.

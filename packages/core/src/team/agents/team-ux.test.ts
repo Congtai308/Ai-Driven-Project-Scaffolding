@@ -101,8 +101,8 @@ describe('đội Agent có Agent UX/UI (FR-68, FR-69)', () => {
     const a = setup({ autoUi: true, ticketRound: true });
     const run = await go(a, store);
     expect(run.res.status).toBe('done');
-    // Spec chạy hai lần, mỗi lần 2 lô (đề 41 chức năng).
-    expect(a.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
+    // Spec chạy hai lần, mỗi lần 4 lô (đề 41 chức năng).
+    expect(a.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(8);
     const dirs = JSON.parse(store.files.get('design/ui/directions.json')!).data;
     expect(a.calls.filter((c) => c === UX_PROMPTS.direction)).toHaveLength(1);
     // Tự dùng đề xuất: chỉ vẽ trang đại diện của hướng đề xuất (L-23), rồi các trang còn lại của hướng đó.

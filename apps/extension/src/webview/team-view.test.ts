@@ -83,10 +83,20 @@ describe('nút Chạy/Tạm dừng đúng trạng thái', () => {
     expect(has(html, 'run.resume')).toBe(false);
   });
 
-  it('đã bấm Tạm dừng, đang chờ việc dở xong: nút "Đang dừng…" tắt, không có Chạy tiếp', () => {
+  it('đã bấm Tạm dừng, đang chờ việc dở xong: có Chạy tiếp để hẹn; hẹn rồi thì có Tạm dừng để bỏ hẹn', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'running', stopping: true, tasks: { spec: task } }, view());
-    expect(acts(html)).toMatch(/data-action="run.pause" disabled[^>]*>[\s\S]*?Đang dừng…/);
-    expect(has(html, 'run.resume')).toBe(false);
+    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
+    expect(acts(html)).not.toContain('disabled');
+    expect(has(html, 'run.pause')).toBe(false);
+    expect(html).toContain('Đang dừng</span>');
+    expect(html).not.toContain('<kbd>Space</kbd>');
+    const queued = renderTeam({ ...emptySnapshot(), status: 'running', stopping: true, resumeQueued: true, tasks: { spec: task } }, view());
+    expect(has(queued, 'run.pause')).toBe(true);
+    expect(has(queued, 'run.resume')).toBe(false);
+    expect(queued).toContain('Đã hẹn chạy tiếp');
+    // Dừng ngay có cả khi đang chạy lẫn đang chờ dừng; bấm rồi thì mất nút (L-47).
+    expect(has(html, 'run.stop')).toBe(true);
+    expect(has(renderTeam({ ...emptySnapshot(), status: 'running', stopping: true, halting: true, tasks: { spec: task } }, view()), 'run.stop')).toBe(false);
   });
 
   it('tạm dừng: nút Chạy tiếp màu nhấn thay chỗ Tạm dừng', () => {

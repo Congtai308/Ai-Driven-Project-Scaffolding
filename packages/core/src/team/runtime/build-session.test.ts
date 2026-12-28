@@ -260,3 +260,19 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     expect(r.reverted).toEqual(['docs/API.md']);
   });
 });
+
+describe('L-57: xin file chung', () => {
+  const ask = (paths: string[], done = false) => ({ text: JSON.stringify({ done, assumptions: [], needShared: paths.map((path) => ({ path, why: 'cần' })) }) });
+
+  it('được cấp file chung không tính vào vòng sửa: sau 3 lần cấp vẫn còn đủ vòng để hoàn thành', async () => {
+    const s = await setup([
+      () => ask(['frontend/src/router.tsx']),
+      () => ask(['backend/prisma/migrations']),
+      () => ask(['frontend/src/app.tsx']),
+      (cwd) => write(cwd, 'backend/src/modules/orders/a.ts', '1\n'),
+    ]);
+    const r = await runBuildSession(s.input);
+    expect(r.rounds).toBe(0);
+    expect(s.calls).toHaveLength(4);
+  });
+});

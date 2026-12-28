@@ -6,6 +6,8 @@ import { AwaitUserError, type TeamTask } from '../types';
 
 /** Phiên bản prompt của các lượt yêu cầu bổ sung (không đổi phiên bản prompt có sẵn của luồng chính). */
 export const CHANGE_PROMPTS = {
+  /** Yêu cầu sửa ở M11: định vị chỗ cần sửa (CSS chung, trang, khối) trước khi sửa, để ít tốn token. */
+  uiPlan: 'ux-plan.v1',
   intake: 'cr-intake.v1',
   spec: 'cr-spec.v1',
   design: 'cr-design.v1',

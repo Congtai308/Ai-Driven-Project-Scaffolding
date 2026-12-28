@@ -28,7 +28,8 @@ describe('ClaudeCodeProvider', () => {
     const { args, stdin, system } = f.calls[0]!;
     expect(args[0]).toBe('-p');
     const val = (k: string) => args[args.indexOf(k) + 1];
-    expect(val('--output-format')).toBe('json');
+    expect(val('--output-format')).toBe('stream-json');
+    expect(f.calls[0]!.env.DISABLE_PROMPT_CACHING).toBe('1');
     expect(val('--tools')).toBe('');
     expect(val('--setting-sources')).toBe('project');
     for (const flag of ['--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) expect(args).toContain(flag);
@@ -148,12 +149,23 @@ describe('ClaudeCodeProvider gửi ảnh (Agent UX/UI tự nhìn mockup)', () =>
     expect(r.outputTokens).toBe(15);
   });
 
-  it('không ảnh: giữ đường cũ --output-format json, user qua stdin nguyên văn', async () => {
+  it('không ảnh: user qua stdin nguyên văn', async () => {
     const f = fakeRun(okJson());
     await new ClaudeCodeProvider({ run: f.run }).complete({ system: 's', user: 'u', maxTokens: 10, images: [] });
     const { args, stdin } = f.calls[0]!;
     expect(args).not.toContain('--input-format');
     expect(stdin).toBe('u');
+  });
+
+  it('đọc hạn mức gói thật từ rate_limit_event và chi phí của lời gọi (L-50)', async () => {
+    const lines = [
+      { type: 'system', subtype: 'init' },
+      { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.04 }, seven_day: { utilization: 0.245 } } } },
+      { type: 'assistant', message: {} },
+      { type: 'result', subtype: 'success', is_error: false, result: '{"a":1}', total_cost_usd: 0.5, usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 3 } },
+    ].map((x) => JSON.stringify(x)).join('\n');
+    const r = await new ClaudeCodeProvider({ run: async () => ({ code: 0, stdout: `${lines}\nrác\n`, stderr: '' }) }).complete({ system: 's', user: 'u', maxTokens: 10 });
+    expect(r).toMatchObject({ text: '{"a":1}', inputTokens: 15, outputTokens: 3, cacheReadTokens: 5, costUsd: 0.5, quota: { fiveHour: 4, week: 24.5 } });
   });
 });
 

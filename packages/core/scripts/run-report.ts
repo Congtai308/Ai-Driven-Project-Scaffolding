@@ -6,6 +6,8 @@
  */
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { COST_EXTRA, COST_EXTRA_LABEL, freshTokens, type CostPart } from '@aipco/contracts';
+import { projectCost } from '../src/team/project-cost';
 import { analyzeProject, analyzeRun, readRun, renderProjectRunReport, renderRunReport } from '../src/team/run-report';
 
 const args = process.argv.slice(2);
@@ -18,7 +20,19 @@ if (!dir || !existsSync(aipso) || (wanted !== undefined && !existsSync(join(aips
   process.exit(2);
 }
 const project = analyzeProject(aipso);
+const cost = projectCost(aipso);
+const row = (label: string, p: CostPart) => `| ${label} | ${p.calls} | ${p.tokensIn.toLocaleString('vi-VN')} | ${p.tokensOut.toLocaleString('vi-VN')} | ${freshTokens(p).toLocaleString('vi-VN')} | ${p.usd.toFixed(2)} |`;
+const costText = cost.total.calls ? [
+  '# Chi phí AI cả dự án', '',
+  '| Phần | Lời gọi | Token vào | Token ra | Token chưa cache | USD theo giá API |', '|---|---|---|---|---|---|',
+  row('Một lần chạy không lỗi', cost.clean),
+  ...COST_EXTRA.filter((k) => cost.extra[k]?.calls).map((k) => row(`Tốn thêm: ${COST_EXTRA_LABEL[k].toLowerCase()}`, cost.extra[k]!)),
+  row('Tổng thực tế', cost.total), '',
+  ...(cost.unfinished.length ? [`Chưa xong (số chạy không lỗi còn thiếu): ${cost.unfinished.join(', ')}.`] : []),
+  ...(cost.estimated ? ['Lời gọi trước bản L-50 không ghi chi phí nên tiền là ước tính (lệch 2 tới 5% so với số Claude Code báo).'] : []),
+  ...(cost.quota ? [`Hạn mức gói tăng trong lúc chạy: tuần ${cost.quota.week} điểm %, 5 giờ ${cost.quota.fiveHour} điểm %.`] : []), '',
+].join('\n') : '';
 const last = wanted ? analyzeRun(readRun(aipso, wanted)) : project.runs.at(-1);
-console.log([...(wanted ? [] : [renderProjectRunReport(project)]), ...(last ? [renderRunReport(last)] : [])].join('\n'));
+console.log([...(wanted ? [] : [costText, renderProjectRunReport(project)]), ...(last ? [renderRunReport(last)] : [])].join('\n'));
 const errors = [...(wanted ? [] : project.findings), ...(last?.findings ?? [])].some((f) => f.level === 'error');
 if (args.includes('--strict') && errors) process.exit(1);

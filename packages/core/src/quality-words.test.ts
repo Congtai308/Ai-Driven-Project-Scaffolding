@@ -32,4 +32,14 @@ describe('một danh sách từ chất lượng cho mọi cổng (S2-93 T1)', ()
     expect(multiAction('Hủy hoặc đổi đơn')).toBe(true);
     expect(multiAction('Xem; sửa')).toBe(true);
   });
+
+  it('từ có nghĩa chính xác trong ngữ cảnh không bị bắt nhầm (chạy thật 23/12, L-49)', () => {
+    for (const t of ['cắt khoảng trắng hai đầu', 'Chọn khoảng ngày hợp lệ', 'lọc theo khoảng giá', 'Số lượng ngoài khoảng 1 đến 10', 'khoảng 5–300 ký tự', 'Bấm một số trên bảng điều khiển']) expect(findWords(t, 'vague'), t).toEqual([]);
+    expect(findWords('Trả lời trong khoảng thời gian ngắn, mất khoảng 5 giây', 'vague')).toEqual(['khoảng']);
+    expect(findWords('Hiện một số sản phẩm', 'vague')).toEqual(['một số']);
+  });
+
+  it('đơn nhất: nối danh từ, điều kiện, cặp tìm/lọc là một hành vi', () => {
+    for (const t of ['Sửa họ tên và số điện thoại trong hồ sơ', 'Tìm và lọc danh sách khách hàng', 'Khớp giao dịch khi đơn còn hạn và đủ tiền', 'Chặn sửa và xóa nhật ký', 'Bật hoặc tắt Chế độ thử', 'Hiển thị trạng thái đang tải và lỗi của danh sách']) expect(multiAction(t), t).toBe(false);
+  });
 });

@@ -27,9 +27,12 @@ export const BUILD_FORBIDDEN: RegExp[] = [
 /** File AIPSO tự ghi vào khung ngoài phiên Build (S2-91): báo cáo dự án, tài liệu đầu vào. */
 export const aipsoReport = (p: string) => p === 'docs/BAO-CAO-DU-AN.md' || p.startsWith('docs/input/');
 
-/** Glob đơn giản của vùng sở hữu: "thư/mục/**" (mọi file bên dưới) hoặc đường dẫn file chính xác. */
+/**
+ * Glob đơn giản của vùng sở hữu: "thư/mục/**" hoặc "thư/mục" (mọi file bên dưới) hoặc đường dẫn file chính xác. Build xin
+ * sửa chung cả thư mục (backend/prisma/migrations) thì file mới trong đó phải được giữ (L-57).
+ */
 export function inZone(path: string, zone: string[]): boolean {
-  return zone.some((z) => (z.endsWith('/**') ? path.startsWith(z.slice(0, -2)) : path === z));
+  return zone.some((z) => (z.endsWith('/**') ? path.startsWith(z.slice(0, -2)) : path === z || path.startsWith(`${z.replace(/\/$/, '')}/`)));
 }
 
 export interface ZoneOptions {

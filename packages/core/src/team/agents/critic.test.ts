@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { G1_THRESHOLD, type CriticIssue } from '@aipco/contracts';
 import type { AgentContext } from '../types';
 import { planArchitecture } from './arch';
-import { archStressTask, cleanIssues, CRITIC_MAX_PER_BATCH, CRITIC_PROMPTS, criticTask, qualityTask, scoreQuality } from './critic';
+import { archStressTask, cleanIssues, CRITIC_MAX_PER_BATCH, CRITIC_PROMPTS, criticTask, qualityTask, scoreQuality, ticketsFromReview } from './critic';
 import { sample } from './fixtures';
 
 describe('scoreQuality (chấm 29148 bằng code)', () => {
@@ -56,7 +56,8 @@ describe('scoreQuality (chấm 29148 bằng code)', () => {
 
   it('trạng thái không có đường vào và requirement không vai trò nào được phép: mất điểm đầy đủ, gửi Mô hình nghiệp vụ', () => {
     const s = sample();
-    s.domain.states[0]!.states.push('Lưu trữ');
+    s.domain.states[0]!.states.push('Lưu trữ', 'Nhập tay');
+    s.domain.states[0]!.transitions.push({ ...s.domain.states[0]!.transitions[0]!, from: 'Nhập tay' });
     s.domain.permissions = s.domain.permissions.filter((p) => p.requirement !== 'R02');
     const r = scoreQuality(s.confirmed, s.spec, s.domain, s.acceptance);
     expect(r.findings).toContainEqual(expect.objectContaining({ target: 'ST-ORDER', criterion: 'complete', owner: 'domain' }));
@@ -156,7 +157,7 @@ describe('qualityTask (G1, code chấm, luôn chạy)', () => {
   });
 });
 
-describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
+describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, tối đa 2 vòng)', () => {
   const inputsOf = (s = sample()) => {
     const review = scoreQuality(s.confirmed, s.spec, s.domain, s.acceptance);
     return { confirmed: s.confirmed, spec: s.spec, domain: s.domain, acceptance: s.acceptance, review: { ...review, issues: [], ticketsOpened: 0 } };
@@ -173,7 +174,7 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
     expect(calls.map((c) => c.promptVersion)).toEqual([CRITIC_PROMPTS.review]);
   });
 
-  it('chỉ lỗ hổng critical mở phiếu (1 vòng); major, minor chỉ ghi lại', async () => {
+  it('chỉ lỗ hổng critical mở phiếu; major, minor chỉ ghi lại', async () => {
     const { ctx, tickets } = fakeCtx(inputsOf(), () => ({
       issues: [
         issue({ target: 'BR-01', kind: 'contradiction', severity: 'critical', owner: 'spec', message: 'BR-01 cho 20 món, R02 cho 50 món', suggestion: 'Thống nhất 20 món mỗi đơn' }),
@@ -184,7 +185,7 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
     const r = await criticTask().run(ctx);
     expect(r.issues).toHaveLength(3);
     expect(r.ticketsOpened).toBe(1);
-    expect(tickets).toEqual([expect.objectContaining({ artifact: 'domain', severity: 'critical', maxRounds: 1 })]);
+    expect(tickets).toEqual([expect.objectContaining({ artifact: 'domain', severity: 'critical', maxRounds: 2 })]);
     expect(tickets[0]!.detail).toContain('Cách sửa: Thống nhất 20 món mỗi đơn');
     expect(tickets[0]!.detail).not.toContain('hết hàng');
   });
@@ -198,28 +199,73 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
     expect(tickets).toEqual([]);
   });
 
-  it('duyệt lại sau khi sửa: chỉ gọi AI cho lô từng có lỗi nặng, lô khác giữ kết quả lượt đầu (bớt token)', async () => {
+  /** 31 requirement; bản trước có lỗi nặng ở R20 và lỗi vừa ở R02; bản sửa đổi R20. */
+  const fixedOnce = (round?: number) => {
     const s = sample();
     const base = s.spec.requirements[1]!;
     s.spec.requirements = Array.from({ length: 31 }, (_, k) => ({ ...base, id: `R${String(k + 1).padStart(2, '0')}` }));
     s.acceptance.scenarios = s.spec.requirements.map((r) => ({ id: `AC-${r.id}-1`, requirement: r.id, kind: 'happy' as const, given: 'g', when: 'w', then: 't' }));
-    const first = (data: { phanCanDoc: { id: string }[] }) => {
-      const ids = data.phanCanDoc.map((r) => r.id);
-      if (ids.includes('R20')) return { issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 lệch BR-01' })] };
-      if (ids.includes('R02')) return { issues: [issue({ target: 'R02', kind: 'missing', severity: 'major', message: 'R02 thiếu lỗi trạng thái' })] };
-      return { issues: [] };
+    const old = { spec: s.spec, domain: s.domain, acceptance: s.acceptance, confirmed: s.confirmed };
+    const inputs = inputsOf({ ...s, spec: { ...s.spec, requirements: s.spec.requirements.map((r) => (r.id === 'R20' ? { ...r, description: 'Đã sửa' } : r)) } });
+    const issues = [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 lệch BR-01' }), issue({ target: 'R02', message: 'R02 thiếu lỗi trạng thái' })];
+    return { inputs, previous: { data: { issues, ticketsOpened: 1, ...(round ? { round } : {}) }, inputs: old, changed: ['spec', 'review'] } };
+  };
+
+  it('kiểm lại sau khi sửa: chỉ đọc requirement vừa đổi kèm lỗi đã báo, phần khác giữ nguyên (L-49)', async () => {
+    const f = fixedOnce(1);
+    const { ctx, calls, tickets } = fakeCtx(f.inputs, () => ({ issues: [] }));
+    ctx.previous = f.previous;
+    const r = await criticTask().run(ctx);
+    expect(calls.map((c) => [c.promptVersion, (c.data.phanCanDoc as { id: string }[]).map((x) => x.id)])).toEqual([[CRITIC_PROMPTS.verify, ['R20']]]);
+    expect(JSON.stringify(calls[0]!.data.loiDaBao)).toContain('R20 lệch BR-01');
+    expect(r).toEqual({ issues: [expect.objectContaining({ target: 'R02' })], ticketsOpened: 0, round: 1 });
+    expect(tickets).toEqual([]);
+  });
+
+  it('kiểm lại còn lỗi nặng: gửi vòng 2; hết 2 vòng hoặc dữ liệu cũ không ghi vòng thì chỉ ghi lại', async () => {
+    const still = () => ({ issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 vẫn lệch BR-01' })] });
+    const run = async (round?: number) => {
+      const f = fixedOnce(round);
+      const c = fakeCtx(f.inputs, still);
+      c.ctx.previous = f.previous;
+      return { r: await criticTask().run(c.ctx), n: c.tickets.length };
     };
-    const t = criticTask();
-    const one = fakeCtx(inputsOf(s), (_, d) => first(d as never));
-    const r1 = await t.run(one.ctx);
-    expect(one.calls).toHaveLength(3);
-    expect(r1.ticketsOpened).toBe(1);
-    const two = fakeCtx(inputsOf(s), () => ({ issues: [] }));
-    two.ctx.pass = 1;
-    const r2 = await t.run(two.ctx);
-    expect(two.calls.map((c) => (c.data.phanCanDoc as { id: string }[]).map((r) => r.id).includes('R20'))).toEqual([true]);
-    expect(r2.issues.map((x) => x.target)).toEqual(['R02']);
-    expect(r2.ticketsOpened).toBe(0);
+    expect(await run(1)).toMatchObject({ n: 1, r: { round: 2 } });
+    expect(await run(2)).toMatchObject({ n: 0, r: { round: 2, ticketsOpened: 0 } });
+    expect(await run()).toMatchObject({ n: 0, r: { ticketsOpened: 0 } });
+  });
+
+  it('người dùng bấm sửa sau khi Phản biện đã khép: còn lỗi nặng thì gửi thêm đúng một vòng', async () => {
+    const f = fixedOnce();
+    f.previous.data.ticketsOpened = 0;
+    const c = fakeCtx(f.inputs, () => ({ issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 vẫn lệch BR-01' })] }));
+    c.ctx.previous = f.previous;
+    expect(await criticTask().run(c.ctx)).toMatchObject({ ticketsOpened: 1, round: 2 });
+    // Chỉ đổi phiên bản prompt, không ai sửa gì: không tự gửi phiếu.
+    const same = fakeCtx({ ...f.inputs, ...f.previous.inputs }, () => ({ issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 vẫn lệch BR-01' })] }));
+    same.ctx.previous = { ...f.previous, changed: ['@version'] };
+    expect(await criticTask().run(same.ctx)).toMatchObject({ ticketsOpened: 0 });
+  });
+
+  it('phiếu ghi đủ mọi lỗi nặng, không rơi lỗi thứ 21 trở đi (L-49)', async () => {
+    const s = sample();
+    const base = s.spec.requirements[1]!;
+    s.spec.requirements = Array.from({ length: 30 }, (_, k) => ({ ...base, id: `R${String(k + 1).padStart(2, '0')}` }));
+    const { ctx, tickets } = fakeCtx(inputsOf(s), (_, d) => ({ issues: (d.phanCanDoc as { id: string }[]).map((r) => issue({ target: r.id, severity: 'critical', message: `${r.id} sai\nxuống dòng` })) }));
+    await criticTask().run(ctx);
+    expect(tickets[0]!.detail.split('\n')).toHaveLength(30);
+  });
+
+  it('hai lô báo cùng một lỗi của quy tắc chung: giữ một mục', () => {
+    const a = issue({ target: 'BR-56', kind: 'contradiction', severity: 'critical', message: 'Ảnh mặc định khi imageUrl trống bị ghi hai cách. BR-56 dùng một ảnh default-product.png cho mọi loại' });
+    const b = { ...a, message: 'Ảnh mặc định khi imageUrl rỗng bị quy định hai giá trị khác nhau. BR-56 ghi một ảnh chung default-product.png cho mọi loại' };
+    const c = { ...a, message: 'Thời hạn giữ hàng 15 phút trái với 30 phút trong tài liệu' };
+    expect(cleanIssues([a, b, c], new Set(['BR-56']))).toHaveLength(2);
+  });
+
+  it('ticketsFromReview: mỗi Agent một phiếu của người dùng, gồm cả lỗi major, đánh số nối tiếp', () => {
+    const t = ticketsFromReview({ ticketsOpened: 0, issues: [issue({}), issue({ target: 'AC-R01-1', owner: 'acceptance', severity: 'critical' })] }, ['T-003'], '2026-12-23T00:00:00.000Z');
+    expect(t.map((x) => [x.id, x.artifact, x.toAgent, x.byUser])).toEqual([['T-004', 'spec', 'spec', true], ['T-005', 'acceptance', 'accept', true]]);
   });
 
   it('có tài liệu yêu cầu: AI nhận phần trích (dẫn nguồn) để bắt chỗ trái tài liệu', async () => {
@@ -232,12 +278,12 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, 1 vòng)', () => {
   });
 
   it(`mỗi lô giữ tối đa ${CRITIC_MAX_PER_BATCH} lỗ hổng, nặng trước`, async () => {
-    const many = Array.from({ length: 14 }, (_, k) => issue({ target: k % 2 ? 'R01' : 'R02', severity: k === 13 ? 'critical' : 'minor', message: `Lỗ hổng ${k}` }));
+    const many = Array.from({ length: 20 }, (_, k) => issue({ target: k % 2 ? 'R01' : 'R02', severity: k === 13 ? 'critical' : 'minor', message: `a${k} b${k} c${k}` }));
     const { ctx } = fakeCtx(inputsOf(), () => ({ issues: many }));
     const r = await criticTask().run(ctx);
-    expect(CRITIC_MAX_PER_BATCH).toBe(5);
+    expect(CRITIC_MAX_PER_BATCH).toBe(15);
     expect(r.issues).toHaveLength(CRITIC_MAX_PER_BATCH);
-    expect(r.issues[0]).toMatchObject({ severity: 'critical', message: 'Lỗ hổng 13' });
+    expect(r.issues[0]).toMatchObject({ severity: 'critical', target: 'R01' });
   });
 
   it('đề lớn chia lô 15 requirement, mỗi lô chỉ mang kịch bản của lô đó, các lô cùng chạy', async () => {

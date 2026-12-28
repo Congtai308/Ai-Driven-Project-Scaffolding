@@ -152,4 +152,4 @@ export const STORE_PATHS = {
 export const STORE_DIRS = ['input', 'spec', 'design', 'modules', 'issues', 'requests', 'runs', 'metrics', 'tmp'] as const;
 
 /** Nội dung .aipso/.gitignore */
-export const STORE_GITIGNORE = ['runs/*/events.jsonl', 'runs/*/log.jsonl', 'tmp/', 'run.lock'] as const;
+export const STORE_GITIGNORE = ['runs/*/events.jsonl', 'runs/*/log.jsonl', 'tmp/', 'history/', 'run.lock'] as const;

@@ -1,8 +1,33 @@
 import type { PageCheck, UiBrief } from '@aipco/contracts';
+import { hasVietnamese, viFont } from '../ux/fonts';
 import { SHARED_CSS } from '../ux/prompts';
 
 /** Tiền sai định dạng: thiếu dấu chấm hàng nghìn, dấu phẩy, VNĐ, hoặc khoảng trắng trước đ. */
 const BAD_MONEY = /\b\d{4,}\s*đ|\d{1,3}(,\d{3})+\s*đ|\d[\d.]*\s*VNĐ|\d{1,3}(\.\d{3})+\s+đ(?![\p{L}])/u;
+
+/** Đầu dòng lỗi thẩm mỹ đo bằng taste (khác các quy tắc bắt buộc của AIPSO). */
+export const TASTE_FAIL = '8–9. inspect/lint FAIL';
+
+/** Đầu dòng lỗi giao diện người duyệt đã chê (L-52): bắt Agent sửa đủ vòng; hết vòng thì ghi lại, không vẽ lại cả trang. */
+export const LOOK_FAIL = '16. Giao diện:';
+/** Sản phẩm số: không có ảnh chụp ngoài đời nào đúng, ảnh ngẫu nhiên luôn lạc đề (L-52). */
+const DIGITAL = /bản quyền|mã nguồn|phần mềm|sản phẩm số|license|saas|\bkey\b|\btool\b|\bapi\b/iu;
+const STOCK_PHOTO = /picsum\.photos|images\.unsplash\.com|loremflickr\.com/i;
+
+/** Luật của taste cho trang giới thiệu (ảnh lớn, hero, chuyển động): chỉ đúng với trang đại diện, không đúng với giỏ hàng, hồ sơ, form. */
+const LANDING_ONLY = /^(few-pictures|no-real-pictures|no-footage|focal-point|no-hero|still-page):/;
+
+/** Lỗi font do chính AIPSO thay font không có tiếng Việt (Jost → Lexend): AI không thể thỏa, sửa chỉ tốn token (L-51). */
+function substitutedFont(fail: string): boolean {
+  const m = /^font-not-dealt: The sheet dealt (.+), but the page renders (.+)\.$/.exec(fail);
+  if (!m) return false;
+  const dealt = m[1]!.split(' and ');
+  const used = m[2]!.toLowerCase();
+  return dealt.every((f) => !hasVietnamese(f) && used.includes(viFont(f).toLowerCase()));
+}
+
+/** Lỗi taste đáng tính cho một trang: bỏ lỗi do chính AIPSO gây ra và luật chỉ dành cho trang đại diện. */
+export const realFails = (fails: string[], landing: boolean): string[] => fails.filter((f) => !substitutedFont(f) && (landing || !LANDING_ONLY.test(f)));
 
 /**
  * Cổng bằng code cho một trang mockup (quy tắc AIPSO đo được, spec mục 4b). Trả danh sách lỗi, rỗng là đạt.
@@ -19,9 +44,14 @@ export function pageGates(html: string, page: UiBrief['pages'][number], brief: U
   const missing = page.requirements.filter((r) => !new RegExp(`data-req=["']${r}["']`).test(html));
   if (missing.length) errs.push(`6. Thiếu điều khiển cho requirement ${missing.join(', ')}: gắn data-req lên phần tử làm chức năng đó.`);
   if (check.consoleErrors.length) errs.push(`7. Lỗi console khi mở trang (số liệu không khớp?): ${check.consoleErrors.slice(0, 3).join(' | ')}`);
-  for (const f of check.fails) errs.push(`8–9. inspect/lint FAIL ${f}`);
+  const landing = page.id === brief.pages[0]?.id;
+  for (const f of realFails(check.fails, landing)) errs.push(`${TASTE_FAIL} ${f}`);
   const money = body.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').match(BAD_MONEY)?.[0];
   if (money) errs.push(`10. Tiền sai định dạng "${money.trim()}": viết 35.000đ (dấu chấm hàng nghìn, chữ đ liền sau số).`);
+  // Chỉ xét trang đo bằng bản có hai số đo này: trang đã duyệt từ trước không bị vẽ lại.
+  if (check.blends?.length) errs.push(`${LOOK_FAIL} ${check.blends.join(', ')} cùng màu nền trang; cho nền màu đậm của thương hiệu, chữ sáng, sửa trong <style> của trang hoặc class dùng chung.`);
+  if (check.covered?.length) errs.push(`${LOOK_FAIL} bị che, không bấm được: ${check.covered.slice(0, 5).join(', ')}; thanh cố định thì thêm padding-bottom đủ chiều cao, không đặt đè.`);
+  if (check.covered && DIGITAL.test(`${brief.projectName} ${brief.systemType}`) && STOCK_PHOTO.test(body)) errs.push(`${LOOK_FAIL} sản phẩm số không dùng ảnh chụp ngẫu nhiên (lạc đề); thay bằng SVG minh họa cùng bảng màu.`);
   return errs;
 }
 

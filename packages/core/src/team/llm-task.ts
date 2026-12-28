@@ -70,6 +70,8 @@ export interface AskSpec<T> {
   images?: LlmImage[];
   /** Bỏ qua cache (việc chia lô không đưa phản hồi vào prompt mà lần trước đã trượt). */
   fresh?: boolean;
+  /** Việc chia nhỏ được (askSplit): bị cắt thì báo ngay để chia, không nới trần. */
+  split?: boolean;
 }
 
 /**
@@ -84,7 +86,7 @@ export async function askStructured<T>(ctx: AgentContext, a: AskSpec<T>): Promis
   // Prompt sẽ y hệt một lần đã hỏng (cùng phản hồi, hoặc cùng lỗi định dạng): bỏ qua cache (L-36).
   let fresh = !!a.fresh || (!!ctx.stuck && ctx.feedback.length > 0);
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
-    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}) });
+    const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}), ...(a.split ? { split: true } : {}), ...(i > 1 ? { formatRetry: true } : {}) });
     const p = parse(a.schema, res.text);
     if (p.ok) return p.data;
     fresh = fresh || p.error === lastError;

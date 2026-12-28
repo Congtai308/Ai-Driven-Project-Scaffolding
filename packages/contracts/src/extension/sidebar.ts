@@ -11,6 +11,8 @@ export const SidebarState = z.object({
   running: Int,
   waiting: Int,
   recent: z.array(ProjectSummary).max(3),
+  /** Dự án đang dừng (đã bấm Tạm dừng hoặc Dừng ngay, chưa dừng hẳn). */
+  stoppingId: z.string().nullable().optional(),
   team: z.object({ status: z.enum(['idle', 'running', 'paused', 'done', 'failed']), agents: z.array(AgentId), active: Int, workers: Int }),
   /** null: chưa kiểm môi trường. */
   env: z.object({ ok: z.boolean(), missing: Int }).nullable(),

@@ -1,5 +1,5 @@
 // Màn M8 Dashboard: chỉ số thật của các dự án trên máy (không số minh họa). Chỉ import kiểu để webview không gộp zod.
-import type { DashboardIssue, DashboardView } from '@aipco/contracts';
+import { freshTokens, paidUsd, type DashboardIssue, type DashboardView } from '@aipco/contracts';
 import { icon } from './art.js';
 import { box, kband } from './frame.js';
 import { folderMark } from './projects-view.js';
@@ -40,6 +40,13 @@ const rateOf = (v: DashboardView) => v.vndPerUsd ?? 26_000;
  */
 const moneyOf = (v: DashboardView, apiUsd: number, freshTokens: number) =>
   vnd(v.plan ? (freshTokens * v.plan.usdPerMonth) / v.plan.tokensPerMonth : apiUsd, rateOf(v));
+/** Token và tiền của một lần chạy không lỗi (L-50); tổng thật xem ở M3. */
+const costFacts = (v: DashboardView, p: DashboardView['perProject'][number]): string[] => {
+  const c = p.cost;
+  if (!c?.total.calls) return [`${tokensShort(p.tokens)} token`, (v.plan ? p.freshTokens : p.valueUsd) ? `≈ ${moneyOf(v, p.valueUsd ?? 0, p.freshTokens ?? 0)}` : ''];
+  const m = (x: typeof c.total) => `≈ ${vnd(paidUsd(x, v.plan, c.quota), rateOf(v))}`;
+  return [`chạy không lỗi ${tokensShort(freshTokens(c.clean))} token ${m(c.clean)}`];
+};
 const planShare = (p: NonNullable<DashboardView['plan']>) => p.monthTokens / p.tokensPerMonth;
 const planPct = (p: NonNullable<DashboardView['plan']>) => `${Math.round(planShare(p) * 1000) / 10}%`.replace('.', ',');
 const planChip = (v: DashboardView) => (v.plan ? `<span class="chip plan8" title="Gói Claude ${usdTxt(v.plan.usdPerMonth)}/tháng, sức chứa ước tính ${tokensShort(v.plan.tokensPerMonth)} token chưa cache/tháng (Settings aipso.cost.planUsdPerMonth, aipso.cost.planTokensPerMonth)">Gói đã dùng ${planPct(v.plan)} ≈ ${vnd(v.plan.usdPerMonth * planShare(v.plan), rateOf(v))}</span>` : '');
@@ -127,7 +134,7 @@ function spark(xs: number[]): string {
 function projectsTile(v: DashboardView): string {
   const rows = v.perProject.map((p) => {
     const [label, tone] = p.lastStatus ? (STATUS[p.lastStatus] ?? [p.lastStatus, '']) : ['Chưa chạy', ''];
-    const facts = [p.tasksTotal ? `${p.tasksDone}/${p.tasksTotal} task` : '', `${tokensShort(p.tokens)} token`, (v.plan ? p.freshTokens : p.valueUsd) ? `≈ ${moneyOf(v, p.valueUsd ?? 0, p.freshTokens ?? 0)}` : '', p.g4Total ? `G4 ${p.g4Passed}/${p.g4Total}` : '', p.runs ? `${p.runs} lần chạy` : '', p.lastRunAt ? when(p.lastRunAt) : ''].filter(Boolean).join(' · ');
+    const facts = [p.tasksTotal ? `${p.tasksDone}/${p.tasksTotal} task` : '', ...costFacts(v, p), p.g4Total ? `G4 ${p.g4Passed}/${p.g4Total}` : '', p.runs ? `${p.runs} lần chạy` : '', p.lastRunAt ? when(p.lastRunAt) : ''].filter(Boolean).join(' · ');
     return `<li><button type="button" class="prow8" data-project="${esc(p.id)}" data-act="${openAct(p)}" title="${esc(`${p.name}: ${label}`)}">${folderMark(p.name, 36)}<span class="ell pname8">${esc(p.name)}</span>${spark(p.spark ?? [])}<span class="chip ${tone}">${label}</span>${seg4(p)}<span class="small muted facts8">${facts}</span></button></li>`;
   }).join('');
   return `<div class="tl8 b-projs"><span class="lab8">Dự án · ${v.perProject.length}</span>${rows ? `<ul class="plist8">${rows}</ul>` : '<p class="muted small">Chưa có dự án.</p>'}<button type="button" class="link small" data-screen="M0">Mở quỹ đạo dự án ›</button></div>`;

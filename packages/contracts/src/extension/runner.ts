@@ -42,6 +42,8 @@ export const RunnerCommand = z.discriminatedUnion('type', [
       }),
     }).optional() }),
   z.object({ type: z.literal('pause') }),
+  /** Dừng ngay: hủy cả lời gọi AI đang chờ (pause thì làm nốt việc dở). */
+  z.object({ type: z.literal('stop') }),
   /** Thử kết nối AI: 1 lời gọi ngắn bằng model của Agent Trích xuất. */
   z.object({ type: z.literal('probe'), ai: AiRunConfig }),
 ]);

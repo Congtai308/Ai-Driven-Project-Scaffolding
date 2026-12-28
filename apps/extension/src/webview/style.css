@@ -49,6 +49,8 @@ body {
   background: var(--vscode-editor-background);
   line-height: 1.45;
 }
+/* Hào quang của các khung M3 lấn ra ngoài vài px: không để hiện thanh cuộn ngang. */
+body[data-screen='M3'] { overflow-x: hidden; }
 body[data-screen='sidebar'] { padding: 12px; background: var(--vscode-sideBar-background); }
 
 h1 { font-size: 20px; font-weight: 600; margin: 0 0 14px; }
@@ -723,6 +725,9 @@ body[data-screen='sidebar'] .newrow button { height: 36px; min-height: 36px; mar
 .side-wrap .sl { font-size: 12px; color: var(--vscode-descriptionForeground); margin: 14px 0 6px; padding-left: 2px; }
 ul.side-recent { list-style: none; margin: 0; padding: 0; }
 button.rp { width: 100%; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 4px; border: 0; background: transparent; color: var(--vscode-foreground); min-height: 0; }
+ul.side-recent li { display: flex; align-items: center; gap: 2px; }
+ul.side-recent li button.rp { flex: 1; min-width: 0; }
+button.rp-stop { flex: none; width: 26px; height: 26px; min-height: 0; padding: 0; color: var(--vscode-errorForeground, var(--neg)); }
 button.rp:hover { background: var(--vscode-list-hoverBackground); }
 button.rp .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 button.rp .s { font-size: 12px; white-space: nowrap; }
@@ -1797,6 +1802,8 @@ button.dchip.more { background: transparent; border-style: dashed; color: var(--
 
 /* M3 giống bản vẽ v4: nhãn đang chạy xanh có chấm nhịp, G4 n/m, thẻ module có mã task và commit, phím Space ở dock */
 .livep { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; font-size: 12px; font-weight: 700; color: var(--blue); padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 12%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); }
+.livep.stop { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.livep.stop i { background: var(--warn); }
 .livep i { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); flex: none; }
 ol.ribbon .gt.run { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
 .lane .part .r1 .mono { font-family: var(--vscode-editor-font-family); font-size: 11px; }
@@ -2626,6 +2633,30 @@ details.fp.box:not([open]) > summary { border-bottom: 0; border-radius: 10px; }
 .fp-meter i.live { background-color: var(--st-live); }
 .fp-meter i.fix { background-color: var(--st-fix); }
 .fp-kpi .s { font-size: 12px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-costs { margin: 0 0 16px; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.fp-costs h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; }
+.fp-costs dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; }
+.fp-cost { min-width: 0; padding: 0 16px; border-left: 1px solid var(--rule); }
+.fp-cost:first-child { padding-left: 0; border-left: 0; }
+.fp-cost dt { font-size: 12px; color: var(--vscode-descriptionForeground); }
+.fp-cost dd { margin: 4px 0 0; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.fp-cost dd b { margin-right: 4px; font-size: 20px; font-weight: 700; color: var(--vscode-foreground); font-variant-numeric: tabular-nums; }
+.fp-cost.clean dd b { color: var(--st-done-ink); }
+.fp-cost.extra dd b { color: var(--st-fix-ink); }
+.fp-cost .m { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--vscode-foreground); font-variant-numeric: tabular-nums; }
+.fp-cost .s { display: block; margin-top: 2px; }
+.fp-costs details { margin: 12px 0 0; font-size: 12.5px; }
+.fp-costs summary { cursor: pointer; }
+.fp-costs ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.fp-costs li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto); gap: 14px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.fp-costs li .n { text-align: right; font-variant-numeric: tabular-nums; }
+.fp-costs p { margin: 10px 0 0; font-size: 12px; color: var(--vscode-descriptionForeground); }
+@media (max-width: 560px) {
+  .fp-costs dl { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fp-cost, .fp-cost:first-child { padding: 0; border-left: 0; }
+  .fp-costs li { grid-template-columns: minmax(0, 1fr) auto; }
+  .fp-costs li .n:last-child { grid-column: 2; }
+}
 .fp-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
 .fp-filters input { width: 200px; height: 30px; box-sizing: border-box; padding: 0 12px; border-radius: 15px; border: 1px solid var(--vscode-input-border, var(--border)); background: var(--vscode-input-background); color: var(--vscode-input-foreground, var(--vscode-foreground)); font: inherit; font-size: 12.5px; }
 button.fp-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--border); background: var(--card); color: var(--vscode-foreground); font-size: 12.5px; cursor: pointer; }
@@ -2645,6 +2676,8 @@ button.fp-chip[aria-pressed="true"] { border-color: var(--a2, var(--orange)); ba
 .fp-card.fix { --c: var(--st-fix); --ink: var(--st-fix-ink); }
 .fp-card.done { --c: var(--st-done); --ink: var(--st-done-ink); }
 .fp-card.live, .fp-card.fix, .fp-card.done { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 14%, transparent); }
+.fp-early { margin: 0 0 12px; font-size: 12.5px; }
+div.fp-head { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 button.fp-head { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 12px 14px; cursor: pointer; }
 button.fp-head:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; border-radius: 12px; }
 .fp-r1 { display: flex; align-items: center; gap: 8px; min-width: 0; }

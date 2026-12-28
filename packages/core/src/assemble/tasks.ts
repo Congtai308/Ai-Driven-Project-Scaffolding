@@ -65,7 +65,7 @@ export function buildTasks(bp: Blueprint, pack: ComposedPack): Task[] {
     ];
   };
   const zoneOf = (mods: Module[], id: string | null) => [...mods.map((m) => `backend/src/modules/${m.id}/**`), ...feZone(bp, layout, id, mods[0]?.id ?? null)];
-  const moduleVerify = (grep: string[]) => `${pack.taskCommands.beModule} && ${pack.taskCommands.feShell}${grep.length ? ` && npx playwright test acceptance/api --grep "${grepTag(grep)}"` : ''}`;
+  const moduleVerify = (grep: string[]) => `${pack.taskCommands.beModule} && ${pack.taskCommands.feShell}${grep.length ? ` && npx playwright test acceptance/api --grep "${grepTag(grep, bp.requirements.length)}"` : ''}`;
 
   /* ---------------- Nền tảng */
   tasks.push({

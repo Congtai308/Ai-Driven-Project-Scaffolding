@@ -76,7 +76,7 @@ export async function inspectPage(o: InspectOptions): Promise<PageCheck> {
   };
 }
 
-async function measure(scripts: string, browserPath: string, htmlPath: string): Promise<Pick<PageCheck, 'primaryAboveFold' | 'consoleErrors'>> {
+async function measure(scripts: string, browserPath: string, htmlPath: string): Promise<Pick<PageCheck, 'primaryAboveFold' | 'consoleErrors' | 'blends' | 'covered'>> {
   const prev = process.env.CHROME_PATH;
   process.env.CHROME_PATH = browserPath;
   const cdp = (await import(pathToFileURL(join(scripts, 'lib/cdp.mjs')).href)) as {
@@ -95,14 +95,63 @@ async function measure(scripts: string, browserPath: string, htmlPath: string): 
     await page.send('Runtime.enable');
     await page.goto(pathToFileURL(htmlPath).href, { settleMs: 800 });
     const bottom = (await page.eval(`(() => { const el = document.querySelector('[data-primary]'); if (!el) return null; const r = el.getBoundingClientRect(); return r.bottom + window.scrollY; })()`)) as number | null;
+    const blends = (await page.eval(BLENDS)) as string[];
+    const wide = (await page.eval(COVERED)) as string[];
     await page.close();
-    return { primaryAboveFold: bottom === null ? null : bottom <= 900, consoleErrors: errors };
+    const phone = await b.newPage({ width: 390, height: 844 });
+    await phone.goto(pathToFileURL(htmlPath).href, { settleMs: 800 });
+    const narrow = (await phone.eval(COVERED)) as string[];
+    await phone.close();
+    const covered = [...narrow.map((x) => `390px: ${x}`), ...wide.map((x) => `1440px: ${x}`)];
+    return { primaryAboveFold: bottom === null ? null : bottom <= 900, consoleErrors: errors, blends, covered };
   } finally {
     await b.close();
     if (prev === undefined) delete process.env.CHROME_PATH;
     else process.env.CHROME_PATH = prev;
   }
 }
+
+/** Thanh trên, menu có nền gần trùng nền trang (tương phản dưới 1,2). Nền ảnh hoặc gradient coi là đã tách. */
+const BLENDS = `(() => {
+  const rgb = (el) => {
+    for (; el; el = el.parentElement) {
+      const s = getComputedStyle(el);
+      if (s.backgroundImage !== 'none') return null;
+      const m = s.backgroundColor.match(/[\\d.]+/g);
+      if (m && (m.length < 4 || Number(m[3]) > 0.5)) return m.slice(0, 3).map(Number);
+    }
+    return [255, 255, 255];
+  };
+  const lum = (c) => c.map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const base = rgb(document.body);
+  if (!base) return [];
+  return [['header', 'body > header, [role=banner]'], ['aside', 'aside']].filter(([, sel]) => {
+    const el = document.querySelector(sel);
+    if (!el || !el.getClientRects().length) return false;
+    const own = rgb(el) || null;
+    if (!own) return false;
+    const [hi, lo] = [lum(own), lum(base)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05) < 1.2;
+  }).map(([name]) => name);
+})()`;
+
+/** Ô nhập, nút mà điểm giữa bị phần tử không liên quan đè, xét khi cuộn tới giữa màn và khi cuộn hết trang. */
+const COVERED = `(() => {
+  const bad = new Set();
+  const controls = [...document.querySelectorAll('input:not([type=hidden]), select, textarea, button')].filter((el) => el.getClientRects().length && !el.closest('dialog, [role=dialog]'));
+  const test = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return;
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!top || el.contains(top) || top.contains(el) || top.closest('label')?.control === el || top.closest('dialog, [role=dialog]')) return;
+    bad.add(el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.dataset.testid ? '[' + el.dataset.testid + ']' : ''));
+  };
+  for (const el of controls) { el.scrollIntoView({ block: 'center', behavior: 'instant' }); test(el); }
+  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  controls.forEach(test);
+  window.scrollTo(0, 0);
+  return [...bad];
+})()`;
 
 interface CdpPage {
   sessionId: string;
