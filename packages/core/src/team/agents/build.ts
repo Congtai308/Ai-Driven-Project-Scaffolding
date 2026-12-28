@@ -18,6 +18,7 @@ import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementA
 import { z } from 'zod';
 import { designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
 import { semanticChanges } from '../design/impact';
+import { legacyParts } from '../design/legacy';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
 import { sha256, stableJson } from '../../util';
@@ -153,7 +154,9 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       // Nghiệp vụ đổi so với lúc thiết kế lần trước (bản cũ lấy từ history/): để kiểm ảnh hưởng chéo (L-72).
       const moduleOfReq = new Map([...(last?.analysis.modules ?? []), ...analysis.modules].flatMap((m) => (m.requirements ?? []).map((r) => [r, m.id] as const)));
       const changes = last ? semanticChanges(ctx.previous!.inputs as { spec?: SpecDoc; domain?: DomainModel }, { spec: i.spec, domain: i.domain }, moduleOfReq) : [];
-      const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra, changes, ...(before ? { before } : {}) }, memo);
+      // Bản cũ chưa ghi `parts` (hoặc vừa qua yêu cầu bổ sung): dựng lại phần không đổi từ chính bản đó (L-73).
+      const legacy = last ? legacyParts(last, { analysis, data }, new Set(changes.flatMap((c) => c.modules))) : undefined;
+      const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra, changes, ...(before ? { before } : {}), ...(legacy ? { legacy } : {}) }, memo);
       // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
       iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
       return DesignBundle.parse({ analysis, data, iface, parts: memo.parts });

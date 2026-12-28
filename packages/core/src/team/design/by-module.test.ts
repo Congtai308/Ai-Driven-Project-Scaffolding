@@ -99,7 +99,8 @@ describe('Thiết kế theo từng module (S2-78)', () => {
     const out = await designByModule(ctx, { ...input([mod('a'), mod('b'), mod('c', ['a'])]), reuse: { iface: prev, keep: new Set(['a', 'b']) } });
     expect(calls.some((c) => c.promptVersion === DESIGN_PROMPTS.core)).toBe(false);
     expect(order).toEqual(['api:c', 'ui:c']);
-    expect(out.endpoints.map((e) => e.id)).toEqual(['a.list', 'b.list', 'c.list']);
+    // API đăng nhập không thuộc module nào đang thiết kế vẫn được giữ.
+    expect(out.endpoints.map((e) => e.id)).toEqual(['auth.login', 'a.list', 'b.list', 'c.list']);
     expect(out.pages.map((p) => p.route)).toEqual(['/login', '/a', '/b', '/c']);
   });
 

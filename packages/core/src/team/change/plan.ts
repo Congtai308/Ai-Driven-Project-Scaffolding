@@ -68,7 +68,7 @@ export function changeRunsFor(o: ChangeRunsInput): { runs: Map<string, ChangeRun
   if (o.prev.criticReview) runs.set('critic', patchCriticRun(o.prev.criticReview, o.prev.spec));
   runs.set('arch', patchArchRun(o.prev.architecture));
   keep('arch-review', 'archReview', o.prev.archReview);
-  runs.set('design', patchDesignRun({ prev: o.prev.design, prevSpec: o.prev.spec, prevBp: o.prevBp, input: o.input }));
+  runs.set('design', patchDesignRun({ prev: o.prev.design, prevSpec: o.prev.spec, prevDomain: o.prev.domain, prevBp: o.prevBp, input: o.input }));
   keep('ux-direction', 'uiDirection', o.prev.uiDirection);
   if (o.ux && o.prev.ui) runs.set('ux-pages', uxPagesChangeRun({ ...o.ux, topic: o.input.topic }, o.prev.ui, o.intake.uiTargets, o.cr.text));
   runs.set('scaffold', scaffoldChangeRun({ ...o.khung, input: o.input, prevBp: o.prevBp }));

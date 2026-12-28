@@ -4,6 +4,7 @@ import { COMMON } from '../agents/analysis';
 import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
 import { IMPACT_BATCH, IMPACT_SYSTEM, ImpactOut, linkedTo, type LinkWorld, type SemanticChange } from './impact';
+import { isAuthPath } from './legacy';
 import { calledElsewhere, mergeEndpoints, mergePages, pageDeps, relatedTables, restoreObjects, type ApiObj } from './drift';
 import type { AgentContext } from '../types';
 import { mapLimit } from '../ux/limit';
@@ -63,6 +64,8 @@ export interface ByModuleInput {
   reuse?: { iface: In<typeof InterfaceDesign>; keep: Set<string> };
   /** `parts` của bản thiết kế trước. */
   before?: DesignParts;
+  /** Câu trả lời dựng lại từ bản thiết kế chưa có `parts` (L-73), chỉ dùng cho phần chưa ghi. */
+  legacy?: DesignParts;
   /** Requirement, quy tắc, trạng thái đổi so với bản đặc tả lúc thiết kế lần trước (L-72). */
   changes?: SemanticChange[];
 }
@@ -171,8 +174,8 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   // (đổi một module là đổi mọi mã băm); phần phụ thuộc module khác nằm ở `deps`, lệch thì chỉ sửa chỗ lệch (L-71).
   const stored = { ...o.before, ...memo.parts };
   const prior = <T>(part: string, h: string, schema: z.ZodType<T>, k: string): { out: T; deps: string | undefined } | null => {
-    const p = stored[part];
-    if (p?.h !== h || redo(k)) return null;
+    const p = stored[part] ?? o.legacy?.[part];
+    if (!p || (stored[part] && p.h !== h) || redo(k)) return null;
     const r = schema.safeParse(p.out);
     return r.success ? { out: r.data, deps: p.deps } : null;
   };
@@ -183,7 +186,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   // 1. Lượt nền.
   let core: CoreOut;
   if (prev && !redo('core')) {
-    core = CoreOut.parse({ defaults: prev.defaults, api: prev.api, endpoints: [], ui: prev.ui, auth: prev.auth, pages: prev.pages.filter((p) => pageModule(p, mods) === null) });
+    core = CoreOut.parse({ defaults: prev.defaults, api: prev.api, endpoints: prev.endpoints.filter(isAuthPath), ui: prev.ui, auth: prev.auth, pages: prev.pages.filter((p) => pageModule(p, mods) === null) });
   } else {
     const data = { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers };
     const h = hashOf(DESIGN_PROMPTS.core, coreSystem(o.ports), { ten: o.project.name, vaiTro: o.analysis.roles, accounts: o.data.seed.accounts, modules: mods.map((m) => m.id), traLoi: o.answers });
@@ -251,7 +254,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
 
   const keptUi = (m: Mod): UiOut => ({ pages: (prev?.pages ?? []).filter((p) => pageModule(p, mods) === m.id) as Pg[] });
   // Trang đã có của lần trước (trong bản thiết kế hoặc lần thử trước).
-  const storedPages = (m: Mod) => (keep.has(m.id) ? keptUi(m).pages : ((UiOut.safeParse(stored[`ui:${m.id}`]?.out).data?.pages ?? []) as Pg[]));
+  const storedPages = (m: Mod) => (keep.has(m.id) ? keptUi(m).pages : ((UiOut.safeParse((stored[`ui:${m.id}`] ?? o.legacy?.[`ui:${m.id}`])?.out).data?.pages ?? []) as Pg[]));
 
   // 3. Nghiệp vụ đổi: hỏi một lần xem phần giữ lại nào sai; không đổi hoặc không phần nào dính tới thì không gọi (L-72).
   const why = new Map<string, string>();
@@ -310,7 +313,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
       else if (prev && !keep.has(m.id)) objects[at] = ob;
     }
   }
-  const previous = Object.values(o.before ?? {}).flatMap((p) => ApiOut.safeParse(p.out).data?.objects ?? []);
+  const previous = [...Object.values(o.before ?? {}), ...Object.values(o.legacy ?? {})].flatMap((p) => ApiOut.safeParse(p.out).data?.objects ?? []);
   objects = restoreObjects(objects, endpoints, previous);
 
   const routes = [...core.pages.map((p) => p.route), ...mods.filter((m) => keep.has(m.id)).flatMap((m) => keptUi(m).pages.map((p) => p.route))];

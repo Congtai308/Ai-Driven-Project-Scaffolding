@@ -1019,3 +1019,9 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 - **Sửa** (`design/impact.ts`): so requirement, quy tắc, trạng thái với bản đặc tả lúc thiết kế lần trước (lấy từ `history/`); code tìm module dính tới (chính nó, `dependsOn`, gọi API, bảng có quan hệ, nhắc tên dữ liệu); hỏi AI một lần (tối đa 16 phần mỗi lượt) phần giữ lại nào sẽ sai; chỉ sửa phần bị nêu, giữ route, id, testid. API module nào chỉ sửa một phần thì trang của nó cũng chỉ sửa theo. Không đổi nghiệp vụ hoặc không phần nào dính tới thì không gọi.
 - **Test.** `design/impact.test.ts`, `design/by-module.test.ts`.
 - **Còn hở.** AI có thể bỏ sót; liên hệ không để lại dấu vết nào thì không thấy; prompt viết SRS đã thêm quy tắc 40–42 (BR liệt kê đủ FR chịu ảnh hưởng). Yêu cầu bổ sung chỉ so được requirement, quy tắc khi còn bản domain cũ.
+
+## L-73 · Dự án cũ vẫn thiết kế, sinh test lại toàn bộ một lần; yêu cầu bổ sung không so được quy tắc (28/12/2026)
+
+- **Sửa.** Bản thiết kế chưa có `parts` thì dựng lại phần không đổi từ chính bản đó (`design/legacy.ts`: so phân tích, dữ liệu lưu sẵn trong bản). Bộ test chưa có `sources` thì tính từ thiết kế cũ trong `history/`. `patchDesignRun` nhận `prevDomain` từ kế hoạch, chỉ đổi quy tắc cũng được kiểm ảnh hưởng. API đăng nhập giữ ở lượt nền (trước đây mất khi module đăng nhập làm lại hoặc là module nội bộ).
+- **Test.** `design/legacy.test.ts` (chạy trọn qua Agent tổng, lấy bản đặc tả cũ từ history), `change/patch-design.test.ts`, `agents/test.test.ts`.
+- **Còn lại.** `design.json` bị sửa tay, hoặc đổi vai trò, tài khoản seed, danh sách module thì vẫn làm lại nhiều.
