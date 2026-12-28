@@ -27,6 +27,8 @@ export interface TeamTask<T = unknown> {
    * Việc nào đọc TeamInput/approvals trong run() thì PHẢI khai báo ở đây (xem docs/NHAT-KY-SUA-LOI.md, lỗi L-01).
    */
   userInput?: unknown;
+  /** userInput chỉ có khi người dùng chọn khác mặc định: bản cũ chưa ghi '@input' vẫn tính là đã đổi (S2-109). */
+  strictInput?: boolean;
   output: { kind: string; path: string; schema: z.ZodType<T>; schemaVersion?: number };
   gateId?: GateId;
   /** Kiểm thêm sau schema; trả danh sách lỗi (rỗng = đạt). */

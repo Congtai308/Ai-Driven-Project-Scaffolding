@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TestLevel } from './projects.js';
 import { AcceptanceTest } from '@aipco/blueprint';
 import { Feature } from './store.js';
 
@@ -444,6 +445,8 @@ export const TestsDoc = z.object({
   uncovered: z.array(z.string()).default([]),
   /** Mã băm phần thiết kế và kịch bản đã dùng để sinh test của từng scope: không đổi thì giữ test, không gọi lại AI. */
   sources: z.record(z.string(), z.string()).optional(),
+  /** Mức test đã sinh (S2-109); không có = đủ cả ba. */
+  levels: z.array(TestLevel).optional(),
 });
 export type TestsDoc = z.infer<typeof TestsDoc>;
 

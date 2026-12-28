@@ -1044,3 +1044,10 @@ Chạy tiếp trên bản sao dự án thật (chặn AI): cả 4 bước xong, 
 - **Báo cáo.** `run:report` có bảng "Trả lại lần hai" theo việc.
 - **Rà lại.** Lời hỏi bị lý do dừng khác che thì không ghi là đã hỏi, và hơn cả điểm duyệt đang chờ; ước tính lỗi thì chạy như cũ.
 - **Còn lại.** Agent Kiến trúc, UX chưa hỏi (ít lời gọi hơn).
+
+## L-76 · Bộ test luôn sinh đủ mọi loại, không cho chọn (28/12/2026)
+
+- **Thêm.** Mức test: luôn có API cơ bản (một ca thuận, một ca lỗi) và phi chức năng; chọn thêm bảo mật (mặc định bật), ca biên, giao diện ở M1 và tab Cấu hình. Bật thêm chỉ sinh phần mới; tắt bớt không gọi AI.
+- **Dự án cũ.** Không có lựa chọn = đủ cả ba, prompt y như trước.
+- **Rà lại.** Agent tổng bỏ qua lựa chọn mới với kết quả ghi từ trước (luật giữ dự án cũ) nên tắt bớt không có tác dụng: việc khai `strictInput`.
+- **Còn lại.** Tắt "ca biên" không xóa ca biên đã sinh (không phân biệt được bằng code). Chưa có nút "Sinh thêm test" ở M4: lựa chọn áp dụng cho lần chạy sau. Số token tiết kiệm chưa đo.

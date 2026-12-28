@@ -101,6 +101,13 @@ export const AgentChoice = z.object({
 export type AgentChoice = z.infer<typeof AgentChoice>;
 export const ALL_AGENTS: AgentChoice = { accept: true, critic: true, ux: true, test: false };
 
+/**
+ * Phần test chọn thêm ngoài mức cơ bản (API: một ca thuận, một ca lỗi mỗi requirement) và phi chức năng (sinh bằng code).
+ * `edge` ca biên và kịch bản GWT · `ui` e2e giao diện · `security` lô SEC.
+ */
+export const TestLevel = z.enum(['edge', 'ui', 'security']);
+export type TestLevel = z.infer<typeof TestLevel>;
+
 /** .aipso/input/run-options.json: cách chạy và ngân sách người dùng đặt (để trống = không giới hạn). */
 export const RunOptions = z.object({
   runMode: z.enum(['auto', 'review']),
@@ -114,6 +121,8 @@ export const RunOptions = z.object({
   agents: AgentChoice.default(ALL_AGENTS),
   /** Mức hỏi của Spec (S2-26): basic = ít câu, đúng phạm vi SRS; advanced = 10 khía cạnh để ra web hoàn chỉnh. */
   askLevel: z.enum(['basic', 'advanced']).default('basic'),
+  /** Mức test của Agent Test (S2-109). Không có (dự án cũ) = đủ cả ba. */
+  testLevels: z.array(TestLevel).optional(),
 });
 export type RunOptions = z.infer<typeof RunOptions>;
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { crFixture } from '../change/cr-fixture';
 import { openLots } from '../lots';
 import { MemoryStore } from '../memory-store';
-import type { AgentContext } from '../types';
+import type { AgentContext, CallRequest } from '../types';
 import { applyFixed, reviewFailingTests, TEST_PROMPTS, testFilesFor, testFilesTask, testIssues, testPlanTask } from './test';
 
 /** Test hợp lệ theo thiết kế: gọi đúng endpoint của requirement (tham số đường dẫn thay bằng 1). */
@@ -260,5 +260,68 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(capped.verdicts[0]).toMatchObject({ verdict: 'code-wrong', reason: expect.stringContaining('vượt trần sửa test (20% tổng số test)') });
     // Không có test trượt nào thuộc bộ test: không gọi AI.
     expect(await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: [{ id: 'AT-R09-01', error: 'x' }] })).toEqual({ wrong: [], verdicts: [], overCap: [] });
+  });
+});
+
+describe('bộ test chia mức (S2-109)', () => {
+  const e2e = (t: Record<string, unknown>) => ({ ...t, id: `AT-${t.scope as string}-09`, title: 'giao diện', polarity: 'happy', level: 'e2e', steps: [{ do: 'goto', path: '/' }] });
+  const run = async (s: Awaited<ReturnType<typeof setup>>, testLevels: ('edge' | 'ui' | 'security')[] | undefined, previous?: { data: unknown; inputs: Record<string, unknown>; changed: string[] }, extra = false) => {
+    const asked: { scopes: string[]; system: string; user: string }[] = [];
+    const base = s.ctxWith(s.inputs, { [TEST_PROMPTS.plan]: (user: string) => ({ tests: testsFor(s.bp, scopesOf(user)) }) });
+    const ctx = {
+      ...base.ctx,
+      ...(previous ? { previous } : {}),
+      call: async (r: CallRequest) => {
+        const scopes = scopesOf(r.user);
+        asked.push({ scopes, system: r.system, user: r.user });
+        const out = await base.ctx.call(r);
+        if (!extra) return out;
+        const tests = (JSON.parse(out.text) as { tests: { scope: string }[] }).tests;
+        return { ...out, text: JSON.stringify({ tests: [...tests, ...scopes.filter((x) => x !== 'SEC').map((x) => e2e(tests.find((t) => t.scope === x) as Record<string, unknown>))] }) };
+      },
+    } as AgentContext;
+    const task = testPlanTask({ ...s.input, ...(testLevels ? { testLevels } : {}) }, 'design');
+    return { out: (await task.run(ctx)) as TestsDoc, asked, task };
+  };
+
+  it('không chọn mức (dự án cũ) hay chọn đủ: prompt và checkpoint y như trước', async () => {
+    const s = await setup();
+    const old = await run(s, undefined);
+    const all = await run(s, ['edge', 'ui', 'security']);
+    expect(all.asked.map((a) => a.system)).toEqual(old.asked.map((a) => a.system));
+    expect(old.task.userInput).toBeUndefined();
+    expect(all.task.userInput).toBeUndefined();
+    expect(old.out.levels).toBeUndefined();
+  });
+
+  it('mức gọn: không gọi lô bảo mật, không giữ test giao diện khi đã có test API, system nói rõ', async () => {
+    const s = await setup();
+    const r = await run(s, [], undefined, true);
+    expect(r.asked.some((a) => a.scopes.includes('SEC'))).toBe(false);
+    expect(r.out.tests.some((t) => t.level === 'e2e' || t.scope === 'SEC')).toBe(false);
+    expect(r.asked[0]!.system).toContain('MỨC TEST');
+    expect(r.task.userInput).toEqual({ testLevels: [] });
+    expect(r.out.levels).toEqual([]);
+  });
+
+  it('bật thêm mức: giữ test đã có, chỉ xin phần thêm, id không trùng', async () => {
+    const s = await setup();
+    const first = (await run(s, [], undefined, true)).out;
+    const prev = { data: first, inputs: s.inputs, changed: [] };
+    const more = await run(s, ['ui'], prev, true);
+    expect(more.asked.length).toBeGreaterThan(0);
+    expect(more.asked.every((a) => a.user.includes('Chỉ viết THÊM'))).toBe(true);
+    for (const t of first.tests) expect(more.out.tests).toContainEqual(t);
+    expect(more.out.tests.some((t) => t.level === 'e2e')).toBe(true);
+    expect(new Set(more.out.tests.map((t) => t.id)).size).toBe(more.out.tests.length);
+    expect(more.out.levels).toEqual(['ui']);
+  });
+
+  it('bỏ bớt mức: không gọi AI, bỏ đúng test giao diện và bảo mật', async () => {
+    const s = await setup();
+    const first = (await run(s, undefined, undefined, true)).out;
+    const less = await run(s, [], { data: first, inputs: s.inputs, changed: [] });
+    expect(less.asked).toHaveLength(0);
+    expect(less.out.tests.some((t) => t.level === 'e2e' || t.scope === 'SEC')).toBe(false);
   });
 });

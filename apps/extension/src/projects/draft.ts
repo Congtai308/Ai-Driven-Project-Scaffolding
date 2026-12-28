@@ -1,4 +1,4 @@
-import { LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
+import { type TestLevel, LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
 
 /** Ô tick Agent ở M1: thiếu hoặc sai kiểu thì bật (giữ chất lượng như trước); Agent Test chỉ bật khi tick (S2-83). */
 function agentsOf(v: unknown): { accept: boolean; critic: boolean; ux: boolean; test: boolean } {
@@ -24,6 +24,13 @@ const FIELD: Record<string, string> = { 'topic.name': 'name', 'topic.description
  * Bản nháp M1 → NewProjectForm đã kiểm. Thư mục và tài liệu lấy từ giá trị extension giữ (chọn qua hộp thoại của editor),
  * không tin đường dẫn webview gửi lên.
  */
+/** Ba công tắc "Bộ test" ở M1; bản nháp cũ không có thì bảo mật bật, hai phần kia tắt. */
+const levelsOf = (d: Record<string, unknown>): TestLevel[] => [
+  ...(d.testEdge === true ? ['edge' as const] : []),
+  ...(d.testUi === true ? ['ui' as const] : []),
+  ...(d.testSecurity === false ? [] : ['security' as const]),
+];
+
 export function formFromDraft(d: Record<string, unknown>, dir: string | null, docs: string[]): DraftResult {
   const errors: Record<string, string> = {};
   const budgetTokens = optionalInt(d.budgetTokens);
@@ -47,7 +54,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
     topic: { name: str(d.name).trim(), description: str(d.description).trim(), uiStyle: d.uiStyle, autoUi: d.autoUi === true, ...(d.uiPagesAll === false ? { uiPages: 'main' as const } : {}), ...wishesOf(d.skillWishes) },
     source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
     dir: dir ?? '',
-    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic' },
+    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic', testLevels: levelsOf(d) },
     preset,
     models,
   };
