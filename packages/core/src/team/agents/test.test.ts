@@ -316,6 +316,15 @@ describe('bộ test chia mức (S2-109)', () => {
     expect(r.out.levels).toEqual(['security', 'ui']);
   });
 
+  it('tắt bớt mức không xin AI viết bù cho requirement vốn chưa có test (S2-115)', async () => {
+    const s = await setup();
+    const first = (await run(s, undefined)).out;
+    const holed = { ...first, tests: first.tests.filter((t) => t.scope !== 'R01'), uncovered: ['R01'] };
+    const r = await run(s, ['ui', 'security'], { data: holed, inputs: s.inputs, changed: [] });
+    expect(r.asked).toEqual([]);
+    expect(r.out.uncovered).toContain('R01');
+  });
+
   it('bật thêm mức: giữ test đã có, chỉ xin phần thêm, id không trùng', async () => {
     const s = await setup();
     const first = (await run(s, [], undefined, true)).out;

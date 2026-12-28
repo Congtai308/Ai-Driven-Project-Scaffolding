@@ -266,10 +266,13 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const same = withinLevels((before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id)), levels);
       const kept = !wanted.includes('edge') && (before?.levels ?? ALL_LEVELS).includes('edge') ? withoutEdge(same) : same;
       const have = new Set(kept.map((t) => t.scope));
-      const todo = batches.map((b) => b.filter((id) => !have.has(id)));
+      // Chỉ tắt bớt mức (S2-115): requirement vốn chưa có test và không đổi thì để nguyên, không xin AI viết bù.
+      const added = (['edge', 'ui'] as const).filter((l) => wanted.includes(l) && !(before?.levels ?? ALL_LEVELS).includes(l));
+      const onlyOff = !!before && !added.length && (before.levels ?? ALL_LEVELS).some((l) => !wanted.includes(l));
+      const gaps = new Set(onlyOff ? before.uncovered.filter((id) => had?.[id] === sources[id]) : []);
+      const todo = batches.map((b) => b.filter((id) => !have.has(id) && !gaps.has(id)));
       ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);
       // Vừa bật thêm ca biên hoặc giao diện: phần đã giữ chỉ xin đúng loại mới.
-      const added = (['edge', 'ui'] as const).filter((l) => wanted.includes(l) && !(before?.levels ?? ALL_LEVELS).includes(l));
       const extend = async (scopes: string[]): Promise<AcceptanceTest[]> => {
         if (!added.length || !scopes.length) return [];
         const mine = kept.filter((t) => scopes.includes(t.scope));
@@ -283,13 +286,13 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
         const issues = generationIssues({ ...bp, tests: all() });
         if (!issues.length) break;
-        const hit = batches.map((b, i) => [b, i] as const).filter(([b]) => issues.some((x) => b.some((id) => mentionsId(x.message, id))));
+        const hit = batches.map((b, i) => [b, i] as const).filter(([b]) => issues.some((x) => b.some((id) => !gaps.has(id) && mentionsId(x.message, id))));
         if (!hit.length) break;
         ctx.progress(`vòng sửa ${round}: ${hit.length} lô có ${issues.length} lỗi`);
         await mapLimit([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
           const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id)));
           // Chỉ xin lại requirement có lỗi; test đang đúng của nó giữ nguyên bản cũ, 3 requirement kia không gửi lại.
-          const scopes = b.filter((id) => mine.some((x) => mentionsId(x.message, id)));
+          const scopes = b.filter((id) => !gaps.has(id) && mine.some((x) => mentionsId(x.message, id)));
           const got = await ask(scopes, mine.map((x) => `- ${x.message}`).join('\n'));
           byBatch[i] = mergeFixed(byBatch[i]!, got, new Set(mine.flatMap((x) => x.ids)));
         });
@@ -303,7 +306,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       dropped.push(...[...bad].map(([id, reason]) => ({ id, reason })));
       tests = tests.filter((t) => !bad.has(t.id));
       // Requirement không còn test nào (bị bỏ hết): sinh bù một lượt kèm lý do, chỉ nhận test qua cổng.
-      const empty = batches.map((b) => b.filter((id) => id !== 'SEC' && !tests.some((t) => t.scope === id))).filter((b) => b.length);
+      const empty = batches.map((b) => b.filter((id) => id !== 'SEC' && !gaps.has(id) && !tests.some((t) => t.scope === id))).filter((b) => b.length);
       if (empty.length) {
         ctx.progress(`sinh bù test cho ${empty.flat().length} requirement chưa có test`);
         const extra = await mapLimit(empty, BATCH_CONCURRENCY, (b) => {
