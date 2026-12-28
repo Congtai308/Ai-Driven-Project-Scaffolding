@@ -93,6 +93,18 @@ function quotaOf(runs: RunData[]): ProjectCost['quota'] {
 }
 
 /** Tính chi phí dự án từ dữ liệu các lần chạy (theo thứ tự thời gian). `parts`: token Build của dự án cũ chưa có nhật ký phiên. Hàm thuần. */
+/** Việc đã xong mà sau đó làm lại (không tính lượt vá, cache, yêu cầu bổ sung): trả lại lần hai, theo việc (R9). */
+export function redoneByTask(runs: RunData[]): { task: string; calls: number; tokensIn: number; tokensOut: number }[] {
+  const byTask = new Map<string, Exec[]>();
+  for (const d of runs.filter((x) => !x.run?.cr)) for (const [k, xs] of execsOf(d)) byTask.set(k, [...(byTask.get(k) ?? []), ...xs]);
+  return [...byTask].flatMap(([task, execs]) => {
+    const first = execs.findIndex((e) => e.done);
+    const calls = first < 0 ? [] : execs.slice(first + 1).flatMap((e) => e.calls).filter((c) => !c.rec.cacheHit && !FIX_PROMPT.test(c.rec.promptVersion));
+    const sum = (f: (c: Call) => number) => calls.reduce((n, c) => n + f(c), 0);
+    return calls.length ? [{ task, calls: calls.length, tokensIn: sum((c) => c.rec.tokensIn), tokensOut: sum((c) => c.rec.tokensOut) }] : [];
+  });
+}
+
 export function costOfRuns(runs: RunData[], parts: { tokensIn: number; tokensOut: number; cacheReadTokens: number }[] = []): ProjectCost {
   const total = zero();
   const clean = zero();

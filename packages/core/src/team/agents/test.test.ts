@@ -131,6 +131,17 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(testIssues({ ...s.bp, tests: out.tests })).toEqual([]);
   });
 
+  it('báo trước khi nào phải sinh lại phần lớn bộ test (R9)', async () => {
+    const s = await setup();
+    const { ctx } = s.ctxWith(s.inputs, { [TEST_PROMPTS.plan]: (user: string) => ({ tests: testsFor(s.bp, scopesOf(user)) }) });
+    const task = testPlanTask(s.input, 'design');
+    const out = (await task.run(ctx)) as TestsDoc;
+    const prev = { data: out, inputs: s.inputs, changed: [] };
+    expect(task.redo!(s.inputs, prev)).toBeNull();
+    const stale = { ...out, sources: Object.fromEntries(Object.keys(out.sources!).map((k) => [k, 'khác'])) };
+    expect(task.redo!(s.inputs, { ...prev, data: stale })).toMatch(/lô test/);
+  });
+
   it('lượt sinh bù hỏng định dạng: giữ kết quả đã có, không làm trượt cả việc (L-74)', async () => {
     const s = await setup();
     let r01 = 0;

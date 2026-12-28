@@ -85,4 +85,15 @@ describe('Thiết kế chạy lại qua Agent tổng (L-73)', () => {
     await designTask(s.input).run({ ...stuck.ctx, stuck: true, previous: { data: bundle, inputs: s.inputs, changed: ['spec'] } });
     expect(stuck.seen.length).toBeGreaterThan(10);
   });
+
+  it('báo trước khi nào phải thiết kế lại toàn bộ (R9)', async () => {
+    const s = await crFixture();
+    const task = designTask(s.input);
+    const bundle = await task.run(s.ctxWith(s.inputs).ctx);
+    const prev = { data: bundle, inputs: s.inputs, changed: [] };
+    expect(task.redo!(s.inputs, prev)).toBeNull();
+    const roles = { ...(s.inputs.domain as { roles: { name: string }[] }) };
+    const changed = { ...s.inputs, proposal: { ...(s.inputs.proposal as object), name: 'khác' }, domain: { ...roles, roles: roles.roles.map((r, i) => (i ? r : { ...r, name: 'Đổi tên' })) } };
+    expect(task.redo!(changed, prev)).toMatch(/thiết kế lại toàn bộ/);
+  });
 });

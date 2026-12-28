@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { runTeam, type TeamOptions } from './engine';
 import { askStructured } from './llm-task';
 import { MemoryStore } from './memory-store';
-import { AiUnavailableError, NeedsFixError, type AgentContext, type CallRequest, type TeamTask } from './types';
+import { AiUnavailableError, AwaitUserError, NeedsFixError, type AgentContext, type CallRequest, type TeamTask } from './types';
 
 const Data = z.object({ v: z.number() });
 const Lot = z.object({ n: z.number() });
@@ -93,5 +93,71 @@ describe('không trả tiền hai lần cho lô đã đạt', () => {
     ready = true;
     await go(t, store, f.llm);
     expect(f.lots()).toEqual([1, 1]);
+  });
+});
+
+describe('hỏi trước khi làm lại toàn bộ (R9)', () => {
+  const dep = (v: string): TeamTask => ({ id: 'd', agent: 'spec' as AgentId, step: 'analyze', inputs: [], userInput: v, output: { kind: 'd', path: 'd/d.json', schema: Data }, run: async () => ({ v: v.length }) });
+  const big = (ran: string[], redo: string | null): TeamTask =>
+    ({ id: 't', agent: 'test' as AgentId, step: 'analyze', inputs: ['d'], output: { kind: 'a', path: 'a/a.json', schema: Data }, redo: () => redo, run: async () => (ran.push('t'), { v: 1 }) }) as TeamTask;
+  const start = (store: MemoryStore, tasks: TeamTask[], confirmRedo = true) => {
+    const events: { kind: string; detail?: string }[] = [];
+    return runTeam({ runId: 'r', tasks, store, clock, confirmRedo, onEvent: (e) => events.push(e as never) }).then((res) => ({ res, detail: events.find((e) => e.kind === 'pause')?.detail }));
+  };
+
+  it('lần đầu không hỏi; làm lại toàn bộ thì dừng hỏi; bấm Chạy tiếp thì làm', async () => {
+    const store = new MemoryStore();
+    const ran: string[] = [];
+    expect((await start(store, [dep('a'), big(ran, 'sinh lại 9/9 lô')])).res.status).toBe('done');
+    const asked = await start(store, [dep('ab'), big(ran, 'sinh lại 9/9 lô')]);
+    expect(asked.res.pauseReason).toBe('review');
+    expect(asked.detail).toContain('sinh lại 9/9 lô');
+    expect(ran).toHaveLength(1);
+    expect((await start(store, [dep('ab'), big(ran, 'sinh lại 9/9 lô')])).res.status).toBe('done');
+    expect(ran).toHaveLength(2);
+    // Đầu vào đổi lần nữa thì lời đồng ý cũ không còn hiệu lực.
+    expect((await start(store, [dep('abc'), big(ran, 'sinh lại 9/9 lô')])).res.pauseReason).toBe('review');
+  });
+
+  it('lời hỏi bị lỗi khác che mất thì chưa tính là đã hỏi', async () => {
+    const store = new MemoryStore();
+    const ran: string[] = [];
+    let down = false;
+    const other = (v: string): TeamTask => ({ id: 'o', agent: 'spec' as AgentId, step: 'analyze', inputs: [], userInput: v, output: { kind: 'o', path: 'o/o.json', schema: Data }, run: async () => { await Promise.resolve(); if (down) throw new AiUnavailableError('hết hạn mức'); return { v: 1 }; } });
+    await start(store, [dep('a'), big(ran, 'x'), other('a')]);
+    down = true;
+    expect((await start(store, [dep('ab'), big(ran, 'x'), other('ab')])).res.pauseReason).toBe('ai');
+    down = false;
+    expect((await start(store, [dep('ab'), big(ran, 'x'), other('ab')])).res.pauseReason).toBe('review');
+    expect(ran).toHaveLength(1);
+  });
+
+  it('việc khác đang chờ duyệt cùng lúc: câu hỏi làm lại vẫn hiện', async () => {
+    const store = new MemoryStore();
+    const ran: string[] = [];
+    let wait = false;
+    const other: TeamTask = { id: 'o', agent: 'spec' as AgentId, step: 'analyze', inputs: [], output: { kind: 'o', path: 'o/o.json', schema: Data }, run: async () => { if (wait) throw new AwaitUserError('M2', 'trả lời M2'); return { v: 1 }; } };
+    await start(store, [dep('a'), big(ran, 'sinh lại 9/9 lô'), other]);
+    store.files.delete('o/o.json');
+    wait = true;
+    expect((await start(store, [dep('ab'), big(ran, 'sinh lại 9/9 lô'), other])).detail).toContain('sinh lại 9/9 lô');
+  });
+
+  it('tính "có phải làm lại toàn bộ" bị lỗi thì cứ chạy, không làm sập lần chạy', async () => {
+    const store = new MemoryStore();
+    const ran: string[] = [];
+    const t = { ...big(ran, null), redo: () => { throw new Error('dữ liệu cũ lạ'); } } as TeamTask;
+    await start(store, [dep('a'), t]);
+    expect((await start(store, [dep('ab'), t])).res.status).toBe('done');
+  });
+
+  it('chỉ làm lại một phần, hoặc không bật hỏi: chạy thẳng', async () => {
+    for (const [redo, confirmRedo] of [[null, true], ['x', false]] as const) {
+      const store = new MemoryStore();
+      const ran: string[] = [];
+      await start(store, [dep('a'), big(ran, redo)], confirmRedo);
+      expect((await start(store, [dep('ab'), big(ran, redo)], confirmRedo)).res.status).toBe('done');
+      expect(ran).toHaveLength(2);
+    }
   });
 });

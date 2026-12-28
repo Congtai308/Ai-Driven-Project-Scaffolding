@@ -1,7 +1,7 @@
 import type { LlmCallRecord } from '@aipco/contracts';
 import { freshTokens, paidUsd } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
-import { costOfRuns } from './project-cost';
+import { costOfRuns, redoneByTask } from './project-cost';
 import type { RunData } from './run-report';
 
 const at = (s: number) => new Date(Date.UTC(2026, 11, 24) + s * 1000).toISOString();
@@ -88,5 +88,13 @@ describe('chi phí dự án: tổng thật và một lần chạy không lỗi (
     const q = (s: number, fiveHour: number, week: number) => call(s, 'spec', 10, { quota: { fiveHour, week } });
     const c = costOfRuns([run('a', [start(0, 'spec'), done(9, 'spec')], [q(1, 11, 31), q(2, 10, 30), q(3, 7, 31), q(4, 14, 32)])]);
     expect(c.quota).toMatchObject({ week: 1, fiveHour: 3 });
+  });
+});
+
+describe('phần trả lại lần hai theo việc (R9)', () => {
+  it('chỉ tính lượt làm lại sau khi việc đã xong; lượt vá, cache, yêu cầu bổ sung không tính', () => {
+    const a = run('a', [start(0, 'design'), done(2, 'design'), start(3, 'design'), done(9, 'design')], [call(1, 'design', 5), call(4, 'design', 3), call(5, 'design', 1, { promptVersion: 'x-fix.v1' }), hit(6, 'design', 2)]);
+    const cr = run('b', [start(20, 'design'), done(22, 'design')], [call(21, 'design', 8)], { cr: 'CR-01' });
+    expect(redoneByTask([a, cr])).toEqual([{ task: 'design', calls: 1, tokensIn: 300, tokensOut: 0 }]);
   });
 });

@@ -4,10 +4,10 @@
  *   npm run run:report -- D:\duan\banhang --run <id>  một lần chạy
  *   thêm --strict: thoát mã 1 khi lần chạy đó (hoặc cả dự án) còn lỗi.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { COST_EXTRA, COST_EXTRA_LABEL, freshTokens, type CostPart } from '@aipco/contracts';
-import { projectCost } from '../src/team/project-cost';
+import { projectCost, redoneByTask } from '../src/team/project-cost';
 import { analyzeProject, analyzeRun, readRun, renderProjectRunReport, renderRunReport } from '../src/team/run-report';
 
 const args = process.argv.slice(2);
@@ -21,6 +21,11 @@ if (!dir || !existsSync(aipso) || (wanted !== undefined && !existsSync(join(aips
 }
 const project = analyzeProject(aipso);
 const cost = projectCost(aipso);
+const redone = existsSync(join(aipso, 'runs')) ? redoneByTask(readdirSync(join(aipso, 'runs'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().map((id) => readRun(aipso, id))) : [];
+const redoneText = redone.length ? [
+  '# Trả lại lần hai (việc đã xong rồi làm lại)', '', '| Việc | Lời gọi | Token vào | Token ra |', '|---|---|---|---|',
+  ...redone.map((r) => `| ${r.task} | ${r.calls} | ${r.tokensIn.toLocaleString('vi-VN')} | ${r.tokensOut.toLocaleString('vi-VN')} |`), '',
+].join('\n') : '';
 const row = (label: string, p: CostPart) => `| ${label} | ${p.calls} | ${p.tokensIn.toLocaleString('vi-VN')} | ${p.tokensOut.toLocaleString('vi-VN')} | ${freshTokens(p).toLocaleString('vi-VN')} | ${p.usd.toFixed(2)} |`;
 const costText = cost.total.calls ? [
   '# Chi phí AI cả dự án', '',
@@ -33,6 +38,6 @@ const costText = cost.total.calls ? [
   ...(cost.quota ? [`Hạn mức gói tăng trong lúc chạy: tuần ${cost.quota.week} điểm %, 5 giờ ${cost.quota.fiveHour} điểm %.`] : []), '',
 ].join('\n') : '';
 const last = wanted ? analyzeRun(readRun(aipso, wanted)) : project.runs.at(-1);
-console.log([...(wanted ? [] : [costText, renderProjectRunReport(project)]), ...(last ? [renderRunReport(last)] : [])].join('\n'));
+console.log([...(wanted ? [] : [costText, redoneText, renderProjectRunReport(project)]), ...(last ? [renderRunReport(last)] : [])].join('\n'));
 const errors = [...(wanted ? [] : project.findings), ...(last?.findings ?? [])].some((f) => f.level === 'error');
 if (args.includes('--strict') && errors) process.exit(1);

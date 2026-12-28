@@ -162,6 +162,14 @@ const FIX_UI = `
 
 const quiet = (ctx: AgentContext, feedback: string[]): AgentContext => (feedback.length ? { ...ctx, feedback } : { ...ctx, feedback: [], level: 'normal' });
 
+const hashOf = (version: string, system: string, data: unknown) => sha256(stableJson({ version, system, data }));
+
+/** Dấu vân tay của lượt nền: đổi là mọi module phải thiết kế lại. */
+export function coreHash(o: Pick<ByModuleInput, 'project' | 'analysis' | 'data' | 'answers' | 'ports'>): string {
+  const modules = o.analysis.modules.filter((m) => !m.internal).map((m) => m.id);
+  return hashOf(DESIGN_PROMPTS.core, coreSystem(o.ports), { ten: o.project.name, vaiTro: o.analysis.roles, accounts: o.data.seed.accounts, modules, traLoi: o.answers });
+}
+
 export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: DesignMemo = newDesignMemo()): Promise<In<typeof InterfaceDesign>> {
   const mods = o.analysis.modules.filter((m) => !m.internal);
   const keep = o.reuse?.keep ?? new Set<string>();
@@ -181,7 +189,6 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
     const r = schema.safeParse(p.out);
     return r.success ? { out: r.data, deps: p.deps } : null;
   };
-  const hashOf = (version: string, system: string, data: unknown) => sha256(stableJson({ version, system, data }));
   const ask = <T>(k: string, promptVersion: string, system: string, schema: z.ZodType<T>, data: unknown, maxTokens = 32_000) =>
     askStructured(quiet(ctx, fb.get(k) ?? []), { promptVersion, system, schema, data, maxTokens });
 
@@ -191,7 +198,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
     core = CoreOut.parse({ defaults: prev.defaults, api: prev.api, endpoints: prev.endpoints.filter((e) => isAuthPath(e) || hidden.has(e.module)), ui: prev.ui, auth: prev.auth, pages: prev.pages.filter((p) => pageModule(p, mods) === null) });
   } else {
     const data = { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers };
-    const h = hashOf(DESIGN_PROMPTS.core, coreSystem(o.ports), { ten: o.project.name, vaiTro: o.analysis.roles, accounts: o.data.seed.accounts, modules: mods.map((m) => m.id), traLoi: o.answers });
+    const h = coreHash(o);
     core = prior('core', h, CoreOut, 'core')?.out ?? (await ask('core', DESIGN_PROMPTS.core, coreSystem(o.ports), CoreOut, data, 16_000));
     memo.parts.core = { h, out: core };
   }

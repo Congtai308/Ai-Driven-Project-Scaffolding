@@ -36,6 +36,11 @@ export interface TeamTask<T = unknown> {
    * thì việc chạy lại như chưa làm.
    */
   stillValid?: (data: T) => Promise<boolean>;
+  /**
+   * Việc đắt chạy lại sẽ phải làm lại toàn bộ thì trả câu mô tả để Agent tổng hỏi trước (R9); null khi giữ được phần lớn.
+   * Tính bằng code từ đầu vào và bản cũ, không gọi AI.
+   */
+  redo?: (inputs: Record<string, unknown>, previous: PreviousResult) => string | null;
   run: (ctx: AgentContext) => Promise<T>;
 }
 

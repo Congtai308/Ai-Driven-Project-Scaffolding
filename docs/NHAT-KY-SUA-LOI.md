@@ -1037,3 +1037,10 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 | Yêu cầu bổ sung làm mất API của module nội bộ | Giữ ở lượt nền |
 
 Chạy tiếp trên bản sao dự án thật (chặn AI): cả 4 bước xong, 0 lời gọi AI, 0 lệnh. Chạy thử trên bản sao phải giữ đúng tên thư mục, vì tên là một phần đầu vào của việc dựng khung.
+
+## L-75 · Việc đắt làm lại toàn bộ mà không hỏi; không thấy phần trả lại lần hai (28/12/2026)
+
+- **Thêm.** Việc khai `redo` (Thiết kế, Agent Test) sắp làm lại toàn bộ thì lần chạy dừng hỏi; bấm Chạy tiếp với cùng đầu vào là đồng ý (`design/redo-asked.json`). Không hỏi ở lần chạy đầu, khi chỉ làm lại một phần, vòng sửa theo phiếu, yêu cầu bổ sung, chạy thử.
+- **Báo cáo.** `run:report` có bảng "Trả lại lần hai" theo việc.
+- **Rà lại.** Lời hỏi bị lý do dừng khác che thì không ghi là đã hỏi, và hơn cả điểm duyệt đang chờ; ước tính lỗi thì chạy như cũ.
+- **Còn lại.** Agent Kiến trúc, UX chưa hỏi (ít lời gọi hơn).
