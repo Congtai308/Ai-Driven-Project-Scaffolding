@@ -91,7 +91,8 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
     const fixRounds = asked.filter((a) => a.endsWith('(sửa)'));
     expect(fixRounds).toHaveLength(2);
-    expect(fixRounds.every((a) => a.startsWith('R01'))).toBe(true);
+    // Chỉ xin lại requirement có test lỗi, không xin lại 3 requirement cùng lô (R4).
+    expect(fixRounds).toEqual(['R01 (sửa)', 'R01 (sửa)']);
     expect(out.dropped.map((d) => d.id)).toEqual(['AT-R01-02']);
     expect(out.dropped[0]!.reason).toMatch(/không có trong API/);
     expect(out.tests.some((t) => t.id === 'AT-R01-02')).toBe(false);

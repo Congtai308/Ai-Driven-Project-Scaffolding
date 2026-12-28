@@ -99,6 +99,18 @@ export function testIssues(bp: Blueprint): { message: string; ids: string[] }[] 
   ];
 }
 
+/**
+ * Ghép kết quả lượt sửa vào lô: test không bị nêu lỗi giữ bản cũ (AI có viết lại cũng bỏ), test lỗi lấy bản mới (AI bỏ hẳn
+ * thì bỏ). Requirement không được trả về thì giữ nguyên.
+ */
+function mergeFixed(old: AcceptanceTest[], got: AcceptanceTest[], bad: Set<string>): AcceptanceTest[] {
+  const back = new Set(got.map((t) => t.scope));
+  const good = new Map(old.filter((t) => back.has(t.scope) && !bad.has(t.id)).map((t) => [t.id, t]));
+  const fresh = got.map((t) => good.get(t.id) ?? t);
+  const have = new Set(fresh.map((t) => t.id));
+  return [...old.filter((t) => !back.has(t.scope)), ...fresh, ...[...good.values()].filter((t) => !have.has(t.id))];
+}
+
 /** Thay test theo id (bản đã sửa khi xét lại), giữ thứ tự. */
 export function applyFixed(tests: AcceptanceTest[], fixed: AcceptanceTest[]): AcceptanceTest[] {
   const by = new Map(fixed.map((t) => [t.id, t]));
@@ -171,8 +183,11 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         if (!hit.length) break;
         ctx.progress(`vòng sửa ${round}: ${hit.length} lô có ${issues.length} lỗi`);
         await mapLimit([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
-          const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id))).map((x) => `- ${x.message}`);
-          byBatch[i] = await ask(b, mine.join('\n'));
+          const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id)));
+          // Chỉ xin lại requirement có lỗi; test đang đúng của nó giữ nguyên bản cũ, 3 requirement kia không gửi lại.
+          const scopes = b.filter((id) => mine.some((x) => mentionsId(x.message, id)));
+          const got = await ask(scopes, mine.map((x) => `- ${x.message}`).join('\n'));
+          byBatch[i] = mergeFixed(byBatch[i]!, got, new Set(mine.flatMap((x) => x.ids)));
         });
       }
       // Còn lỗi sau 2 vòng: bỏ test sai (trùng id thì giữ bản đầu), ghi lý do; không đưa test chắc chắn trượt vào khung.
