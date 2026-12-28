@@ -77,6 +77,33 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(out.tests.length).toBeGreaterThan(s.bp.requirements.length);
   });
 
+  it('đổi một requirement: chỉ xin test của requirement đó, test khác giữ nguyên (R3)', async () => {
+    const s = await setup();
+    const asked: string[] = [];
+    const answers = {
+      [TEST_PROMPTS.plan]: (user: string) => {
+        asked.push(scopesOf(user).join(','));
+        return { tests: testsFor(s.bp, scopesOf(user)) };
+      },
+    };
+    const { ctx } = s.ctxWith(s.inputs, answers);
+    const first = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
+
+    const design = structuredClone(s.inputs.design);
+    design.analysis.requirements[1]!.title += ' (đổi)';
+    const id = design.analysis.requirements[1]!.id;
+    asked.length = 0;
+    const inputs = { ...s.inputs, design };
+    const again = (await testPlanTask(s.input, 'design').run({ ...s.ctxWith(inputs, answers).ctx, previous: { data: first, inputs: s.inputs, changed: ['design'] } })) as TestsDoc;
+    expect(asked).toEqual([id]);
+    expect(again.tests.map((t) => t.id)).toEqual(first.tests.map((t) => t.id));
+
+    // Không đổi gì trong phần của lô nào thì không gọi AI.
+    asked.length = 0;
+    await testPlanTask(s.input, 'design').run({ ...s.ctxWith(inputs, answers).ctx, previous: { data: again, inputs, changed: ['acceptance'] } });
+    expect(asked).toEqual([]);
+  });
+
   it('lô có test sai thiết kế: làm lại đúng lô đó kèm lỗi; vẫn sai sau 2 vòng thì bỏ test, ghi lý do, không vào khung', async () => {
     const s = await setup();
     const asked: string[] = [];
@@ -91,7 +118,8 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
     const fixRounds = asked.filter((a) => a.endsWith('(sửa)'));
     expect(fixRounds).toHaveLength(2);
-    expect(fixRounds.every((a) => a.startsWith('R01'))).toBe(true);
+    // Chỉ xin lại requirement có test lỗi, không xin lại 3 requirement cùng lô (R4).
+    expect(fixRounds).toEqual(['R01 (sửa)', 'R01 (sửa)']);
     expect(out.dropped.map((d) => d.id)).toEqual(['AT-R01-02']);
     expect(out.dropped[0]!.reason).toMatch(/không có trong API/);
     expect(out.tests.some((t) => t.id === 'AT-R01-02')).toBe(false);

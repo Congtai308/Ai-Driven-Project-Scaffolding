@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
-import { mentionsId, sha256 } from '../../util';
+import { mentionsId, sha256, stableJson } from '../../util';
 import { nfrTests } from '../../tests/nfr-tests';
 import { seedIssues } from '../../tests/seed-oracle';
 import { TEST_DATA_PLAYBOOK } from './test-playbook';
@@ -99,6 +99,18 @@ export function testIssues(bp: Blueprint): { message: string; ids: string[] }[] 
   ];
 }
 
+/**
+ * Ghép kết quả lượt sửa vào lô: test không bị nêu lỗi giữ bản cũ (AI có viết lại cũng bỏ), test lỗi lấy bản mới (AI bỏ hẳn
+ * thì bỏ). Requirement không được trả về thì giữ nguyên.
+ */
+function mergeFixed(old: AcceptanceTest[], got: AcceptanceTest[], bad: Set<string>): AcceptanceTest[] {
+  const back = new Set(got.map((t) => t.scope));
+  const good = new Map(old.filter((t) => back.has(t.scope) && !bad.has(t.id)).map((t) => [t.id, t]));
+  const fresh = got.map((t) => good.get(t.id) ?? t);
+  const have = new Set(fresh.map((t) => t.id));
+  return [...old.filter((t) => !back.has(t.scope)), ...fresh, ...[...good.values()].filter((t) => !have.has(t.id))];
+}
+
 /** Thay test theo id (bản đã sửa khi xét lại), giữ thứ tự. */
 export function applyFixed(tests: AcceptanceTest[], fixed: AcceptanceTest[]): AcceptanceTest[] {
   const by = new Map(fixed.map((t) => [t.id, t]));
@@ -161,8 +173,23 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       };
       // Lô test dài quá trần thì chia đôi (L-46).
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
-      ctx.progress(`${batches.length} lô test (${bp.requirements.length} requirement + bảo mật)`);
-      const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, (b) => ask(b));
+      // Phần thiết kế + kịch bản của từng scope không đổi so với bản trước thì giữ test đã có (R3). Phiếu gửi Agent Test thì
+      // làm lại cả, vì phiếu có thể nêu chính test đang giữ.
+      const sources = Object.fromEntries(
+        batches.flat().map((id) => {
+          const p = testPrompt(design.analysis, design.data, design.iface, [id]);
+          return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: scenarios.filter((s) => s.requirement === id) }))];
+        }),
+      );
+      const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
+      // Test NFR (id 90–99) sinh lại bằng code bên dưới.
+      const kept = (before?.tests ?? []).filter((t) => before!.sources?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
+      const have = new Set(kept.map((t) => t.scope));
+      const todo = batches.map((b) => b.filter((id) => !have.has(id)));
+      ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);
+      const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, async (b, i) =>
+        [...kept.filter((t) => b.includes(t.scope)), ...(todo[i]!.length ? await ask(todo[i]!) : [])].sort((x, y) => b.indexOf(x.scope) - b.indexOf(y.scope)),
+      );
       const all = () => byBatch.flat();
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
         const issues = generationIssues({ ...bp, tests: all() });
@@ -171,8 +198,11 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         if (!hit.length) break;
         ctx.progress(`vòng sửa ${round}: ${hit.length} lô có ${issues.length} lỗi`);
         await mapLimit([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
-          const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id))).map((x) => `- ${x.message}`);
-          byBatch[i] = await ask(b, mine.join('\n'));
+          const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id)));
+          // Chỉ xin lại requirement có lỗi; test đang đúng của nó giữ nguyên bản cũ, 3 requirement kia không gửi lại.
+          const scopes = b.filter((id) => mine.some((x) => mentionsId(x.message, id)));
+          const got = await ask(scopes, mine.map((x) => `- ${x.message}`).join('\n'));
+          byBatch[i] = mergeFixed(byBatch[i]!, got, new Set(mine.flatMap((x) => x.ids)));
         });
       }
       // Còn lỗi sau 2 vòng: bỏ test sai (trùng id thì giữ bản đầu), ghi lý do; không đưa test chắc chắn trượt vào khung.
@@ -188,7 +218,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       tests = [...tests, ...nfr];
       const uncovered = bp.requirements.map((r) => r.id).filter((id) => !tests.some((t) => t.scope === id));
       ctx.progress(`${tests.length} test${dropped.length ? `, bỏ ${dropped.length} test sai thiết kế` : ''}${uncovered.length ? `, ${uncovered.length} requirement chưa có test` : ''}`);
-      return { tests, dropped, uncovered };
+      return { tests, dropped, uncovered, sources };
     },
   };
 }

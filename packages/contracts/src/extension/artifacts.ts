@@ -442,6 +442,8 @@ export const TestsDoc = z.object({
   tests: z.array(AcceptanceTest),
   dropped: z.array(z.object({ id: z.string(), reason: z.string() })).default([]),
   uncovered: z.array(z.string()).default([]),
+  /** Mã băm phần thiết kế và kịch bản đã dùng để sinh test của từng scope: không đổi thì giữ test, không gọi lại AI. */
+  sources: z.record(z.string(), z.string()).optional(),
 });
 export type TestsDoc = z.infer<typeof TestsDoc>;
 
