@@ -580,7 +580,7 @@ ${SPEC_PREVENT}`;
   const small = (b: SpecRequirement[]) => askSplit(b, ask).catch(async (e: unknown) => {
     rewriteUnlessAi(e);
     if (b.length === 1) throw e;
-    return (await mapLimit(b, SPEC_CONCURRENCY, (r) => ask([r], false))).flat();
+    return mapLimit(b, SPEC_CONCURRENCY, (r) => ask([r], false));
   });
   const outs = (await mapLimit(batches, SPEC_CONCURRENCY, small)).flat();
   const features = new Set(cur.requirements.map((r) => r.featureId));
