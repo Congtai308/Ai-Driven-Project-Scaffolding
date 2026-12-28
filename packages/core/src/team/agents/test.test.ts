@@ -325,6 +325,17 @@ describe('bộ test chia mức (S2-109)', () => {
     expect(r.out.uncovered).toContain('R01');
   });
 
+  it('tắt rồi bật lại: lấy test đã cất, không gọi AI (S2-115)', async () => {
+    const s = await setup();
+    const full = (await run(s, ['edge', 'ui', 'security'], undefined, true)).out;
+    const off = (await run(s, ['security'], { data: full, inputs: s.inputs, changed: [] })).out;
+    expect(off.tests.length).toBeLessThan(full.tests.length);
+    const on = await run(s, ['edge', 'ui', 'security'], { data: off, inputs: s.inputs, changed: [] });
+    expect(on.asked).toEqual([]);
+    expect(on.out.tests.map((t) => t.id).sort()).toEqual(full.tests.map((t) => t.id).sort());
+    expect(on.out.parked).toBeUndefined();
+  });
+
   it('bật thêm mức: giữ test đã có, chỉ xin phần thêm, id không trùng', async () => {
     const s = await setup();
     const first = (await run(s, [], undefined, true)).out;

@@ -35,13 +35,13 @@ describe('inspectPage', () => {
     expect(r.consoleErrors).toEqual([]);
   }, 180_000);
 
-  it.skipIf(!browser)('trang lỗi: gom FAIL của inspect (blank-gap) và WARN của lint (shadow); console.assert sai; nút chính dưới nếp gập', async () => {
+  it.skipIf(!browser)('trang lỗi: gom FAIL của inspect (blank-gap) và luật trái kiểu (shadow) không còn tính; console.assert sai; nút chính dưới nếp gập', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ux-insp-'));
     const html = join(dir, 'index.html');
     writeFileSync(html, page('<div style="height:1400px"></div><button data-primary class="b">Đặt</button><script>console.assert(1 === 2, "tổng sai")</script>', '.b{box-shadow:0 4px 12px rgba(0,0,0,.4)}'));
     const r = await inspectPage({ skillsDir: SKILLS, htmlPath: html, outDir: join(dir, 'out'), kind: 'app', browser });
     expect(r.fails.some((f) => f.startsWith('blank-gap'))).toBe(true);
-    expect(r.warns.some((w) => w.startsWith('shadow'))).toBe(true);
+    expect([...r.fails, ...r.warns].some((w) => w.startsWith('shadow'))).toBe(false);
     expect(r.primaryAboveFold).toBe(false);
     expect(r.consoleErrors.join(' ')).toMatch(/tổng sai/);
   }, 180_000);

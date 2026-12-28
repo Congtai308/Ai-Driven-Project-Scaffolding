@@ -451,6 +451,8 @@ export const TestsDoc = z.object({
   sources: z.record(z.string(), z.string()).optional(),
   /** Mức test đã sinh (S2-109); không có = đủ cả ba. */
   levels: z.array(TestLevel).optional(),
+  /** Test cất đi khi tắt một mức (S2-115): bật lại thì dùng tiếp, không gọi AI. done: scope đã sinh đủ mức đó. */
+  parked: z.object({ tests: z.array(AcceptanceTest), done: z.partialRecord(TestLevel, z.array(z.string())) }).optional(),
 });
 export type TestsDoc = z.infer<typeof TestsDoc>;
 

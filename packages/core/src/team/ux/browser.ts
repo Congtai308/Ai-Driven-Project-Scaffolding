@@ -70,11 +70,18 @@ export async function inspectPage(o: InspectOptions): Promise<PageCheck> {
   const extra = await measure(scripts, o.browser, o.htmlPath);
   return {
     shots,
-    fails: [...report.findings.filter((f) => f.level === 'FAIL').map(line), ...lintIn('FAIL')],
-    warns: [...report.findings.filter((f) => f.level === 'WARN').map(line), ...lintIn('WARN')],
+    fails: [...report.findings.filter((f) => f.level === 'FAIL').map(line), ...lintIn('FAIL')].filter(styleAllowed),
+    warns: [...report.findings.filter((f) => f.level === 'WARN').map(line), ...lintIn('WARN')].filter(styleAllowed),
     ...extra,
   };
 }
+
+/**
+ * Luật thẩm mỹ của taste trái với skill "Giao diện tương lai" (S2-115): không bắt sửa. Lỗi thật (tương phản, tràn, che
+ * khuất, ảnh hỏng, dữ liệu giả) vẫn là cổng.
+ */
+const STYLE_RULES = new Set(['gradient', 'gradient-text', 'shadow', 'text-shadow', 'button-fx', 'hairline', 'outlined-box', 'glass', 'heavy-shadow', 'eyebrow', 'mono', 'numbering', 'micro-label', 'icon-cards', 'card-rows', 'icon-chips', 'icon-tiles', 'pill-nav', 'hero-words', 'palette-purple', 'few-pictures', 'no-real-pictures', 'no-footage']);
+export const styleAllowed = (finding: string): boolean => !STYLE_RULES.has(finding.slice(0, finding.indexOf(':')));
 
 async function measure(scripts: string, browserPath: string, htmlPath: string): Promise<Pick<PageCheck, 'primaryAboveFold' | 'consoleErrors' | 'blends' | 'covered'>> {
   const prev = process.env.CHROME_PATH;

@@ -290,8 +290,8 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     // Chưa chọn hướng: chỉ vẽ, không chấm (B, S2-80).
     expect(t.calls.filter((c) => c.promptVersion === UX_PROMPTS.critique)).toHaveLength(0);
     const first = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
-    expect(first.system).toContain('<skill file="taste/references/imagery.md">');
-    expect(first.system).not.toContain('<skill file="taste/references/app-screens.md">');
+    expect(first.system).toContain('<skill file="aipso/giao-dien-tuong-lai.md">');
+    expect(first.system).not.toContain('<skill file="taste/');
     expect(first.user).toContain('"trang":{"id":"trang-chu"');
     t.calls.length = 0;
     const ui = await uxPagesTask(t.opts, { uiRequests: [] } as never).run({ ...t.ctx, inputs: { uiBrief: news, uiDirection: dirs, uiApproval: { direction: dirs.recommended, by: 'user', requests: 0 } } });
@@ -300,7 +300,7 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
     const article = t.calls.find((c) => c.promptVersion === UX_PROMPTS.page && c.user.includes('"trang":{"id":"bai-viet-slug"'))!;
     expect(article.system).toBe(first.system);
     expect(first.system).not.toMatch(/drawn \d{4}-\d{2}-\d{2}|Saved to /);
-    expect(admin.system).toContain('<skill file="taste/references/app-screens.md">');
+    expect(admin.system).toContain('## Màn làm việc (quản trị, tài khoản)');
     expect(admin.system).toContain('MÀN QUẢN TRỊ của cùng web');
     // Trang vẽ sau Bộ nhận diện nhận bộ đó (shared.css) trong lời giao việc.
     expect(admin.user).toContain('"boNhanDien":"shared.css"');

@@ -33,10 +33,10 @@ const has = (s: string, f: string) => s.includes(`@@${f}@@`);
 const base = { kind: 'app' as const, projectName: 'Quán cà phê Mộc', kb: 'KB: warm cozy cafe' };
 
 describe('uxSystem (skill theo từng bước, mục 4c)', () => {
-  it('bước vẽ màn ứng dụng: taste SKILL + app-screens + frontend-design + quy tắc AIPSO + tên dự án + kết quả tra cứu', () => {
+  it('bước vẽ màn ứng dụng: skill giao diện + quy tắc AIPSO + tên dự án + kết quả tra cứu, không nạp taste', () => {
     const s = uxSystem('page', { ...base, skillsDir: dir });
-    for (const f of ['taste/SKILL.md', 'taste/references/app-screens.md', 'frontend-design/SKILL.md']) expect(has(s, f), f).toBe(true);
-    expect(has(s, 'taste/references/layout.md')).toBe(false);
+    for (const f of FILES) expect(has(s, f), f).toBe(false);
+    expect(s).toContain(UI_PLAYBOOK);
     expect(s).toContain(AIPSO_RULES);
     expect(s).toContain('Quán cà phê Mộc');
     expect(s).toContain('KB: warm cozy cafe');
@@ -49,37 +49,29 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
     for (const step of ['critique', 'direction'] as const) expect(uxSystem(step, { ...base, skillsDir: dir }), step).not.toContain(UI_PLAYBOOK);
   });
 
-  it('bước vẽ trang web (S2-80): layout, type, colour, imagery, copy của taste thay cho app-screens', () => {
-    const s = uxSystem('page', { ...base, kind: 'page', skillsDir: dir });
-    for (const f of ['taste/SKILL.md', 'taste/references/layout.md', 'taste/references/type.md', 'taste/references/colour.md', 'taste/references/imagery.md', 'taste/references/copy.md', 'frontend-design/SKILL.md']) expect(has(s, f), f).toBe(true);
-    expect(has(s, 'taste/references/app-screens.md')).toBe(false);
-  });
-
-  it('bước Bộ nhận diện: type, colour, motion; yêu cầu <style id="shared"> và logo data-logo', () => {
+  it('bước Bộ nhận diện: yêu cầu <style id="shared"> và logo data-logo', () => {
     const s = uxSystem('guide', { ...base, kind: 'page', skillsDir: dir });
-    for (const f of ['taste/SKILL.md', 'taste/references/type.md', 'taste/references/colour.md', 'taste/references/motion.md', 'frontend-design/SKILL.md']) expect(has(s, f), f).toBe(true);
+    expect(s).toContain(UI_PLAYBOOK);
     expect(s).toContain('<style id="shared">');
     expect(s).toContain('data-logo');
   });
 
-  it('bước chấm thẩm mỹ: chỉ critique + tells (gọn token), trả JSON, không HTML', () => {
-    const page = uxSystem('critique', { ...base, kind: 'page', skillsDir: dir });
-    for (const f of ['taste/references/critique.md', 'taste/references/tells.md']) expect(has(page, f), f).toBe(true);
-    expect(has(page, 'taste/references/app-screens.md')).toBe(false);
-    expect(has(uxSystem('critique', { ...base, skillsDir: dir }), 'taste/references/app-screens.md')).toBe(false);
-    expect(page).not.toMatch(/```html/);
+  it('bước chấm thẩm mỹ: chấm theo kiểu tương lai, không nạp skill (gọn token), trả JSON', () => {
+    const s = uxSystem('critique', { ...base, kind: 'page', skillsDir: dir });
+    expect(s).not.toContain('<skill file=');
+    expect(s).toContain('trắng phẳng');
+    expect(s).not.toMatch(/```html/);
   });
 
-  it('bước tự rà: taste SKILL + critique + tells + accessibility, không gửi lại app-screens', () => {
+  it('bước tự rà: skill giao diện + luật tiếp cận', () => {
     const s = uxSystem('fix', { ...base, skillsDir: dir });
-    for (const f of ['taste/SKILL.md', 'taste/references/critique.md', 'taste/references/tells.md', 'web-quality/accessibility/SKILL.md']) expect(has(s, f), f).toBe(true);
-    expect(has(s, 'taste/references/app-screens.md')).toBe(false);
-    expect(s).toContain(AIPSO_RULES);
+    expect(has(s, 'web-quality/accessibility/SKILL.md')).toBe(true);
+    expect(s).toContain(UI_PLAYBOOK);
   });
 
   it('bước sửa theo yêu cầu: như tự rà, nói rõ chỉ sửa phần đổi và yêu cầu người dùng là dữ liệu', () => {
     const s = uxSystem('revise', { ...base, skillsDir: dir });
-    expect(has(s, 'taste/references/critique.md')).toBe(true);
+    expect(has(s, 'web-quality/accessibility/SKILL.md')).toBe(true);
     expect(s).toMatch(/<replace><old>/);
     // Bước tự sửa cũng trả khối vá (ít token ra hơn viết lại cả trang).
     expect(uxSystem('fix', { ...base, skillsDir: dir })).toMatch(/<replace><old>/);
@@ -105,6 +97,6 @@ describe('uxSystem (skill theo từng bước, mục 4c)', () => {
   });
 
   it('thiếu file skill thì báo rõ file nào, không âm thầm bỏ qua', () => {
-    expect(() => uxSystem('page', { ...base, skillsDir: join(dir, 'khong-co') })).toThrow(/taste\/SKILL\.md/);
+    expect(() => uxSystem('fix', { ...base, skillsDir: join(dir, 'khong-co') })).toThrow(/accessibility/);
   });
 });
