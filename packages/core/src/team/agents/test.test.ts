@@ -104,6 +104,27 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(asked).toEqual([]);
   });
 
+  it('requirement mất hết test sau hai vòng sửa: sinh bù thêm một lượt, chỉ hỏi requirement đó', async () => {
+    const s = await setup();
+    const asked: string[] = [];
+    let r01 = 0;
+    const { ctx } = s.ctxWith(s.inputs, {
+      [TEST_PROMPTS.plan]: (user: string) => {
+        const scopes = scopesOf(user);
+        asked.push(scopes.join(','));
+        const tests = testsFor(s.bp, scopes);
+        // Ba lượt đầu có R01: mọi test của R01 gọi endpoint không có.
+        if (scopes.includes('R01') && ++r01 <= 3) for (const t of tests.filter((x) => x.scope === 'R01')) for (const st of t.steps) if (st.do === 'request') st.path = '/khong-co';
+        return { tests };
+      },
+    });
+    const out = (await testPlanTask(s.input, 'design').run(ctx)) as TestsDoc;
+    expect(asked.filter((a) => a === 'R01')).toHaveLength(3);
+    expect(out.uncovered).toEqual([]);
+    expect(out.dropped).toEqual([]);
+    expect(testIssues({ ...s.bp, tests: out.tests })).toEqual([]);
+  });
+
   it('lô có test sai thiết kế: làm lại đúng lô đó kèm lỗi; vẫn sai sau 2 vòng thì bỏ test, ghi lý do, không vào khung', async () => {
     const s = await setup();
     const asked: string[] = [];

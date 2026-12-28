@@ -25,6 +25,7 @@
 
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
+| 28/12/2026 | S2-102 sinh bù test cho requirement còn trống (L-69): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1353/1353 test; độ phủ nhánh 80,46% / dòng 94,39%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả |
 | 28/12/2026 | S2-101 báo cáo đọc kết quả chạy tay, không ghi trùng giả định (L-68): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1352/1352 test; độ phủ nhánh 80,46% / dòng 94,39%; extension 515/515; golden 0 lỗi 0 cảnh báo. NOT RUN: chạy thật trên dự án đã build |
 | 28/12/2026 | S2-100 Agent Test chỉ sửa, chỉ sinh phần đổi (L-66, L-67): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1350/1350 test; độ phủ nhánh 80,44% / dòng 94,38%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả. NOT RUN: chạy AI thật, VS Code thật |
 | 28/12/2026 | S2-99 kho lô, không trả tiền hai lần (L-65): `lint`, `build:packages`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `npm audit` | PASS – 164 file, 1349/1349 test; độ phủ nhánh 80,42% / hàm 89,75% / dòng 94,37%; extension 515/515; golden 0 lỗi 0 cảnh báo; audit 0. Chỉ thử bằng AI giả. NOT RUN: chạy AI thật, VS Code thật |

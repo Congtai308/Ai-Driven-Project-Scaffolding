@@ -213,6 +213,21 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       for (const x of generationIssues({ ...bp, tests })) for (const id of x.ids) if (!bad.has(id)) bad.set(id, x.message);
       dropped.push(...[...bad].map(([id, reason]) => ({ id, reason })));
       tests = tests.filter((t) => !bad.has(t.id));
+      // Requirement không còn test nào (bị bỏ hết): sinh bù một lượt kèm lý do, chỉ nhận test qua cổng.
+      const empty = batches.map((b) => b.filter((id) => id !== 'SEC' && !tests.some((t) => t.scope === id))).filter((b) => b.length);
+      if (empty.length) {
+        ctx.progress(`sinh bù test cho ${empty.flat().length} requirement chưa có test`);
+        const extra = await mapLimit(empty, BATCH_CONCURRENCY, (b) => {
+          const why = dropped.filter((d) => b.some((id) => mentionsId(d.reason, id) || mentionsId(d.id, id))).map((d) => `- ${d.id}: ${d.reason}`);
+          return ask(b, ['Sinh bù: các requirement này chưa còn test nào hợp lệ.', ...why].join('\n'));
+        });
+        const ids = new Set(tests.map((t) => t.id));
+        const got = extra.flat().filter((t) => !ids.has(t.id) && !!ids.add(t.id));
+        const wrong = new Set(generationIssues({ ...bp, tests: [...tests, ...got] }).flatMap((x) => x.ids));
+        const fixed = got.filter((t) => !wrong.has(t.id));
+        tests = [...tests, ...fixed];
+        for (let i = dropped.length - 1; i >= 0; i--) if (fixed.some((t) => t.id === dropped[i]!.id)) dropped.splice(i, 1);
+      }
       // Test NFR có số đo (S2-95): sinh bằng code từ cấu hình đã ánh xạ, không tốn token.
       const nfr = nfrTests(bp, tests);
       tests = [...tests, ...nfr];

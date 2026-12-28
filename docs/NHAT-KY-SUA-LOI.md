@@ -996,3 +996,8 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 
 - **Sửa:** AIPSO chưa chạy bộ test thì báo cáo đọc `acceptance-report/results.json` của khung, ghi "(chạy tay)". `appendDecisions` bỏ giả định cùng vấn đề và quyết định đã ghi.
 - **Test.** `agents/project-report.test.ts`, `runtime/zones.test.ts`.
+
+## L-69 · Requirement bị bỏ hết test thì không có test nghiệm thu (28/12/2026)
+
+- **Sửa:** sau khi bỏ test sai, requirement còn trống được sinh bù một lượt kèm lý do; chỉ nhận test qua cổng. Tốn thêm tối đa một lời gọi cho mỗi lô có requirement trống.
+- **Test.** `agents/test.test.ts`.
