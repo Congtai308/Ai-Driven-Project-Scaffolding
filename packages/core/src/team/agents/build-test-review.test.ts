@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TestPlan, type AcceptanceTest, type Blueprint } from '@aipco/blueprint';
-import { G3Report, STORE_PATHS, type BuildRequest, type TeamEvent } from '@aipco/contracts';
+import { G3Report, STORE_PATHS, TestFiles, type BuildRequest, type TeamEvent } from '@aipco/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BuildPart } from '../../assemble/modules';
 import { crFixture } from '../change/cr-fixture';
@@ -13,7 +13,7 @@ import { gitAt } from '../runtime/git';
 import { cleanupTemp, tempRepo } from '../runtime/temp-repo';
 import type { CallRequest, TeamTask } from '../types';
 import { buildTeamTasks, type BuildRuntime } from './build-agent';
-import { TEST_PROMPTS, testFilesFor } from './test';
+import { applyFixed, readDisputes, TEST_PROMPTS, testFilesFor } from './test';
 
 vi.setConfig({ testTimeout: 180_000 });
 afterEach(cleanupTemp);
@@ -58,11 +58,12 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   }
   const specFile = join(khung, 'acceptance', 'api', `${scope.toLowerCase()}.api.spec.ts`);
   const fixedTitle = 'đã sửa theo seed';
+  const red = new Set<string>();
   const shell = fakeShell({
     onRun: (line) => {
       if (!line.startsWith('npx playwright test')) return;
       const fixed = readFileSync(specFile, 'utf8').includes(fixedTitle) || existsSync(join(khung, 'backend', 'src', 'modules', m.id, 'sua-theo-ly-do.ts'));
-      const specs = tests.map((t) => ({ title: `${t.id} ${t.title}`, ok: fixed || t.id !== tests[0]!.id, tests: [{ results: [{ status: 'failed', error: { message: 'Expected: 200\nReceived: 404' } }] }] }));
+      const specs = tests.map((t) => ({ title: `${t.id} ${t.title}`, ok: !red.has(t.id) && (fixed || t.id !== tests[0]!.id), tests: [{ results: [{ status: 'failed', error: { message: 'Expected: 200\nReceived: 404' } }] }] }));
       mkdirSync(join(khung, 'acceptance-report'), { recursive: true });
       writeFileSync(join(khung, 'acceptance-report', 'results.json'), JSON.stringify({ suites: [{ title: 'api', specs }] }));
     },
@@ -70,6 +71,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   const prompts: string[] = [];
   const { agent } = fakeAgent([(cwd, o) => {
     prompts.push(o.prompt);
+    if (o.prompt.includes('Agent Test đã xét lại')) red.clear();
     const t = /(?:task|Tiếp tục) (T\d+)/.exec(o.prompt)?.[1] ?? 'T02';
     if (t === 'T03') writeFileSync(join(cwd, 'docs', 'HDSD.md'), HDSD);
     const dir = t === 'T02' ? `backend/src/modules/${m.id}` : 'backend/src/common';
@@ -88,14 +90,29 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   const reviewed: CallRequest[] = [];
   const llm = async (req: CallRequest) => {
     reviewed.push(req);
-    const v = verdict === 'test-wrong'
+    const [mine] = red;
+    const v = mine ? { id: mine, verdict: 'code-wrong', reason: 'thiếu API' } : verdict === 'test-wrong'
       ? { id: tests[0]!.id, verdict, reason: 'seed khác kỳ vọng', fixed: { ...tests[0]!, title: fixedTitle }, basis: { source: 'requirement', ref: scope, quote: bp.requirements.find((r) => r.id === scope)!.title } }
       : { id: tests[0]!.id, verdict, reason: 'API chưa trả đúng danh sách' };
     return { text: JSON.stringify({ verdicts: [v] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
   };
   const events: TeamEvent[] = [];
-  const run = () => runTeam({ runId: 'r', tasks: [g3Stub, ...buildTeamTasks({ request, plan, rt, runMode: 'review' })], store: new MemoryStore(), clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, control: { paused: false }, onEvent: (e) => events.push(e), llm });
-  return { khung, aipso, shell, prompts, reviewed, run, scope, tests, events, reqs: m.requirements };
+  const store = new MemoryStore();
+  // Việc ghi test giả (Agent Test): ghi mọi test hiện có vào khung; thêm test thì mã băm đổi.
+  const testFiles: TeamTask = {
+    id: 'test-files', agent: 'test', step: 'build', inputs: [], output: { kind: 'testFiles', path: 'design/test-files.json', schema: TestFiles },
+    run: async () => {
+      const d = readDisputes(aipso);
+      for (const [rel, content] of testFilesFor(bp, applyFixed(tests, d.fixed, d.disputes))) {
+        mkdirSync(join(khung, rel, '..'), { recursive: true });
+        writeFileSync(join(khung, rel), content);
+      }
+      writeFileSync(join(aipso, 'design', 'tests.json'), JSON.stringify({ meta: {}, data: { tests, dropped: [], uncovered: [] } }));
+      return { outDir: '.', specs: ['acceptance'], tests: tests.length, testsHash: tests.map((t) => t.id).join() };
+    },
+  };
+  const run = () => runTeam({ runId: 'r', tasks: [{ ...testFiles, userInput: tests.map((t) => t.id).join() }, g3Stub, ...buildTeamTasks({ request, plan, rt, runMode: 'review', verify: true })], store, clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, control: { paused: false }, onEvent: (e) => events.push(e), llm });
+  return { khung, aipso, shell, prompts, reviewed, run, scope, tests, events, reqs: m.requirements, red, bp };
 }
 
 describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83)', () => {
@@ -158,5 +175,25 @@ describe('Build Agent + Agent Test: test trượt không được cho qua (S2-83
     const before = s.prompts.length;
     await s.run();
     expect(s.prompts.slice(before).some((p) => p.includes('Lần trước dừng vì test nghiệm thu đúng đặc tả') && p.includes(`- ${s.tests[0]!.id}: API chưa trả đúng danh sách`))).toBe(true);
+  });
+});
+
+describe('test sinh thêm sau khi build (S2-111)', () => {
+  it('test mới trượt: Agent Test xét lại, Build sửa ở phần tích hợp; không build lại module', async () => {
+    const s = await setup('test-wrong');
+    expect((await s.run()).status).toBe('done');
+    const other = s.bp.modules.find((x) => x.requirements.length && x.id !== 'auth' && !s.reqs.includes(x.requirements[0]!))!;
+    const added = testsOf(s.bp, other.requirements[0]!);
+    s.tests.push(...added);
+    s.red.add(added[0]!.id);
+    s.reviewed.length = 0;
+    s.prompts.length = 0;
+    s.events.length = 0;
+    expect((await s.run()).status).toBe('done');
+    const started = s.events.filter((e) => e.kind === 'task.start').map((e) => (e as { taskId: string }).taskId);
+    expect(started).toEqual(['test-files', 'build-preflight', 'build-verify']);
+    expect(s.reviewed.map((r) => r.promptVersion)).toEqual([TEST_PROMPTS.review]);
+    expect(s.prompts).toHaveLength(1);
+    expect(s.prompts[0]).toContain('thiếu API');
   });
 });

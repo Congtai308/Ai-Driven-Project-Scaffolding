@@ -9,7 +9,7 @@ const DIR: Record<AcceptanceTest['level'], { dir: string; suffix: string }> = {
   security: { dir: 'security', suffix: 'sec' },
 };
 
-const lit = (v: unknown) => JSON.stringify(v);
+export const lit = (v: unknown) => JSON.stringify(v);
 
 function compileStep(step: TestStep): string {
   if (step.do === 'request') {

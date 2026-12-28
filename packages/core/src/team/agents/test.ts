@@ -193,6 +193,12 @@ function withinLevels(tests: AcceptanceTest[], levels: TestLevel[] | undefined):
   return tests.filter((t) => !isE2e(t) || !byApi.has(t.scope));
 }
 
+/** Vừa tắt ca biên (S2-111): mỗi requirement giữ test API "happy" và "negative" đầu tiên, bỏ ca thêm; bảo mật, giao diện giữ. */
+function withoutEdge(tests: AcceptanceTest[]): AcceptanceTest[] {
+  const seen = new Set<string>();
+  return tests.filter((t) => t.scope === 'SEC' || isE2e(t) || (!seen.has(`${t.scope} ${t.polarity}`) && !!seen.add(`${t.scope} ${t.polarity}`)));
+}
+
 /** Đánh lại id test thêm cho khỏi trùng test đã có (id trùng bị cổng bỏ). */
 function renumber(got: AcceptanceTest[], old: AcceptanceTest[]): AcceptanceTest[] {
   const used = new Set(old.map((t) => t.id));
@@ -257,7 +263,8 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
       const had = before && hadSources(before, ctx.previous, batches);
       // Test NFR (id 90–99) sinh lại bằng code bên dưới.
-      const kept = withinLevels((before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id)), levels);
+      const same = withinLevels((before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id)), levels);
+      const kept = !wanted.includes('edge') && (before?.levels ?? ALL_LEVELS).includes('edge') ? withoutEdge(same) : same;
       const have = new Set(kept.map((t) => t.scope));
       const todo = batches.map((b) => b.filter((id) => !have.has(id)));
       ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);

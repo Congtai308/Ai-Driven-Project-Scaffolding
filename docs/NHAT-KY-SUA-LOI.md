@@ -1062,3 +1062,14 @@ Chạy tiếp trên bản sao dự án thật (chặn AI): cả 4 bước xong, 
 | Phạm vi nằm trong lời hướng dẫn nên mỗi lô một system, chế độ API key không trúng cache | Phạm vi chuyển sang dữ liệu |
 
 Gói Claude: cache prompt đang tắt (L-50) nên lời hướng dẫn vẫn tính đủ ở mỗi lô; phần lặp khoảng vài % chi phí sinh test.
+
+## L-78 · Thêm test sau khi đã build thì build lại cả chuỗi; tắt ca biên không bỏ ca biên (28/12/2026)
+
+| Lỗi | Sửa |
+|---|---|
+| Thêm một test là bước kiểm trước khi build chạy lại, số RAM và ổ đĩa mới làm nền tảng và mọi module build lại | Chỉ bộ test đổi thì giữ kết quả cũ của bước kiểm |
+| Test sinh thêm không được chạy | Việc `build-verify` chạy riêng test mới bằng code; trượt mới gọi Agent Test và Build |
+| Tắt "Ca biên" không bỏ ca biên đã sinh | Giữ test API happy và negative đầu tiên của mỗi requirement |
+| Không có nút sinh thêm | M4 thẻ Cấu hình có nút "Sinh thêm test" |
+
+Cùng kiểu cần để ý: kết quả chứa số đo máy (RAM, ổ đĩa, thời gian) làm việc phía sau tưởng đầu vào đã đổi.

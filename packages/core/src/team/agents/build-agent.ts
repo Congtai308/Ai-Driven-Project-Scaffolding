@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, BuildVisual, buildPartPath, STORE_PATHS, TestsDoc, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
+import { ARTIFACT_PATHS, BuildPartResult, BuildPreflight, BuildVerify, BuildVisual, buildPartPath, STORE_PATHS, TestsDoc, type AppliedChange, type BuildRequest, type G3Report } from '@aipco/contracts';
 import type { AcceptanceTest, Blueprint } from '@aipco/blueprint';
 import type { BuildPart, buildPlan } from '../../assemble/modules';
 import { z } from 'zod';
@@ -9,7 +9,8 @@ import { sha256 } from '../../util';
 import { askStructured } from '../llm-task';
 import { briefPath, writeBuildContext } from '../runtime/build-context';
 import { AcceptanceFailedError, fileProgress, runBuildSession } from '../runtime/build-session';
-import { hasAcceptanceSpecs } from '../runtime/acceptance';
+import { grepFor, runAcceptance, hasAcceptanceSpecs } from '../runtime/acceptance';
+import { lit } from '../../tests/compiler';
 import { acceptanceGrep, regressionSet } from '../runtime/regression';
 import { applyFixed, readDisputes, reviewFailingTests, TEST_REVIEW_CYCLES, testFilesFor } from './test';
 import type { CodeAgent } from '../runtime/code-agent';
@@ -56,6 +57,8 @@ export interface BuildOptions {
   changes?: AppliedChange[];
   /** Thư mục stack-packs (bản chốt font khi áp giao diện M11, S2-81). */
   packsDir?: string;
+  /** Kế hoạch có Agent Test: thêm việc chạy riêng test mới sinh sau khi đã build (S2-111). */
+  verify?: boolean;
 }
 
 export const MIN_DISK_GB = 3;
@@ -162,6 +165,46 @@ const VISUAL_SYSTEM = `Bạn là art director của AIPSO, so trang web đã bui
 Chấm mức giống 0–10 về bố cục, thứ tự khối, màu, chữ (font, cỡ, đậm), khoảng cách, bo góc, ảnh và khung ảnh, thành phần (thẻ, nút, thanh, badge). 7 là đạt: người dùng nhìn ra đúng giao diện đã duyệt.
 Không trừ điểm vì nội dung chữ, số liệu, ảnh khác do dữ liệu thật. Nêu tối đa 6 chỗ lệch nặng nhất, mỗi chỗ một câu: chỗ nào, mockup thế nào, web đang thế nào, sửa thành gì.`;
 const VisualVerdict = z.object({ score: z.number().min(0).max(10), issues: z.array(z.string().min(1)).max(6).default([]) });
+
+/**
+ * Việc build-verify (S2-111): test sinh thêm sau khi đã build thì chạy riêng phần đó bằng code. Trượt mới gọi AI: Agent Test
+ * xét test, Build sửa trong phiên của phần tích hợp.
+ */
+function verifyTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['runPart'], review: (run: (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>) => (ctx: AgentContext) => Promise<BuildPartResult>): TeamTask<BuildVerify> {
+  const { rt } = o;
+  return {
+    id: 'build-verify',
+    agent: 'build',
+    step: 'build',
+    inputs: [kindOf(integration)],
+    optionalInputs: ['testFiles'],
+    output: { kind: 'buildVerify', path: ARTIFACT_PATHS.buildVerify, schema: BuildVerify },
+    run: async (ctx) => {
+      const git = gitAt(rt.khungDir);
+      const built = (ctx.inputs[kindOf(integration)] as BuildPartResult).commit;
+      // Test đã có lúc tích hợp xong (đã chạy cả bộ), nhận theo "mã + tên" vì mã có thể được dùng lại; git grep không thấy gì thì thoát mã 1.
+      const had = await git.raw(['grep', '-h', 'AT-', built, '--', 'acceptance']).catch(() => '');
+      const log = readDisputes(rt.aipsoDir);
+      const added = applyFixed(readTests(rt.aipsoDir)?.tests ?? [], log.fixed, log.disputes).filter((t) => !had.includes(lit(`${t.id} ${t.title}`)));
+      if (!added.length) return { added: 0, passed: 0 };
+      const grep = grepFor([...new Set(added.map((t) => t.scope))])!;
+      ctx.progress(`chạy ${added.length} test mới sinh sau khi build`);
+      let first = true;
+      await review(async (c, feedback, stronger) => {
+        if (first) {
+          first = false;
+          const r = await runAcceptance(rt.khungDir, rt.shell, { grep, channel: rt.pwChannel ?? null, rerunFailed: true, logDir: join(rt.aipsoDir, 'runs', ctx.runId, 'verify'), signal: ctx.signal });
+          if (r.setupError) throw new EnvBlockedError(r.setupError);
+          if (!r.ok) throw new AcceptanceFailedError(`${r.failed.length} test mới sinh chưa đạt.`, r.failed);
+          return { commit: built } as BuildPartResult;
+        }
+        const prompt = `Bộ test nghiệm thu vừa được sinh thêm sau khi build xong. Sửa code cho các test mới đạt, không làm hỏng test cũ.`;
+        return runPart(integration, prompt, integration.taskIds.at(-1))(c, feedback, stronger);
+      })(ctx);
+      return { added: added.length, passed: added.length };
+    },
+  };
+}
 
 /** Việc build-visual: chụp web, so với mockup, lệch nặng thì Build sửa giao diện một vòng (phiên có G4, commit). */
 function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['runPart']): TeamTask<BuildVisual> {
@@ -294,6 +337,10 @@ export function buildKit(o: BuildOptions): BuildKit {
         if (r.code !== 0) throw new EnvBlockedError(`Chưa cài được trình duyệt cho test nghiệm thu (npx playwright install chromium, cần mạng): ${r.tail.slice(-300)}. Kiểm tra mạng rồi bấm Chạy tiếp.`);
       }
       await git.commitAll(gitInitialized ? 'chore: khung AIPSO' : 'chore: khung trước khi build');
+      // Chạy lại chỉ vì bộ test đổi (sinh thêm, bớt): trả đúng kết quả cũ. Số RAM, ổ đĩa mới sẽ làm nền tảng và mọi module
+      // tưởng đầu vào đã đổi mà build lại (S2-111).
+      const prev = ctx.previous?.changed.length && ctx.previous.changed.every((k) => k === 'testFiles' || k === '@version') ? BuildPreflight.safeParse(ctx.previous.data).data : undefined;
+      if (prev) return prev;
       return { ok: true as const, gitInitialized, freeDiskGb: Math.round(disk * 10) / 10, freeRamGb: Math.round(ram * 10) / 10, ...(o.changes?.length ? { cr: o.changes.map((c) => c.id) } : {}) };
     },
   };
@@ -478,5 +525,6 @@ export function buildKit(o: BuildOptions): BuildKit {
   const tasks = [preflight, partTask(plan.foundation, ['buildPreflight', 'g3']), ...modTasks, partTask(plan.integration, integrationInputs)] as TeamTask[];
   // So web với mockup (S2-81, tùy chọn ở M1): sau tích hợp; lệch nặng thì một phiên sửa giao diện rồi G4 như mọi phần.
   if (request.compareUi && rt.visual) tasks.push(visualTask(o, plan.integration, runPart) as TeamTask);
+  if (o.verify) tasks.push(verifyTask(o, plan.integration, runPart, (run) => withTestReview(plan.integration, run)) as TeamTask);
   return { tasks, parts: new Map([plan.foundation, ...plan.modules, plan.integration].map((p) => [taskIdOf(p), p])), runPart };
 }

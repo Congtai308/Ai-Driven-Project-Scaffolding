@@ -25,6 +25,7 @@
 
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
+| 28/12/2026 | S2-111 sinh thêm test sau build (L-78): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext`, thử Chạy tiếp trên bản sao dự án thật (AI bị chặn) | PASS – 166 file, 1398/1398 test; độ phủ nhánh 80,61% / dòng 94,61%; extension 516/516; golden 0 lỗi 0 cảnh báo; chỉ `build-verify` chạy, 0 test mới. NOT RUN: chạy AI thật, bấm nút trong VS Code thật |
 | 28/12/2026 | S2-110 xét lại test trượt gọn và đúng (L-77): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 166 file, 1393/1393 test; độ phủ nhánh 80,51% / dòng 94,56%; extension 516/516; golden 0 lỗi 0 cảnh báo. NOT RUN: chạy AI thật |
 | 28/12/2026 | S2-109 bộ test chia mức (L-76): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext`, chụp M1, Chạy tiếp trên bản sao dự án thật (chặn AI) | PASS – 166 file, 1389/1389 test; độ phủ nhánh 80,48% / dòng 94,54%; extension 516/516; golden 0 lỗi 0 cảnh báo; ảnh M1 đúng bố cục; bản sao: 0 lời gọi AI, 0 lệnh. NOT RUN: chạy AI thật, bấm thử trong VS Code |
 | 28/12/2026 | S2-108 hỏi trước khi làm lại toàn bộ (L-75): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, gọi ước tính trên bản sao dự án thật | PASS – 166 file, 1383/1383 test; độ phủ nhánh 80,43% / dòng 94,52%; extension 515/515; golden 0 lỗi 0 cảnh báo; dữ liệu thật không báo nhầm. NOT RUN: chạy AI thật, bấm thử trên giao diện |

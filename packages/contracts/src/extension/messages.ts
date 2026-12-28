@@ -86,7 +86,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Tab File: mở một file trong thư mục khung (đường dẫn tương đối, extension kiểm nằm trong khung). */
   z.object({ type: z.literal('file.open'), path: z.string().min(1).max(260) }),
   /** Tab Cấu hình: đổi cách chạy của dự án đang mở. */
-  z.object({ type: z.literal('project.options'), runMode: z.enum(['auto', 'review']), workers: z.number().int().min(1).max(6), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), testLevels: z.array(TestLevel).optional() }),
+  z.object({ type: z.literal('project.options'), runMode: z.enum(['auto', 'review']), workers: z.number().int().min(1).max(6), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), testLevels: z.array(TestLevel).optional(), generate: z.boolean().optional() }),
   /** Khung bên: mở Cài đặt AIPSO hoặc trợ giúp. */
   z.object({ type: z.literal('sidebar.command'), cmd: z.enum(['settings', 'help']) }),
   /** M4: Build đủ chức năng (UC-19), lần lượt (mặc định) hoặc song song bằng git worktree. */

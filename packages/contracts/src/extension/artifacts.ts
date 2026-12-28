@@ -435,6 +435,10 @@ export const BuildVisual = z.object({
 });
 export type BuildVisual = z.infer<typeof BuildVisual>;
 
+/** design/build-verify.json: test sinh thêm sau khi build đã chạy (S2-111). */
+export const BuildVerify = z.object({ added: z.number().int().nonnegative(), passed: z.number().int().nonnegative() });
+export type BuildVerify = z.infer<typeof BuildVerify>;
+
 /**
  * design/tests.json (Agent Test, S2-83): test nghiệm thu sinh trước code. dropped: test vẫn sai thiết kế sau 2 vòng sửa (bỏ,
  * không để test chắc chắn trượt vào khung); uncovered: requirement chưa còn test nào.
@@ -578,6 +582,7 @@ export const ARTIFACT_PATHS = {
   g3: 'design/g3.json',
   buildPreflight: 'design/build-preflight.json',
   buildVisual: 'design/build-visual.json',
+  buildVerify: 'design/build-verify.json',
   tests: 'design/tests.json',
   testFiles: 'design/test-files.json',
   approvals: 'input/approvals.json',

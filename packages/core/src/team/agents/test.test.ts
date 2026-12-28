@@ -304,6 +304,18 @@ describe('bộ test chia mức (S2-109)', () => {
     expect(r.out.levels).toEqual([]);
   });
 
+  it('tắt ca biên (S2-111): bỏ ca thêm đã sinh, còn 1 happy + 1 negative mỗi requirement, không gọi AI', async () => {
+    const s = await setup();
+    const first = (await run(s, undefined)).out;
+    const extra = first.tests.filter((t) => t.scope === 'R01').map((t, i) => ({ ...t, id: `AT-R01-4${i}`, title: `ca biên ${i}` }));
+    const full = { ...first, tests: [...first.tests, ...extra] };
+    const r = await run(s, ['ui', 'security'], { data: full, inputs: s.inputs, changed: [] });
+    expect(r.asked).toEqual([]);
+    expect(r.out.tests.filter((t) => /-4\d$/.test(t.id))).toEqual([]);
+    expect(r.out.tests.filter((t) => t.scope === 'R01' && t.level !== 'e2e').length).toBeGreaterThan(0);
+    expect(r.out.levels).toEqual(['security', 'ui']);
+  });
+
   it('bật thêm mức: giữ test đã có, chỉ xin phần thêm, id không trùng', async () => {
     const s = await setup();
     const first = (await run(s, [], undefined, true)).out;

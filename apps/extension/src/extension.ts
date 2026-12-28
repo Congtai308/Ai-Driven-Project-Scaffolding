@@ -10,7 +10,7 @@ import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { TestsDoc, artifactOf, ARTIFACT_PATHS, BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
@@ -210,8 +210,11 @@ export function activate(context: vscode.ExtensionContext): void {
         const cur = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
         if (!cur) return void vscode.window.showWarningMessage('AIPSO: dự án chưa có cấu hình chạy (.aipso/input/run-options.json).');
         await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold, ...(o.compareUi === undefined ? {} : { compareUi: o.compareUi }), ...(o.testLevels && (cur.testLevels || o.testLevels.length < 3) ? { testLevels: o.testLevels } : {}) });
-        void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
+        // Nút "Sinh thêm test" (S2-111): chạy tiếp ngay; việc đã xong được giữ nên chỉ sinh phần mới.
+        const generate = o.generate && !!(await store.readJson(ARTIFACT_PATHS.tests, artifactOf(TestsDoc)).catch(() => null));
+        if (!generate) void vscode.window.showInformationMessage(o.generate ? 'AIPSO: đã lưu. Dự án chưa có bộ test; Agent Test chạy khi bạn bấm Build.' : 'AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
         await postView();
+        if (generate) resumeActive();
       }),
       ghConfig: (c) => withActive(async (dir) => {
         Object.assign(ghMemo, { error: null, notice: null });
