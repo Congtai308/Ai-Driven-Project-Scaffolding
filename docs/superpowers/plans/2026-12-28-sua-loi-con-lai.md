@@ -62,6 +62,8 @@ Chưa đào sâu: phiên viết code của G3 và Build (Nền tảng dùng 563 
 1. Rút `app-screens.md` thành bản gọn theo kiểu màn (chỉ gửi mục của màn đang vẽ); so ảnh trước, sau trên 3 trang.
 2. Đo 2 lời gọi xem prompt cache 5 phút có rẻ hơn không.
 
+**Tiến độ 28/12:** Việc 0 đã mở PR #98. Đợt A xong R1, R2 (L-65). R7 chưa sửa: vá lại lần hai nhận lại câu trả lời trong cache nên không có tác dụng, cần cách khác.
+
 ## 4. Bộ test chia mức (giảm token ra của Agent Test)
 
 Đo ở Source Code Store: 980 test (466 API, 376 giao diện, 138 bảo mật) cho 216 requirement.

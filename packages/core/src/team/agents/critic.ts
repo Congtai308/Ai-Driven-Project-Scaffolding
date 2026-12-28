@@ -376,6 +376,7 @@ export function criticTask(withDocs = false): TeamTask<CriticReview> {
           system: scope ? VERIFY_SYSTEM : REVIEW_SYSTEM,
           schema: CriticAiReview,
           data: { ...reviewBatch(b, i, noted), ...(scope ? { loiDaBao } : {}) },
+          independent: true,
         });
         return cleanIssues(a.issues, known).slice(0, CRITIC_MAX_PER_BATCH);
       });

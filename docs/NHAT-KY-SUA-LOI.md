@@ -973,3 +973,11 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 
 - **Sửa:** `applyRequests` (ux.ts): một lượt định vị (`ux-plan.v1`: yêu cầu, shared.css, dàn ý khối) quyết định CSS chung (ghi `skin.css` một lần, mọi trang link) hay khối của trang nào (`patchParts`, chỉ gửi khối đó). Chỉ áp yêu cầu mới (`mockups/<hướng>/requests.json`), hết hạn mức thì làm tiếp phần còn lại.
 - **Test.** `ux.test.ts` (đổi màu chung đúng 1 lời gọi; sửa một trang 2 lời gọi). **Cùng kiểu.** Yêu cầu sửa thì định vị trước, không gửi mọi thứ cho mọi nơi.
+
+## L-65 · Một lô lỗi, hết hạn mức hay tạm dừng thì trả tiền lại lô đã đạt (28/12/2026)
+
+- **Triệu chứng.** Agent Test ở Source Code Store: 146 lời gọi trong một ngày cho đề cần khoảng 55 lô.
+- **Nguyên nhân gốc.** Kết quả lô chỉ nằm trong cache theo cả prompt và model. Làm lại thì Agent tổng đưa lỗi vào `ctx.feedback`, leo nấc (đổi system, model) nên mọi lô trượt cache. Spec, Nghiệp vụ, Tiêu chí, Thiết kế đã tự lọc phản hồi; Test và Phản biện thì không.
+- **Sửa.** Kho lô `.aipso/tmp/lots/<việc>/` (`team/lots.ts`): `askStructured` lưu câu trả lời đạt schema, khóa theo phiên bản prompt, system, schema, dữ liệu, ảnh, phiếu và phản hồi; Test và Phản biện đặt `independent` để bỏ phản hồi khỏi khóa. Việc chạy xong (dù cổng trượt) thì bỏ kho.
+- **Test.** `engine-lots.test.ts`, `agents/test.test.ts`.
+- **Cùng kiểu.** Agent chia lô mới: phản hồi có phải chỉ thị sửa không? Không thì đặt `independent`. UX (`askHtml`) không đi qua kho vì đã giữ trang trên đĩa.

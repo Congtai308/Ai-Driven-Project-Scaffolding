@@ -155,6 +155,8 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
           data: { ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
           maxTokens: 64_000,
           split,
+          // Lỗi của lượt trước nằm trong dữ liệu (fixIssues) khi cần sửa; phản hồi của Agent tổng chỉ là lỗi của lô khác.
+          independent: true,
         }).then((r) => r.tests.filter((t) => scopes.includes(t.scope)));
       };
       // Lô test dài quá trần thì chia đôi (L-46).
