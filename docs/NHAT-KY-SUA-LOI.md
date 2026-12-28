@@ -991,3 +991,8 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 
 - **Sửa:** `TestsDoc.sources` lưu mã băm phần thiết kế + kịch bản của từng scope; scope không đổi giữ test. Đổi seed, testid chung hay prompt thì vẫn sinh lại hết. Bản test cũ chưa có `sources` nên lần đổi đầu tiên vẫn sinh lại hết.
 - **Test.** `agents/test.test.ts`. **Cùng kiểu.** Thiết kế, Kiến trúc chưa làm phần chênh.
+
+## L-68 · Báo cáo ghi "chưa chạy" dù đã chạy tay; DECISIONS.md ghi trùng (28/12/2026)
+
+- **Sửa:** AIPSO chưa chạy bộ test thì báo cáo đọc `acceptance-report/results.json` của khung, ghi "(chạy tay)". `appendDecisions` bỏ giả định cùng vấn đề và quyết định đã ghi.
+- **Test.** `agents/project-report.test.ts`, `runtime/zones.test.ts`.

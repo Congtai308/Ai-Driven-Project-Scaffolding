@@ -1,3 +1,4 @@
+import { parseAcceptanceReport } from '../runtime/acceptance';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
@@ -89,6 +90,8 @@ export interface ReportData {
   spend?: ProjectCost;
   decisions: number;
   hdsd: boolean;
+  /** Báo cáo Playwright trong khung (acceptance-report/results.json). */
+  manual?: ReturnType<typeof parseAcceptanceReport>;
 }
 
 /**
@@ -205,6 +208,7 @@ export function reportDataFrom(r: ReportReaders, docsCopied: { file: string; cop
     calls,
     decisions: (r.khung('DECISIONS.md')?.match(/^\| D\d+ \|/gm) ?? []).length,
     hdsd: r.khung('docs/HDSD.md') !== null,
+    manual: parseAcceptanceReport(r.khung('acceptance-report/results.json') ?? ''),
   };
 }
 
@@ -331,7 +335,10 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
   const reqs = d.spec?.requirements ?? [];
   const features = d.confirmed?.features ?? d.proposal?.features ?? [];
   const testsOf = (r: string) => (d.tests?.tests ?? []).filter((t) => t.scope === r);
-  const accs = d.parts.map((p) => p.g4.acceptance).filter((a): a is NonNullable<typeof a> => !!a);
+  const built = d.parts.map((p) => p.g4.acceptance).filter((a): a is NonNullable<typeof a> => !!a);
+  // AIPSO chưa chạy bộ test nhưng khung có báo cáo Playwright (người dùng tự chạy): dùng báo cáo đó thay vì ghi "chưa chạy".
+  const byHand = !built.length && !!d.manual?.total;
+  const accs = byHand ? [d.manual!] : built;
   const accPassed = accs.reduce((a, x) => a + x.passed, 0);
   const accTotal = accs.reduce((a, x) => a + x.total, 0);
   const failedIds = accs.flatMap((a) => a.failed.map((f) => f.id));
@@ -349,7 +356,7 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
     ['Chất lượng requirement (G1)', d.review ? `${Math.round(d.review.score)}/100` : '—'],
     ['Khung chạy được (G3)', g3 ? `${g3.status === 'passed' ? 'Đạt' : 'Chưa đạt'} (${g3.rounds} vòng sửa)` : '—'],
     ['Build (G4)', d.parts.length ? `${d.parts.filter((p) => p.g4.passed).length}/${d.parts.length} phần đạt` : '—'],
-    ['Test nghiệm thu', accTotal ? `${n(accPassed)}/${n(accTotal)} đạt` : d.tests ? `${n(d.tests.tests.length)} test đã sinh, chưa chạy` : '—'],
+    ['Test nghiệm thu', accTotal ? `${n(accPassed)}/${n(accTotal)} đạt${byHand ? ' (chạy tay)' : ''}` : d.tests ? `${n(d.tests.tests.length)} test đã sinh, chưa chạy` : '—'],
     ['Token · chi phí', `${tok(total.tokens)} token · ${money(cost, total.api, total.tokens)} (${modeNote})`],
   ]);
 

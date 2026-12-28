@@ -38,6 +38,14 @@ describe('vùng sở hữu của Build Agent', () => {
     expect(tickTasks(once, ['T05'])).toBe(once);
   });
 
+  it('appendDecisions không ghi lại giả định đã có (phiên sau nhắc lại, chạy tiếp)', () => {
+    const md = '# D\n\n## Giả định\n| ID | Task | Vấn đề | Quyết định | Căn cứ |\n|---|---|---|---|---|\n| D001 | T05 | Sắp xếp | Mới nhất trước | thói quen |\n';
+    expect(appendDecisions(md, 'T07', ['Sắp xếp | Mới nhất trước | lý do khác'])).toBe(md);
+    const out = appendDecisions(md, 'T07', ['Phân trang | 12 mục | SRS', 'Phân trang | 12 mục | SRS', 'Sắp xếp | Cũ nhất trước | đổi']);
+    expect(out.match(/^\| D\d+ \|/gm)).toHaveLength(3);
+    expect(out).toContain('| D002 | T07 | Phân trang | 12 mục | SRS |\n| D003 | T07 | Sắp xếp | Cũ nhất trước | đổi |');
+  });
+
   it('appendDecisions thêm dòng vào bảng Giả định, đánh số tiếp theo', () => {
     const md = '# D\n\n## Giả định\n| ID | Task | Vấn đề | Quyết định | Căn cứ |\n|---|---|---|---|---|\n| D001 | T05 | a | b | c |\n\n## Vướng mắc\n| x |\n';
     const out = appendDecisions(md, 'T07', ['Sắp xếp mặc định | Mới nhất trước | Best practice', 'chỉ một câu']);

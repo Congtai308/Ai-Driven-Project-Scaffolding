@@ -77,6 +77,10 @@ export function tickTasks(md: string, ids: string[]): string {
  * Mỗi giả định dạng "vấn đề | quyết định | căn cứ" (thiếu cột thì để trống).
  */
 export function appendDecisions(md: string, task: string, lines: string[]): string {
+  // Cùng vấn đề và quyết định đã ghi (phiên sau nhắc lại, build chạy tiếp) thì không ghi nữa.
+  const key = (l: string) => l.split('|').map((c) => c.trim().replace(/\r?\n/g, ' ')).slice(0, 2).join(' | ');
+  const seen = new Set([...md.matchAll(/^\| D\d+ \| [^|]* \| ([^|]*) \| ([^|]*) \|/gm)].map((m) => `${m[1]!.trim()} | ${m[2]!.trim()}`));
+  lines = lines.filter((l) => !seen.has(key(l)) && !!seen.add(key(l)));
   if (!lines.length) return md;
   const head = md.indexOf('## Giả định');
   if (head < 0) return `${md.trimEnd()}\n\n## Giả định\n| ID | Task | Vấn đề | Quyết định | Căn cứ |\n|---|---|---|---|---|\n${rows(1, task, lines).join('\n')}\n`;
