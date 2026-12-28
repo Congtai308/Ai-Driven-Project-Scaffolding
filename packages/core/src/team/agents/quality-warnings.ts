@@ -31,7 +31,7 @@ function seedCodes(bp: Blueprint, tests: AcceptanceTest[]): string[] {
   const dirty = new Set<string>();
   for (const t of [...tests].sort((a, b) => a.id.localeCompare(b.id))) {
     const file = `${t.scope}/${t.level}`;
-    for (const s of t.steps) {
+    for (const s of t.steps ?? []) {
       if (s.do === 'click' || s.do === 'fill' || s.do === 'select' || s.do === 'press') dirty.add(file);
       if (s.do !== 'request') continue;
       if (s.method === 'GET') continue;
@@ -127,11 +127,19 @@ function newColors(r: WarningReaders): string[] {
   if (!skin || !design) return [];
   const shared = r.aipso(`design/ui/mockups/${chosen}/shared.css`)?.toLowerCase() ?? '';
   const added = [...new Set((skin.match(/#[0-9a-f]{6}\b/gi) ?? []).map((c) => c.toLowerCase()))].filter((c) => !design.includes(c) && !shared.includes(c));
-  return added.length ? [`Màu chung sửa sau ở M11 chưa có trong docs/DESIGN.md: ${list(added)}. Xem lại ở M11 trước khi build tiếp.`] : [];
+  return added.length ? [`Màu chung sửa sau ở M11 chưa có trong docs/DESIGN.md: ${list(added)}. Build làm theo skin.css; xem lại các trang ở M11 xem đúng ý chưa.`] : [];
 }
 
 export function qualityWarnings(r: WarningReaders, bp: Blueprint | null, tests: AcceptanceTest[]): string[] {
   if (!bp?.endpoints || !bp.seed || !bp.pages) return [];
   const pages = mockups(r, bp);
-  return [...seedCodes(bp, tests), ...orphanApis(bp), ...menus(pages), ...money(pages), ...statusColors(r, pages), ...newColors(r)];
+  // Cảnh báo không được làm hỏng báo cáo: dữ liệu cũ thiếu trường thì bỏ riêng mục đó.
+  const checks = [() => seedCodes(bp, tests), () => orphanApis(bp), () => menus(pages), () => money(pages), () => statusColors(r, pages), () => newColors(r)];
+  return checks.flatMap((c) => {
+    try {
+      return c();
+    } catch {
+      return [];
+    }
+  });
 }
