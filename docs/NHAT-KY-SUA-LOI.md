@@ -1051,3 +1051,14 @@ Chạy tiếp trên bản sao dự án thật (chặn AI): cả 4 bước xong, 
 - **Dự án cũ.** Không có lựa chọn = đủ cả ba, prompt y như trước.
 - **Rà lại.** Agent tổng bỏ qua lựa chọn mới với kết quả ghi từ trước (luật giữ dự án cũ) nên tắt bớt không có tác dụng: việc khai `strictInput`.
 - **Còn lại.** Tắt "ca biên" không xóa ca biên đã sinh (không phân biệt được bằng code). Chưa có nút "Sinh thêm test" ở M4: lựa chọn áp dụng cho lần chạy sau. Số token tiết kiệm chưa đo.
+
+## L-77 · Xét lại test trượt gửi thừa và áp bản sửa cũ lên test mới (28/12/2026)
+
+| Lỗi | Sửa |
+|---|---|
+| Một test bảo mật trượt là gửi toàn bộ API (đo: 171 nghìn ký tự) | Chỉ gửi API mà test đó gọi |
+| Test chạy trước gửi lặp cho từng test trượt; mọi test trượt dồn một lời gọi | Gửi một lần mỗi requirement; lô tối đa 12 test |
+| Bản sửa áp theo mã số, đè lên test Agent Test đã viết lại | Chỉ áp khi test đúng là bản đã được xét |
+| Phạm vi nằm trong lời hướng dẫn nên mỗi lô một system, chế độ API key không trúng cache | Phạm vi chuyển sang dữ liệu |
+
+Gói Claude: cache prompt đang tắt (L-50) nên lời hướng dẫn vẫn tính đủ ở mỗi lô; phần lặp khoảng vài % chi phí sinh test.

@@ -325,3 +325,61 @@ describe('bộ test chia mức (S2-109)', () => {
     expect(less.out.tests.some((t) => t.level === 'e2e' || t.scope === 'SEC')).toBe(false);
   });
 });
+
+describe('Agent Test tốn ít token hơn khi sinh và xét lại (S2-110)', () => {
+  const dataOf = (user: string) => JSON.parse(/<du_lieu>([\s\S]*?)<\/du_lieu>/.exec(user)![1]!) as { failing: { test: { id: string; scope: string } }[]; endpoints: { id: string }[]; truocDo?: Record<string, unknown[]> };
+  const review = async (s: Awaited<ReturnType<typeof setup>>, tests: ReturnType<typeof testsFor>, ids: string[]) => {
+    const seen: ReturnType<typeof dataOf>[] = [];
+    const { ctx } = s.ctxWith(s.inputs, {
+      [TEST_PROMPTS.review]: (user: string) => {
+        const d = dataOf(user);
+        seen.push(d);
+        return { verdicts: d.failing.map((f) => ({ id: f.test.id, verdict: 'code-wrong', reason: 'x' })) };
+      },
+    });
+    const r = await reviewFailingTests(ctx as AgentContext, { bp: s.bp, tests, failures: ids.map((id) => ({ id, error: 'e' })) });
+    return { r, seen };
+  };
+
+  it('các lô sinh test dùng chung một system để trúng cache; phạm vi nằm trong dữ liệu', async () => {
+    const s = await setup();
+    const systems: string[] = [];
+    const base = s.ctxWith(s.inputs, { [TEST_PROMPTS.plan]: (user: string) => ({ tests: testsFor(s.bp, scopesOf(user)) }) });
+    await testPlanTask(s.input, 'design').run({ ...base.ctx, call: (r: CallRequest) => (systems.push(r.system), base.ctx.call(r)) } as AgentContext);
+    expect(new Set(systems).size).toBe(2);
+    expect(systems.every((x) => x.includes('phamVi'))).toBe(true);
+  });
+
+  it('nhiều test trượt: chia lô theo requirement, không dồn một lời gọi', async () => {
+    const s = await setup();
+    const tests = testsFor(s.bp, s.bp.requirements.map((r) => r.id));
+    const { r, seen } = await review(s, tests, tests.map((t) => t.id));
+    expect(seen.length).toBeGreaterThan(1);
+    expect(Math.max(...seen.map((d) => d.failing.length))).toBeLessThanOrEqual(12);
+    expect(r.verdicts).toHaveLength(tests.length);
+  });
+
+  it('test bảo mật trượt: chỉ gửi API test đó gọi; test chạy trước gửi một lần cho mỗi nhóm', async () => {
+    const s = await setup();
+    const tests = testsFor(s.bp, ['SEC', 'R01']);
+    const sec = tests.filter((t) => t.scope === 'SEC');
+    const { seen } = await review(s, tests, sec.map((t) => t.id));
+    const sent = seen.flatMap((d) => d.endpoints);
+    expect(sent.length).toBeLessThan(s.bp.endpoints.length / 2);
+    expect(Object.keys(seen[0]!.truocDo ?? {})).toEqual(['SEC']);
+    expect(JSON.stringify(seen[0]!.failing)).not.toContain('"before"');
+  });
+
+  it('bản sửa cũ không đè lên test đã được viết lại', () => {
+    const t = (title: string, path: string, status: number) => ({ id: 'AT-R01-01', scope: 'R01', title, polarity: 'happy' as const, level: 'api' as const, given: 'g', when: 'w', then: 't', steps: [{ do: 'request' as const, as: 'none' as const, method: 'GET' as const, path, expect: { status } }] }) as unknown as AcceptanceTest;
+    const old = t('cũ', '/a', 200);
+    const fix = t('cũ', '/a', 201);
+    const log = [{ id: old.id, part: 'm', verdict: 'test-wrong' as const, reason: 'x', at: new Date(0).toISOString(), before: old, after: fix }];
+    expect(applyFixed([old], [fix], log)[0]).toEqual(fix);
+    const rewritten = t('mới', '/a', 204);
+    expect(applyFixed([rewritten], [fix], log)[0]).toEqual(rewritten);
+    // Bản ghi cũ không lưu bản trước: chỉ áp khi hành động của test còn y nguyên.
+    expect(applyFixed([old], [fix])[0]).toEqual(fix);
+    expect(applyFixed([t('mới', '/b', 200)], [fix])[0]!.title).toBe('mới');
+  });
+});

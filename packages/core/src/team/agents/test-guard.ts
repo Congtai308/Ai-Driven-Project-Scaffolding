@@ -31,7 +31,7 @@ const EXPECT_FIELDS: Record<string, string[]> = {
   expectCount: ['count'],
   expectUrl: ['path'],
 };
-const without = (step: Record<string, unknown>) => {
+export const without = (step: Record<string, unknown>) => {
   const keys = EXPECT_FIELDS[String(step.do)] ?? [];
   return stableJson(Object.fromEntries(Object.entries(step).filter(([k]) => !keys.includes(k))));
 };
