@@ -1093,3 +1093,11 @@ Lô sửa trả lời hỏng thì xin lại từng requirement trong lô đó (R
 ## L-83 · Agent giao diện tự sửa lỗi cổng vẫn gửi 4 file skill (28/12/2026)
 
 Sửa lỗi cổng chỉ gửi quy tắc bắt buộc, không gửi file skill (R5); sửa theo điểm chấm thẩm mỹ giữ nguyên. Chưa so chất lượng bằng lần chạy thật.
+
+## L-84 · Vẽ trang gửi cả các mục skill chỉ dùng được khi có công cụ (28/12/2026)
+
+Lượt vẽ và bộ nhận diện bỏ các mục chạy script, đo, chụp, tra ảnh, video (bớt khoảng 23 nghìn ký tự); thêm quy tắc tiêu đề mạnh và hình minh họa sản phẩm sống động. So thử trang chủ thật: mockup ngang bản đầy đủ. Đổi file skill thì kiểm lại tên mục trong `TOOL_SECTIONS` (test bắt được).
+
+## L-85 · Tắt bớt loại test mà vẫn gọi AI, có thể làm dừng lần chạy (28/12/2026)
+
+Requirement vốn chưa có test bị xin AI viết bù mỗi lần việc viết test chạy lại. Chỉ tắt bớt mức thì để nguyên các requirement đó. Phát hiện khi chạy thử trọn luồng trên bản sao dự án thật: luồng mới phải chạy thử trọn một lần, không chỉ test từng việc.
