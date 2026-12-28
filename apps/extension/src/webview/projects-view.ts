@@ -130,6 +130,7 @@ function more(p: ProjectSummary): string {
 
 /** Việc tiếp theo: liên kết mở màn duyệt, hoặc nút chạy. */
 function nextAction(p: ProjectSummary): string {
+  if (p.status === 'running') return btn('stop', p.id, `${icon('stop')}Dừng`, 'sm danger');
   if (p.status === 'missing') return p.hasBackup ? btn('restore', p.id, 'Khôi phục', 'link') : '';
   if (p.status === 'paused' && p.pauseReason === 'review' && REVIEW[p.pauseScreen ?? '']) {
     return btn('review', p.id, REVIEW[p.pauseScreen!]![1], 'link', ` data-review="${esc(p.pauseScreen!)}"`);

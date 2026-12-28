@@ -58,7 +58,9 @@ function deps(trusted = true) {
     log: (m) => { calls.push(`log:${m}`); },
     runDemo: () => { calls.push('runDemo'); },
     pauseRun: () => { calls.push('pauseRun'); },
+    stopRun: () => { calls.push('stopRun'); },
     resumeRun: () => { calls.push('resumeRun'); },
+    fixCritic: () => { calls.push('fixCritic'); },
     cancelAutoResume: () => { calls.push('cancelAutoResume'); },
     testAi: () => { calls.push('testAi'); },
     setKey: () => { calls.push('setKey'); },
@@ -137,8 +139,17 @@ describe('routeMessage', () => {
     const { d, calls } = deps(true);
     await routeMessage({ type: 'run.demo' }, d);
     await routeMessage({ type: 'run.pause' }, d);
+    await routeMessage({ type: 'run.stop' }, d);
     await routeMessage({ type: 'run.resume' }, d);
-    expect(calls).toEqual(['runDemo', 'pauseRun', 'resumeRun']);
+    expect(calls).toEqual(['runDemo', 'pauseRun', 'stopRun', 'resumeRun']);
+  });
+  it('critic.fix (nút Sửa lỗ hổng ở M3): cần Workspace Trust', async () => {
+    const a = deps(true);
+    await routeMessage({ type: 'critic.fix' }, a.d);
+    expect(a.calls).toEqual(['fixCritic']);
+    const b = deps(false);
+    await routeMessage({ type: 'critic.fix' }, b.d);
+    expect(b.calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
   it('ai.probe (nút Thử kết nối AI trên M9) gọi thử kết nối, không cần Workspace Trust', async () => {
     const { d, calls } = deps(false);

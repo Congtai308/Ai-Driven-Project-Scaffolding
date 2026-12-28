@@ -30,13 +30,18 @@ ${item('M12', 'cpu', 'Model AI')}
   const recent = s?.recent.length
     ? `<p class="sl">Dự án gần đây</p><ul class="side-recent">${s.recent
         .map((p) => {
-          const [tone, label] = statusChip(p);
-          return `<li><button type="button" class="rp" data-project="${esc(p.id)}" data-done="${p.status === 'done'}">${px('folder', 18, 'rp-ic')}<span class="t">${esc(p.name)}</span><span class="s ${tone}">${esc(label)}</span></button></li>`;
+          const [tone, chip] = statusChip(p);
+          const stopping = s.stoppingId === p.id;
+          const label = stopping ? 'Đang dừng' : chip;
+          // Hai dự án cùng tên: thêm tên thư mục để phân biệt.
+          const name = s.recent.some((x) => x.id !== p.id && x.name === p.name) ? `${p.name} · ${p.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? ''}` : p.name;
+          const stop = p.status === 'running' ? `<button type="button" class="ic rp-stop" data-stop="${esc(p.id)}" title="Dừng dự án này" aria-label="Dừng ${esc(name)}">${icon('stop')}</button>` : '';
+          return `<li><button type="button" class="rp" data-project="${esc(p.id)}" data-done="${p.status === 'done'}" title="${esc(`${p.name} · ${p.dir}`)}">${px('folder', 18, 'rp-ic')}<span class="t">${esc(name)}</span><span class="s ${tone}">${esc(label)}</span></button>${stop}</li>`;
         })
         .join('')}</ul>`
     : '';
   const team = s
-    ? `<p class="sl">Đội Agent</p><div class="team-row"><span class="stack">${(s.team.agents.length ? s.team.agents : ['orchestrator', 'spec', 'design', 'build']).slice(0, 4).map((a) => (s.team.status === 'running' ? ringAvatar(a, 24, true) : avatar(a, 24, 'off'))).join('')}</span><span class="small muted">${s.team.status === 'running' ? `${s.team.active} / ${s.team.workers} worker` : 'Đang nghỉ'}</span></div>`
+    ? `<p class="sl">Đội Agent</p><div class="team-row"><span class="stack">${(s.team.agents.length ? s.team.agents : ['orchestrator', 'spec', 'design', 'build']).slice(0, 4).map((a) => (s.team.status === 'running' ? ringAvatar(a, 24, true) : avatar(a, 24, 'off'))).join('')}</span><span class="small muted">${s.team.status === 'running' ? s.team.agents.includes('build') ? `${s.team.active} / ${s.team.workers} worker` : `${s.team.active} việc đang chạy` : 'Đang nghỉ'}</span></div>`
     : '';
   const envRight = s?.env ? (s.env.ok ? 'Đủ' : `Thiếu ${s.env.missing}`) : '';
   const tools = `<nav class="bottom" aria-label="Công cụ">

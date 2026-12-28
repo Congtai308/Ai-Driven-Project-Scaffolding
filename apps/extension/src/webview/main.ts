@@ -71,6 +71,8 @@ if (document.body.dataset.screen === 'sidebar') {
     const t = e.target as HTMLElement;
     const g = t.closest<HTMLButtonElement>('button[data-go]');
     if (g) return go(g.dataset.go!, g.dataset.filter);
+    const st = t.closest<HTMLButtonElement>('button[data-stop]');
+    if (st) return post({ type: 'projects.action', id: st.dataset.stop, action: 'stop' });
     const r = t.closest<HTMLButtonElement>('button[data-project]');
     if (r) return post({ type: 'projects.action', id: r.dataset.project, action: r.dataset.done === 'true' ? 'build' : 'review', screen: 'M3' });
     const c = t.closest<HTMLButtonElement>('button[data-cmd]');
@@ -637,9 +639,9 @@ function teamView(): HTMLElement {
     else if (b.dataset.action?.startsWith('change.')) return;
     else vscode.postMessage({ type: b.dataset.action });
     // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
-    if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'design.choosePattern') {
+    if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.stop' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'critic.fix' || b.dataset.action === 'design.choosePattern') {
       b.disabled = true;
-      if (b.dataset.action === 'run.pause') b.textContent = 'Đang dừng…';
+      if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.stop') b.textContent = 'Đang dừng…';
     }
   });
   return box;
@@ -660,7 +662,7 @@ document.addEventListener('click', (e) => {
 /** M3: phím Space (khi không gõ trong ô nhập) = Tạm dừng lúc đội Agent đang chạy (bản vẽ v4: dock ghi "Space tạm dừng"). */
 document.addEventListener('keydown', (e) => {
   if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running' || team.stopping) return;
+  if (document.body.dataset.screen !== 'M3' || team?.status !== 'running' || team.stopping || (view?.busy && !view.busy.here)) return;
   const t = e.target as HTMLElement;
   if (t.closest('input, textarea, select, button, [contenteditable="true"], summary, a')) return;
   e.preventDefault();

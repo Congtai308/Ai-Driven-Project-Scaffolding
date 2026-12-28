@@ -60,6 +60,10 @@ export interface CallRequest {
   images?: LlmImage[];
   /** Bỏ qua kết quả trong cache: lần trước cùng prompt này đã cho câu trả lời không đạt (L-36). Bản mới vẫn được lưu. */
   fresh?: boolean;
+  /** Bên gọi chia nhỏ được việc này: bị cắt thì báo OutputTruncatedError ngay, không gọi lại với trần cao hơn (L-46). */
+  split?: boolean;
+  /** Gọi lại vì lần trước trả sai định dạng: tính vào phần tốn thêm do lỗi. */
+  formatRetry?: boolean;
 }
 
 /** Ai gọi: cầu nối AI dùng để chọn model và ghi bản ghi lời gọi. */
@@ -76,6 +80,15 @@ export interface CallResult {
   cacheHit: boolean;
 }
 
+/** Bản trước của một việc: dữ liệu, đầu vào đã dùng và các đầu vào nay đã đổi. */
+export interface PreviousResult {
+  data: unknown;
+  /** Đầu vào lúc làm ra bản trước; không tìm lại được bản cũ thì không có khóa. */
+  inputs: Record<string, unknown>;
+  /** Đầu vào khác bản hiện tại ('@version' là phiên bản prompt). */
+  changed: string[];
+}
+
 /** Thứ Agent tổng đưa cho một việc khi chạy. */
 export interface AgentContext {
   runId: string;
@@ -85,6 +98,8 @@ export interface AgentContext {
   pass: number;
   level: EscalationLevel;
   inputs: Record<string, unknown>;
+  /** Kết quả đang có trên đĩa của chính việc này (chưa bị sửa tay): Agent chỉ vá phần đổi thay vì viết lại từ đầu (L-49). */
+  previous?: PreviousResult;
   /** Lỗi cổng lần trước và phiếu mở gửi việc này. */
   /** Hủy khi người dùng bấm Tạm dừng (việc chạy lệnh dài truyền xuống tiến trình con). */
   signal?: AbortSignal;
@@ -119,6 +134,14 @@ export class RateLimitError extends Error {
   constructor(readonly retryAfterMs?: number) {
     super('Gặp giới hạn tần suất (429)');
     this.name = 'RateLimitError';
+  }
+}
+
+/** Đầu ra bị cắt ở trần token: gửi lại y nguyên vẫn bị cắt, phải chia nhỏ việc. Giữ token đã tốn để ngân sách không thiếu. */
+export class OutputTruncatedError extends Error {
+  constructor(message: string, readonly tokensIn = 0, readonly tokensOut = 0) {
+    super(message);
+    this.name = 'OutputTruncatedError';
   }
 }
 

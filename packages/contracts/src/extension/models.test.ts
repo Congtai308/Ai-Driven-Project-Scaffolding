@@ -14,9 +14,9 @@ describe('bảng năng lực model', () => {
   });
 
   it('gói Cân bằng: Opus cho Kiến trúc và Phản biện', () => {
-    expect(MODEL_PRESETS.balanced.arch).toBe('claude-opus-5-5');
-    expect(MODEL_PRESETS.balanced.critic).toBe('claude-opus-5-5');
-    expect(MODEL_PRESETS.balanced.spec).toBe('claude-sonnet-5-5');
+    expect(MODEL_PRESETS.balanced.arch).toBe('claude-opus-5-6');
+    expect(MODEL_PRESETS.balanced.critic).toBe('claude-opus-5-6');
+    expect(MODEL_PRESETS.balanced.spec).toBe('claude-sonnet-5-6');
   });
 
   it('model tự đặt trong Settings thắng gói nhanh', () => {
@@ -31,13 +31,15 @@ describe('bảng năng lực model', () => {
   });
 
   it('Phản biện trùng model với Spec chỉ cảnh báo', () => {
-    const issues = checkModels({ ...MODEL_PRESETS.balanced, critic: 'claude-sonnet-5-5' });
+    const issues = checkModels({ ...MODEL_PRESETS.balanced, critic: 'claude-sonnet-5-6' });
     expect(issues).toEqual([expect.objectContaining({ agent: 'critic', level: 'warning' })]);
   });
 
   it('model mạnh hơn là cấp kế tiếp; cấp cao nhất thì null', () => {
-    expect(strongerModel('claude-haiku-5-5')).toBe('claude-sonnet-5-5');
-    expect(strongerModel('claude-sonnet-5-5')).toBe('claude-opus-5-5');
+    expect(strongerModel('claude-haiku-5-5')).toBe('claude-sonnet-5-6');
+    expect(strongerModel('claude-sonnet-5-6')).toBe('claude-opus-5-6');
+    expect(strongerModel('claude-sonnet-5-5')).toBe('claude-opus-5-6');
+    expect(strongerModel('claude-opus-5-6')).toBe('claude-fable-5-2');
     expect(strongerModel('claude-opus-5-5')).toBe('claude-fable-5-2');
     expect(strongerModel('claude-fable-5-2')).toBeNull();
     expect(strongerModel('khong-co')).toBeNull();

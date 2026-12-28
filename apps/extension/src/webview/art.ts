@@ -6,6 +6,7 @@ const P: Record<string, string> = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
   term: '<path d="M5 8l4 4-4 4M12 17h7"/>',
   rocket: '<path d="M9.5 14.5l-3-3c1.2-4.5 5.3-8.5 12.5-8.5 0 7.2-4 11.3-8.5 12.5z"/><path d="M6.5 11.5L4 11l3-3.5h3.5M12.5 17.5L13 20l3.5-3v-3.5M7 17c-1.5 1.5-2 4-2 4s2.5-.5 4-2"/><circle cx="15" cy="9" r="1.6"/>',

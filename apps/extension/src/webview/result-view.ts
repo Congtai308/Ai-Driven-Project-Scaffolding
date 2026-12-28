@@ -35,7 +35,7 @@ const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const score = (n: number) => String(n).replace('.', ',');
 
 /** Điểm chất lượng requirement (29148) và mẫu kiến trúc: dùng chung cho M3 (điểm duyệt) và M4. */
-export function renderQuality(v: ProjectView): string {
+export function renderQuality(v: ProjectView, canFix = false): string {
   const r = v.review;
   if (!r) return '';
   // Phản biện tick thêm ghi ở criticReview; dữ liệu cũ để lỗ hổng trong review.issues.
@@ -50,9 +50,10 @@ export function renderQuality(v: ProjectView): string {
     })
     .join('');
   return box('Chất lượng requirement', 'target', `<p class="muted small">Điểm do code chấm theo ISO/IEC/IEEE 29148, ngưỡng ${G1}.${v.criticReview || issues.length ? ' Agent Phản biện (AI) chỉ bắt lỗi nặng: mâu thuẫn, thiếu dữ liệu bắt buộc, trái tài liệu.' : ''}</p>
+${canFix && v.criticReview?.issues.length ? `<p class="note">Còn ${v.criticReview.issues.length} lỗ hổng chưa sửa trong đặc tả. Nên sửa trước khi thiết kế; đội Agent chỉ viết lại phần bị nêu và phần liên quan. <button type="button" class="cta sm" data-action="critic.fix">Sửa ${v.criticReview.issues.length} lỗ hổng</button></p>` : ''}
 <table class="criteria"><tbody>${rows}</tbody></table>
-${issues.length ? `<details open><summary>${issues.length} lỗ hổng AI tìm ra${tickets ? `, ${tickets} phiếu đã gửi Agent sở hữu` : ''}</summary><ul>${issues.slice(0, 30).map((x) => `<li><span class="chip ${x.severity === 'critical' ? 'missing' : ''}">${esc(ISSUE_KIND_NAMES[x.kind] ?? x.kind)} · ${esc(SEVERITY_NAMES[x.severity] ?? x.severity)}</span> <code>${esc(x.target)}</code> ${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
-${r.findings.length ? `<details><summary>${r.findings.length} chỗ code chấm ghi nhận</summary><ul>${r.findings.slice(0, 30).map((f) => `<li>${esc(f.message)}</li>`).join('')}</ul></details>` : ''}`, { cls: 'quality', right: `<span class="chip ${r.score >= G1 ? 'ok' : 'missing'}">${score(r.score)}/100 · G1 ${r.score >= G1 ? 'đạt' : 'chưa đạt'}</span>` });
+${issues.length ? `<details open><summary>${issues.length} lỗ hổng AI tìm ra${tickets ? `, ${tickets} phiếu đã gửi Agent sở hữu` : ''}</summary><ul>${issues.map((x) => `<li><span class="chip ${x.severity === 'critical' ? 'missing' : ''}">${esc(ISSUE_KIND_NAMES[x.kind] ?? x.kind)} · ${esc(SEVERITY_NAMES[x.severity] ?? x.severity)}</span> <code>${esc(x.target)}</code> ${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
+${r.findings.length ? `<details><summary>${r.findings.length} chỗ code chấm ghi nhận (gợi ý, không chặn)</summary><ul>${r.findings.map((f) => `<li>${esc(f.message)}</li>`).join('')}</ul></details>` : ''}`, { cls: 'quality', right: `<span class="chip ${r.score >= G1 ? 'ok' : 'missing'}">${score(r.score)}/100 · G1 ${r.score >= G1 ? 'đạt' : 'chưa đạt'}</span>` });
 }
 
 export function renderArchitecture(v: ProjectView): string {

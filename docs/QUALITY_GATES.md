@@ -38,6 +38,7 @@
 - NOT RUN: gate 7d (chạy AI thật đề Phím Số), test nghiệm thu Playwright với `AIPSO_ACCEPTANCE` (L-44) trên web thật, gate 9 (không đổi giao diện), extension trong VS Code thật.
 
 ## Còn thiếu
+- Chạy AI thật cho S2-98 (L-61 đến L-64): cổng giao diện, không vẽ lại trang, token một lần sửa ở M11.
 - Chạy AI thật đề Phím Số (`examples/srs/SRS-PHIM-SO.md`) rồi đọc `npm run run:report` (S2-97).
 - Chạy thật một yêu cầu bổ sung (S2-75) trên bản sao dự án đã build, đo token và thời gian so với chạy lại cả bài.
 - Test vượt 5 giây khi chạy cả bộ kèm độ phủ trên máy bận: cân nhắc tăng `testTimeout`.

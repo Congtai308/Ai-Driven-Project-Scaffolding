@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emptySnapshot } from '@aipco/contracts';
-import { choiceAction, RunnerHost, type ChildLike } from './host.js';
+import { choiceAction, HALT_KILL_MS, restartNow, RunnerHost, type ChildLike } from './host.js';
 
 function fakeChild() {
   const handlers: Record<string, ((x: unknown) => void)[]> = { message: [], exit: [] };
@@ -59,6 +59,31 @@ describe('RunnerHost', () => {
     child.emit('message', { type: 'error', message: 'hỏng' });
     expect(host.snapshot.status).toBe('failed');
     expect(d.notify).toHaveBeenCalledWith('AIPSO: hỏng');
+  });
+
+  it('Dừng ngay: gửi lệnh stop, hiện đang dừng; quá giờ chưa thoát thì tắt tiến trình và coi là tạm dừng, không báo lỗi (L-47)', () => {
+    vi.useFakeTimers();
+    try {
+      const { child, d, host } = setup();
+      const onDone = vi.fn();
+      Object.assign(d, { onDone });
+      host.start(startCmd);
+      child.emit('message', { type: 'event', event: ev });
+      host.stop();
+      host.stop();
+      expect(child.sent.filter((m) => (m as { type: string }).type === 'stop')).toHaveLength(1);
+      expect(host.snapshot).toMatchObject({ stopping: true, halting: true });
+      expect(host.ending).toBe(true);
+      vi.advanceTimersByTime(HALT_KILL_MS);
+      expect(child.killed).toBe(true);
+      child.emit('exit', null);
+      expect(host.snapshot).toMatchObject({ status: 'paused', pauseReason: 'user', tasks: { spec: { state: 'waiting' } } });
+      expect(host.snapshot.stopping).toBeUndefined();
+      expect(d.notify).not.toHaveBeenCalled();
+      expect(onDone).toHaveBeenCalledWith('paused', startCmd);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tiến trình con thoát trước done → failed và notify', () => {
@@ -135,7 +160,51 @@ describe('RunnerHost.onDone', () => {
     const host = new RunnerHost({ fork: () => child, script: 's', post: () => undefined, log: () => undefined, notify: () => undefined, onDone: (status, cmd) => done.push([status, cmd.projectDir]) });
     host.start(startCmd);
     child.emit('message', { type: 'done', status: 'paused' });
+    // Tiến trình con chưa thoát: chưa chạy lại được nên chưa báo.
+    expect(done).toEqual([]);
+    expect(host.ending).toBe(true);
+    child.emit('exit', 0);
     expect(done).toEqual([['paused', 'D:/x']]);
+    expect(host.running).toBe(false);
+  });
+
+  it('bộ chạy lỗi hoặc chết giữa chừng: báo onStop, không báo onDone', () => {
+    for (const first of [{ type: 'error', message: 'hỏng' }, null]) {
+      const child = fakeChild();
+      const onDone = vi.fn();
+      const onStop = vi.fn();
+      const host = new RunnerHost({ fork: () => child, script: 's', post: vi.fn(), log: vi.fn(), notify: vi.fn(), onDone, onStop });
+      host.start(startCmd);
+      if (first) child.emit('message', first);
+      child.emit('exit', 1);
+      expect(onStop).toHaveBeenCalledTimes(1);
+      expect(onDone).not.toHaveBeenCalled();
+    }
+  });
+
+  it('đang dừng: hẹn chạy tiếp được, bấm Tạm dừng lần nữa thì bỏ hẹn; đang chạy thường thì không coi là đang dừng', () => {
+    const { child, host } = setup();
+    host.start(startCmd);
+    child.emit('message', { type: 'event', event: ev });
+    expect(host.ending).toBe(false);
+    child.emit('message', { type: 'event', event: { kind: 'run.end', status: 'done', tokensIn: 0, tokensOut: 0, durationMs: 1, seq: 2, runId: 'r1', at: ev.at } });
+    expect(host.ending).toBe(false);
+    host.pause();
+    expect(host.ending).toBe(true);
+    host.queueResume();
+    expect(host.snapshot).toMatchObject({ stopping: true, resumeQueued: true });
+    host.pause();
+    expect(host.snapshot.resumeQueued).toBe(false);
+  });
+
+  it('hẹn chạy lại: chỉ khi dừng đúng vì Tạm dừng, hoặc hẹn từ lựa chọn duyệt của người dùng', () => {
+    const r = { dir: 'D:/x', always: false };
+    expect(restartNow(null, 'paused', 'user')).toBe(false);
+    expect(restartNow(r, 'paused', 'user')).toBe(true);
+    expect(restartNow(r, 'paused', 'review')).toBe(false);
+    expect(restartNow(r, 'paused', 'ai')).toBe(false);
+    expect(restartNow(r, 'done', null)).toBe(false);
+    expect(restartNow({ ...r, always: true }, 'paused', 'review')).toBe(true);
   });
 
   it('việc chờ duyệt mà đội Agent vẫn chạy (await): báo một lần mỗi màn, task hiện "Chờ bạn duyệt"', () => {

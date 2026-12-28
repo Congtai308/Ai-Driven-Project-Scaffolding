@@ -4,6 +4,7 @@ import {
 } from '@aipco/blueprint';
 import { OutputTruncatedError } from '@aipco/llm';
 import type { z } from 'zod';
+import { mentionsId } from './util';
 import { dataAgent, interfaceAgent, requirementAgent, testAgent, type AgentDeps } from './agents';
 import { generatePackage, type GenerateResult } from './generate';
 import { runDag } from './orchestrator';
@@ -91,7 +92,7 @@ export async function designProject(
     if (!testIssues.length) break;
     await opts.onEvent?.({ type: 'correction', agent: 'test', round, issues: testIssues.length });
     // Chỉ làm lại lô có lỗi (lỗi nhắc tới mã yêu cầu của lô); không xác định được → làm lại tất cả
-    const hit = batches.filter((b) => testIssues.some((i) => b.some((id) => i.message.includes(id))));
+    const hit = batches.filter((b) => testIssues.some((i) => b.some((id) => mentionsId(i.message, id))));
     const redo = hit.length ? hit : batches;
     const keep = state.tests!.tests.filter((t) => !redo.some((b) => b.includes(t.scope)));
     const fixed = await runTestBatches(deps, args.analysis, state.data!, state.iface!, redo, testIssues.map((i) => `- ${i.message}`).join('\n'));

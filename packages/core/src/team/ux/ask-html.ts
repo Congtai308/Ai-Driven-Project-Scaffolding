@@ -22,7 +22,19 @@ export interface AskHtmlSpec {
    * thay cho cả file, ít token ra hơn nhiều (S2-80; trước đây prompt sửa đã hứa khối vá mà code không đọc).
    */
   base?: string;
+  /** Chỉ được sửa thành phần: trả cả trang (hoặc khối vá ôm gần cả trang) bị từ chối. Cần `base`. */
+  patchOnly?: boolean;
 }
+
+/** AI không trả được khối vá dùng được: nơi gọi giữ nguyên trang, không vẽ lại. */
+export class PatchError extends Error {
+  override name = 'PatchError';
+}
+
+/** Trang dài hơn mức này mà khối vá thay quá phần này thì coi là viết lại cả trang. */
+const WHOLE_MIN_CHARS = 2_000;
+const WHOLE_SHARE = 0.6;
+const replacedChars = (text: string) => [...text.matchAll(PATCH)].reduce((n, m) => n + m[1]!.length, 0);
 
 /** Tách <notes> và khối html; null khi thiếu khối hoặc HTML bị cắt (không có </html>). */
 export function pickHtml(text: string): { html: string; notes: string } | null {
@@ -58,15 +70,21 @@ export async function askHtml(ctx: AgentContext, a: AskHtmlSpec): Promise<{ html
   let fresh = !!ctx.stuck && ctx.feedback.length > 0;
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
     const res = await ctx.call({ promptVersion: a.promptVersion, system, user, maxTokens: a.maxTokens ?? UX_MAX_TOKENS, ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}) });
-    const p = pickHtml(res.text);
+    const only = !!a.patchOnly && a.base !== undefined;
+    const p = only ? null : pickHtml(res.text);
     if (p) return p;
-    const patched = a.base !== undefined ? applyPatches(a.base, res.text) : null;
+    let patched = a.base !== undefined ? applyPatches(a.base, res.text) : null;
+    if (only && a.base!.length > WHOLE_MIN_CHARS && replacedChars(res.text) > a.base!.length * WHOLE_SHARE) patched = { error: 'khối vá thay gần cả trang; chỉ thay đúng thành phần cần sửa' };
+    if (only && !patched && /<giu-nguyen\s*\/?>/.test(res.text)) return { html: a.base!, notes: notesOf(res.text) };
     if (patched && 'html' in patched) return { html: patched.html, notes: notesOf(res.text) };
     const before = user;
-    user = patched
+    user = only
+      ? `${base}\n\n<loi_dinh_dang>\n${patched ? `Khối vá lần trước không áp được: ${patched.error}.` : 'Không được trả cả trang.'} Chỉ trả các khối <replace> cho đúng thành phần cần sửa, hoặc <giu-nguyen/> nếu không cần đổi.\n</loi_dinh_dang>`
+      : patched
       ? `${base}\n\n<loi_dinh_dang>\nKhối vá lần trước không áp được: ${patched.error}. Gửi lại các khối vá đúng, hoặc cả file trong một khối \`\`\`html.\n</loi_dinh_dang>`
       : `${base}\n\n<loi_dinh_dang>\nLần trước thiếu khối \`\`\`html hoặc HTML bị cắt (không kết thúc bằng </html>)${a.base !== undefined ? ', và không có khối vá <replace>' : ''}. Trả lại <notes> ngắn và ${a.base !== undefined ? 'các khối vá, hoặc ' : ''}MỘT file HTML đầy đủ trong một khối \`\`\`html.\n</loi_dinh_dang>`;
     fresh = fresh || user === before;
   }
+  if (a.patchOnly && a.base !== undefined) throw new PatchError(`Agent UX/UI không trả được khối sửa sau ${MAX_FORMAT_RETRIES} lần`);
   throw new Error(`Agent UX/UI trả HTML sai định dạng hoặc bị cắt ${MAX_FORMAT_RETRIES} lần liền`);
 }

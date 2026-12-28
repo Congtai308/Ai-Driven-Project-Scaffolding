@@ -20,9 +20,9 @@ LLM (model chọn riêng)
 
 ## Luồng xử lý
 
-1. Việc G1 (code, luôn chạy, kể cả khi tắt Phản biện): chấm đơn nghĩa, đơn nhất, kiểm chứng được (khi bật Tiêu chí chấp nhận), truy vết được, đầy đủ; dưới ngưỡng thì mỗi Agent sở hữu một phiếu nghiêm trọng, 1 vòng.
-2. AI chỉ tìm lỗi nặng theo bảng tiêu chí (mâu thuẫn, thiếu dữ liệu bắt buộc, khả thi, trái tài liệu) bằng prompt riêng và model riêng (Settings), chia lô 15 requirement chạy song song, tối đa 5 mục mỗi lô; bỏ lỗ hổng trỏ tới mã không có.
-3. Chỉ lỗ hổng critical gửi phiếu cho Agent sở hữu (Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận), 1 vòng; major, minor chỉ ghi lại. Lượt duyệt lại sau khi sửa chỉ ghi lại, không gửi phiếu.
+1. Việc G1 (code, luôn chạy, kể cả khi tắt Phản biện): chấm đơn nghĩa, đơn nhất, kiểm chứng được (khi bật Tiêu chí chấp nhận), truy vết được, đầy đủ; dưới ngưỡng thì mỗi Agent sở hữu một phiếu nghiêm trọng, 1 vòng. Chữ dùng đúng nghĩa (khoảng trắng, khoảng ngày) và tên nối hai danh từ không tính là lỗi.
+2. AI chỉ tìm lỗi nặng theo bảng tiêu chí (mâu thuẫn, thiếu dữ liệu bắt buộc, khả thi, trái tài liệu) bằng prompt riêng và model riêng (Settings), chia lô 15 requirement chạy song song, tối đa 15 mục mỗi lô; bỏ lỗ hổng trỏ tới mã không có.
+3. Chỉ lỗ hổng critical gửi phiếu cho Agent sở hữu (Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận), tối đa 2 vòng; major, minor chỉ ghi lại. Sau khi sửa chỉ kiểm lại phần vừa đổi và lỗi cũ. Hết vòng mà còn lỗ hổng thì M3 có nút "Sửa lỗ hổng" để người dùng cho sửa tiếp.
 4. Có tài liệu yêu cầu: đối chiếu với phần trích có dẫn nguồn; trái tài liệu là mâu thuẫn critical, phần thêm ngoài tài liệu gây mâu thuẫn thì đề xuất bỏ, không đòi chi tiết tài liệu không yêu cầu.
 5. Trước thiết kế module (G2): AI thử xếp từng chức năng lộ trình vào kiến trúc (vừa, mở rộng, phải sửa lõi); kết luận chỉ ghi vào design/arch-review.json và báo cáo khung, không gửi phiếu (tránh kéo cả phân tích chạy lại).
 

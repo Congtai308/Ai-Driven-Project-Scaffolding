@@ -142,9 +142,9 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
     const plan = renderProjectReport(d, { vndPerUsd: 26_000, plan: { usdPerMonth: 22, tokensPerMonth: 105_000_000 }, buildModel: 'claude-sonnet-5-5' });
     expect(plan).toContain('| Spec | 1 | 6,1 triệu | 33.000 đ |');
     expect(plan).toContain('theo gói Claude 22 USD/tháng');
-    // API: 5,5×2 + 0,6×10 = 17 USD = 442.000 đ.
+    // Bản ghi cũ qua Claude Code không có chi phí: token vào tính gấp đôi vì ghi cache. 5,5×4 + 0,6×10 = 28 USD = 728.000 đ.
     const api = renderProjectReport(d, { vndPerUsd: 26_000, plan: null, buildModel: 'claude-sonnet-5-5' });
-    expect(api).toContain('| Spec | 1 | 6,1 triệu | 442.000 đ |');
+    expect(api).toContain('| Spec | 1 | 6,1 triệu | 728.000 đ |');
   });
 
   it('ghi lại không đổi gì thì không có file đổi (khỏi commit trùng); tắt chép đầu vào thì chỉ có danh sách nguồn', () => {

@@ -11,8 +11,8 @@ export function providerFactory(ai: AiRunConfig): ProviderFor {
 }
 
 /** Cầu nối AI của một lần chạy: cache ở globalStorage/llm-cache, mỗi lời gọi một bản ghi. */
-export function teamLlm(ai: AiRunConfig, onCall: (r: LlmCallRecord) => void, providerFor: ProviderFor = providerFactory(ai), onIssue?: (i: LlmIssue) => void) {
-  return createTeamLlm({ models: ai.models, providerFor, cache: new FileCache(ai.cacheDir), onCall, ...(onIssue ? { onIssue } : {}) });
+export function teamLlm(ai: AiRunConfig, onCall: (r: LlmCallRecord) => void, providerFor: ProviderFor = providerFactory(ai), onIssue?: (i: LlmIssue) => void, signal?: AbortSignal) {
+  return createTeamLlm({ models: ai.models, providerFor, cache: new FileCache(ai.cacheDir), onCall, ...(onIssue ? { onIssue } : {}), ...(signal ? { signal } : {}) });
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));

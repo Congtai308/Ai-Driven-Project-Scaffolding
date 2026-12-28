@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProjectCost } from './project-cost.js';
 import { PipelineStep } from './steps.js';
 
 const Int = z.number().int().nonnegative();
@@ -28,6 +29,8 @@ export const DashboardProjectRow = z.object({
   valueUsd: z.number().nonnegative().default(0),
   /** Token chưa cache (lời gọi AI + Build bỏ phần đọc lại cache): tính tiền theo gói Claude (S2-89). */
   freshTokens: z.number().nonnegative().default(0),
+  /** Chi phí cả dự án: tổng và một lần chạy không lỗi (L-50), cùng nguồn với M3. */
+  cost: ProjectCost.optional(),
   minutes: z.number().nonnegative().nullable(),
   tasksDone: Int,
   tasksTotal: Int,

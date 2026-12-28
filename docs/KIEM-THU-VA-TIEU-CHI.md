@@ -59,14 +59,14 @@ Mỗi Agent ghi kết quả qua cổng: kiểm schema zod trước, rồi hàm k
 
 | Tiêu chí | Một requirement đạt khi | Không áp dụng khi |
 |---|---|---|
-| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…). Một danh sách chung cho G1, cổng Tiêu chí chấp nhận, G2 và Validator: `packages/core/src/quality-words.ts` ở tiêu đề, mô tả, luồng, kết quả, ràng buộc, lỗi | — |
+| Đơn nghĩa | Không chứa từ mơ hồ trong danh sách `VAGUE_WORDS` (nhanh, dễ dùng, phù hợp, tối ưu, khoảng…). Một danh sách chung cho G1, cổng Tiêu chí chấp nhận, G2 và Validator: `packages/core/src/quality-words.ts` ở tiêu đề, mô tả, luồng (không chấm story; "khoảng", "một số" chỉ tính khi là ước lượng), kết quả, ràng buộc, lỗi | — |
 | Đơn nhất | Tiêu đề chỉ một hành vi: không nối bằng " và ", " hoặc ", ";" (`multiAction`). Dấu `/` và `,` không tính ("Đăng nhập / đăng xuất" là một chức năng) | — |
 | Kiểm chứng được | Có kịch bản Given/When/Then đủ loại: thuận, lỗi (khi requirement có lỗi), biên | Tắt Agent Tiêu chí chấp nhận |
 | Truy vết được | Requirement trỏ đúng chức năng có thật, vai trò có trong mô hình; chức năng nào cũng có requirement; kịch bản trỏ đúng requirement | — |
 | Đầy đủ | Requirement nào cũng có vai trò được phép trong ma trận quyền; trạng thái nào cũng có đường vào | — |
 
 Trượt G1: mở phiếu cho Agent sở hữu từng chỗ lỗi (Spec, Mô hình nghiệp vụ, Tiêu chí chấp nhận), tối đa 1 vòng phiếu
-(`CRITIC_TICKET_ROUNDS`); hết vòng thì phiếu thường được ghi nhận, phiếu nghiêm trọng dừng hỏi người dùng (Có điểm duyệt).
+(`G1_TICKET_ROUNDS`; phiếu của Phản biện tối đa 2 vòng, `CRITIC_TICKET_ROUNDS`); hết vòng thì phiếu thường được ghi nhận, phiếu nghiêm trọng dừng hỏi người dùng (Có điểm duyệt).
 
 ### B2. Validator (dùng ở G2, dựng khung và golden)
 

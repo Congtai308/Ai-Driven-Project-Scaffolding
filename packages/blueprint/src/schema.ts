@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Mã yêu cầu R01..R99 hoặc SEC cho test bảo mật chung. */
-export const RequirementId = z.string().regex(/^R\d{2}$/, 'Mã yêu cầu dạng R01');
+export const RequirementId = z.string().regex(/^R\d{2,}$/, 'Mã yêu cầu dạng R01 (từ 100 trở lên là R100)');
 export const TestScope = z.union([RequirementId, z.literal('SEC')]);
 
 export const Priority = z.enum(['Must', 'Should', 'Could']);
@@ -54,7 +54,8 @@ export const Role = z.object({
 export const Clarification = z.object({
   id: z.string(),
   question: z.string(),
-  options: z.array(z.string()).min(2),
+  /** Rỗng: câu hỏi nhập số hoặc chữ tự do, không có lựa chọn. */
+  options: z.array(z.string()),
   default: z.string(),
   answer: z.string().optional(),
 });
@@ -237,7 +238,7 @@ export const UiStep = z.discriminatedUnion('do', [
 export const TestStep = z.union([ApiStep, UiStep]);
 
 export const AcceptanceTest = z.object({
-  id: z.string().regex(/^AT-(R\d{2}|SEC)-\d{2}$/),
+  id: z.string().regex(/^AT-(R\d{2,}|SEC)-\d{2,}$/),
   scope: TestScope,
   level: z.enum(['api', 'e2e', 'security']),
   polarity: z.enum(['happy', 'negative']),

@@ -6,8 +6,9 @@ import type { PageCheck, UiBrief } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import type { AgentContext, CallRequest } from '../types';
 import { hasVietnamese } from '../ux/fonts';
+import { CHANGE_PROMPTS } from '../change/intake';
 import { UX_PROMPTS } from '../ux/prompts';
-import { approveUiTask, drawKind, protoScript, screenOf, uxDirectionTask, uxPagesTask } from './ux';
+import { approveUiTask, drawKind, protoScript, screenOf, uxDirectionTask, uxPagesTask, pageData } from './ux';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '../../../../../apps/extension/skills');
 const brief: UiBrief = {
@@ -20,6 +21,8 @@ const brief: UiBrief = {
 const html = (extra = '') => `<!doctype html><html lang="vi"><head><title>Đặt món · Quán cà phê Mộc</title><link rel="stylesheet" href="shared.css"></head><body><header>Quán cà phê Mộc</header><h1>Đặt món</h1><ul data-req="R02"><li><svg></svg>Cà phê 29.000đ</li></ul><button data-primary>Đặt</button>${extra}</body></html>`;
 
 const GUIDE = `<!doctype html><html lang="vi"><head><title>Bộ nhận diện · Quán cà phê Mộc</title><style id="shared">:root{--accent:#8a3b12}.btn{border-radius:8px}</style></head><body><svg data-logo viewBox="0 0 160 24"><text x="0" y="18">Quán cà phê Mộc</text></svg></body></html>`;
+/** Lượt sửa trả khối vá (trả cả file bị từ chối). */
+const patch = (mark: string, old = '</button>') => ({ text: `<notes>ok</notes><replace><old>${old}</old><new>${old}${mark}</new></replace>`, tokensIn: 1, tokensOut: 1, cacheHit: false });
 /** Mặc định chấm đạt; test chấm thấp thay hàm này. */
 let critiqueReply: (r: CallRequest) => { score: number; issues: string[] } = () => ({ score: 8, issues: [] });
 
@@ -36,9 +39,12 @@ function setup(failFirst: boolean, autoUi = false) {
         const dirs = [...new Set(ids)].filter((x) => x !== 'menu');
         return { text: JSON.stringify({ directions: dirs.map((id) => ({ id, idea: `Dải giờ lấy là nhân vật chính (${id})` })), recommended: dirs[0], reason: 'Khách mua mang đi cần thấy giờ lấy trước', keywords: ['cafe'] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
       }
+      if (r.promptVersion === CHANGE_PROMPTS.uiPlan) return { text: '{}', tokensIn: 1, tokensOut: 1, cacheHit: false };
       if (r.promptVersion === UX_PROMPTS.critique) return { text: JSON.stringify(critiqueReply(r)), tokensIn: 1, tokensOut: 1, cacheHit: false };
       if (r.promptVersion === UX_PROMPTS.guide) return { text: `<notes>g</notes>\n\`\`\`html\n${GUIDE}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
-      return { text: `<notes>ok</notes>\n\`\`\`html\n${html(r.promptVersion === UX_PROMPTS.fix ? '<!-- da sua -->' : '')}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
+      if (r.promptVersion === UX_PROMPTS.fix) return patch('<!-- da sua -->');
+      if (r.promptVersion === UX_PROMPTS.revise) return { text: '<giu-nguyen/>', tokensIn: 1, tokensOut: 1, cacheHit: false };
+      return { text: `<notes>ok</notes>\n\`\`\`html\n${html('')}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
     },
   };
   const seen = new Map<string, number>();
@@ -141,10 +147,10 @@ describe('uxPagesTask và trang tổng', () => {
     const ui = await pagesTask.run({ ...s.ctx, inputs: { uiBrief: two, uiDirection: directions, uiApproval: { direction: chosen, by: 'user', requests: 1 } } });
     expect(ui.chosen).toBe(chosen);
     expect(ui.pages.filter((p) => p.direction === chosen).map((p) => p.id)).toEqual(['bo-nhan-dien', 'menu', 'don-cua-toi']);
-    const revise = s.calls.filter((c) => c.promptVersion === UX_PROMPTS.revise);
-    expect(revise).toHaveLength(2);
-    expect(revise[0]!.user.match(/<\/du_lieu>/g)).toHaveLength(1);
-    expect(revise[0]!.user).toContain('nút đặt màu xanh');
+    const plan = s.calls.filter((c) => c.promptVersion === CHANGE_PROMPTS.uiPlan);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]!.user.match(/<\/du_lieu>/g)).toHaveLength(1);
+    expect(plan[0]!.user).toContain('nút đặt màu xanh');
     const index = readFileSync(join(s.uiDir, 'index.html'), 'utf8');
     expect(index).toContain('Quán cà phê Mộc');
     expect(index).toContain(`mockups/${chosen}/don-cua-toi.html`);
@@ -171,28 +177,56 @@ describe('Vẽ thêm trang (C3): trang đã vẽ dùng lại, chỉ vẽ trang m
   }, 180_000);
 });
 
-describe('sửa theo yêu cầu ở M11 (rà soát: không áp chồng)', () => {
-  it('lần sửa thứ hai đi từ bản gốc + mọi yêu cầu, không từ bản đã sửa', async () => {
+describe('sửa theo yêu cầu ở M11: ít token (CSS chung một lần, trang chỉ gửi đúng khối)', () => {
+  const second = { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' as const };
+  const TWO: UiBrief = { ...brief, pages: [...brief.pages, second] };
+  const reply = (o: unknown) => ({ text: JSON.stringify(o), tokensIn: 1, tokensOut: 1, cacheHit: false });
+
+  async function start(plan: (request: string) => unknown) {
     const s = setup(false);
-    const directions = await s.task.run(s.ctx);
-    const chosen = directions.recommended;
-    const appr = { direction: chosen, by: 'user', requests: 1 };
-    const opts = { topic: { name: brief.projectName, uiStyle: 'am-cung' as const }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect };
-    const revisedMark = '<!-- ban da sua theo yeu cau -->';
-    const realCall = s.ctx.call;
-    s.ctx.call = async (r) => (r.promptVersion === UX_PROMPTS.revise ? { text: `<notes>n</notes>\n\`\`\`html\n${html(revisedMark)}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false } : realCall(r));
-    await uxPagesTask(opts, { uiRequests: ['nút đặt to hơn'] } as never).run({ ...s.ctx, inputs: { uiBrief: brief, uiDirection: directions, uiApproval: appr } });
-    s.calls.length = 0;
-    const realCall2 = s.ctx.call;
+    const directions = await s.task.run({ ...s.ctx, inputs: { uiBrief: TWO } });
+    const real = s.ctx.call;
     const seen: CallRequest[] = [];
-    s.ctx.call = async (r) => { seen.push(r); return realCall2(r); };
-    await uxPagesTask(opts, { uiRequests: ['nút đặt to hơn', 'thêm ảnh món'] } as never).run({ ...s.ctx, inputs: { uiBrief: brief, uiDirection: directions, uiApproval: { ...appr, requests: 2 } } });
-    const rev = seen.filter((c) => c.promptVersion === UX_PROMPTS.revise);
-    expect(rev).toHaveLength(1);
-    expect(rev[0]!.user).not.toContain(revisedMark);
-    expect(rev[0]!.user).toContain('thêm ảnh món');
-    // Bộ nhận diện dựng từ bản gốc của trang đại diện: sửa theo yêu cầu không làm vẽ lại bộ đó (và kéo theo mọi trang).
-    expect(seen.filter((c) => c.promptVersion === UX_PROMPTS.guide)).toHaveLength(0);
+    s.ctx.call = async (r) => {
+      seen.push(r);
+      if (r.promptVersion === CHANGE_PROMPTS.uiPlan) return reply(plan(r.user));
+      if (r.promptVersion === CHANGE_PROMPTS.uiParts) return reply({ parts: [{ id: 'body-2', html: '<h1 data-part="body-2">Đơn mang đi</h1>' }], note: 'n' });
+      return real(r);
+    };
+    const run = (requests: string[]) => uxPagesTask({ topic: { name: TWO.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }, { uiRequests: requests } as never)
+      .run({ ...s.ctx, inputs: { uiBrief: TWO, uiDirection: directions, uiApproval: { direction: directions.recommended, by: 'user', requests: requests.length } } });
+    await run([]);
+    seen.length = 0;
+    const dir = join(s.uiDir, 'mockups', directions.recommended);
+    const read = (f: string) => readFileSync(join(dir, f), 'utf8');
+    return { run, seen, read };
+  }
+
+  it('đổi màu chung: đúng một lượt AI, ghi skin.css, mọi trang gắn link, nội dung trang giữ nguyên', async () => {
+    const t = await start(() => ({ css: 'header{background:#3b2016}', pages: [] }));
+    const before = t.read('don-cua-toi.html');
+    await t.run(['header màu nâu đậm']);
+    expect(t.seen.map((c) => c.promptVersion)).toEqual([CHANGE_PROMPTS.uiPlan]);
+    expect(t.read('skin.css')).toContain('header{background:#3b2016}');
+    for (const f of ['menu.html', 'don-cua-toi.html']) expect(t.read(f)).toContain('href="skin.css"');
+    expect(t.read('don-cua-toi.html').replace('<link rel="stylesheet" href="skin.css" data-aipso-skin>', '')).toBe(before);
+  }, 180_000);
+
+  it('sửa một trang: chỉ gửi khối đó, trang khác không đụng; lần sau chỉ áp yêu cầu mới', async () => {
+    const t = await start((u) => ({ css: '', pages: u.includes('thêm ghi chú') ? [] : [{ id: 'don-cua-toi', parts: ['body-2'] }] }));
+    const menu = t.read('menu.html');
+    await t.run(['đổi tiêu đề trang đơn']);
+    expect(t.seen.map((c) => c.promptVersion)).toEqual([CHANGE_PROMPTS.uiPlan, CHANGE_PROMPTS.uiParts]);
+    expect(t.seen[1]!.user).not.toContain('<title>');
+    expect(t.read('don-cua-toi.html')).toContain('Đơn mang đi');
+    expect(t.read('menu.html')).toBe(menu);
+    t.seen.length = 0;
+    await t.run(['đổi tiêu đề trang đơn']);
+    expect(t.seen).toEqual([]);
+    await t.run(['đổi tiêu đề trang đơn', 'thêm ghi chú']);
+    expect(t.seen.map((c) => c.promptVersion)).toEqual([CHANGE_PROMPTS.uiPlan]);
+    expect(t.seen[0]!.user).not.toContain('đổi tiêu đề');
+    expect(t.read('don-cua-toi.html')).toContain('Đơn mang đi');
   }, 180_000);
 });
 
@@ -228,6 +262,7 @@ describe('Chế độ trang web của taste (S2-80, L-31)', () => {
           const sc = score(page);
           return reply(JSON.stringify({ score: sc, issues: sc < 7 ? ['Ảnh bài viết là hình vẽ phẳng, thay bằng ảnh chụp trong bộ ảnh'] : [] }));
         }
+        if (r.promptVersion === UX_PROMPTS.fix) return patch('<!-- da sua -->', '</body>');
         const reqs = news.pages.filter((p) => r.user.includes(`"trang":{"id":"${p.id}"`)).flatMap((p) => p.requirements);
         return reply(`<notes>n</notes>\n\`\`\`html\n${newsHtml(reqs)}\n\`\`\``);
       },
@@ -304,8 +339,7 @@ describe('Vòng sửa của drawPage (S2-80 sau chạy thật)', () => {
       if (r.promptVersion !== UX_PROMPTS.fix) return real(r);
       fixes++;
       // Hai lượt đầu sửa lỗi cổng; lượt thẩm mỹ trả bản mất data-req (trượt cổng 6).
-      const text = r.user.includes('Thẩm mỹ (5/10)') ? html('<!-- da sua -->').replace(' data-req="R02"', '') : html('<!-- da sua -->');
-      return { text: `<notes>f</notes>\n\`\`\`html\n${text}\n\`\`\``, tokensIn: 1, tokensOut: 1, cacheHit: false };
+      return r.user.includes('Thẩm mỹ (5/10)') ? { text: '<replace><old> data-req="R02"</old><new></new></replace>', tokensIn: 1, tokensOut: 1, cacheHit: false } : patch(`<!-- da sua ${fixes} -->`);
     };
     let n = 0;
     const inspect = async (o: { htmlPath: string; outDir: string }): Promise<PageCheck> => {
@@ -347,4 +381,88 @@ describe('protoScript', () => {
     expect(hit('/bai-viet')).toBeUndefined();
     expect(map).toHaveLength(2);
   });
+});
+
+describe('Trang vẽ dở (hết hạn mức giữa vòng sửa, L-51)', () => {
+  it('chạy lại làm tiếp từ bản đã trả tiền, không gọi AI vẽ lại', async () => {
+    const s = setup(true, true);
+    const call = s.ctx.call;
+    let limit = true;
+    s.ctx.call = async (r) => {
+      if (limit && r.promptVersion === UX_PROMPTS.fix) throw new Error('hết hạn mức');
+      return call(r);
+    };
+    await expect(s.task.run(s.ctx)).rejects.toThrow('hết hạn mức');
+    limit = false;
+    s.calls.length = 0;
+    await s.task.run(s.ctx);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page)).toHaveLength(0);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.fix)).toHaveLength(1);
+  });
+});
+
+describe('pageData (L-55: tiết kiệm token)', () => {
+  it('chỉ gửi đặc tả của trang đang vẽ; trang khác còn tên, route, vai trò để dựng menu', () => {
+    const page = (id: string) => ({ id, name: `Trang ${id}`, role: 'GUEST', purpose: `mục đích ${id}`, requirements: ['R01'], fields: [], route: `/${id}`, spec: `đặc tả ${id}` });
+    const brief = { projectName: 'X', pages: [page('a'), page('b')] } as unknown as UiBrief;
+    const out = JSON.stringify(pageData(brief, brief.pages[0]!));
+    expect(out).toContain('đặc tả a');
+    expect(out).not.toContain('đặc tả b');
+    expect(out).not.toContain('mục đích b');
+    expect(out).toContain('"route":"/b"');
+  });
+});
+
+describe('trang đã vẽ không bị vẽ lại cả trang (người dùng không yêu cầu)', () => {
+  const second = { id: 'don-cua-toi', name: 'Đơn của tôi', role: 'ROLE-CUSTOMER', purpose: 'Xem đơn', requirements: ['R02'], fields: [], route: '', spec: '', kind: 'app' as const };
+  const TWO: UiBrief = { ...brief, pages: [...brief.pages, second] };
+  const ALT: UiBrief = { ...TWO, sample: { menu: { ten: 'Bạc xỉu' } }, uiStyle: 'toi-gian' };
+  const run = async (s: ReturnType<typeof setup>, b: UiBrief, directions: unknown, requests: string[] = []) => {
+    const t = uxPagesTask({ topic: { name: b.projectName, uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect }, { uiRequests: requests } as never);
+    return t.run({ ...s.ctx, inputs: { uiBrief: b, uiDirection: directions, uiApproval: { direction: (directions as { recommended: string }).recommended, by: 'user', requests: requests.length } } });
+  };
+  const draws = (s: ReturnType<typeof setup>) => s.calls.filter((c) => c.promptVersion === UX_PROMPTS.page || c.promptVersion === UX_PROMPTS.guide);
+
+  it('dữ liệu mẫu, phong cách đổi: giữ nguyên file, không gọi AI', async () => {
+    const s = setup(false);
+    const d = await s.task.run(s.ctx);
+    const ui = await run(s, TWO, d);
+    const file = join(s.uiDir, ui.pages.find((p) => p.id === 'don-cua-toi' && p.direction === ui.chosen)!.html);
+    const before = readFileSync(file, 'utf8');
+    s.calls.length = 0;
+    await run(s, ALT, d);
+    expect(draws(s)).toEqual([]);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.revise)).toEqual([]);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  }, 180_000);
+
+  it('đặc tả trang đổi: chỉ gọi lượt sửa bằng khối vá, không vẽ lại', async () => {
+    const s = setup(false);
+    const d = await s.task.run(s.ctx);
+    await run(s, TWO, d);
+    const real = s.ctx.call;
+    s.ctx.call = async (r) => {
+      if (r.promptVersion !== UX_PROMPTS.revise) return real(r);
+      s.calls.push(r);
+      return { text: '<notes>v</notes><replace><old><h1>Đặt món</h1></old><new><h1>Đặt món mang đi</h1></new></replace>', tokensIn: 1, tokensOut: 1, cacheHit: false };
+    };
+    s.calls.length = 0;
+    const two = { ...TWO, pages: [brief.pages[0]!, { ...second, purpose: 'Xem đơn mang đi' }] };
+    const ui = await run(s, two, d);
+    expect(draws(s)).toEqual([]);
+    expect(s.calls.filter((c) => c.promptVersion === UX_PROMPTS.revise)).toHaveLength(1);
+    expect(readFileSync(join(s.uiDir, ui.pages.find((p) => p.id === 'don-cua-toi' && p.direction === ui.chosen)!.html), 'utf8')).toContain('Đặt món mang đi');
+  }, 180_000);
+
+  it('sau khi sửa theo yêu cầu, chạy lại không yêu cầu gì: không vẽ lại', async () => {
+    const s = setup(false);
+    const d = await s.task.run(s.ctx);
+    await run(s, TWO, d);
+    const real = s.ctx.call;
+    s.ctx.call = async (r) => (r.promptVersion === UX_PROMPTS.revise ? { text: '<replace><old><h1>Đặt món</h1></old><new><h1>Món</h1></new></replace>', tokensIn: 1, tokensOut: 1, cacheHit: false } : real(r));
+    await run(s, TWO, d, ['đổi tiêu đề']);
+    s.calls.length = 0;
+    await run(s, TWO, d);
+    expect(draws(s)).toEqual([]);
+  }, 180_000);
 });

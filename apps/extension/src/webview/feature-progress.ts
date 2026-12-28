@@ -1,5 +1,5 @@
 // M3 "Tiến độ chức năng" (S2-86): mỗi requirement đang chờ, đang làm hay đã xong, ở bước nào. Chỉ import kiểu để webview không gộp zod.
-import type { BuildPartResult, ProjectView, TaskView, TeamSnapshot } from '@aipco/contracts';
+import { COST_EXTRA, COST_EXTRA_LABEL, freshTokens, paidUsd, type BuildPartResult, type CostPart, type ProjectView, type TaskView, type TeamSnapshot } from '@aipco/contracts';
 
 export type FpState = 'wait' | 'live' | 'fix' | 'done';
 type Stage = 'd' | 'l' | 'f' | 'w';
@@ -234,17 +234,113 @@ const ICON: Record<'wait' | 'live' | 'done', string> = {
   done: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M5 8.2l2.1 2.1 4-4.2" fill="none" stroke="#0e2417" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
+/** Một ô thống kê: nhãn, số, đơn vị, thanh, dòng phụ. */
+const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
+  `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
+
+const colBox = (k: 'wait' | 'live' | 'done', title: string, hint: string, cards: string[]) =>
+  `<section class="fp-col ${k}" aria-label="${title}"><h3 class="fp-ch">${ICON[k]}<span>${title}</span><span class="fp-cnt">${cards.length}</span><span class="fp-hint">${esc(hint)}</span></h3><ul>${cards.length ? cards.join('') : '<li class="fp-empty">Không có việc nào.</li>'}</ul></section>`;
+
+/** Tiền của một phần chi phí theo chế độ AI: "33.000 đ gói" hoặc "442.000 đ". */
+function partMoney(p: CostPart, view: ProjectView): string {
+  const pr = view.pricing;
+  if (!pr) return '';
+  return `≈ ${vnd(paidUsd(p, pr.plan, view.cost?.quota), pr.vndPerUsd)}${pr.plan ? ' gói' : ''}`;
+}
+
+/** Dự án chạy AI thật thì có chi phí cả dự án; Chạy thử hoặc chưa gọi AI thì không. */
+const costOf = (view: ProjectView | null) => (view?.cost && view.cost.total.calls ? view.cost : null);
+
+/**
+ * Chi phí cả dự án (L-50): tổng thật qua mọi lần chạy, phần của một lần chạy không lỗi, phần tốn thêm do lỗi. Không đổi về 0 khi
+ * bấm Chạy tiếp; cập nhật sau mỗi việc xong.
+ */
+export function renderProjectCost(view: ProjectView | null): string {
+  const c = costOf(view);
+  if (!c || !view) return '';
+  const extra = COST_EXTRA.reduce<CostPart>((a, k) => {
+    const x = c.extra[k];
+    return x ? { calls: a.calls + x.calls, tokensIn: a.tokensIn + x.tokensIn, tokensOut: a.tokensOut + x.tokensOut, cacheRead: a.cacheRead + x.cacheRead, usd: a.usd + x.usd } : a;
+  }, { calls: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, usd: 0 });
+  const finished = view.done4 || (!!view.scaffold && !!view.g3 && !view.build?.request);
+  const share = (p: CostPart) => (freshTokens(c.total) ? `${Math.round((freshTokens(p) / freshTokens(c.total)) * 100)}% tổng` : '');
+  const cell = (cls: string, label: string, p: CostPart, note: string) =>
+    `<div class="fp-cost ${cls}"><dt>${label}</dt><dd><b>${tok(freshTokens(p))}</b> token<span class="m">${partMoney(p, view)}</span><span class="s">${esc(note)}</span></dd></div>`;
+  const why = COST_EXTRA.filter((k) => c.extra[k]?.calls).map((k) => `<li><span>${COST_EXTRA_LABEL[k]}</span><span class="n">${tok(freshTokens(c.extra[k]!))} token</span><span class="n">${partMoney(c.extra[k]!, view)}</span></li>`).join('');
+  const notes = [
+    c.unfinished.length ? `Phần chạy không lỗi còn thiếu ${c.unfinished.slice(0, 4).join(', ')} (chưa xong).` : '',
+    !finished ? 'Dự án còn bước phía sau, các số sẽ tăng tới khi xong.' : '',
+    view.pricing?.plan ? (c.quota?.weekUsd ? 'Tiền gói tính theo hạn mức tuần Claude báo.' : 'Tiền gói ước tính theo sức chứa token trong Settings, chính xác hơn khi có đủ số đo hạn mức thật.') : '',
+    c.quota && view.pricing?.plan ? `Hạn mức tuần tăng ${pctTxt(c.quota.week / 100)} trong lúc AIPSO chạy (gồm cả phần bạn dùng Claude ở nơi khác).` : '',
+  ].filter(Boolean);
+  return `<section class="fp-costs" aria-label="Chi phí AI cả dự án"><h3>${finished ? 'Tổng chi phí AI của dự án' : 'Chi phí AI của dự án tới lúc này'}</h3><dl>${[
+    cell('total', 'Tổng thực tế', c.total, `${c.total.calls} lời gọi, mọi lần chạy`),
+    cell('clean', 'Nếu chạy không lỗi', c.clean, share(c.clean)),
+    cell('extra', 'Tốn thêm do lỗi, làm lại', extra, share(extra)),
+  ].join('')}</dl>${why ? `<details><summary>Phần tốn thêm gồm những gì</summary><ul>${why}</ul></details>` : ''}<p>${notes.map(esc).join(' ')}</p></section>`;
+}
+
+const costKpi = (s: TeamSnapshot, view: ProjectView | null) =>
+  kpi(costOf(view) ? 'Lần chạy này' : 'Token · chi phí', tok(s.tokensIn + s.tokensOut), 'token', [], [
+    runCostText(s, view),
+    s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI',
+  ].filter(Boolean).join(' · '));
+
+/** Agent phân tích theo thứ tự làm, và việc của từng Agent (thẻ trước khi có requirement). */
+const EARLY: [string, string][] = [
+  ['extract', 'Đọc tài liệu, trích yêu cầu'],
+  ['spec', 'Viết danh sách chức năng'],
+  ['domain', 'Lập vai trò, dữ liệu, quy tắc'],
+  ['accept', 'Viết kịch bản chấp nhận'],
+  ['critic', 'Chấm và tìm lỗ hổng đặc tả'],
+];
+const EARLY_LABEL: Record<string, string> = { ...AGENT_LABEL, extract: 'Trích xuất', critic: 'Phản biện' };
+
+/**
+ * Trước khi Spec Agent viết xong requirement: vẫn đủ 5 ô thống kê và ba cột, thẻ là việc thật của đội Agent; cột Chờ là các Agent
+ * phân tích chưa bắt đầu (bỏ Agent người dùng tắt ở M1). Có requirement thì bảng chuyển sang theo chức năng.
+ */
+function renderEarly(s: TeamSnapshot, view: ProjectView | null): string {
+  const tasks = Object.entries(s.tasks);
+  const on = view?.options?.agents;
+  const next = EARLY.filter(([a]) => !tasks.some(([, t]) => t.agent === a) && !(a === 'extract' && tasks.length) && !(a === 'accept' && on && !on.accept) && !(a === 'critic' && on && !on.critic));
+  const cardOf = (state: FpState, name: string, right: string, sub: string, chip: string, foot: string) =>
+    `<li class="fp-card ${state}"><div class="fp-head"><span class="fp-r1"><b class="fp-name" title="${esc(name)}">${esc(name)}</b><span class="fp-right">${right}</span></span><span class="fp-sub">${esc(sub)}</span><span class="fp-r4"><span class="fp-mod">${esc(chip)}</span><span class="fp-foot">${foot}</span></span></div></li>`;
+  const taskCard = ([id, t]: [string, TaskView]): string => {
+    const part = /^extract-P0*(\d+)$/.exec(id);
+    const what = part ? `Đọc tài liệu, phần ${part[1]}` : id === 'extract' ? 'Gộp các yêu cầu đã trích' : EARLY.find(([a]) => a === t.agent)?.[1] ?? id;
+    const state: FpState = done(t) ? 'done' : t.state === 'failed' || t.state === 'retrying' ? 'fix' : live(t) ? 'live' : 'wait';
+    const right = state === 'done' ? `✓ ${dur(t.durationMs)}` : (live(t) && s.status === 'running' && since(t.startedAt)) || dur(t.durationMs);
+    const foot = { done: t.state === 'skipped' ? '✓ Đã có, dùng lại' : '✓ Xong', fix: t.state === 'failed' ? 'Lỗi' : `Làm lại · lần ${t.attempt}`, live: s.status === 'running' ? 'Đang làm' : 'Đang dở', wait: 'Đang chờ' }[state];
+    const used = t.tokensIn + t.tokensOut;
+    return cardOf(state, what, right, [EARLY_LABEL[t.agent] ?? t.agent, t.note, used ? `${tok(used)} token` : ''].filter(Boolean).join(' · '), id, foot);
+  };
+  const doneT = tasks.filter(([, t]) => done(t));
+  const liveT = tasks.filter(([, t]) => live(t) || t.state === 'failed');
+  const waitT = tasks.filter((x) => !doneT.includes(x) && !liveT.includes(x));
+  const fixN = liveT.filter(([, t]) => t.state !== 'running').length;
+  const waitN = waitT.length + next.length;
+  const running = s.status === 'running';
+  const kpis = `<div class="fp-kpis">${[
+    kpi('Tiến độ', String(doneT.length), 'việc xong', [], `${liveT.length} đang làm · ${waitN} chờ`),
+    kpi('Thời gian', s.startedAt && running ? since(s.startedAt) : '–', 'đã chạy', [], running ? 'đang phân tích yêu cầu' : 'không chạy'),
+    kpi('Test nghiệm thu', '–', 'chưa có', [], 'có sau khi thiết kế xong'),
+    kpi('Cần xử lý', String(fixN), fixN ? 'đang làm lại' : 'không có', fixN ? [['100', 'fix', running]] : [], fixN ? 'Agent tự làm lại' : 'chưa có lỗi nào', fixN ? 'warn' : ''),
+    costKpi(s, view),
+  ].join('')}</div>${renderProjectCost(view)}`;
+  const nextCards = next.map(([a, what], i) => cardOf('wait', what, `#${waitT.length + i + 1}`, `${EARLY_LABEL[a]} · chưa tới lượt`, a, STATE_WORD.wait));
+  return `${kpis}<p class="muted fp-early">Đang hiện việc của từng Agent. Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.</p><div class="fp-cols">${colBox('wait', 'VIỆC CHỜ', 'theo thứ tự', [...waitT.map(taskCard), ...nextCards])}${colBox('live', 'VIỆC ĐANG LÀM', fixN ? `${fixN} đang làm lại` : '', liveT.map(taskCard))}${colBox('done', 'VIỆC ĐÃ XONG', '', doneT.map(taskCard))}</div>`;
+}
+
 /** Ba cột + bộ lọc (phần vẽ lại khi gõ tìm, không mất focus ô tìm). */
 export function renderFpBody(rows: FpRow[]): string {
   const q = fpUi.q.trim().toLowerCase();
   const vis = rows.filter((r) => (fpUi.mod === 'all' || (r.module ?? 'tích hợp') === fpUi.mod) && (!q || `${r.id} ${r.title}`.toLowerCase().includes(q)));
-  const col = (k: 'wait' | 'live' | 'done', title: string, hint: string, list: FpRow[]) =>
-    `<section class="fp-col ${k}" aria-label="${title}"><h3 class="fp-ch">${ICON[k]}<span>${title}</span><span class="fp-cnt">${list.length}</span><span class="fp-hint">${esc(hint)}</span></h3><ul>${list.length ? list.map(card).join('') : '<li class="fp-empty">Không có việc nào.</li>'}</ul></section>`;
   const wait = vis.filter((r) => r.state === 'wait').sort((a, b) => a.order - b.order);
   const work = vis.filter((r) => r.state === 'live' || r.state === 'fix').sort((a, b) => (a.state === b.state ? a.order - b.order : a.state === 'fix' ? -1 : 1));
   const fin = vis.filter((r) => r.state === 'done').sort((a, b) => a.order - b.order);
   const fixN = work.filter((r) => r.state === 'fix').length;
-  return `<div class="fp-cols">${col('wait', 'VIỆC CHỜ', 'theo thứ tự', wait)}${col('live', 'VIỆC ĐANG LÀM', fixN ? `${fixN} đang sửa lỗi` : '', work)}${col('done', 'VIỆC ĐÃ XONG', 'đạt G4', fin)}</div>`;
+  return `<div class="fp-cols">${colBox('wait', 'VIỆC CHỜ', 'theo thứ tự', wait.map(card))}${colBox('live', 'VIỆC ĐANG LÀM', fixN ? `${fixN} đang sửa lỗi` : '', work.map(card))}${colBox('done', 'VIỆC ĐÃ XONG', 'đạt G4', fin.map(card))}</div>`;
 }
 
 /** Khung "Tiến độ chức năng": 5 ô thống kê, lọc module + tìm, ba cột Chờ / Đang làm / Xong. */
@@ -252,7 +348,7 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const rows = featureRows(s, view);
   const head = `<summary class="bh">${'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'}<h2>Tiến độ chức năng</h2>${s.status === 'running' ? '<span class="fp-live"><i aria-hidden="true"></i>Trực tiếp</span>' : ''}</summary>`;
   if (!rows.length) {
-    return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb"><p class="muted">Danh sách chức năng hiện ở đây khi Spec Agent viết xong requirement.</p></div></details>`;
+    return `<details class="fp box" data-fp-box${fpUi.box ? ' open' : ''}>${head}<div class="bb">${renderEarly(s, view)}</div></details>`;
   }
   const n = (k: FpState) => rows.filter((r) => r.state === k).length;
   const total = rows.length;
@@ -263,19 +359,14 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const tFail = accs.reduce((a, x) => a + x.failed.length, 0);
   const allTests = (view?.reqs ?? []).reduce((a, r) => a + r.tests, 0);
   const fix = rows.filter((r) => r.state === 'fix');
-  const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
-    `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
   const elapsed = s.startedAt && s.status === 'running' ? since(s.startedAt) : '–';
   const kpis = `<div class="fp-kpis">${[
     kpi('Tiến độ', `${n('done')}/${total}`, 'chức năng xong', [[pct(n('done')), 'done', false], [pct(n('live') + n('fix')), 'live', s.status === 'running']], `${n('live') + n('fix')} đang làm · ${n('wait')} chờ`),
     kpi('Thời gian', elapsed, 'đã chạy', [], eta ? `còn khoảng ${eta}` : s.status === 'running' ? 'đang tính thời gian còn lại' : 'không chạy'),
     kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : 'chạy ở G4 của từng module'),
     kpi('Cần xử lý', String(fix.length), fix.length ? 'đang sửa lỗi' : 'không có', fix.length ? [['100', 'fix', s.status === 'running']] : [], fix.length ? `${fix.map((r) => r.id).join(', ')} · Build tự sửa` : 'mọi việc đang chạy bình thường', fix.length ? 'warn' : ''),
-    kpi('Token · chi phí', tok(s.tokensIn + s.tokensOut), 'token', [], [
-      runCostText(s, view),
-      s.calls ? `${s.calls} lời gọi · cache ${Math.round((s.cacheHits / s.calls) * 100)}%` : 'chưa gọi AI',
-    ].filter(Boolean).join(' · ')),
-  ].join('')}</div>`;
+    costKpi(s, view),
+  ].join('')}</div>${renderProjectCost(view)}`;
   const mods = ['all', ...new Set(rows.map((r) => r.module ?? 'tích hợp'))];
   const filters = `<div class="fp-filters"><label class="sr-only" for="fp-q">Tìm chức năng</label><input id="fp-q" type="search" data-fp-q placeholder="Tìm mã, tên chức năng" value="${esc(fpUi.q)}">${mods
     .map((m) => `<button type="button" class="fp-chip" data-fp-mod="${esc(m)}" aria-pressed="${fpUi.mod === m}">${m === 'all' ? 'Tất cả' : esc(m)}<span>${m === 'all' ? total : rows.filter((r) => (r.module ?? 'tích hợp') === m).length}</span></button>`)

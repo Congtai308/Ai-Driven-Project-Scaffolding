@@ -33,6 +33,7 @@ import {
   type Feature,
   type ProjectView,
 } from '@aipco/contracts';
+import { projectCost, realFails, ticketsFromReview } from '@aipco/core/team';
 import { z } from 'zod';
 import { readCalls } from '../usage/usage.js';
 import { AipsoStore } from '../store/aipso-store.js';
@@ -111,11 +112,11 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     g3: (await art(store, ARTIFACT_PATHS.g3, G3Report))?.data ?? null,
     ...(await (async () => {
       const build = await buildView(store, run?.workers ?? 3);
-      return { build, usage: await projectUsage(dir, build.parts) };
+      return { build, usage: await projectUsage(dir, build.parts), cost: projectCost(store.root, build.parts) };
     })()),
     reqs: await reqsView(dir, store),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
-    options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false } : null,
+    options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),
     ...(await changesView(dir, store, project)),
@@ -170,6 +171,18 @@ export async function approveUi(dir: string, now: Date): Promise<void> {
   const ui = await store.readJson(ARTIFACT_PATHS.ui, artifactOf(z.unknown())).catch(() => null);
   if (!ui) throw new Error('Chưa có giao diện để duyệt.');
   await approve(store, 'ui', ui.meta.hash, now);
+}
+
+/** M3 "Sửa lỗ hổng": mở phiếu của người dùng cho mọi lỗ hổng còn ghi nhận. Đã có phiếu chưa sửa xong thì không mở trùng. */
+export async function requestCriticFix(dir: string, now: Date): Promise<number> {
+  const store = new AipsoStore(dir);
+  const review = (await store.readJson(ARTIFACT_PATHS.criticReview, artifactOf(CriticReview))).data;
+  const ids = (await store.list('issues')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
+  const old = await Promise.all(ids.map((id) => store.readJson(`issues/${id}.json`, Ticket).catch(() => null)));
+  if (old.some((t) => t?.byUser && t.status === 'open')) return 0;
+  const tickets = ticketsFromReview(review, ids, now.toISOString());
+  for (const t of tickets) await store.writeJson(`issues/${t.id}.json`, t);
+  return tickets.length;
 }
 
 /** M3: chọn mẫu kiến trúc (chỉ mẫu AIPSO biết; Agent Kiến trúc kiểm lại). */
@@ -261,5 +274,8 @@ async function uiView(store: AipsoStore, approvals: Approvals | null) {
   const uiShots = await shotsOf(store.root, firsts.flatMap((p) => p.check.shots.filter((x) => x.w !== 768).map((x) => x.path)));
   const choice = await readFile(join(store.root, STORE_PATHS.uiChoice), 'utf8').then((t) => (JSON.parse(t) as { direction?: unknown }).direction).catch(() => null);
   const uiChoice = typeof choice === 'string' && ui.directions.some((d) => d.id === choice) ? choice : null;
-  return { ui, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };
+  // Lỗi không phải của trang (font AIPSO tự thay, luật trang chủ ở trang khác) không hiện "Chưa đạt" ở M11 (L-51).
+  const landing = ui.pages.find((p) => p.id !== 'bo-nhan-dien')?.id;
+  const shown = { ...ui, pages: ui.pages.map((p) => ({ ...p, check: { ...p.check, fails: realFails(p.check.fails, p.id === landing) } })) };
+  return { ui: shown, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };
 }

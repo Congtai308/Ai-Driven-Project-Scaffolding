@@ -3,7 +3,8 @@
  * Viết ở dạng chuỗi để Test Compiler sinh tất định; được typecheck trong golden test.
  */
 
-export const CTX_TS = `import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
+export const CTX_TS = `import { createHmac } from 'node:crypto';
+import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import { ACTORS, API, AUTH, FE } from './config';
 
 export type Actor = 'none' | 'admin' | 'staff' | 'customer' | 'customer2' | 'new' | 'invalid';
@@ -127,12 +128,21 @@ export class Ctx {
   async api(call: ApiCall): Promise<unknown> {
     const path = this.interpolate(call.path);
     const token = await this.token(call.as);
-    const headers: Record<string, string> = { ...this.testHeader, ...(call.headers ?? {}) };
+    const headers: Record<string, string> = { ...this.testHeader };
+    for (const [name, value] of Object.entries(call.headers ?? {})) headers[name] = value === '{{webhookSignature}}' ? value : this.interpolate(value);
     if (token) headers.Authorization = 'Bearer ' + token;
+    let data: unknown = call.body === undefined ? undefined : this.interpolate(call.body);
+    // Webhook ký HMAC trên đúng body gửi đi; khóa thử trùng khóa trong dữ liệu mẫu của khung (L-60).
+    for (const [name, value] of Object.entries(headers)) {
+      if (value !== '{{webhookSignature}}') continue;
+      data = JSON.stringify(data);
+      headers['Content-Type'] = 'application/json';
+      headers[name] = createHmac('sha256', process.env.AIPSO_WEBHOOK_KEY ?? 'aipso-test-webhook-key').update(data as string).digest('hex');
+    }
     const res: APIResponse = await this.request.fetch(API + path, {
       method: call.method,
       headers,
-      data: call.body === undefined ? undefined : this.interpolate(call.body),
+      data,
       failOnStatusCode: false,
     });
     const text = await res.text();
@@ -142,8 +152,8 @@ export class Ctx {
     const e = call.expect;
     if (e) {
       expect(res.status(), label + ' → ' + text.slice(0, 300)).toBe(e.status);
-      if (e.message !== undefined) expect(getPath(json, 'message'), label + ' message').toBe(e.message);
-      if (e.fieldError) expect(getPath(json, 'errors.' + e.fieldError.field), label + ' errors.' + e.fieldError.field).toBe(e.fieldError.message);
+      if (e.message !== undefined) expect(getPath(json, 'message'), label + ' message').toBe(this.interpolate(e.message));
+      if (e.fieldError) expect(getPath(json, 'errors.' + e.fieldError.field), label + ' errors.' + e.fieldError.field).toBe(this.interpolate(e.fieldError.message));
       for (const [p, v] of Object.entries(e.equals ?? {})) expect(getPath(json, p), label + ' ' + p).toEqual(this.interpolate(v));
       for (const p of e.truthy ?? []) expect(getPath(json, p), label + ' ' + p).toBeTruthy();
       if (e.absentKeys?.length) expect(findKeys(json, e.absentKeys), label + ' không được chứa ' + e.absentKeys.join(', ')).toEqual([]);

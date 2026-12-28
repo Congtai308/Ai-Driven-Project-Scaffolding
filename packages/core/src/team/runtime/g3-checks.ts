@@ -44,6 +44,17 @@ const COMMANDS: Record<Exclude<G3StepId, 'install' | 'health'>, string[]> = {
  * khác biệt rõ so với npm ci thường (43–62 giây cả hai, phần lớn là giải nén ra đĩa); lợi chính là bỏ qua cài khi không đổi.
  */
 const INSTALL_FLAGS = ['--prefer-offline', '--no-audit', '--no-fund'];
+/** Cache npm trên máy cũ hơn bản gói vừa phát hành: --prefer-offline báo "không có phiên bản" dù registry có (L-51). */
+const STALE_CACHE = /\b(ETARGET|ENOTCACHED)\b|No matching version found/;
+
+/** `npm <cmd>` dùng cache trước; cache cũ thì cài lại một lần với dữ liệu mới từ registry. */
+async function npmInstall(cmd: 'ci' | 'install', dir: string, shell: Shell, o: { logDir?: string; signal?: AbortSignal }) {
+  const opts = { cwd: dir, timeoutMs: INSTALL_MS, logFile: o.logDir ? join(o.logDir, 'install.log') : undefined, signal: o.signal };
+  const r = await shell.run('npm', [cmd, ...INSTALL_FLAGS], opts);
+  if (r.code === 0 || o.signal?.aborted || !STALE_CACHE.test(r.tail)) return r;
+  return shell.run('npm', [cmd, '--prefer-online', ...INSTALL_FLAGS.slice(1)], opts);
+}
+
 /** Dấu "đã cài đúng bộ thư viện này" (trong node_modules, không vào git). */
 const INSTALL_MARK = join('node_modules', '.aipso-install');
 const MANIFESTS = ['package.json', 'package-lock.json', join('backend', 'package.json'), join('frontend', 'package.json')];
@@ -72,8 +83,7 @@ async function install(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3
   if (key && markOf(dir) === key && existsSync(join(dir, 'node_modules'))) {
     return { id: 'install', ok: true, ms: 0, tail: 'Thư viện đã cài khớp package.json và package-lock.json: bỏ qua cài lại.' };
   }
-  const args = [key ? 'ci' : 'install', ...INSTALL_FLAGS];
-  const r = await shell.run('npm', args, { cwd: dir, timeoutMs: INSTALL_MS, logFile: o.logDir ? join(o.logDir, 'install.log') : undefined, signal: o.signal });
+  const r = await npmInstall(key ? 'ci' : 'install', dir, shell, o);
   checkAborted(o.signal);
   if (r.code === 0) {
     const after = installKey(dir);
@@ -90,7 +100,7 @@ async function install(dir: string, shell: Shell, o: G3CheckOptions): Promise<G3
  * (npm ci lỗi khi package.json lệch lockfile), cập nhật lockfile và ghi dấu như bước cài của G3.
  */
 export async function installChanged(dir: string, shell: Shell, o: { logDir?: string; signal?: AbortSignal } = {}): Promise<{ ok: boolean; tail: string }> {
-  const r = await shell.run('npm', ['install', ...INSTALL_FLAGS], { cwd: dir, timeoutMs: INSTALL_MS, logFile: o.logDir ? join(o.logDir, 'install.log') : undefined, signal: o.signal });
+  const r = await npmInstall('install', dir, shell, o);
   if (r.code === 0) {
     const after = installKey(dir);
     if (after) {

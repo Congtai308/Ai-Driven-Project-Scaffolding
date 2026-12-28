@@ -98,7 +98,7 @@ const commits = sh('git log --reverse --format=%ct%x09%s').split('\n').filter(Bo
   return { at: Number(t) * 1000, subject: s.join('\t') };
 });
 const taskCommits = new Map();
-for (const c of commits) for (const id of c.subject.match(/\bT\d{2}\b/g) ?? []) if (!taskCommits.has(id)) taskCommits.set(id, c.at);
+for (const c of commits) for (const id of c.subject.match(/\bT\d{2,}\b/g) ?? []) if (!taskCommits.has(id)) taskCommits.set(id, c.at);
 const doneIds = new Set([...taskLines.filter((m) => m[1] !== ' ').map((m) => m[2]), ...taskCommits.keys()]);
 const ordered = [...taskCommits].sort((a, b) => a[1] - b[1]);
 const perTask = ordered.map(([id, at], i) => ({ id, minutes: Math.round(((at - (i ? ordered[i - 1][1] : start || at)) / 60000) * 10) / 10 }));

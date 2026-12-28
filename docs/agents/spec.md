@@ -20,7 +20,7 @@ LLM (model chọn riêng)
 
 ## Luồng xử lý
 
-1. Đề lớn (trên 24 chức năng): viết requirements theo lô chức năng (giữ chức năng cùng module trong một lô), các lô chạy song song; code đánh mã R liên tục, chỉ lô 1 viết phi chức năng, lô quên chức năng thì hỏi lại lô đó. Đề nhỏ một lượt như cũ.
+1. Đề lớn (trên 12 chức năng): viết requirements theo lô chức năng (giữ chức năng cùng module trong một lô), các lô chạy song song; lô dài quá trần token thì tự chia đôi; code đánh mã R liên tục, chỉ lô 1 viết phi chức năng, lô quên chức năng thì hỏi lại lô đó. Đề nhỏ một lượt như cũ.
 2. Đọc đề tài, bộ tri thức của loại hệ thống và yêu cầu trích từ tài liệu (nếu có).
 3. Câu hỏi sinh từ chỗ tài liệu còn hở (cờ Mơ hồ, Mâu thuẫn, Còn thiếu của Agent Trích xuất), không theo khuôn cố định, không giới hạn cứng số câu; mỗi câu có mức ảnh hưởng (Cao, Vừa, Thấp) và dạng trả lời (chọn một, chọn nhiều, số, viết ngắn). Code bỏ câu không trỏ về yêu cầu có cờ và xếp câu mức Cao lên trước.
 4. Mức hỏi chọn ở M1. Cơ bản: tối đa 5 câu mức Cao, 1 vòng, đúng các chức năng của tài liệu, chỗ hở còn lại ghi thành mặc định Agent tự chọn. Nâng cao: chấm bao phủ 10 khía cạnh (vai trò, dữ liệu, trạng thái, điều hướng, danh sách, thông báo, quản trị, giao diện, phi chức năng, vận hành), hỏi khía cạnh tài liệu chưa quyết, đề xuất chức năng bổ trợ (Ngoài SRS, không bao giờ Must).

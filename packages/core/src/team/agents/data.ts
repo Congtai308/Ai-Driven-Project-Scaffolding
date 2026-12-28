@@ -69,6 +69,17 @@ function enumLabels(rule: string): string[] {
 /** Giá trị mặc định ghi trong rule: "...; mặc định Chờ xác nhận". */
 const defaultLabel = (rule: string) => rule.match(/mặc định\s*:?\s*([^;.,]+)/iu)?.[1]?.trim();
 
+/** Trường trạng thái: chỉ trường này (hoặc trường không tự ghi giá trị) mới được lấy giá trị từ vòng đời ST-. */
+const isStatusName = (name: string) => /status|state|trang_?thai|tinh_?trang/i.test(name);
+
+/** Vòng đời áp cho một trường enum. Trường tự liệt kê giá trị khác (loại, cách giao…) không lấy nhầm vòng đời (L-57). */
+function lifecycleFor(domain: DomainModel, code: string, f: DomainField) {
+  const mine = domain.states.filter((s) => s.entity === code);
+  const own = enumLabels(f.rule);
+  if (!isStatusName(f.name) && own.length >= 2) return mine.find((s) => own.some((v) => s.states.includes(v)));
+  return mine.find(() => mine.length === 1 || isStatusName(f.name));
+}
+
 const isPasswordField = (f: { name: string }) => /password|matKhau/i.test(f.name);
 
 /**
@@ -158,7 +169,7 @@ export function domainToData(domain: DomainModel): { data: Data; lifecycles: Lif
         fields.push({ ...base, type: 'ref', index: true, ref: { entity: target, onDelete: f.required ? 'restrict' : 'setNull', ...(key ? { key: key.name } : {}) } });
       } else if (f.type === 'enum') {
         const enumName = `${name}${pascal(f.name)}`;
-        const st = domain.states.find((s) => s.entity === e.code && (domain.states.filter((x) => x.entity === e.code).length === 1 || /status|state/i.test(f.name)));
+        const st = lifecycleFor(domain, e.code, f);
         const labels = st ? st.states : enumLabels(f.rule);
         const values = labels.map(enumValue);
         enums.push({ name: enumName, values, labels: Object.fromEntries(labels.map((l, i) => [values[i]!, l]).filter(([v, l]) => v !== l)) });
@@ -212,7 +223,7 @@ export function domainToData(domain: DomainModel): { data: Data; lifecycles: Lif
  * Cổng kiểm khớp thiết kế dữ liệu với Mô hình nghiệp vụ: không thiếu, không thừa entity hay trường.
  * Phần được thêm cho đăng nhập (User, email, passwordHash, fullName, role) và khóa chính id không tính là thừa.
  */
-export function dataMatchesDomain(domain: DomainModel, data: Pick<Data, 'entities'>): string[] {
+export function dataMatchesDomain(domain: DomainModel, data: Pick<Data, 'entities'> & Partial<Pick<Data, 'enums'>>): string[] {
   const issues: string[] = [];
   const byName = new Map(data.entities.map((e) => [e.name, e]));
   const byCode = new Map(domain.entities.map((e) => [e.code, e]));
@@ -228,6 +239,16 @@ export function dataMatchesDomain(domain: DomainModel, data: Pick<Data, 'entitie
     const nameIn = (f: DomainField) => fieldNameOf(e, f, refKey(f, byCode.get(f.rule.match(/ENT-[A-Z][A-Z0-9_]*/)?.[0] ?? ''))?.name);
     const expected = new Set(e.fields.map(nameIn));
     for (const f of e.fields) if (!mine.fields.some((x) => x.name === nameIn(f))) issues.push(`${name}.${nameIn(f)} có trong ${e.code} nhưng thiếu trong thiết kế dữ liệu`);
+    // Trường danh sách tự liệt kê giá trị thì enum của khung phải có đúng các giá trị đó (L-57: G3 chỉ biên dịch, không bắt được).
+    for (const f of e.fields) {
+      const own = enumLabels(f.rule);
+      if (f.type !== 'enum' || isStatusName(f.name) || own.length < 2 || authAlias(f)) continue;
+      const got = data.enums?.find((x) => x.name === mine.fields.find((y) => y.name === nameIn(f))?.enum);
+      // Khung được đặt mã khác (KEY thay vì KEY_TRONG_KHO, theo API) miễn nhãn đúng.
+      const has = (v: string) => got!.values.includes(enumValue(v)) || Object.values(got!.labels ?? {}).some((l) => enumValue(l) === enumValue(v));
+      const missing = got ? own.filter((v) => !has(v)).map((v) => enumValue(v)) : [];
+      if (missing.length) issues.push(`${name}.${nameIn(f)} thiếu giá trị ${missing.join(', ')} của ${e.code} (đang là ${got!.values.join(', ')})`);
+    }
     const allowed = isUserEntity(e) ? new Set<string>(AUTH_FIELDS) : new Set<string>();
     for (const f of mine.fields) if (f.type !== 'id' && !expected.has(f.name) && !allowed.has(f.name)) issues.push(`${name}.${f.name} không có trong Mô hình nghiệp vụ (${e.code})`);
   }

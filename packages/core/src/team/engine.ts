@@ -9,9 +9,10 @@ import {
   type TeamEvent,
   type TeamEventInput,
 } from '@aipco/contracts';
+import { z } from 'zod';
 import { sha256, stableJson } from '../util';
 import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inputsIn, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
-import { AiUnavailableError, AwaitUserError, EnvBlockedError, NeedsFixError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type RunStore, type TeamTask, type TicketDraft } from './types';
+import { AiUnavailableError, AwaitUserError, EnvBlockedError, NeedsFixError, OutputTruncatedError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type PreviousResult, type RunStore, type TeamTask, type TicketDraft } from './types';
 
 /** Ngân sách do người dùng đặt; không có giá trị mặc định (bỏ trống = không giới hạn). */
 export interface TeamBudget {
@@ -24,6 +25,8 @@ export interface TeamControl {
   paused: boolean;
   /** Hủy khi người dùng bấm Tạm dừng: việc chạy lệnh dài (G3, Build) dừng ngay thay vì chạy hết. */
   signal?: AbortSignal;
+  /** Hủy khi người dùng bấm Dừng ngay: cả lời gọi AI đang chờ cũng dừng, kết quả dở của việc đang làm bỏ đi. */
+  halt?: AbortSignal;
 }
 
 export interface TeamOptions {
@@ -72,7 +75,15 @@ export const STUCK_LIMIT = 10;
 
 type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; problems: string[]; same: number; ticketRounds: number; stale: boolean; passes: number };
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Bản ngay trước của một artifact bước phân tích. */
+const historyPath = (kind: string) => `history/${kind}.json`;
+const HistoryEntry = z.object({ hash: z.string(), data: z.unknown() });
+
+const message = (e: unknown) => {
+  // Lỗi khuôn (zod): một dòng mỗi lỗi kèm vị trí, thay vì khối JSON khó đọc trên M3.
+  if (e instanceof z.ZodError) return e.issues.slice(0, 20).map((i) => `${i.path.join('.') || '(gốc)'}: ${i.message}`).join('; ');
+  return e instanceof Error ? e.message : String(e);
+};
 
 /** Agent tổng: điều phối đội Agent bằng code theo SRS mục 2.2 (xem docs/agents/orchestrator.md). */
 export async function runTeam(o: TeamOptions): Promise<TeamResult> {
@@ -92,7 +103,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   const end = (status: TeamRunStatus, pauseReason: PauseReason | null): TeamResult => {
     // Bước đang dở: tạm dừng hoặc lỗi, để project.json và M3 không còn "đang làm".
     if (status !== 'done') for (const [step, state] of stepState) if (state === 'running') setStep(step, status === 'failed' ? 'failed' : 'paused');
-    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
+    // Hết hạn mức AI xảy ra sau một lỗi khác trong cùng lần chạy: vẫn phải báo hạn mức và giờ mở lại (để hẹn chạy tiếp).
+    if ((pauseReason === 'fix' || pauseReason === 'env') && aiDetail) pauseReason = 'ai';
+    if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: envDetail ? `${aiDetail} Ngoài ra: ${envDetail}` : aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
     else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
     else if ((pauseReason === 'env' || pauseReason === 'fix') && envDetail) emit({ kind: 'pause', reason: pauseReason, detail: envDetail });
     else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
@@ -150,7 +163,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   // Ghi file phiếu nối tiếp theo từng phiếu (mở → chuyển vòng → đóng), không ghi chồng cùng lúc.
   const ticketWrites = new Map<string, Promise<void>>();
   /** Số vòng tối đa của một phiếu: riêng của phiếu (Phản biện 1 vòng) nhưng không quá mức của Agent tổng. */
-  const limitOf = (tk: Ticket) => Math.min(maxRounds, tk.maxRounds ?? maxRounds);
+  const limitOf = (tk: Ticket) => (tk.byUser ? Number.POSITIVE_INFINITY : Math.min(maxRounds, tk.maxRounds ?? maxRounds));
   const writeTicket = (tk: Ticket) => {
     const snap = { ...tk };
     const next = (ticketWrites.get(tk.id) ?? Promise.resolve()).then(() => store.write(`issues/${tk.id}.json`, snap));
@@ -236,6 +249,21 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     return false;
   };
 
+  /** Bản trước của việc đang làm lại, kèm đầu vào cũ (đọc từ history/ khi đầu vào đã đổi). */
+  const previousOf = new Map<string, PreviousResult>();
+  const previousResult = async (old: unknown, had: Record<string, string>, now: Record<string, string>, current: Record<string, unknown>): Promise<PreviousResult> => {
+    const changed = [...new Set([...Object.keys(had), ...Object.keys(now)])].filter((k) => had[k] !== now[k]);
+    const known: Record<string, unknown> = {};
+    for (const k of Object.keys(had).filter((x) => !x.startsWith('@'))) {
+      if (had[k] === now[k]) known[k] = current[k];
+      else {
+        const h = await store.read(historyPath(k), HistoryEntry).catch(() => null);
+        if (h && h.hash === had[k]) known[k] = h.data;
+      }
+    }
+    return { data: old, inputs: known, changed };
+  };
+
   const afterDone = (t: TeamTask) => {
     if (tasks.filter((x) => x.step === t.step).every((x) => st(x.id).status === 'done')) setStep(t.step, 'done');
     routeTickets();
@@ -294,6 +322,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         const sameButVersion = stableJson({ ...had, '@version': wanted['@version'] }) === stableJson(wanted);
         if (sameButVersion) fresh = await consumed(kind, prev!.meta.hash);
       }
+      if (prev && !fresh && sha256(stableJson(prev.data)) === prev.meta.hash) previousOf.set(t.id, await previousResult(prev.data, prev.meta.inputs, inHashes, inputs));
+      else previousOf.delete(t.id);
       if (prev && fresh && (!t.stillValid || (await t.stillValid(prev.data)))) {
         // Giữ nhờ compat: ghi lại danh sách đầu vào mới (dữ liệu, mã băm giữ nguyên) để lần sau đầu vào mới đổi thì nhận ra.
         if (t.compat && stableJson(prev.meta.inputs) !== stableJson(want) && stableJson(had) === stableJson(wanted)) {
@@ -328,6 +358,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       level,
       inputs,
       ...(o.control?.signal ? { signal: o.control.signal } : {}),
+      ...(previousOf.has(t.id) ? { previous: previousOf.get(t.id)! } : {}),
       feedback: [...r.problems, ...openFor(kind).map((tk) => `[${tk.severity}] ${tk.title}: ${tk.detail}`)],
       ...(r.same >= 2 ? { stuck: true } : {}),
       progress: (note: string) => emit({ kind: 'task.progress', taskId: t.id, note }),
@@ -365,7 +396,11 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       },
       call: async (req) => {
         if (!o.llm) throw new AiUnavailableError('Chưa cấu hình AI cho bộ chạy');
-        const res = await o.llm(req, { agent: t.agent, taskId: t.id, level });
+        const res = await o.llm(req, { agent: t.agent, taskId: t.id, level }).catch((e: unknown) => {
+          // Lượt bị cắt đã tốn token thật: tính vào ngân sách và M3 rồi mới báo cho Agent chia nhỏ (L-46).
+          if (e instanceof OutputTruncatedError && e.tokensIn + e.tokensOut) ctx.usage?.(e.tokensIn, e.tokensOut);
+          throw e;
+        });
         tokensIn += res.tokensIn;
         tokensOut += res.tokensOut;
         emit({ kind: 'call', taskId: t.id, tokensIn: res.tokensIn, tokensOut: res.tokensOut, cacheHit: res.cacheHit });
@@ -376,9 +411,21 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     let out: unknown;
     let outOk = false;
     let problems: string[] = [];
+    /** Dừng ngay: việc đang dở làm lại khi Chạy tiếp, không tính lần thử (phần AI đã trả lời xong còn trong cache). */
+    const halted = async () => {
+      if (!o.control?.halt?.aborted) return false;
+      r.attempt--;
+      await Promise.all(writes);
+      stop ??= 'user';
+      r.status = 'pending';
+      return true;
+    };
     try {
       out = await t.run(ctx);
+      // Agent có thể nuốt lỗi lời gọi bị hủy rồi trả bản thiếu: không nhận.
+      if (await halted()) return;
     } catch (e) {
+      if (await halted()) return;
       if (e instanceof RateLimitError) {
         // 429: chờ, giảm song song, không tính lần thử.
         r.attempt--;
@@ -409,6 +456,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         await Promise.all(writes);
         envDetail ??= e.message;
         stop ??= e instanceof NeedsFixError ? 'fix' : 'env';
+        // Cổng cùng tên của bước trước (khung tĩnh) đã "đạt": ghi rõ cổng chạy thật chưa đạt để M3 không hiện "G3 đạt".
+        if (e instanceof NeedsFixError && t.gateId) emit({ kind: 'gate', taskId: t.id, gateId: t.gateId, passed: false, problems: [e.message] });
         r.status = 'pending';
         return;
       }
@@ -467,6 +516,11 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     if (!problems.length) {
       const hash = sha256(stableJson(out));
       const before = hashes.get(kind);
+      // Bước phân tích: giữ bản vừa bị thay để việc phía sau biết đúng phần nào đổi, kể cả khi lần chạy bị ngắt giữa chừng (L-49).
+      if (t.step === 'analyze') {
+        const old = await store.read(t.output.path, Art).catch(() => null);
+        if (old && old.meta.hash !== hash) await store.write(historyPath(kind), { hash: old.meta.hash, data: old.data });
+      }
       await store.write(t.output.path, {
         meta: { kind, owner: t.agent, schemaVersion: t.output.schemaVersion ?? 1, inputs: inHashes, hash, runId, producedAt: iso() },
         data: out,

@@ -6,12 +6,14 @@ import { z } from 'zod';
 import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
-import { sha256 } from '../../util';
+import { mentionsId, sha256 } from '../../util';
 import { nfrTests } from '../../tests/nfr-tests';
 import { seedIssues } from '../../tests/seed-oracle';
+import { TEST_DATA_PLAYBOOK } from './test-playbook';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, TeamTask } from '../types';
+import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import type { TeamInput } from './analysis';
 import { capFixes, guardFix, MAX_FIXED_SHARE, receivedOf, type FixBasis } from './test-guard';
@@ -26,7 +28,7 @@ export const TEST_REVIEW_CYCLES = 5;
 /** Số lô gọi AI cùng lúc (đề lớn có hàng chục lô, tránh chạm giới hạn tần suất). */
 const BATCH_CONCURRENCY = 4;
 const PACK_ID = findCombo('react', 'nestjs').packId;
-const TEST_ID = /AT-(?:R\d{2}|SEC)-\d{2}/g;
+const TEST_ID = /AT-(?:R\d{2,}|SEC)-\d{2,}/g;
 /** File test trong khung (do Agent Test sở hữu); scaffold ghi bản 0 test, test-files ghi bản có test. */
 export const TEST_FILE = (p: string) => p.startsWith('acceptance/') || p === 'playwright.config.ts' || p === 'docs/TESTING.md';
 const SPEC_FILE = /^acceptance\/(api|e2e|security)\/[^/]+\.spec\.ts$/;
@@ -35,12 +37,65 @@ const SPEC_FILE = /^acceptance\/(api|e2e|security)\/[^/]+\.spec\.ts$/;
  * Lỗi phần test: Validator (test khớp API/UI, đặt tên, trùng id, phủ requirement; bỏ lỗi thiết kế không do test) và máy tính
  * seed (số kỳ vọng không khớp seed, S2-93). Dùng ở cổng sinh test và khi nhận bản sửa test lúc build.
  */
+export function guardIssues(bp: Blueprint, tests: AcceptanceTest[]): { message: string; ids: string[] }[] {
+  const pages = bp.pages.filter((p) => !p.route.includes('*')).map((p) => ({ ...p, re: new RegExp(`^${p.route.replace(/:[^/]+/g, '[^/]+')}/?$`) }));
+  const roleOf = (actor: string) => {
+    if (actor === 'new') return 'CUSTOMER';
+    const email = (bp.auth.actors as Record<string, { email: string } | undefined>)[actor]?.email;
+    return bp.seed.accounts.find((a) => a.email === email)?.role ?? null;
+  };
+  return tests.filter((t) => t.level === 'e2e').flatMap((t) => {
+    let role: string | null = null;
+    let blocked: string | null = null;
+    for (const step of t.steps as { do: string; as?: string; path?: string; testid?: string }[]) {
+      if (step.do === 'login') role = roleOf(step.as!);
+      // Đăng nhập bằng cách điền form: không biết vai từ tài khoản tự tạo, coi như vào được.
+      else if (step.do === 'click' && step.testid === bp.auth.loginTestids?.submit) role = '?';
+      else if (step.do === 'goto') {
+        const path = step.path!.split(/[?#]/)[0]!;
+        const page = pages.find((p) => p.route === path) ?? pages.find((p) => p.re.test(path));
+        const open = !page || role === '?' || page.auth === 'public' || page.auth === 'guest' || (page.auth === 'auth' ? role !== null : role !== null && (page.auth.split(',').includes(role) || (role === 'ADMIN' && page.auth.split(',').includes('STAFF'))));
+        blocked = open ? null : `${page.route} (cần ${page.auth})`;
+      } else if (step.do === 'expectUrl') blocked = null;
+      // Đòi thấy hoặc bấm nội dung của trang mà vai này không vào được: test sai đặc tả, code đúng không thể đạt (L-57).
+      else if (blocked && step.testid && step.do !== 'expectHidden' && !(step.do === 'expectCount' && (step as { count?: number }).count === 0) && !/toast|forbidden|not-?found|403|404|login/i.test(step.testid ?? '')) {
+        return [{ message: `[quyền] ${t.id}: mở ${blocked} khi ${role ? `đang là ${role}` : 'chưa đăng nhập'} rồi dùng "${step.testid}"; thêm bước login đúng vai hoặc kiểm chuyển hướng bằng expectUrl`, ids: [t.id] }];
+      }
+    }
+    return [];
+  });
+}
+
+/** {{biến}} chỉ có từ "save" của bước request trước đó; bịa tên (chữ ký, fixture) thì test không bao giờ chạy được (L-58). */
+export function varIssues(tests: AcceptanceTest[]): { message: string; ids: string[] }[] {
+  return tests.flatMap((t) => {
+    const known = new Set(['uniq', 'new.email', 'webhookSignature']);
+    for (const step of t.steps as { save?: Record<string, string> }[]) {
+      const { save, ...used } = step;
+      const missing = [...JSON.stringify(used).matchAll(/\{\{([a-zA-Z0-9_.]+)\}\}/g)].map((m) => m[1]!).find((v) => !known.has(v));
+      if (missing) return [{ message: `[biến] ${t.id}: dùng {{${missing}}} nhưng không bước nào trước đó "save" biến này; tạo dữ liệu bằng request rồi save, không bịa biến`, ids: [t.id] }];
+      for (const k of Object.keys(save ?? {})) known.add(k);
+    }
+    return [];
+  });
+}
+
+/** Lúc sinh test: thêm test tự khai là không chạy được (không áp khi xét lại test cũ, để vẫn sửa được kỳ vọng của chúng). */
+export function generationIssues(bp: Blueprint): { message: string; ids: string[] }[] {
+  const blocked = bp.tests
+    .filter((t) => /\[BỊ CHẶN|GIẢ ĐỊNH SEED|[Cc]ần fixture|[Ss]eed (hiện )?chưa có/.test(t.title))
+    .map((t) => ({ message: `[dữ liệu] ${t.id}: test tự ghi là thiếu dữ liệu nên chắc chắn trượt; tạo dữ liệu bằng bước request trong test, không làm được thì bỏ test`, ids: [t.id] }));
+  return [...testIssues(bp), ...blocked];
+}
+
 export function testIssues(bp: Blueprint): { message: string; ids: string[] }[] {
   return [
     ...validateBlueprint(bp)
       .filter((x) => x.severity === 'error' && (x.check === 'phủ-yêu-cầu' || x.message.match(TEST_ID)))
       .map((x) => ({ message: `[${x.check}] ${x.message}`, ids: [...new Set(x.message.match(TEST_ID) ?? [])] })),
     ...seedIssues(bp, bp.tests).map((x) => ({ message: `[seed] ${x.id}: ${x.message}`, ids: [x.id] })),
+    ...guardIssues(bp, bp.tests),
+    ...varIssues(bp.tests),
   ];
 }
 
@@ -90,28 +145,31 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const scenarios = (ctx.inputs.acceptance as Acceptance | undefined)?.scenarios ?? [];
       // testBatches đã gồm lô SEC ở cuối.
       const batches = testBatches(bp.requirements.map((r) => r.id));
-      const ask = (scopes: string[], feedback?: string) => {
+      const askPart = (scopes: string[], feedback: string | undefined, split: boolean) => {
         const p = testPrompt(design.analysis, design.data, design.iface, scopes, feedback);
         const gwt = scenarios.filter((s) => scopes.includes(s.requirement));
         return askStructured(ctx, {
           promptVersion: TEST_PROMPTS.plan,
-          system: `${p.system}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.`,
+          system: `${p.system}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}`,
           schema: TestPlan,
           data: { ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
           maxTokens: 64_000,
+          split,
         }).then((r) => r.tests.filter((t) => scopes.includes(t.scope)));
       };
+      // Lô test dài quá trần thì chia đôi (L-46).
+      const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
       ctx.progress(`${batches.length} lô test (${bp.requirements.length} requirement + bảo mật)`);
       const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, (b) => ask(b));
       const all = () => byBatch.flat();
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
-        const issues = testIssues({ ...bp, tests: all() });
+        const issues = generationIssues({ ...bp, tests: all() });
         if (!issues.length) break;
-        const hit = batches.map((b, i) => [b, i] as const).filter(([b]) => issues.some((x) => b.some((id) => x.message.includes(id === 'SEC' ? 'AT-SEC-' : id))));
+        const hit = batches.map((b, i) => [b, i] as const).filter(([b]) => issues.some((x) => b.some((id) => mentionsId(x.message, id))));
         if (!hit.length) break;
         ctx.progress(`vòng sửa ${round}: ${hit.length} lô có ${issues.length} lỗi`);
         await mapLimit([...hit], BATCH_CONCURRENCY, async ([b, i]) => {
-          const mine = issues.filter((x) => b.some((id) => x.message.includes(id === 'SEC' ? 'AT-SEC-' : id))).map((x) => `- ${x.message}`);
+          const mine = issues.filter((x) => b.some((id) => mentionsId(x.message, id))).map((x) => `- ${x.message}`);
           byBatch[i] = await ask(b, mine.join('\n'));
         });
       }
@@ -120,7 +178,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const dropped: TestsDoc['dropped'] = [];
       let tests = all().filter((t) => (seen.has(t.id) ? (dropped.push({ id: t.id, reason: 'trùng id' }), false) : seen.add(t.id)));
       const bad = new Map<string, string>();
-      for (const x of testIssues({ ...bp, tests })) for (const id of x.ids) if (!bad.has(id)) bad.set(id, x.message);
+      for (const x of generationIssues({ ...bp, tests })) for (const id of x.ids) if (!bad.has(id)) bad.set(id, x.message);
       dropped.push(...[...bad].map(([id, reason]) => ({ id, reason })));
       tests = tests.filter((t) => !bad.has(t.id));
       // Test NFR có số đo (S2-95): sinh bằng code từ cấu hình đã ánh xạ, không tốn token.

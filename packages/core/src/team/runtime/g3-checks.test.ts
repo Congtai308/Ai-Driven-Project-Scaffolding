@@ -134,6 +134,20 @@ describe('runG3Checks: 6 bước G3 chạy thật trên khung', () => {
   });
 });
 
+describe('cache npm cũ (L-51)', () => {
+  it('--prefer-offline báo ETARGET: cài lại một lần với dữ liệu mới từ registry', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aipso-etarget-'));
+    try {
+      const sh = fakeShell({ results: { 'npm install --prefer-offline --no-audit --no-fund': { code: 1, tail: 'npm error code ETARGET' } } });
+      const r = await installChanged(dir, sh);
+      expect(r.ok).toBe(true);
+      expect(sh.calls).toEqual(['npm install --prefer-offline --no-audit --no-fund', 'npm install --prefer-online --no-audit --no-fund']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('installChanged (S2-81: build đổi gói font theo giao diện M11)', () => {
   it('đã có lockfile vẫn npm install (npm ci lỗi khi package.json lệch lockfile), ghi dấu để G4 không cài lại', async () => {
     writeFileSync(join(dir, 'package.json'), '{"name":"khung"}');

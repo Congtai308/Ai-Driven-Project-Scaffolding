@@ -26,6 +26,8 @@ export interface CompletionRequest {
   temperature?: number;
   /** Khóa dùng cho MockProvider (tên agent). */
   mockKey?: string;
+  /** Hủy lời gọi đang chờ (người dùng bấm Dừng ngay). */
+  signal?: AbortSignal;
 }
 
 export interface CompletionResult {
@@ -36,6 +38,16 @@ export interface CompletionResult {
   truncated?: boolean;
   /** Chi phí do nhà cung cấp tự báo (Claude Code CLI) – nếu có. */
   costUsd?: number;
+  /** Phần token vào đọc lại từ cache của Claude (đã gồm trong inputTokens). */
+  cacheReadTokens?: number;
+  /** Hạn mức gói Claude ngay sau lời gọi, tính cả phần dùng ngoài AIPSO của cùng tài khoản. */
+  quota?: PlanQuota;
+}
+
+/** Mức đã dùng của gói Claude, phần trăm 0–100. */
+export interface PlanQuota {
+  fiveHour?: number;
+  week?: number;
 }
 
 export interface LlmProvider {
@@ -62,7 +74,7 @@ export class AnthropicProvider implements LlmProvider {
           max_tokens: req.maxTokens,
           system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
           messages: [{ role: 'user', content: req.images?.length ? [{ type: 'text' as const, text: req.user }, ...req.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.base64 } }))] : req.user }],
-        })
+        }, { signal: req.signal })
         .finalMessage();
     } catch (e) {
       if (e instanceof Anthropic.RateLimitError) {

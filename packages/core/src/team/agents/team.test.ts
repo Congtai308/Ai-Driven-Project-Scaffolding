@@ -10,7 +10,7 @@ import { sha256, stableJson } from '../../util';
 import { runTeam, type TeamOptions } from '../engine';
 import { MemoryStore } from '../memory-store';
 import { validatePlan } from '../plan';
-import { ANALYSIS_PROMPTS, CRITIC_PROMPTS, aipsoTasks, type TeamInput } from './index';
+import { ACCEPT_PROMPTS, ANALYSIS_PROMPTS, CRITIC_PROMPTS, DOMAIN_FIX_PROMPT, SPEC_FIX_PROMPT, aipsoTasks, ticketsFromReview, type TeamInput } from './index';
 import { shopvn } from './team-fixture';
 import { DESIGN_PROMPTS } from '../design/by-module';
 
@@ -235,9 +235,9 @@ describe('đội Agent POC theo SRS', () => {
     const opened = events.filter((e) => e.kind === 'ticket.open') as Extract<TeamEvent, { kind: 'ticket.open' }>[];
     expect(opened.map((e) => [e.ticket.fromAgent, e.ticket.toAgent, e.ticket.severity])).toEqual([['critic', 'spec', 'critical']]);
     expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.route', toTask: 'spec' }));
-    // Spec chạy hai lần (đề 41 chức năng chia 2 lô mỗi lần).
+    // Spec chạy hai lần (đề 41 chức năng chia 4 lô mỗi lần).
     expect(events.filter((e) => e.kind === 'task.start' && e.taskId === 'spec')).toHaveLength(2);
-    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
+    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(8);
     // Spec nhận phiếu qua feedback; phiếu đóng khi Spec ghi lại requirements.
     expect(events).toContainEqual(expect.objectContaining({ kind: 'ticket.close' }));
     const review = JSON.parse(store.files.get('spec/review.json')!).data;
@@ -251,17 +251,17 @@ describe('đội Agent POC theo SRS', () => {
     expect(bao).toContain('| Tích điểm thành viên | Mở rộng, không sửa lõi | loyalty | Thêm bảng điểm, đọc đơn hàng |');
   });
 
-  it('Phản biện vẫn thấy lỗi nặng sau 1 vòng sửa: chỉ ghi lại, không bắt sửa nữa, đi tiếp tới khung', async () => {
+  it('Phản biện vẫn thấy lỗi nặng sau 2 vòng sửa: chỉ ghi lại, không bắt sửa nữa, đi tiếp tới khung', async () => {
     const s = setup('auto');
-    s.replies[CRITIC_PROMPTS.review] = { issues: [{ target: 'R07', kind: 'missing', severity: 'critical', owner: 'spec', message: 'Thiếu thời hạn hủy đơn', suggestion: '' }] };
+    s.replies[CRITIC_PROMPTS.verify] = s.replies[CRITIC_PROMPTS.review] = { issues: [{ target: 'R07', kind: 'missing', severity: 'critical', owner: 'spec', message: 'Thiếu thời hạn hủy đơn', suggestion: '' }] };
     specRevises(s);
     const store = new MemoryStore();
     const { res, events } = await go(s, store);
     expect(res.status).toBe('done');
-    // Spec chạy hai lần (đề 41 chức năng chia 2 lô mỗi lần).
-    expect(events.filter((e) => e.kind === 'task.start' && e.taskId === 'spec')).toHaveLength(2);
-    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(4);
-    expect(JSON.parse(store.files.get('spec/critic.json')!).data).toMatchObject({ ticketsOpened: 0, issues: [expect.objectContaining({ target: 'R07' })] });
+    // Spec chạy ba lần: lượt đầu và hai vòng phiếu (chia 4 lô mỗi lần).
+    expect(events.filter((e) => e.kind === 'task.start' && e.taskId === 'spec')).toHaveLength(3);
+    expect(s.calls.filter((c) => c === `${ANALYSIS_PROMPTS.spec}+${ANALYSIS_PROMPTS.specBatch}`)).toHaveLength(12);
+    expect(JSON.parse(store.files.get('spec/critic.json')!).data).toMatchObject({ ticketsOpened: 0, round: 2, issues: [expect.objectContaining({ target: 'R07' })] });
     expect(store.files.has('design/modules.json')).toBe(true);
   });
 
@@ -318,4 +318,77 @@ describe('đội Agent POC theo SRS', () => {
     expect(JSON.parse(store.files.get('design/scaffold.json')!).data.validator.errors).toBe(0);
   });
 
+});
+
+describe('khuôn của bước Thiết kế không chặn đề lớn (L-48)', () => {
+  it('trên 10 câu làm rõ, có câu nhập tự do không lựa chọn: thiết kế qua G2', async () => {
+    const s = setup('auto');
+    s.proposal.questions.push(...Array.from({ length: 12 }, (_, i) => ({ ...s.proposal.questions[0]!, id: `Q${50 + i}`, question: `Giới hạn số ${i}?`, kind: 'text' as const, options: [], suggested: '5' })));
+    const store = new MemoryStore();
+    const { res } = await go(s, store);
+    expect(res.status).toBe('done');
+    expect(store.files.has('design/modules.json')).toBe(true);
+  });
+
+  it('phần ghép bằng code sai khuôn: dừng trước khi gọi AI thiết kế, không làm lại', async () => {
+    const s = setup('auto');
+    const design = s.tasks.find((t) => t.id === 'design')!;
+    const run = design.run;
+    design.run = (ctx) => run({ ...ctx, inputs: { ...ctx.inputs, spec: { ...(ctx.inputs.spec as SpecDoc), requirements: (ctx.inputs.spec as SpecDoc).requirements.map((r, i) => (i ? r : { ...r, title: '' })) } } });
+    const { res, events } = await go(s, new MemoryStore());
+    expect(res).toMatchObject({ status: 'paused', pauseReason: 'fix' });
+    expect(s.calls.filter((c) => c.startsWith('interface-'))).toEqual([]);
+    expect(events.filter((e) => e.kind === 'retry')).toEqual([]);
+  });
+});
+
+describe('sửa lỗ hổng còn lại của lần chạy trước (L-49)', () => {
+  it('chỉ vá phần bị nêu ở mọi Agent: thêm requirement còn thiếu, không viết lại cả bộ', async () => {
+    const store = new MemoryStore();
+    const one = setup('auto');
+    expect((await go(one, store)).res.status).toBe('done');
+    const spec = JSON.parse(store.files.get('spec/spec.json')!).data as SpecDoc;
+    const r07 = spec.requirements.find((r) => r.id === 'R07')!;
+    const r10 = spec.requirements.find((r) => r.id === 'R10')!;
+    const issues = [
+      { target: 'R07', kind: 'contradiction' as const, severity: 'critical' as const, owner: 'spec' as const, message: 'R07 trái R08', suggestion: '' },
+      { target: r10.featureId, kind: 'missing' as const, severity: 'critical' as const, owner: 'spec' as const, message: 'Chưa có requirement xem lại hồ sơ', suggestion: '' },
+    ];
+    for (const t of ticketsFromReview({ issues, ticketsOpened: 0 }, [], '2026-12-23T00:00:00.000Z')) await store.write(`issues/${t.id}.json`, t);
+
+    const two = setup('auto');
+    const asked: string[] = [];
+    two.replies[SPEC_FIX_PROMPT] = (u: string) => {
+      asked.push(u);
+      return { requirements: [{ ...r07, description: 'R07 đã khớp R08' }, { ...r10, id: 'NEW1', title: 'Xem lại hồ sơ đã lưu' }] };
+    };
+    two.replies[DOMAIN_FIX_PROMPT] = { permissions: [...(JSON.parse(store.files.get('spec/domain.json')!).data.permissions), { role: 'ROLE-CUSTOMER', requirement: 'R42' }] };
+    two.replies[ACCEPT_PROMPTS.batch] = (u: string) => ({
+      scenarios: (JSON.parse(u.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as { requirements: { id: string }[] }).requirements.flatMap((r) => (['happy', 'error', 'edge'] as const).map((kind, k) => ({ id: `AC-${r.id}-${k + 1}`, requirement: r.id, kind, given: 'mới', when: 'w', then: 't' }))),
+    });
+    const { events } = await go(two, store);
+    const now = JSON.parse(store.files.get('spec/spec.json')!).data as SpecDoc;
+    expect(now.requirements).toHaveLength(spec.requirements.length + 1);
+    expect(now.requirements.at(-1)).toMatchObject({ id: 'R42', title: 'Xem lại hồ sơ đã lưu', featureId: r10.featureId });
+    expect(asked).toHaveLength(1);
+    expect(two.calls.filter((c) => c.startsWith(ANALYSIS_PROMPTS.spec) || c.startsWith('domain-core') || c.startsWith('domain-module') || c === ANALYSIS_PROMPTS.domain || c === CRITIC_PROMPTS.review)).toEqual([]);
+    expect(two.calls).toContain(CRITIC_PROMPTS.verify);
+    const acc = JSON.parse(store.files.get('spec/acceptance.json')!).data as Acceptance;
+    expect([...new Set(acc.scenarios.filter((s) => s.given === 'mới').map((s) => s.requirement))]).toEqual(['R07', 'R42']);
+    expect(events.filter((e) => e.kind === 'ticket.close')).toHaveLength(1);
+  });
+
+  it('bị ngắt sau khi vá Spec: chạy lại vẫn chỉ vá Mô hình nghiệp vụ theo phần đã đổi', async () => {
+    const store = new MemoryStore();
+    expect((await go(setup('auto'), store)).res.status).toBe('done');
+    const file = JSON.parse(store.files.get('spec/spec.json')!) as { meta: { hash: string }; data: SpecDoc };
+    await store.write('history/spec.json', { hash: file.meta.hash, data: file.data });
+    const data = { ...file.data, requirements: file.data.requirements.map((r) => (r.id === 'R07' ? { ...r, description: 'Đã sửa' } : r)) };
+    await store.write('spec/spec.json', { meta: { ...file.meta, hash: sha256(stableJson(data)) }, data });
+    const two = setup('auto');
+    two.replies[DOMAIN_FIX_PROMPT] = { rules: [{ code: 'BR-90', statement: 'Hủy trong 15 phút', requirements: ['R07'] }] };
+    await go(two, store);
+    expect(two.calls[0]).toBe(DOMAIN_FIX_PROMPT);
+    expect(two.calls.filter((c) => /^domain-(core|module)/.test(c))).toEqual([]);
+  });
 });

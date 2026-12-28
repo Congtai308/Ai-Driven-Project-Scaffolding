@@ -328,17 +328,20 @@ function dock(s: TeamSnapshot, series: number[]): string {
     : s.status === 'done'
       ? `<button type="button" class="cta" data-screen="M4">${icon('rocket')}Xem kết quả</button>`
       : `<button type="button" disabled title="Sáng lên khi build xong">${icon('rocket')}Mở web</button>`;
-  const key = s.status === 'running' ? '<span class="kbh"><kbd>Space</kbd><span class="small muted">tạm dừng</span></span>' : '';
+  const key = s.status === 'running' && !s.stopping ? '<span class="kbh"><kbd>Space</kbd><span class="small muted">tạm dừng</span></span>' : '';
   return `<div class="dock">${ask}${eta}${chart ? `<span class="burn">${chart}<span class="small muted">token/phút</span></span>` : ''}<span class="sp"></span>${key}${res}</div>`;
 }
 
 /**
- * Một ô nút chạy theo đúng trạng thái: đang chạy chỉ có Tạm dừng; tạm dừng/lỗi/chưa chạy có nút chạy màu nhấn; chờ bạn
+ * Một ô nút chạy theo đúng trạng thái: đang chạy chỉ có Tạm dừng; đang dừng có Chạy tiếp; tạm dừng/lỗi/chưa chạy có nút chạy màu nhấn; chờ bạn
  * ở M2/M3/M11 thì nút mở đúng màn (Chạy tiếp lúc đó chỉ dừng lại chỗ cũ); xong thì không còn nút chạy.
  */
 function runButton(s: TeamSnapshot, view: ProjectView | null, w: { waitDesign: boolean; waitM2: boolean; waitM11: boolean }): string {
-  if (s.status === 'running' && s.stopping) return `<button type="button" data-action="run.pause" disabled title="Đội Agent làm nốt việc đang dở rồi dừng">${icon('pause')}Đang dừng…</button>`;
-  if (s.status === 'running') return `<button type="button" class="danger" data-action="run.pause">${icon('pause')}Tạm dừng</button>`;
+  // Dừng ngay có trong mọi lúc đang chạy, kể cả khi Tạm dừng đang chờ việc dở; bấm rồi thì thôi.
+  const stop = s.halting ? '' : `<button type="button" class="danger" data-action="run.stop" title="Hủy cả việc đang làm dở. Phần đã xong được giữ">${icon('stop')}Dừng ngay</button>`;
+  // Đang dừng (làm nốt việc dở, có khi vài phút): vẫn có Chạy tiếp để hẹn; đã hẹn thì có Tạm dừng để bỏ hẹn.
+  if (s.status === 'running' && s.stopping && !s.resumeQueued) return `<button type="button" class="cta" data-action="run.resume" title="Dừng xong thì tự chạy tiếp ngay">${icon('play')}Chạy tiếp</button>${stop}`;
+  if (s.status === 'running') return `<button type="button" data-action="run.pause" title="Làm nốt việc đang dở rồi dừng, không mất gì">${icon('pause')}Tạm dừng</button>${stop}`;
   if (w.waitDesign) return `<button type="button" class="cta" data-action="design.approve">${icon('check')}Duyệt và chạy tiếp</button>`;
   if (w.waitM2) return `<button type="button" class="cta" data-screen="M2">${icon('check')}Mở Chức năng &amp; hỏi lại</button>`;
   if (w.waitM11) return `<button type="button" class="cta" data-screen="M11">${icon('check')}Mở Duyệt giao diện</button>`;
@@ -377,6 +380,11 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   const pause = s.status === 'paused' && s.pauseReason && !waitDesign
     ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}</p>`
     : '';
+  const busyN = tasks.filter(isLive).length;
+  const stopping = running && !!s.stopping;
+  const stopNote = stopping
+    ? `<p class="note" role="status">${s.resumeQueued ? 'Đã hẹn chạy tiếp: dừng xong là đội Agent tự chạy lại từ chỗ dở. Bấm Tạm dừng để bỏ hẹn.' : s.halting ? 'Đang dừng ngay: hủy việc dở, vài giây là xong. Phần đã xong được giữ nguyên.' : `Đang làm nốt ${busyN ? `${busyN} việc dở` : 'việc dở'} rồi dừng, có thể mất vài phút. Không muốn chờ thì bấm Dừng ngay, đổi ý thì bấm Chạy tiếp.`}</p>`
+    : '';
   const doneNote = s.status === 'done' && view?.scaffold ? '<p class="note ok" role="status">Đã dựng xong khung project. <button type="button" class="cta sm" data-screen="M4">Xem kết quả</button></p>' : '';
   const table = renderProgress(s, view, buildEta(s));
   const results = view?.build?.parts ?? [];
@@ -386,7 +394,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   const team = `<section class="flowlanes">${tasks.length ? '' : `<div class="fl-h"><h2>${icon('users')}Đội Agent</h2><span class="r"><span class="small muted">12 Agent · sẵn sàng · chưa chạy lần nào</span></span></div>`}${lanes(s, view?.usage ?? null, results)}</section>`;
   // Bảng soi như bản vẽ; điểm chất lượng và phiếu chỉ hiện khi có.
   const side = `<div class="stackv">${inspector(s, results, parallel)}
-${view?.review ? renderQuality(view) : ''}
+${view?.review ? renderQuality(view, s.status !== 'running' && !view.scaffold) : ''}
 ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', right: `<span class="chip">${s.tickets.length}</span>` }) : ''}</div>`;
   // Tiến độ chức năng trải hết chiều ngang dưới đội Agent (đủ chỗ cho ba cột Chờ / Đang làm / Xong).
   const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}</div>${side}</div>${table}`;
@@ -403,13 +411,15 @@ ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', righ
       ].join('')}</div>`
     : '';
   // Nhãn trạng thái: đang chạy thì xanh có chấm nhịp, ghi bước và số worker khi build (bản vẽ: "Đang build · 3 worker").
-  const pill = running
+  const pill = stopping
+    ? `<span class="livep stop"><i aria-hidden="true"></i>${s.resumeQueued ? 'Sắp chạy tiếp' : 'Đang dừng'}</span>`
+    : running
     ? `<span class="livep"><i class="fx-pulse" aria-hidden="true"></i>${cur === 'build' ? `Đang build${workers ? ` · ${workers} worker` : ''}` : `Đang chạy · ${esc(LANE_NAME[cur ?? 'analyze'])}`}</span>`
     : `<span class="chip soft ${tone}">${esc(stateText)}</span>`;
   return `<div class="team flow">
 <div class="hd"><div><h1>${esc(view?.name ?? 'Chạy thử đội Agent')} ${pill}</h1>${tasks.length && view ? '' : `<p class="sub">${esc(sub)}</p>`}</div><div class="acts">${acts}</div></div>
 ${meta}
-${elsewhere ? `<p class="note" role="status">Đội Agent đang chạy dự án ${esc(elsewhere)}. Dự án này chạy được khi dự án đó xong hoặc bạn tạm dừng nó ở màn Đội Agent của dự án đó.</p>` : `${pause}${doneNote}${view ? renderChangeBox(view, running) : ''}`}
+${elsewhere ? `<p class="note" role="status">Đội Agent đang chạy dự án ${esc(elsewhere)}. Mỗi cửa sổ chạy một dự án một lúc: chờ dự án đó xong, hoặc bấm nút Dừng cạnh tên nó ở khung bên.</p>` : `${pause}${stopNote}${doneNote}${view ? renderChangeBox(view, running) : ''}`}
 <section class="box pad mb flowtop">${ribbon(s, buildEta(s), view?.review?.score ?? null)}</section>
 ${body}
 ${dock(s, series)}

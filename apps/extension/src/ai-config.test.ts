@@ -41,7 +41,7 @@ describe('readAiConfig', () => {
   });
 
   it('Phản biện trùng model Spec → chỉ cảnh báo, vẫn chạy được', () => {
-    const r = readAiConfig(settings({ 'models.critic': 'claude-sonnet-5-5' }), undefined, 'C:/c');
+    const r = readAiConfig(settings({ 'models.critic': 'claude-sonnet-5-6' }), undefined, 'C:/c');
     expect(r.ai).toBeDefined();
     expect(r.warnings).toHaveLength(1);
   });

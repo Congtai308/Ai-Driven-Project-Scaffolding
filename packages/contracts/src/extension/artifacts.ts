@@ -296,7 +296,12 @@ export const QualityReview = z.object({
 export type QualityReview = z.infer<typeof QualityReview>;
 
 /** spec/critic.json: lỗ hổng Agent Phản biện (AI, tick thêm) tìm theo bảng tiêu chí; chỉ critical mới gửi phiếu. */
-export const CriticReview = z.object({ issues: z.array(CriticIssue), ticketsOpened: z.number().int().nonnegative() });
+export const CriticReview = z.object({
+  issues: z.array(CriticIssue),
+  ticketsOpened: z.number().int().nonnegative(),
+  /** Số vòng phiếu Phản biện đã gửi từ lượt đọc đầu; dữ liệu cũ không có. */
+  round: z.number().int().positive().optional(),
+});
 export type CriticReview = z.infer<typeof CriticReview>;
 
 /* ------------------------------------------------------------ Agent Kiến trúc (FR-63, ADR) */
@@ -618,6 +623,10 @@ export const PageCheck = z.object({
   primaryAboveFold: z.boolean().nullable(),
   /** Lỗi console và console.assert sai khi mở trang. */
   consoleErrors: z.array(z.string()),
+  /** Thanh trên, menu cùng màu nền trang (L-52). Thiếu = trang đo bằng bản cũ, không xét. */
+  blends: z.array(z.string()).optional(),
+  /** Ô nhập, nút bị phần tử khác che ở 390 hoặc 1440 px (L-52). */
+  covered: z.array(z.string()).optional(),
 });
 export type PageCheck = z.infer<typeof PageCheck>;
 

@@ -105,6 +105,7 @@ export function shopvn() {
     [ACCEPT_PROMPTS.batch]: { scenarios: acceptance.scenarios },
     [ACCEPT_PROMPTS.flows]: { flows: acceptance.flows },
     [CRITIC_PROMPTS.review]: { issues: [] },
+    [CRITIC_PROMPTS.verify]: { issues: [] },
     [CRITIC_PROMPTS.stress]: { items: [{ name: 'Tích điểm thành viên', verdict: 'extend', modules: ['loyalty'], coreChanges: [], note: 'Thêm bảng điểm, đọc đơn hàng' }] },
     'team-interface-api.v4': { defaults, api, endpoints },
     'team-interface-ui.v4': { ui, pages, auth },

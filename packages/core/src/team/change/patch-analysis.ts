@@ -1,10 +1,11 @@
+import { BATCH_CONCURRENCY, mapLimit } from '../ux/limit';
 import { Acceptance, SpecDoc, SpecRequirement, type ArchitectureDoc, type ChangeIntake, type ChangeRequest, type Confirmed, type CriticReview, type DomainModel, type Proposal } from '@aipco/contracts';
 import { z } from 'zod';
 import { ACCEPT_BATCH, fixFieldTypos, writeBatch, writeFlows } from '../agents/accept';
 import { COMMON, bannedGate, patchDomain } from '../agents/analysis';
 import { planArchitecture } from '../agents/arch';
 import { criticTask } from '../agents/critic';
-import { changedRequirements } from './affected';
+import { delta } from './delta';
 import { askStructured } from '../llm-task';
 import { NeedsFixError, type AgentContext } from '../types';
 import { CHANGE_PROMPTS } from './intake';
@@ -86,13 +87,6 @@ export function patchSpecRun(prev: SpecDoc, intake: ChangeIntake, cr: ChangeRequ
 
 const chunk = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, k) => xs.slice(k * n, (k + 1) * n));
 
-/** Requirement thêm/sửa (đầy đủ) và mã bị bỏ, so với đặc tả trước CR. */
-function delta(prevSpec: SpecDoc, spec: SpecDoc) {
-  const ch = changedRequirements(prevSpec, spec);
-  const touched = new Set([...ch.added, ...ch.modified]);
-  return { ...ch, touched, reqs: spec.requirements.filter((r) => touched.has(r.id)), none: !touched.size && !ch.removed.length };
-}
-
 /** Mô hình nghiệp vụ: lượt sửa nhỏ (patchDomain) nêu đúng requirement thêm/sửa/bỏ; không đổi gì thì giữ bản trước. */
 export function patchDomainRun(prev: DomainModel, prevSpec: SpecDoc): (ctx: AgentContext) => Promise<DomainModel> {
   return async (ctx) => {
@@ -124,7 +118,7 @@ export function patchAcceptRun(prev: Acceptance, prevSpec: SpecDoc): (ctx: Agent
     const gone = new Set([...d.removed, ...d.touched]);
     const keep = prev.scenarios.filter((s) => !gone.has(s.requirement));
     const [parts, flows] = await Promise.all([
-      Promise.all(chunk(d.reqs, ACCEPT_BATCH).map((b) => writeBatch(ctx, b, domain))),
+      mapLimit(chunk(d.reqs, ACCEPT_BATCH), BATCH_CONCURRENCY, (b) => writeBatch(ctx, b, domain)),
       d.added.length ? writeFlows(ctx, spec.requirements, domain).then((x) => x.flows) : Promise.resolve(prev.flows),
     ]);
     return fixFieldTypos(Acceptance.parse({ scenarios: [...keep, ...parts.flat()], flows }), spec, domain);
@@ -141,7 +135,7 @@ export function patchCriticRun(prev: CriticReview, prevSpec: SpecDoc): (ctx: Age
     const gone = new Set([...d.removed, ...d.touched]);
     const keep = prev.issues.filter((x) => !gone.has(x.target));
     if (!d.reqs.length) return { issues: keep, ticketsOpened: 0 };
-    const got = await critic.run({ ...ctx, inputs: { ...ctx.inputs, spec: { ...spec, requirements: d.reqs } } });
+    const got = await critic.run({ ...ctx, previous: undefined, inputs: { ...ctx.inputs, spec: { ...spec, requirements: d.reqs } } });
     return { issues: [...keep, ...got.issues], ticketsOpened: got.ticketsOpened };
   };
 }

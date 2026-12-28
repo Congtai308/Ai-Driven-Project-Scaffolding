@@ -1,13 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, DEFAULT_VND_PER_USD, tokenUsd, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
+import { projectCost } from '@aipco/core/team';
+import { ARTIFACT_PATHS, callUsd, DEFAULT_VND_PER_USD, tokenUsd, artifactOf, BuildPartResult, buildPartPath, G3Report, ProjectFile, QualityReview, RunFile, ScaffoldReport, STORE_PATHS, type DashboardIssue, type DashboardProjectRow, type DashboardRun, type DashboardView } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import { healStaleRun } from '../store/stale.js';
 import { costOf, readCalls } from '../usage/usage.js';
 import { repairFinishedRuns } from './repair.js';
 
 /** Model mặc định của Build Agent (Settings aipso.models.build). */
-const DEFAULT_BUILD_MODEL = 'claude-sonnet-5-5';
+const DEFAULT_BUILD_MODEL = 'claude-sonnet-5-6';
 
 export type DashboardProject = { id: string; name: string; dir: string };
 
@@ -93,9 +94,11 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
       }
       runs.push({ project: p.name, runId: r.id, startedAt: r.startedAt, status: r.status, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut, pauseReason: r.pauseReason ?? null });
     }
+    const buildParts: BuildPartResult[] = [];
     for (const part of await subdirs(join(store.root, 'modules'))) {
       const a = await store.readJson(buildPartPath(part), artifactOf(BuildPartResult)).catch(() => null);
       if (!a) continue;
+      buildParts.push(a.data);
       kpi.g4Total++;
       row.g4Total++;
       if (a.data.g4.passed) {
@@ -134,13 +137,14 @@ export async function readDashboard(projects: DashboardProject[], selected: stri
       const i = runIssue(p, last);
       if (i) issues.push(i);
     }
+    row.cost = projectCost(store.root, buildParts);
     if (row.minutes !== null) row.minutes = Math.round(row.minutes * 10) / 10;
     perProject.push(row);
   }
   const rowOf = new Map(perProject.map((r) => [r.name, r]));
   for (const { project, rec } of await readCalls(pick.map((p) => ({ name: p.name, dir: p.dir })))) {
     add(rec.agent, rec.tokensIn + rec.tokensOut);
-    const v = tokenUsd(rec.model, rec.tokensIn, rec.tokensOut) ?? 0;
+    const v = rec.cacheHit ? 0 : callUsd(rec);
     kpi.valueUsd += v;
     kpi.freshTokens += rec.tokensIn + rec.tokensOut;
     const r = rowOf.get(project);

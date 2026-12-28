@@ -50,6 +50,8 @@ export const Ticket = z.object({
   resolution: z.enum(['fixed', 'accepted']).optional(),
   /** Số vòng sửa tối đa riêng của phiếu (Phản biện: 1); không có thì theo Agent tổng. */
   maxRounds: z.number().int().positive().optional(),
+  /** Người dùng bấm sửa: luôn được làm, không tính hết vòng. */
+  byUser: z.boolean().optional(),
   round: Int,
   createdAt: IsoDate,
   closedAt: IsoDate.nullable(),
@@ -154,7 +156,7 @@ export const TeamSnapshot = z.object({
   pauseDetail: z.string().nullable(),
   /** Màn người dùng cần mở để chạy tiếp (khi pauseReason = review). */
   pauseScreen: z.string().nullable(),
-  /** Hết hạn mức gói Claude: giờ mở lại (ISO), extension tự chạy tiếp lúc đó. Bản cũ không có. */
+  /** Hết hạn mức gói Claude: giờ mở lại (ISO), tới giờ extension hỏi có chạy tiếp không. Bản cũ không có. */
   pauseResumeAt: IsoDate.nullable().default(null),
   /** Giờ bắt đầu lần chạy (M3: thời gian đã chạy). */
   startedAt: IsoDate.nullable().default(null),
@@ -162,6 +164,10 @@ export const TeamSnapshot = z.object({
   recent: z.array(RecentItem).default([]),
   /** Người dùng đã bấm Tạm dừng, đội Agent đang làm nốt việc dở (extension đặt, hết khi lần chạy kết thúc). */
   stopping: z.boolean().optional(),
+  /** Người dùng đã bấm Dừng ngay: đang hủy lời gọi AI và lệnh dài, vài giây là dừng (extension đặt). */
+  halting: z.boolean().optional(),
+  /** Người dùng bấm Chạy tiếp trong lúc đang dừng: dừng xong thì tự chạy lại (extension đặt). */
+  resumeQueued: z.boolean().optional(),
 });
 export type TeamSnapshot = z.infer<typeof TeamSnapshot>;
 
@@ -185,6 +191,8 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
   switch (e.kind) {
     case 'run.start':
       delete next.stopping;
+      delete next.halting;
+      delete next.resumeQueued;
       next.status = 'running';
       next.startedAt = e.at;
       next.pauseReason = null;
@@ -255,6 +263,8 @@ export function reduceTeam(s: TeamSnapshot, e: TeamEvent): TeamSnapshot {
       break;
     case 'run.end':
       delete next.stopping;
+      delete next.halting;
+      delete next.resumeQueued;
       next.status = e.status;
       // Lần chạy dừng (tạm dừng, lỗi): việc đang dở thôi "đang làm", để M3 không chạy đồng hồ mãi (L-28).
       if (e.status !== 'done') {

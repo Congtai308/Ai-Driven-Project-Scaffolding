@@ -62,7 +62,7 @@ export const MIN_DISK_GB = 3;
 export const MIN_RAM_GB = 1;
 
 /** Cấm riêng của Build (thêm vào deny của khung): Agent tổng commit, không cài gói mới, không reset DB. */
-const BUILD_DENY = ['Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)', 'Bash(git checkout:*)', 'Bash(git merge:*)', 'Bash(git stash:*)', 'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npm ci:*)', 'Bash(npm add:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)', 'Bash(npx prisma migrate reset:*)', 'Edit(acceptance/**)', 'Edit(docs/BAO-CAO-DU-AN.md)', 'Edit(docs/input/**)', 'Edit(PROMPT.md)', 'Edit(CONSTITUTION.md)', 'Edit(backend/prisma/schema.prisma)', 'Edit(.aipso/**)'];
+const BUILD_DENY = ['Agent', 'Task', 'WebFetch', 'WebSearch', 'Bash(git commit:*)', 'Bash(git push:*)', 'Bash(git reset:*)', 'Bash(git checkout:*)', 'Bash(git merge:*)', 'Bash(git stash:*)', 'Bash(npm install:*)', 'Bash(npm i:*)', 'Bash(npm ci:*)', 'Bash(npm add:*)', 'Bash(npm uninstall:*)', 'Bash(npm update:*)', 'Bash(npm prune:*)', 'Bash(npm run db:reset:*)', 'Bash(npx prisma migrate reset:*)', 'Edit(acceptance/**)', 'Edit(docs/BAO-CAO-DU-AN.md)', 'Edit(docs/input/**)', 'Edit(PROMPT.md)', 'Edit(CONSTITUTION.md)', 'Edit(backend/prisma/schema.prisma)', 'Edit(.aipso/**)'];
 /** Song song: module khác chạy cùng lúc trên cùng máy (cổng, DB dùng chung). */
 const PARALLEL_DENY = ['Bash(npm run dev:*)', 'Bash(npm run db:*)', 'Bash(npx playwright:*)', 'Bash(npm run acceptance:*)', 'Bash(docker:*)', 'Bash(docker compose:*)'];
 const BASE_ALLOW = ['Read', 'Glob', 'Grep', 'Edit', 'Write'];
@@ -119,6 +119,9 @@ function nodeSys() {
   };
 }
 
+/** Tích hợp: AIPSO tự chạy cả bộ ở G4; phiên AI chạy thì quá giờ, kẹt cả bước (L-58). */
+const INTEGRATION_DENY = ['Bash(npx playwright test:*)', 'Bash(npm exec playwright:*)', 'Bash(npm run acceptance:*)'];
+
 /** Quyền của phiên build: lấy từ .claude/settings.json của khung, bỏ git commit/init (Agent tổng làm), cộng cấm của build. */
 export function buildPermissions(khung: string, mode: BuildRequest['mode'], part: BuildPart): { allow: string[]; deny: string[] } {
   let p: { allow?: string[]; deny?: string[] } = {};
@@ -129,7 +132,7 @@ export function buildPermissions(khung: string, mode: BuildRequest['mode'], part
   }
   const allow = [...new Set([...BASE_ALLOW, ...(p.allow ?? []).filter((x) => !/^Bash\(git (add|commit|init)/.test(x) && !/^Bash\(npm (install|ci|i|add|uninstall|update|prune)\b/.test(x))])];
   const docsDeny = part.key === 'integration' ? [] : ['Edit(docs/**)'];
-  const deny = [...new Set([...(p.deny ?? []), ...BUILD_DENY, ...docsDeny, ...(mode === 'parallel' && part.key.startsWith('mod:') ? PARALLEL_DENY : [])])];
+  const deny = [...new Set([...(p.deny ?? []), ...BUILD_DENY, ...docsDeny, ...(mode === 'parallel' && part.key.startsWith('mod:') ? PARALLEL_DENY : []), ...(part.key === 'integration' ? INTEGRATION_DENY : [])])];
   return { allow, deny };
 }
 

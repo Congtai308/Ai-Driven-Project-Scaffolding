@@ -43,7 +43,7 @@ export const RequirementAnalysis = z.object({
   requirements: z.array(Requirement).min(1),
   nonFunctional: z.array(z.string()).default([]),
   modules: z.array(Module).min(1),
-  clarifications: z.array(Clarification).max(10),
+  clarifications: z.array(Clarification),
 });
 export type RequirementAnalysis = z.infer<typeof RequirementAnalysis>;
 

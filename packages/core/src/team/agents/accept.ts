@@ -1,8 +1,12 @@
 import { Acceptance, ARTIFACT_PATHS, type DomainModel, type SpecDoc } from '@aipco/contracts';
 import { z } from 'zod';
 import { askStructured } from '../llm-task';
+import { BATCH_CONCURRENCY, mapLimit } from '../ux/limit';
+import { askSplit } from '../split';
 import type { AgentContext, TeamTask } from '../types';
 import { bannedGate, COMMON } from './analysis';
+import { delta, domainTouched } from '../change/delta';
+import { feedbackLines, lineTarget, reqIdsIn } from './ticket-lines';
 
 /** Phiên bản prompt Agent Tiêu chí chấp nhận (đổi prompt thì tăng). */
 export const ACCEPT_PROMPTS = {
@@ -46,7 +50,7 @@ const ids = (s: string) => new Set([...s.matchAll(/\bR\d{2,}\b/g)].map((m) => m[
  * dòng không nêu mã nào gửi mọi lô. Lô không có phản hồi gửi y hệt lần trước nên trúng cache, không tốn token (L-18).
  */
 function feedbackFor(batch: Set<string>, feedback: string[]): string[] {
-  return feedback.filter((f) => {
+  return feedbackLines(feedback).filter((f) => {
     const mentioned = ids(f);
     return !mentioned.size || [...mentioned].some((r) => batch.has(r));
   });
@@ -61,7 +65,7 @@ function missingKinds(reqs: SpecDoc['requirements'], scenarios: Acceptance['scen
   });
 }
 
-export async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'], domain: DomainModel): Promise<Acceptance['scenarios']> {
+export async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'], domain: DomainModel, split = false): Promise<Acceptance['scenarios']> {
   const mine = new Set(reqs.map((r) => r.id));
   const data = {
     requirements: reqs,
@@ -73,7 +77,7 @@ export async function writeBatch(ctx: AgentContext, reqs: SpecDoc['requirements'
   const fb = feedbackFor(mine, ctx.feedback);
   // Lô không có phản hồi: lượt bình thường (cùng system, cùng dữ liệu như lần trước → trúng cache).
   const sub = fb.length ? { ...ctx, feedback: fb } : { ...ctx, feedback: [], level: 'normal' as const };
-  const ask = (c: AgentContext) => askStructured(c, { promptVersion: ACCEPT_PROMPTS.batch, system: batchSystem(), schema: BatchOut, data, maxTokens: 48_000 });
+  const ask = (c: AgentContext) => askStructured(c, { promptVersion: ACCEPT_PROMPTS.batch, system: batchSystem(), schema: BatchOut, data, maxTokens: 48_000, split });
   let got = (await ask(sub)).scenarios.filter((s) => mine.has(s.requirement));
   // Thiếu loại kịch bản: hỏi lại đúng lô này một lần, để G1 không phải ghi "thiếu kịch bản" và không mở phiếu cả bộ.
   const miss = missingKinds(reqs, got);
@@ -96,6 +100,33 @@ export function writeFlows(ctx: AgentContext, reqs: SpecDoc['requirements'], dom
 }
 
 /**
+ * Đã có bản trước và biết đúng phần nào đổi: chỉ viết lại kịch bản của requirement đổi, có quy tắc hoặc vòng đời đổi, hoặc
+ * bị phiếu nêu; phần khác giữ nguyên. Không xác định được thì null để viết đủ bộ (L-49).
+ */
+async function patchAccept(ctx: AgentContext, spec: SpecDoc, domain: DomainModel): Promise<Acceptance | null> {
+  const p = ctx.previous;
+  const oldSpec = p?.inputs.spec as SpecDoc | undefined;
+  const oldDomain = p?.inputs.domain as DomainModel | undefined;
+  if (!p || !oldSpec || !oldDomain || p.changed.some((k) => k !== 'spec' && k !== 'domain' && k !== '@version')) return null;
+  const prev = p.data as Acceptance;
+  const d = delta(oldSpec, spec);
+  const feedback = feedbackLines(ctx.feedback);
+  const named = feedback.flatMap((l) => reqIdsIn(lineTarget(l) ?? l));
+  const redo = new Set([...d.touched, ...domainTouched(oldDomain, domain), ...named]);
+  const reqs = spec.requirements.filter((r) => redo.has(r.id));
+  const gone = new Set([...d.removed, ...reqs.map((r) => r.id)]);
+  const batches = Array.from({ length: Math.ceil(reqs.length / ACCEPT_BATCH) }, (_, k) => reqs.slice(k * ACCEPT_BATCH, (k + 1) * ACCEPT_BATCH));
+  ctx.progress(`viết lại kịch bản của ${reqs.length}/${spec.requirements.length} requirement`);
+  const [parts, flows] = await Promise.all([
+    mapLimit(batches, BATCH_CONCURRENCY, (b) => askSplit(b, (part, canSplit) => writeBatch({ ...ctx, feedback }, part, domain, canSplit))),
+    d.added.length ? writeFlows(ctx, spec.requirements, domain).then((x) => x.flows) : Promise.resolve(prev.flows),
+  ]);
+  const order = new Map(spec.requirements.map((r, k) => [r.id, k]));
+  const scenarios = [...prev.scenarios.filter((s) => !gone.has(s.requirement)), ...parts.flat(2)].sort((a, b) => order.get(a.requirement)! - order.get(b.requirement)!);
+  return fixFieldTypos(Acceptance.parse({ scenarios, flows }), spec, domain);
+}
+
+/**
  * Agent Tiêu chí chấp nhận (FR-50), chia lô theo requirement (L-18): mỗi lô một lượt AI chạy song song, cộng một lượt nhỏ
  * cho luồng màn hình. Có phiếu thì chỉ lô liên quan nhận phản hồi và viết lại; lô khác trúng cache. Tên trường gõ có
  * dấu sửa bằng code (L-16).
@@ -112,10 +143,16 @@ export function acceptTask(): TeamTask<Acceptance> {
     run: async (ctx) => {
       const spec = ctx.inputs.spec as SpecDoc;
       const domain = ctx.inputs.domain as DomainModel;
+      const patched = await patchAccept(ctx, spec, domain);
+      if (patched) return patched;
       const reqs = spec.requirements;
       const batches = Array.from({ length: Math.ceil(reqs.length / ACCEPT_BATCH) }, (_, k) => reqs.slice(k * ACCEPT_BATCH, (k + 1) * ACCEPT_BATCH));
-      const [parts, flows] = await Promise.all([Promise.all(batches.map((b) => writeBatch(ctx, b, domain))), writeFlows(ctx, reqs, domain)]);
-      return fixFieldTypos(Acceptance.parse({ scenarios: parts.flat(), flows: flows.flows }), spec, domain);
+      // Luồng màn hình là một việc nữa trong hàng: chạm hạn mức thì không bỏ rơi lời gọi nào đang chạy (L-56).
+      const jobs: (typeof batches[number] | null)[] = [...batches, null];
+      const done = await mapLimit(jobs, BATCH_CONCURRENCY, async (b) => (b ? await askSplit(b, (part, canSplit) => writeBatch(ctx, part, domain, canSplit)) : await writeFlows(ctx, reqs, domain)));
+      const flows = done.pop() as Awaited<ReturnType<typeof writeFlows>>;
+      const parts = done as Awaited<ReturnType<typeof writeBatch>>[][];
+      return fixFieldTypos(Acceptance.parse({ scenarios: parts.flat(2), flows: flows.flows }), spec, domain);
     },
   };
 }

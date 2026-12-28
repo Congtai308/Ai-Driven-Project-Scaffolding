@@ -16,9 +16,10 @@ import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { replaySnapshot } from './projects/replay.js';
-import { addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectView, readUiShots, requestUi, saveM2 } from './projects/view.js';
+import { addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectView, readUiShots, requestCriticFix, requestUi, saveM2 } from './projects/view.js';
 import { approveIntake, cancelChange, openChange, submitChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
+import { lockExists } from './store/lock.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
 import { PushError, pushToGithub, type GithubApi } from './github/push.js';
@@ -30,7 +31,7 @@ import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
 import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
-import { choiceAction, RunnerHost } from './runner/host.js';
+import { choiceAction, restartNow, RunnerHost, type Restart } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
 import { monthBuildTokens, planOf, projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
@@ -78,8 +79,23 @@ export function activate(context: vscode.ExtensionContext): void {
       postError: (message) => reply({ type: 'error', message }),
       log: (m) => log.appendLine(m),
       runDemo: () => runDemo(),
-      pauseRun: () => runner.pause(),
+      // Bấm Tạm dừng là muốn dừng thật: bỏ mọi hẹn tự chạy lại đã đặt trước đó.
+      pauseRun: () => {
+        if (otherRunning()) return;
+        restartAfter = null;
+        runner.pause();
+        void refreshSidebar();
+      },
+      stopRun: () => {
+        if (otherRunning()) return;
+        stopNow();
+      },
       resumeRun: () => resumeActive(),
+      fixCritic: () => withActive(async (dir) => {
+        if (runner.runningDir && sameDir(runner.runningDir, dir)) return void vscode.window.showInformationMessage('AIPSO: đội Agent đang chạy. Chờ xong hoặc Tạm dừng rồi bấm sửa lỗ hổng.');
+        await requestCriticFix(dir, new Date());
+        await runProject(dir);
+      }),
       cancelAutoResume: async () => {
         autoResume.cancel();
         await postView();
@@ -112,11 +128,11 @@ export function activate(context: vscode.ExtensionContext): void {
       change: (action, value) => withActive(async (dir) => {
         if (action === 'submit') {
           const cr = await submitChange(dir, value, new Date(), { backupRoot: registry.backupRoot });
-          if (runner.running) void vscode.window.showInformationMessage(`AIPSO: đã nhận ${cr.id}. Đội Agent đang chạy, ${cr.id} chạy ngay khi xong.`);
-          else await runProject(dir);
+          if (runner.running && !runner.ending) void vscode.window.showInformationMessage(`AIPSO: đã nhận ${cr.id}. Đội Agent đang chạy, ${cr.id} chạy ngay khi xong.`);
+          else await (runner.running ? afterChoice(dir) : runProject(dir));
         } else if (action === 'approve') {
           await approveIntake(dir, value, new Date());
-          if (!runner.running) await runProject(dir, { stay: true });
+          await afterChoice(dir, { stay: true });
         } else {
           if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy yêu cầu này. Bấm Tạm dừng rồi hủy.');
           const pick = await vscode.window.showWarningMessage(`Hủy ${value}? Khung về đúng trước yêu cầu bằng commit hoàn tác (lịch sử git vẫn còn); dữ liệu .aipso/ về bản trước yêu cầu.`, { modal: true }, 'Hủy yêu cầu');
@@ -234,8 +250,8 @@ export function activate(context: vscode.ExtensionContext): void {
       build: (action, mode) => withActive(async (dir) => {
         if (action === 'start') {
           await requestBuild(dir, mode ?? 'sequential', new Date());
-          if (runner.running) return void vscode.window.showInformationMessage('AIPSO: đội Agent đang chạy. Bấm Tạm dừng rồi Chạy tiếp để build theo lựa chọn mới.');
-          await runProject(dir);
+          if (runner.running && !runner.ending) return void vscode.window.showInformationMessage('AIPSO: đội Agent đang chạy. Bấm Tạm dừng rồi Chạy tiếp để build theo lựa chọn mới.');
+          await (runner.running ? afterChoice(dir) : runProject(dir));
         } else if (action === 'rescaffold') {
           const pick = await vscode.window.showWarningMessage('Dựng lại khung sẽ ghi đè code Build Agent đã viết (vẫn còn trong lịch sử git). Tiếp tục?', { modal: true }, 'Dựng lại khung');
           if (pick !== 'Dựng lại khung') return;
@@ -273,6 +289,8 @@ export function activate(context: vscode.ExtensionContext): void {
     });
   });
   // Đội Agent chạy ở tiến trình con (dist/runner.cjs) để editor không bị đơ.
+  let doneSeen = 0;
+  let costTimer: ReturnType<typeof setTimeout> | undefined;
   const runner = new RunnerHost({
     fork: (script) => {
       const child = fork(script, [], { silent: true });
@@ -285,6 +303,13 @@ export function activate(context: vscode.ExtensionContext): void {
     post: (snapshot) => {
       panels.post({ type: 'run.snapshot', snapshot });
       void refreshSidebar(false);
+      // Xong thêm một việc: đọc lại dự án để tổng chi phí cả dự án ở M3 theo kịp (L-50). Chờ một nhịp cho bộ chạy ghi xong calls.jsonl.
+      const done = Object.values(snapshot.tasks).filter((t) => t.state === 'done').length;
+      if (done !== doneSeen && snapshot.status === 'running') {
+        doneSeen = done;
+        clearTimeout(costTimer);
+        costTimer = setTimeout(() => void postView().catch(() => undefined), 1500);
+      }
     },
     log: (m) => log.appendLine(m),
     notify: (m) => void vscode.window.showWarningMessage(m),
@@ -296,28 +321,36 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     // Sau mỗi lần chạy: sao lưu .aipso/ của dự án thật (mục 6.2), cập nhật hạn mức và M0.
     onDone: (status, cmd) => {
+      const snap = runner.snapshot;
+      const again = restartAfter && restartNow(restartAfter, status, snap.pauseReason) ? restartAfter.dir : null;
+      restartAfter = null;
       void (async () => {
         if (!sameDir(cmd.projectDir, demoDir)) await backup(cmd.projectDir).catch((e: unknown) => log.appendLine(`Sao lưu lỗi: ${(e as Error).message}`));
         await usage();
         await screenData('M0');
         void refreshSidebar();
-        if (cmd.demo) return;
+        // Trong lúc sao lưu người dùng đã tự bấm chạy: lần chạy mới lo phần còn lại.
+        if (runner.running) return;
+        // Hẹn chạy dự án khác (dừng dự án này để chạy dự án kia).
+        if (again && !sameDir(again, cmd.projectDir)) {
+          if (sameDir(again, demoDir)) await runDemo();
+          else await runProject(again, { stay: true });
+          return;
+        }
+        if (cmd.demo) return void (again && (await runDemo()));
         // Yêu cầu bổ sung xong mà còn yêu cầu đang chờ: chạy yêu cầu kế tiếp (một yêu cầu một lúc).
         if (status === 'done' && cmd.cr && (await openChange(cmd.projectDir).catch(() => null))) {
           await runProject(cmd.projectDir, { stay: true });
           return;
         }
-        // Người dùng đổi lựa chọn ở M11 khi đang chạy: chạy lại ngay với lựa chọn mới.
-        if (restartAfter && sameDir(restartAfter, cmd.projectDir)) {
-          const d = restartAfter;
-          restartAfter = null;
-          await runProject(d, { stay: true });
+        // Người dùng đổi lựa chọn (M2, M3, M11) khi đang chạy, hoặc bấm Chạy tiếp lúc đang dừng: chạy lại ngay.
+        if (again) {
+          await runProject(again, { stay: true });
           return;
         }
         // Đội Agent thật: chờ bạn ở M2 / M11 (duyệt giao diện) / M3 (duyệt thiết kế) thì mở đúng màn đó; xong khung thì mở M4 Kết quả.
         await postView();
-        const snap = runner.snapshot;
-        // Hết hạn mức gói Claude có giờ mở lại: hẹn tự chạy tiếp (chỉ khi cửa sổ còn mở, đúng dự án, không có lần chạy khác).
+        // Hết hạn mức gói Claude có giờ mở lại: hẹn hỏi (hoặc tự chạy tiếp nếu đã bật; chỉ khi cửa sổ còn mở, đúng dự án, không có lần chạy khác).
         if (status === 'paused' && snap.pauseReason === 'ai' && snap.pauseResumeAt) {
           autoResume.schedule(cmd.projectDir, new Date(snap.pauseResumeAt));
           await postView();
@@ -341,14 +374,33 @@ export function activate(context: vscode.ExtensionContext): void {
         else if (status === 'done') open('M4');
       })();
     },
+    // Bộ chạy lỗi hoặc chết giữa chừng: bỏ hẹn chạy lại, vẽ lại nút (M3, M4) và danh sách dự án.
+    onStop: () => {
+      restartAfter = null;
+      void (async () => {
+        await postView();
+        await screenData('M0');
+        void refreshSidebar();
+      })().catch((e: unknown) => log.appendLine(`Cập nhật màn sau khi bộ chạy dừng lỗi: ${(e as Error).message}`));
+    },
   });
+  /** Người dùng có bật tự chạy tiếp không; mặc định không: chỉ hỏi. */
+  const autoResumeOn = () => vscode.workspace.getConfiguration('aipso').get<boolean>('autoResume') === true;
   const autoResume = new AutoResume({
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
     now: () => Date.now(),
     resume: (dir) => {
-      log.appendLine(`Tự chạy tiếp ${dir} sau khi gói Claude mở lại.`);
-      void runProject(dir);
+      if (autoResumeOn()) {
+        log.appendLine(`Tự chạy tiếp ${dir} sau khi gói Claude mở lại (aipso.autoResume đang bật).`);
+        void vscode.window.showInformationMessage('AIPSO: gói Claude đã mở lại, đội Agent tự chạy tiếp. Tắt trong Settings: aipso.autoResume.');
+        return void runProject(dir);
+      }
+      void (async () => {
+        const name = (await registry.findByDir(dir))?.name ?? basename(dir);
+        const pick = await vscode.window.showInformationMessage(`AIPSO: gói Claude đã mở lại. Chạy tiếp dự án "${name}"?`, 'Chạy tiếp');
+        if (pick === 'Chạy tiếp') await runProject(dir);
+      })();
     },
     activeDir: () => activeDir,
     busy: () => runner.running,
@@ -474,16 +526,21 @@ export function activate(context: vscode.ExtensionContext): void {
   /** Dự án đang xem trên Dashboard (M8); null = tất cả. */
   let dashSelected: string | null = null;
   /** Dự án cần chạy lại ngay khi lần chạy hiện tại dừng (duyệt M2, M3, M11 trong lúc đội Agent còn làm việc khác). */
-  let restartAfter: string | null = null;
+  let restartAfter: Restart | null = null;
   /**
    * Sau khi người dùng duyệt: chạy ngay, hoặc (đội Agent còn làm phần không phụ thuộc) giữ lựa chọn và tự chạy tiếp khi
    * lần chạy dừng, thay vì báo "đang chạy" rồi bỏ qua. Xem choiceAction.
    */
   const afterChoice = async (dir: string, o: { stay?: boolean; stopUx?: boolean } = {}) => {
-    const act = choiceAction(runner.running, runner.snapshot, o.stopUx ?? false);
+    // Đang chạy dự án khác thì không tạm dừng dự án đó, chỉ hẹn chạy dự án này khi nó xong.
+    const here = !!runner.runningDir && sameDir(runner.runningDir, dir);
+    const act = choiceAction(runner.running, runner.snapshot, (o.stopUx ?? false) && here);
     if (act === 'run') return runProject(dir, { stay: o.stay ?? false });
-    restartAfter = dir;
-    if (act === 'pause-restart') runner.pause();
+    restartAfter = { dir, always: true };
+    if (act === 'pause-restart') {
+      runner.pause();
+      runner.queueResume();
+    } else if (runner.ending && here) runner.queueResume();
     else void vscode.window.showInformationMessage('AIPSO: đã lưu lựa chọn. Đội Agent đang làm nốt phần khác, xong sẽ tự chạy tiếp theo lựa chọn của bạn.');
     await postView();
   };
@@ -510,7 +567,42 @@ export function activate(context: vscode.ExtensionContext): void {
     const pricing = projectPricing(reader);
     const view = read ? { ...read, busy, pricing } : null;
     const hen = autoResume.pending;
-    send({ type: 'project.view', view: view && hen && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
+    send({ type: 'project.view', view: view && hen && autoResumeOn() && sameDir(hen.dir, view.dir) ? { ...view, autoResumeAt: hen.at.toISOString() } : view });
+  };
+  /** Tên dự án đang chạy (để thông báo nói rõ dự án nào). */
+  const runningName = async (): Promise<string> => {
+    const rd = runner.runningDir;
+    if (!rd) return '';
+    return sameDir(rd, demoDir) ? 'Chạy thử (Agent giả)' : ((await registry.findByDir(rd))?.name ?? basename(rd));
+  };
+  /** Màn đang xem là dự án khác với dự án đang chạy: nút hay phím Space ở đây không được dừng nhầm dự án kia (L-47). */
+  const otherRunning = (): boolean => {
+    const rd = runner.runningDir;
+    if (!rd || !activeDir || sameDir(rd, activeDir)) return false;
+    void runningName().then((n) => vscode.window.showInformationMessage(`AIPSO: đang chạy dự án "${n}", không phải dự án bạn đang xem. Dừng dự án đó ở khung bên hoặc màn Dự án.`));
+    return true;
+  };
+  const stopNow = () => {
+    restartAfter = null;
+    runner.stop();
+    void refreshSidebar();
+  };
+  /** Nút Dừng của một dự án (khung bên, M0): chỉ dừng đúng dự án đó, hỏi dừng ngay hay làm nốt việc dở. */
+  const stopProject = async (dir: string, name: string) => {
+    const mine = () => !!runner.runningDir && sameDir(runner.runningDir, dir);
+    if (!mine()) {
+      if (await lockExists(join(new AipsoStore(dir).root, STORE_PATHS.lock))) void vscode.window.showWarningMessage(`AIPSO: dự án "${name}" đang chạy ở cửa sổ khác. Mở cửa sổ đó để dừng.`);
+      return void refreshSidebar();
+    }
+    const now = 'Dừng ngay';
+    const soft = 'Làm nốt việc dở rồi dừng';
+    const pick = await vscode.window.showWarningMessage(`Dừng đội Agent của dự án "${name}"?`, { modal: true, detail: 'Phần đã xong được giữ, bấm Chạy tiếp là làm tiếp từ đó. Dừng ngay thì việc đang làm dở phải làm lại.' }, now, ...(runner.snapshot.stopping ? [] : [soft]));
+    // Trong lúc hỏi, lần chạy có thể đã xong hoặc đổi sang dự án khác.
+    if (!pick || !mine()) return;
+    if (pick === now) return stopNow();
+    restartAfter = null;
+    runner.pause();
+    void refreshSidebar();
   };
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
@@ -518,6 +610,8 @@ export function activate(context: vscode.ExtensionContext): void {
       await f(activeDir);
     } catch (e) {
       void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
+      // Vẽ lại để nút vừa bấm (đã tắt chờ trạng thái mới) bấm lại được.
+      await postView();
     }
   };
   const aipsoVersion = String((context.extension.packageJSON as { version?: string }).version ?? '0.0.0');
@@ -745,7 +839,11 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     if (action === 'open') await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(entry.dir), { forceNewWindow: true });
-    else if (action === 'remove') await registry.remove(id);
+    else if (action === 'stop') return stopProject(entry.dir, entry.name);
+    else if (action === 'remove') {
+      if (runner.runningDir && sameDir(runner.runningDir, entry.dir)) return void vscode.window.showWarningMessage(`AIPSO: dự án "${entry.name}" đang chạy. Dừng trước rồi mới gỡ khỏi danh sách.`);
+      await registry.remove(id);
+    }
     else if (action === 'relocate') {
       const r = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Chọn thư mục mới của dự án' });
       if (r?.[0]) {
@@ -844,6 +942,7 @@ export function activate(context: vscode.ExtensionContext): void {
     lastDemo = true;
     activeDir = null;
     await postView();
+    if (queueIfEnding(demoDir)) return;
     if (!vscode.workspace.isTrusted) {
       void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
       return;
@@ -853,15 +952,45 @@ export function activate(context: vscode.ExtensionContext): void {
     const keepRuns = vscode.workspace.getConfiguration('aipso').get<number>('backup.maxRuns') ?? 20;
     runner.start({ type: 'start', projectDir: demoDir, untilStep: 'scaffold', demo: true, keepRuns: Math.max(1, Math.floor(keepRuns)) });
   };
+  /**
+   * Bấm Chạy tiếp khi dự án này đang dừng (làm nốt việc dở, hoặc tiến trình con chưa thoát): hẹn chạy lại khi dừng xong thay
+   * vì báo "đang chạy" rồi bỏ qua. Lúc còn đang dừng thì chỉ chạy lại khi dừng đúng vì Tạm dừng (xong hẳn, chờ duyệt thì thôi).
+   */
+  const queueIfEnding = (dir: string): boolean => {
+    if (!runner.ending || !runner.runningDir || !sameDir(runner.runningDir, dir)) return false;
+    restartAfter = { dir, always: restartAfter?.always === true || runner.snapshot.status !== 'running' };
+    runner.queueResume();
+    return true;
+  };
   /** Chạy đội Agent thật trên thư mục dự án (bản POC theo SRS); chạy tiếp cũng là lệnh này (checkpoint). */
   const runProject = async (dir: string, o: { stay?: boolean } = {}) => {
     if (!vscode.workspace.isTrusted) {
       void vscode.window.showWarningMessage('AIPSO: cần tin cậy thư mục (Workspace Trust) để chạy đội Agent.');
-      return;
+      return postView();
     }
-    if (await limitBlocks()) return;
+    // Không chạy được (hết hạn mức, cấu hình AI lỗi) thì vẽ lại để nút vừa bấm không kẹt ở trạng thái tắt.
+    if (await limitBlocks()) return postView();
     const ai = await aiConfig();
-    if (!ai) return;
+    if (!ai) return postView();
+    if (queueIfEnding(dir)) {
+      activeDir = dir;
+      if (!o.stay) open('M3');
+      return postView();
+    }
+    // Mỗi cửa sổ chạy một dự án một lúc: đang chạy dự án khác thì nói rõ dự án nào và cho đổi, không từ chối chung chung.
+    if (runner.runningDir && !sameDir(runner.runningDir, dir)) {
+      const [other, mine] = [await runningName(), (await registry.findByDir(dir))?.name ?? basename(dir)];
+      const swap = 'Dừng dự án đó, chạy dự án này';
+      const pick = await vscode.window.showWarningMessage(`AIPSO: đang chạy dự án "${other}". Mỗi cửa sổ chạy một dự án một lúc, nên "${mine}" chưa chạy được.`, swap);
+      if (pick !== swap) return postView();
+      if (runner.runningDir && !sameDir(runner.runningDir, dir)) {
+        stopNow();
+        restartAfter = { dir, always: true };
+        activeDir = dir;
+        if (!o.stay) open('M3');
+        return postView();
+      }
+    }
     // Bấm Chạy tiếp tay (hoặc tới giờ tự chạy) thì bỏ hẹn cũ.
     autoResume.cancel();
     lastDemo = false;
@@ -975,6 +1104,7 @@ export function activate(context: vscode.ExtensionContext): void {
         running: list.filter((p) => p.status === 'running').length,
         waiting: list.filter((p) => p.status === 'paused' && (p.pauseReason === 'review' || p.pauseReason === 'tickets')).length,
         recent: [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
+        stoppingId: snap.stopping && runner.runningDir ? (list.find((p) => sameDir(p.dir, runner.runningDir!))?.id ?? null) : null,
         team: { status: snap.status, agents: [...new Set(runningTasks.map((t) => t.agent))], active: runningTasks.length, workers: opts?.workers ?? 3 },
         env: env ? { ok: env.checks.every((c) => c.status !== 'missing'), missing: env.checks.filter((c) => c.status === 'missing').length } : null,
         usage: { tokens: report.month.tokens, limit: report.limit.monthlyTokens },

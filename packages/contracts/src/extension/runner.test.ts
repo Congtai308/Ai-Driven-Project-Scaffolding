@@ -8,7 +8,7 @@ describe('lệnh bộ chạy', () => {
   it('start nhận cấu hình AI tùy chọn; chạy thử Agent giả không cần', () => {
     expect(RunnerCommand.parse({ type: 'start', projectDir: 'D:/p', untilStep: 'scaffold', demo: true }).type).toBe('start');
     const c = RunnerCommand.parse({ type: 'start', projectDir: 'D:/p', untilStep: 'scaffold', demo: false, ai });
-    expect(c.type === 'start' && c.ai?.models.spec).toBe('claude-sonnet-5-5');
+    expect(c.type === 'start' && c.ai?.models.spec).toBe('claude-sonnet-5-6');
   });
 
   it('chế độ apiKey phải có key; thiếu model của một Agent bị từ chối', () => {

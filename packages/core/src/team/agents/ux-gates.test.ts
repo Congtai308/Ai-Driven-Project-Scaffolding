@@ -35,6 +35,22 @@ describe('pageGates (10 quy tắc AIPSO, phần đo được bằng code)', () =
   });
 });
 
+describe('cổng không ép sửa thứ AI không sửa được (L-51)', () => {
+  const two = { ...brief, pages: [{ ...page, id: 'trang-chu' }, page] } as unknown as UiBrief;
+  const fails = (list: string[], p = page) => pageGates(good, p, two, check({ fails: list })).filter((e) => e.startsWith('8–9'));
+
+  it('font do AIPSO thay (không có tiếng Việt) thì không tính lỗi; dùng font khác hẳn vẫn lỗi', () => {
+    expect(fails(['font-not-dealt: The sheet dealt Jost and Jost, but the page renders Lexend.'])).toEqual([]);
+    expect(fails(['font-not-dealt: The sheet dealt Jost and Jost, but the page renders Arial.'])).toHaveLength(1);
+  });
+
+  it('luật ảnh lớn, hero chỉ áp cho trang đại diện', () => {
+    expect(fails(['few-pictures: Only 0 picture(s)', 'focal-point: none'])).toEqual([]);
+    expect(fails(['few-pictures: Only 0 picture(s)'], { ...page, id: 'trang-chu' })).toHaveLength(1);
+    expect(fails(['contrast: Unreadable text'])).toHaveLength(1);
+  });
+});
+
 describe('sharedGates (quy tắc 13, S2-80)', () => {
   it('trang vẽ sau Bộ nhận diện phải link shared.css và không định nghĩa lại :root', () => {
     expect(sharedGates(good)).toHaveLength(1);

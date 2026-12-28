@@ -147,7 +147,7 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     expect(md).toContain('## Test nghiệm thu phải đạt');
     expect(md).toContain('- AT-R01-01 Xem menu đang bán');
     expect(md).not.toContain('AT-R10-01');
-    expect(md).toContain('npx playwright test --grep "@(R01)"');
+    expect(md).toContain('npx playwright test --grep "@(R01)\\b"');
     expect(md).toContain('`acceptance/api/r01.api.spec.ts`, `acceptance/e2e/r01.e2e.spec.ts`');
     expect(md).toContain('KHÔNG được sửa');
     const all = buildBrief({ part: { key: 'integration', moduleId: null, taskIds: ['T09'], dependsOn: [], zone: [], restricted: false }, tasksMd: TASKS, read, tests });
@@ -223,6 +223,10 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     writeFileSync(join(ui, 'mockups', 'framed', 'shared.css'), ':root{--accent:#a33}');
     writeFileSync(join(ui, 'mockups', 'framed', 'logo.svg'), '<svg/>');
     writeFileSync(join(ui, 'mockups', 'other', 'shared.css'), ':root{--accent:#000}');
+    // Lớp giao diện chung và hình minh họa mà trang mẫu link tới cũng phải đi cùng (L-54).
+    for (const f of ['skin.css', 'skin.js', 'logo-dark.svg']) writeFileSync(join(ui, 'mockups', 'framed', f), f);
+    mkdirSync(join(ui, 'mockups', 'framed', 'art'), { recursive: true });
+    writeFileSync(join(ui, 'mockups', 'framed', 'art', 'key.svg'), '<svg/>');
     const meta = { kind: 'ui', owner: 'ux', schemaVersion: 1, inputs: {}, hash: 'x', runId: 'r', producedAt: '2026-12-07T00:00:00.000Z' };
     writeFileSync(join(ui, 'ui.json'), JSON.stringify({ meta, data: { chosen: 'framed', pages: [
       { id: 'menu', name: 'Xem menu', direction: 'framed', html: 'mockups/framed/menu.html' },
@@ -235,7 +239,7 @@ describe('gói ngữ cảnh build (docs/build/<phần>.md)', () => {
     writeFileSync(join(ui, 'final.json'), JSON.stringify({ meta, data: { by: 'user', uiHash: 'h' } }));
     const parts = [{ part: part('foundation', ['T01']), dir: '_foundation' }, { part: part('mod:ordering', ['T04'], 'ordering'), dir: 'ordering' }];
     const written = writeBuildContext({ khung, aipsoDir: aipso, parts, g3 });
-    expect(written).toEqual(['docs/mockups/menu.html', 'docs/mockups/shared.css', 'docs/mockups/logo.svg', briefPath('_foundation'), briefPath('ordering')]);
+    expect(written).toEqual(['docs/mockups/menu.html', 'docs/mockups/shared.css', 'docs/mockups/skin.css', 'docs/mockups/skin.js', 'docs/mockups/logo.svg', 'docs/mockups/logo-dark.svg', 'docs/mockups/art/key.svg', briefPath('_foundation'), briefPath('ordering')]);
     expect(readFileSync(join(khung, 'docs/mockups/shared.css'), 'utf8')).toBe(':root{--accent:#a33}');
     expect(readFileSync(join(khung, 'docs/mockups/menu.html'), 'utf8')).toBe('<main>menu</main>');
     expect(readFileSync(join(khung, 'docs/build/ordering.md'), 'utf8')).toContain('docs/mockups/menu.html` : Xem menu (R01)'.replace('` :', '`:'));

@@ -29,7 +29,7 @@ export function loggedCodeAgent(agent: CodeAgent, log: RunLog, now: () => number
           message: `${o.label ?? 'phiên'}: ${end}${bad ? ` – ${redact(r.unavailable ?? r.text, 400)}` : ''}`,
           durationMs: ms,
           data: {
-            ...about, ketThuc: end, maThoat: r.code, phien: r.sessionId, tokenVao: r.tokensIn, tokenRa: r.tokensOut, tokenCache: r.cacheReadTokens, nguCanh: r.contextTokens ?? 0,
+            ...about, ketThuc: end, maThoat: r.code, phien: r.sessionId, tokenVao: r.tokensIn, tokenRa: r.tokensOut, tokenCache: r.cacheReadTokens, nguCanh: r.contextTokens ?? 0, ...(r.costUsd !== undefined ? { usd: Math.round(r.costUsd * 1e6) / 1e6 } : {}),
             congCu: [...tools].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}×${n}`).join(' '),
           },
         });
