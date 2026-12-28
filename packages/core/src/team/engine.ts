@@ -53,6 +53,8 @@ export interface TeamOptions {
    * hết hạn mức không mở thêm vòng mới. Không đặt thì mỗi lần chạy tính vòng từ 0.
    */
   ticketsSince?: string | null;
+  /** Việc khai `redo` sắp làm lại toàn bộ thì tạm dừng hỏi; bấm Chạy tiếp (cùng đầu vào) là đồng ý (R9). */
+  confirmRedo?: boolean;
 }
 
 export interface TeamResult {
@@ -79,6 +81,9 @@ type TaskRun = { status: 'pending' | 'running' | 'done'; attempt: number; proble
 /** Bản ngay trước của một artifact bước phân tích. */
 const historyPath = (kind: string) => `history/${kind}.json`;
 const HistoryEntry = z.object({ hash: z.string(), data: z.unknown() });
+/** Việc đã hỏi "làm lại toàn bộ?" → mã băm đầu vào lúc hỏi. */
+const REDO_ASKED = 'design/redo-asked.json';
+const RedoAsked = z.record(z.string(), z.string());
 
 const message = (e: unknown) => {
   // Lỗi khuôn (zod): một dòng mỗi lỗi kèm vị trí, thay vì khối JSON khó đọc trên M3.
@@ -107,7 +112,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     // Hết hạn mức AI xảy ra sau một lỗi khác trong cùng lần chạy: vẫn phải báo hạn mức và giờ mở lại (để hẹn chạy tiếp).
     if ((pauseReason === 'fix' || pauseReason === 'env') && aiDetail) pauseReason = 'ai';
     if (pauseReason === 'ai' && aiDetail) emit({ kind: 'pause', reason: pauseReason, detail: envDetail ? `${aiDetail} Ngoài ra: ${envDetail}` : aiDetail, ...(aiResumeAt ? { resumeAt: aiResumeAt } : {}) });
-    else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, screen: awaiting.screen });
+    else if (pauseReason === 'review' && awaiting) emit({ kind: 'pause', reason: pauseReason, detail: awaiting.message, ...(awaiting.screen ? { screen: awaiting.screen } : {}) });
     else if ((pauseReason === 'env' || pauseReason === 'fix') && envDetail) emit({ kind: 'pause', reason: pauseReason, detail: envDetail });
     else if (pauseReason) emit({ kind: 'pause', reason: pauseReason });
     emit({ kind: 'run.end', status, tokensIn, tokensOut, durationMs: Math.max(0, clock.now() - started) });
@@ -342,6 +347,28 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         }
         afterDone(t);
         return;
+      }
+      // Làm lại toàn bộ tốn nhiều: hỏi trước (R9). Phiếu đang mở là vòng sửa tự động, không hỏi.
+      const before = previousOf.get(t.id);
+      if (o.confirmRedo && t.redo && before && !openFor(kind).length) {
+        let why: string | null = null;
+        try {
+          why = t.redo(inputs, before);
+        } catch {
+          // Ước tính hỏng (dữ liệu bản cũ lạ) thì cứ chạy như trước; lỗi thật sẽ lộ ở run().
+        }
+        const key = sha256(stableJson(inHashes));
+        const asked = why ? ((await store.read(REDO_ASKED, RedoAsked).catch(() => null)) ?? {}) : {};
+        if (why && asked[t.id] !== key) {
+          r.status = 'pending';
+          // Đang dừng vì chuyện khác thì người dùng không thấy câu hỏi: không ghi "đã hỏi", lần sau hỏi.
+          if (stop) return;
+          // Đặt trước khi ghi file để việc đang chạy không chen lý do dừng khác; hơn cả việc đang chờ duyệt màn khác.
+          stop = 'review';
+          awaiting = new AwaitUserError('', `${why}. Phần này tốn nhiều hạn mức. Bấm "Chạy tiếp" để làm; chưa muốn tốn thì để yên, hoặc hoàn lại thay đổi đầu vào.`);
+          await store.write(REDO_ASKED, { ...asked, [t.id]: key });
+          return;
+        }
       }
     }
 

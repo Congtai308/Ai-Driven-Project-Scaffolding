@@ -12,7 +12,7 @@ import { seedIssues } from '../../tests/seed-oracle';
 import { TEST_DATA_PLAYBOOK } from './test-playbook';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
-import type { AgentContext, TeamTask } from '../types';
+import type { AgentContext, PreviousResult, TeamTask } from '../types';
 import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import type { TeamInput } from './analysis';
@@ -143,6 +143,25 @@ const blueprintFor = (input: TeamInput, inputs: Record<string, unknown>, packsDi
  * kế liên quan và kịch bản GWT của Agent Tiêu chí chấp nhận. Cổng bằng Validator; lô lỗi làm lại tối đa 2 vòng kèm lỗi; test
  * vẫn sai thì bỏ (test sai thiết kế chắc chắn trượt lúc build), ghi lý do.
  */
+/** Phải sinh lại từ bấy nhiêu lô (và từ nửa số lô) thì hỏi trước (R9). */
+const REDO_ASK_LOTS = 5;
+
+/** Phần thiết kế + kịch bản của từng scope: không đổi so với bản trước thì giữ test đã có (R3). */
+function sourcesOf(batches: string[][], d: DesignBundle, gwt: Acceptance['scenarios']): Record<string, string> {
+  return Object.fromEntries(
+    batches.flat().map((id) => {
+      const p = testPrompt(d.analysis, d.data, d.iface, [id]);
+      return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: gwt.filter((s) => s.requirement === id) }))];
+    }),
+  );
+}
+
+/** Bộ test của bản cũ chưa ghi `sources`: tính từ thiết kế và kịch bản lúc đó (lấy từ history/) (L-73). */
+function hadSources(before: TestsDoc, previous: PreviousResult | undefined, batches: string[][]): Record<string, string> | undefined {
+  const was = previous?.inputs as { design?: DesignBundle; acceptance?: Acceptance } | undefined;
+  return before.sources ?? (was?.design ? sourcesOf(batches, was.design, was.acceptance?.scenarios ?? []) : undefined);
+}
+
 export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: string): TeamTask<TestsDoc> {
   return {
     id: 'test-plan',
@@ -152,6 +171,15 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture', 'design'],
     optionalInputs: ['acceptance'],
     output: { kind: 'tests', path: ARTIFACT_PATHS.tests, schema: TestsDoc },
+    redo: (inputs, previous) => {
+      const before = TestsDoc.safeParse(previous.data).data;
+      if (!before) return null;
+      const batches = testBatches(blueprintFor(input, inputs, packsDir).requirements.map((r) => r.id));
+      const had = hadSources(before, previous, batches);
+      const now = sourcesOf(batches, inputs.design as DesignBundle, (inputs.acceptance as Acceptance | undefined)?.scenarios ?? []);
+      const todo = batches.filter((b) => b.some((id) => had?.[id] !== now[id])).length;
+      return todo >= REDO_ASK_LOTS && todo * 2 >= batches.length ? `Thiết kế đã đổi nhiều nên phải sinh lại ${todo}/${batches.length} lô test (khoảng ${todo} lời gọi AI)` : null;
+    },
     run: async (ctx) => {
       const bp = blueprintFor(input, ctx.inputs, packsDir);
       const design = ctx.inputs.design as DesignBundle;
@@ -176,18 +204,9 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
       // Phần thiết kế + kịch bản của từng scope không đổi so với bản trước thì giữ test đã có (R3). Phiếu gửi Agent Test thì
       // làm lại cả, vì phiếu có thể nêu chính test đang giữ.
-      const sourcesOf = (d: DesignBundle, gwt: Acceptance['scenarios']) =>
-        Object.fromEntries(
-          batches.flat().map((id) => {
-            const p = testPrompt(d.analysis, d.data, d.iface, [id]);
-            return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: gwt.filter((s) => s.requirement === id) }))];
-          }),
-        );
-      const sources = sourcesOf(design, scenarios);
+      const sources = sourcesOf(batches, design, scenarios);
       const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
-      // Bộ test của bản cũ chưa ghi `sources`: tính từ thiết kế và kịch bản lúc đó (lấy từ history/) (L-73).
-      const was = ctx.previous?.inputs as { design?: DesignBundle; acceptance?: Acceptance } | undefined;
-      const had = before?.sources ?? (before && was?.design ? sourcesOf(was.design, was.acceptance?.scenarios ?? []) : undefined);
+      const had = before && hadSources(before, ctx.previous, batches);
       // Test NFR (id 90–99) sinh lại bằng code bên dưới.
       const kept = (before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
       const have = new Set(kept.map((t) => t.scope));

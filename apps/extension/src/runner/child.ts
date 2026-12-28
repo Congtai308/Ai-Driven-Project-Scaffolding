@@ -330,6 +330,8 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
       ...(concurrency ? { concurrency } : {}),
       budget: phaseBudget,
       leftoverTickets,
+      // Sắp làm lại toàn bộ việc đắt thì hỏi trước (R9); yêu cầu bổ sung và chạy thử đã có luồng duyệt riêng.
+      confirmRedo: !cmd.cr && !cmd.demo,
       ticketsSince,
       control: deps.control,
       onEvent: (e) => {

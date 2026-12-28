@@ -16,7 +16,7 @@ import {
 } from '@aipco/contracts';
 import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementAnalysis, type ArchitectureChoice, type Blueprint } from '@aipco/blueprint';
 import { z } from 'zod';
-import { designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
+import { coreHash, designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
 import { semanticChanges } from '../design/impact';
 import { legacyParts } from '../design/legacy';
 import { generatePackage } from '../../generate';
@@ -109,6 +109,19 @@ export function blueprintOf(input: TeamInput, i: DesignInputs, d: DesignBundle, 
  */
 export function designTask(input: TeamInput, packsDir?: string): TeamTask<DesignBundle> {
   let memo: DesignMemo & { key?: string } = newDesignMemo();
+  /** Phân tích và dữ liệu ghép bằng code từ các bước trước. */
+  const prepare = (inputs: Record<string, unknown>) => {
+    const i = designInputs(inputs);
+    const pack = loadComposedPack(PACK_ID, packsDir);
+    const analysis = toAnalysis(i.proposal, i.confirmed, i.spec, i.domain, i.acceptance, i.architecture);
+    const { data } = domainToData(i.domain);
+    // Entity User thêm cho đăng nhập (Mô hình nghiệp vụ chưa có) thuộc module auth. Đề đã có entity tài khoản
+    // (vd. "Tài khoản quản trị") thì dùng entity đó, không có bảng User.
+    const owner = analysis.modules.find((m) => m.id === 'auth') ?? analysis.modules[0]!;
+    const userAdded = data.entities.some((e) => e.name === 'User');
+    if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
+    return { i, pack, analysis, data };
+  };
   return {
     id: 'design',
     agent: 'design',
@@ -129,16 +142,17 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const banned = bannedIn({ data: d.data, iface: d.iface }).slice(0, 20).map((x) => `Chữ bị cấm (tùy chọn, nếu cần, TBD, TODO, v.v.) ở ${x}: viết lại cụ thể`);
       return [...mismatch, ...issues.filter((x) => x.severity === 'error').slice(0, 30).map((x) => `[${x.check}] ${x.message}`), ...banned];
     },
+    redo: (inputs, previous) => {
+      const last = DesignBundle.safeParse(previous.data).data;
+      if (!last) return null;
+      const { i, pack, analysis, data } = prepare(inputs);
+      const kept = last.parts?.core
+        ? last.parts.core.h === coreHash({ project: projectInput(input.topic, i.confirmed), analysis, data, answers: answerMap(i.confirmed), ports: pack.urls })
+        : !!legacyParts(last, { analysis, data }, new Set()).core;
+      return kept ? null : `Đề tài, vai trò, tài khoản mẫu hoặc danh sách module đã đổi nên phải thiết kế lại toàn bộ ${analysis.modules.length} module (khoảng ${analysis.modules.length * 2 + 1} lời gọi AI)`;
+    },
     run: async (ctx) => {
-      const i = designInputs(ctx.inputs);
-      const pack = loadComposedPack(PACK_ID, packsDir);
-      const analysis = toAnalysis(i.proposal, i.confirmed, i.spec, i.domain, i.acceptance, i.architecture);
-      const { data } = domainToData(i.domain);
-      // Entity User thêm cho đăng nhập (Mô hình nghiệp vụ chưa có) thuộc module auth. Đề đã có entity tài khoản
-      // (vd. "Tài khoản quản trị") thì dùng entity đó, không có bảng User.
-      const owner = analysis.modules.find((m) => m.id === 'auth') ?? analysis.modules[0]!;
-      const userAdded = data.entities.some((e) => e.name === 'User');
-      if (userAdded && !analysis.modules.some((m) => (m.entities ?? []).includes('User'))) owner.entities = ['User', ...(owner.entities ?? [])];
+      const { i, pack, analysis, data } = prepare(ctx.inputs);
       // Phân tích và dữ liệu ghép bằng code từ các bước trước: sai khuôn thì AI thiết kế viết lại bao nhiêu lần cũng trượt.
       // Kiểm trước khi gọi AI (chạy thật 23/12: đề 212 requirement tốn khoảng 2,2 triệu token rồi mới trượt vì mã R100) (L-48).
       const bad = [['analysis', RequirementAnalysis.safeParse(analysis)], ['data', DataDesign.safeParse(data)]] as const;
