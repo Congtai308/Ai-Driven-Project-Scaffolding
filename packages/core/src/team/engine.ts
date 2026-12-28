@@ -459,6 +459,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
         // Máy chưa sẵn sàng / Agent chưa xong sau các vòng sửa: không tính lần thử, không leo nấc; dừng báo người dùng.
         r.attempt--;
         await Promise.all(writes);
+        // Người dùng sẽ sửa hoặc đổi model rồi Chạy tiếp: không để kho lô trả lại đúng câu trả lời cũ (L-74).
+        if (e instanceof NeedsFixError) await lots.drop();
         envDetail ??= e.message;
         stop ??= e instanceof NeedsFixError ? 'fix' : 'env';
         // Cổng cùng tên của bước trước (khung tĩnh) đã "đạt": ghi rõ cổng chạy thật chưa đạt để M3 không hiện "G3 đạt".
@@ -562,6 +564,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       r.problems = problems;
       r.status = 'pending';
       if (r.same >= STUCK_LIMIT) {
+        await lots.drop();
         envDetail ??= `Việc "${t.id}" trượt cùng một lỗi ${r.same} lần liền: ${problems.join('; ').slice(0, 500)}. Xem nhật ký trong .aipso/runs/${runId}/, sửa đầu vào hoặc đổi model rồi bấm Chạy tiếp.`;
         stop ??= 'fix';
       } else if (budget.maxAttemptsPerTask !== undefined && r.attempt + 1 > budget.maxAttemptsPerTask) stop ??= 'budget';

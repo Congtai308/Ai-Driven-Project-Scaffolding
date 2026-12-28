@@ -25,6 +25,7 @@
 
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
+| 28/12/2026 | S2-107 rà lại luồng chung (L-74): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext`, Chạy tiếp trên bản sao dự án thật (chặn AI) | PASS – 166 file, 1375/1375 test; độ phủ nhánh 80,43% / dòng 94,5%; extension 515/515; golden 0 lỗi 0 cảnh báo; bản sao: 4 bước xong, 0 lời gọi AI, 0 lệnh. NOT RUN: chạy AI thật |
 | 28/12/2026 | S2-106 dự án cũ không làm lại toàn bộ, yêu cầu bổ sung so được quy tắc (L-73): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 166 file, 1369/1369 test; độ phủ nhánh 80,35% / dòng 94,49%; extension 515/515; golden 0 lỗi 0 cảnh báo. Đường lấy bản đặc tả cũ đã thử trọn qua Agent tổng với AI giả. NOT RUN: chạy AI thật, dự án cũ thật |
 | 28/12/2026 | S2-105 kiểm ảnh hưởng chéo khi nghiệp vụ đổi (L-72), thêm quy tắc SRS 40–42: `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 165 file, 1366/1366 test; độ phủ nhánh 80,32% / dòng 94,47%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả; đường nối ở việc Thiết kế (lấy bản đặc tả cũ) chưa thử trọn lần chạy. NOT RUN: chạy thật |
 | 28/12/2026 | S2-104 thiết kế giữ lại không lệch phần đã đổi (L-71): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 164 file, 1359/1359 test; độ phủ nhánh 80,37% / dòng 94,42%; extension 515/515; golden 0 lỗi 0 cảnh báo. Chỉ thử bằng AI giả. NOT RUN: chạy thật |

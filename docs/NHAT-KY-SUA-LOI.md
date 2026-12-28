@@ -1025,3 +1025,15 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 - **Sửa.** Bản thiết kế chưa có `parts` thì dựng lại phần không đổi từ chính bản đó (`design/legacy.ts`: so phân tích, dữ liệu lưu sẵn trong bản). Bộ test chưa có `sources` thì tính từ thiết kế cũ trong `history/`. `patchDesignRun` nhận `prevDomain` từ kế hoạch, chỉ đổi quy tắc cũng được kiểm ảnh hưởng. API đăng nhập giữ ở lượt nền (trước đây mất khi module đăng nhập làm lại hoặc là module nội bộ).
 - **Test.** `design/legacy.test.ts` (chạy trọn qua Agent tổng, lấy bản đặc tả cũ từ history), `change/patch-design.test.ts`, `agents/test.test.ts`.
 - **Còn lại.** `design.json` bị sửa tay, hoặc đổi vai trò, tài khoản seed, danh sách module thì vẫn làm lại nhiều.
+
+## L-74 · Rà lại L-65 đến L-73: sáu chỗ bản sửa tiết kiệm làm hở luồng (28/12/2026)
+
+| Chỗ hở | Sửa |
+|---|---|
+| Kho lô trả lại đúng câu trả lời cũ sau khi dừng vì "chưa đạt" hoặc kẹt: Chạy tiếp, đổi model không có tác dụng | Dừng loại đó thì bỏ kho lô |
+| Kẹt cùng một lỗi mà vẫn giữ phần cũ, có thể không bao giờ hết | `ctx.stuck` thì thiết kế lại hết |
+| Lượt kiểm ảnh hưởng, lượt sinh bù trả sai định dạng làm trượt cả việc | Bỏ lượt đó và báo; hết hạn mức, mất mạng vẫn tạm dừng |
+| Sửa lệch chỉ được thêm nút, không được bỏ; quyền API không đổi được khi quy tắc đổi | Sửa vì nghiệp vụ đổi (hoặc API bị bỏ) lấy đúng bản sửa; quyền đổi theo |
+| Yêu cầu bổ sung làm mất API của module nội bộ | Giữ ở lượt nền |
+
+Chạy tiếp trên bản sao dự án thật (chặn AI): cả 4 bước xong, 0 lời gọi AI, 0 lệnh. Chạy thử trên bản sao phải giữ đúng tên thư mục, vì tên là một phần đầu vào của việc dựng khung.

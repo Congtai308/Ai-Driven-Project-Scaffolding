@@ -74,4 +74,15 @@ describe('Thiết kế chạy lại qua Agent tổng (L-73)', () => {
     w.rename('R13');
     expect(designed(await w.run()).length).toBeLessThan(first.length / 2);
   });
+
+  it('kẹt cùng một lỗi (stuck): bỏ phần giữ lại, thiết kế lại hết như trước đây (L-74)', async () => {
+    const s = await crFixture();
+    const bundle = (await designTask(s.input).run(s.ctxWith(s.inputs).ctx)) as Record<string, unknown>;
+    const again = s.ctxWith(s.inputs);
+    await designTask(s.input).run({ ...again.ctx, previous: { data: bundle, inputs: s.inputs, changed: ['spec'] } });
+    expect(again.seen).toHaveLength(0);
+    const stuck = s.ctxWith(s.inputs);
+    await designTask(s.input).run({ ...stuck.ctx, stuck: true, previous: { data: bundle, inputs: s.inputs, changed: ['spec'] } });
+    expect(stuck.seen.length).toBeGreaterThan(10);
+  });
 });

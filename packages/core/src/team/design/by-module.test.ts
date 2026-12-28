@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentContext, CallRequest } from '../types';
+import { mergeEndpoints, mergePages } from './drift';
 import { designByModule, DESIGN_PROMPTS, levelsOf, newDesignMemo, routeFeedback, type ByModuleInput } from './by-module';
 
 /** Mã requirement theo module (R10, R11… cấp lần lượt). */
@@ -279,3 +280,38 @@ describe('nghiệp vụ đổi mà hợp đồng không đổi chữ nào (L-72)
     expect(w.sent.find((x) => x.data.module?.id === 'a')!.data.trangHienTai).toBeDefined();
   });
 });
+
+describe('chỗ hở của phần giữ lại (L-74)', () => {
+  const pg = { route: '/a', name: 'A', auth: 'public', group: 'g', requirements: ['R1'], layout: 'shop' as const, description: 'd', apis: ['b.list'], testids: [{ id: 'nut-huy', element: 'nút hủy' }], messages: [{ text: 'Đã hủy', when: 'x' }], behaviors: [] };
+  const fixed = { ...pg, testids: [{ id: 'nut-xem', element: 'nút xem' }], messages: [] };
+  const e = { ...ep('a.cancel', 'a', '/a') };
+
+  it('sửa vì nghiệp vụ đổi được bỏ nút, thông báo, đổi quyền; sửa lệch hợp đồng thì giữ', () => {
+    expect(mergePages([pg], [fixed])[0]!.testids!.map((t) => t.id)).toEqual(['nut-huy', 'nut-xem']);
+    const strict = mergePages([pg], [fixed], true)[0]!;
+    expect(strict.testids!.map((t) => t.id)).toEqual(['nut-xem']);
+    expect(strict.messages).toEqual([]);
+    expect(mergeEndpoints([e], [{ ...e, auth: 'admin', path: '/khac' }])[0]).toMatchObject({ auth: 'public', path: '/a' });
+    expect(mergeEndpoints([e], [{ ...e, auth: 'admin', path: '/khac' }], true)[0]).toMatchObject({ auth: 'admin', path: '/a' });
+    // AI trả trang không có testid nào: không xóa sạch.
+    expect(mergePages([pg], [{ ...fixed, testids: [] }], true)[0]!.testids!.map((t) => t.id)).toEqual(['nut-huy']);
+  });
+
+  it('lượt kiểm ảnh hưởng trả sai định dạng: thiết kế vẫn xong, báo đã bỏ qua', async () => {
+    const first = newDesignMemo();
+    await designByModule(fakeCtx().ctx, input([mod('a'), mod('b')]), first);
+    const base = fakeCtx();
+    const notes: string[] = [];
+    const ctx = { ...base.ctx, progress: (n: string) => notes.push(n), call: async (r: CallRequest) => (r.promptVersion === DESIGN_PROMPTS.impact ? { text: 'không phải json', tokensIn: 1, tokensOut: 1, cacheHit: false } : base.ctx.call(r)) } as AgentContext;
+    await expect(designByModule(ctx, { ...input([mod('a'), mod('b')]), before: first.parts, changes: [{ ma: 'BR-01', modules: ['a'] }] }, newDesignMemo())).resolves.toBeDefined();
+    expect(notes.join(' ')).toMatch(/kiểm ảnh hưởng/i);
+  });
+
+  it('yêu cầu bổ sung: giữ API của module nội bộ không được thiết kế', async () => {
+    const hidden = { ...mod('mail'), internal: true };
+    const prev = { ...core, endpoints: [...core.endpoints, ep('mail.list', 'mail', '/mail'), ep('a.list', 'a', '/a')], pages: [page('/a', R('a'))] };
+    const out = await designByModule(fakeCtx().ctx, { ...input([mod('a'), hidden]), reuse: { iface: prev, keep: new Set(['a']) } });
+    expect(out.endpoints.map((x) => x.id)).toContain('mail.list');
+  });
+});
+

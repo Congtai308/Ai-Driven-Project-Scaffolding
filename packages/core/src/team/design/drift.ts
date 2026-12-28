@@ -55,19 +55,25 @@ export function restoreObjects(objects: ApiObj[], endpoints: Ep[], previous: Api
 
 const addNew = <T>(old: T[], next: T[], key: (x: T) => string) => [...old, ...next.filter((n) => !old.some((o) => key(o) === key(n)))];
 
-/** Ghép bản sửa lệch: chỉ trang đã có; giữ route, tên, nhóm, quyền, requirement và mọi testid, thông báo cũ. */
-export function mergePages(old: Pg[], fixed: Pg[]): Pg[] {
+/**
+ * Ghép bản sửa lệch: chỉ trang đã có; giữ route, tên, nhóm, quyền, requirement và mọi testid, thông báo cũ.
+ * `replace` (nghiệp vụ đổi, hoặc API đang gọi bị bỏ): lấy đúng testid, thông báo của bản sửa để nút cũ được gỡ.
+ */
+export function mergePages(old: Pg[], fixed: Pg[], replace = false): Pg[] {
   return old.map((p) => {
     const n = fixed.find((x) => x.route === p.route);
     if (!n) return p;
-    return { ...n, name: p.name, group: p.group, layout: p.layout, auth: p.auth, requirements: p.requirements, testids: addNew(p.testids ?? [], n.testids ?? [], (t) => t.id), messages: addNew(p.messages ?? [], n.messages ?? [], (m) => m.text) };
+    const base = { ...n, name: p.name, group: p.group, layout: p.layout, auth: p.auth, requirements: p.requirements };
+    // Bản sửa không có testid nào là AI bỏ sót, không phải gỡ hết nút.
+    if (replace && n.testids?.length) return { ...base, testids: n.testids, messages: n.messages ?? [] };
+    return { ...base, testids: addNew(p.testids ?? [], n.testids ?? [], (t) => t.id), messages: addNew(p.messages ?? [], n.messages ?? [], (m) => m.text) };
   });
 }
 
-/** Chỉ endpoint đã có; giữ id, method, path, quyền, requirement. */
-export function mergeEndpoints(old: Ep[], fixed: Ep[]): Ep[] {
+/** Chỉ endpoint đã có; giữ id, method, path, requirement. Quyền chỉ đổi khi sửa vì nghiệp vụ đổi (`allowAuth`). */
+export function mergeEndpoints(old: Ep[], fixed: Ep[], allowAuth = false): Ep[] {
   return old.map((e) => {
     const n = fixed.find((x) => x.id === e.id);
-    return n ? { ...n, id: e.id, module: e.module, method: e.method, path: e.path, auth: e.auth, requirements: e.requirements } : e;
+    return n ? { ...n, id: e.id, module: e.module, method: e.method, path: e.path, auth: allowAuth ? n.auth : e.auth, requirements: e.requirements } : e;
   });
 }
