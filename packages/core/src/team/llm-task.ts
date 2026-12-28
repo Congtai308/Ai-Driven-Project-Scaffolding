@@ -1,6 +1,7 @@
 import { extractJson, schemaPrompt, type LlmImage } from '@aipco/llm';
 import type { EscalationLevel } from '@aipco/contracts';
 import type { z } from 'zod';
+import { sha256, stableJson } from '../util';
 import type { AgentContext, TeamTask } from './types';
 
 /** Số lần gọi lại khi đầu ra sai JSON hoặc sai schema, trong một lần thử (NFR-05). */
@@ -72,13 +73,31 @@ export interface AskSpec<T> {
   fresh?: boolean;
   /** Việc chia nhỏ được (askSplit): bị cắt thì báo ngay để chia, không nới trần. */
   split?: boolean;
+  /**
+   * Kết quả không phụ thuộc lời phản hồi (phản hồi chỉ là thông báo lỗi của lô khác): kho lô bỏ nó khỏi khóa. Mặc định
+   * phản hồi nằm trong khóa, vì ở lượt vá nó chính là chỉ thị sửa.
+   */
+  independent?: boolean;
 }
+
+const TICKET_LINE = /^\[(critical|major|minor)\]/;
+
+const lotKey = <T>(ctx: AgentContext, a: AskSpec<T>) =>
+  sha256(stableJson({ v: a.promptVersion, s: a.system, schema: schemaPrompt(a.schema), d: a.data, t: a.text ?? '', i: (a.images ?? []).map((x) => sha256(x.base64)), fb: a.independent ? ctx.feedback.filter((f) => TICKET_LINE.test(f)) : ctx.feedback }));
 
 /**
  * Một lượt hỏi AI trả JSON theo schema, cùng quy tắc với llmTask (dữ liệu không phải chỉ thị, gọi lại khi sai định dạng).
  * Dùng khi một việc cần nhiều lượt (chia lô) hoặc vừa chấm bằng code vừa hỏi AI.
  */
 export async function askStructured<T>(ctx: AgentContext, a: AskSpec<T>): Promise<T> {
+  // Lô đã đạt ở lượt trước (lô khác lỗi, hết hạn mức, tạm dừng): dùng lại, không trả tiền lần hai. Khóa theo lời giao việc và
+  // dữ liệu, không theo nấc, model hay lời báo lỗi; phiếu gửi việc này thì có trong khóa (phiếu mới là phải làm lại).
+  const key = ctx.lots ? lotKey(ctx, a) : null;
+  if (key && !a.fresh && !ctx.stuck) {
+    const text = await ctx.lots!.get(key);
+    const saved = typeof text === 'string' ? parse(a.schema, text) : null;
+    if (saved?.ok) return saved.data;
+  }
   const system = buildSystem(a.system, a.schema, ctx.level);
   const base = [buildUser(a.data, ctx.feedback), ...(a.text ? [a.text] : [])].join('\n\n');
   let user = base;
@@ -88,7 +107,10 @@ export async function askStructured<T>(ctx: AgentContext, a: AskSpec<T>): Promis
   for (let i = 1; i <= MAX_FORMAT_RETRIES; i++) {
     const res = await ctx.call({ promptVersion: a.promptVersion, system, user, ...(a.maxTokens ? { maxTokens: a.maxTokens } : {}), ...(a.images?.length ? { images: a.images } : {}), ...(fresh ? { fresh: true } : {}), ...(a.split ? { split: true } : {}), ...(i > 1 ? { formatRetry: true } : {}) });
     const p = parse(a.schema, res.text);
-    if (p.ok) return p.data;
+    if (p.ok) {
+      if (key) await ctx.lots!.set(key, res.text);
+      return p.data;
+    }
     fresh = fresh || p.error === lastError;
     lastError = p.error;
     user = `${base}\n\n<loi_dinh_dang>\nLần trả lời trước sai định dạng: ${p.error}. Trả lại đúng JSON Schema.\n</loi_dinh_dang>`;

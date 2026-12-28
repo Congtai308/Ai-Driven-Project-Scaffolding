@@ -11,6 +11,7 @@ import {
 } from '@aipco/contracts';
 import { z } from 'zod';
 import { sha256, stableJson } from '../util';
+import { openLots } from './lots';
 import { criticalOrder, DEFAULT_CONCURRENCY, downstreamOf, inputsIn, inScope, LEVEL_TABLE, MAX_TICKET_ROUNDS, producerOf, RATE_LIMIT_WAIT_MS, validatePlan } from './plan';
 import { AiUnavailableError, AwaitUserError, EnvBlockedError, NeedsFixError, OutputTruncatedError, RateLimitError, type AgentContext, type CallerInfo, type CallRequest, type CallResult, type Clock, type PreviousResult, type RunStore, type TeamTask, type TicketDraft } from './types';
 
@@ -350,7 +351,9 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     const t0 = clock.now();
     const writes: Promise<void>[] = [];
     const openedNow: Ticket[] = [];
+    const lots = await openLots(store, t.id);
     const ctx: AgentContext = {
+      lots,
       runId,
       taskId: t.id,
       attempt: r.attempt,
@@ -424,6 +427,8 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       out = await t.run(ctx);
       // Agent có thể nuốt lỗi lời gọi bị hủy rồi trả bản thiếu: không nhận.
       if (await halted()) return;
+      // Việc đã chạy hết: cổng có trượt thì làm lại từ đầu như thường, không lấy câu trả lời bị từ chối.
+      await lots.drop();
     } catch (e) {
       if (await halted()) return;
       if (e instanceof RateLimitError) {

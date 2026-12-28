@@ -90,6 +90,11 @@ export interface PreviousResult {
 }
 
 /** Thứ Agent tổng đưa cho một việc khi chạy. */
+export interface LotStore {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown): Promise<void>;
+}
+
 export interface AgentContext {
   runId: string;
   taskId: string;
@@ -111,6 +116,11 @@ export interface AgentContext {
   /** Token của phiên Claude Code có công cụ (Agent sửa khung, Build Agent) không đi qua call(): cộng vào tổng và ngân sách. */
   usage(tokensIn: number, tokensOut: number): void;
   openTicket(t: TicketDraft): void;
+  /**
+   * Kho câu trả lời đã đạt của việc đang dở (.aipso/tmp/lots): một lô lỗi, hết hạn mức hay tạm dừng thì lần làm lại không
+   * trả tiền cho lô đã xong. `get` chỉ trả câu của lượt chạy trước; việc chạy xong thì kho bị bỏ.
+   */
+  lots?: LotStore;
   call(req: CallRequest): Promise<CallResult>;
 }
 

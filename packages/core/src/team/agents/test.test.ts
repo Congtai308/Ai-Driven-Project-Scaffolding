@@ -2,6 +2,8 @@ import { assembleBlueprint, ecommerceFixture, TestPlan, type AcceptanceTest, typ
 import type { ScaffoldReport, TestsDoc } from '@aipco/contracts';
 import { describe, expect, it } from 'vitest';
 import { crFixture } from '../change/cr-fixture';
+import { openLots } from '../lots';
+import { MemoryStore } from '../memory-store';
 import type { AgentContext } from '../types';
 import { applyFixed, reviewFailingTests, TEST_PROMPTS, testFilesFor, testFilesTask, testIssues, testPlanTask } from './test';
 
@@ -51,6 +53,28 @@ describe('Agent Test (S2-83): test nghiệm thu sinh trước code', () => {
     expect(out.dropped).toEqual([]);
     expect(testIssues({ ...s.bp, tests: out.tests })).toEqual([]);
     expect(out.tests.some((t) => t.scope === 'SEC')).toBe(true);
+  });
+
+  it('một lô lỗi: lượt làm lại (có phản hồi, leo nấc) chỉ hỏi AI lô đó, test các lô khác lấy từ kho', async () => {
+    const s = await setup();
+    const store = new MemoryStore();
+    const asked: string[] = [];
+    let broken = true;
+    const { ctx } = s.ctxWith(s.inputs, {
+      [TEST_PROMPTS.plan]: (user: string) => {
+        const scopes = scopesOf(user);
+        asked.push(scopes.join(','));
+        if (broken && scopes.includes('SEC')) throw new Error('lô SEC đứt kết nối');
+        return { tests: testsFor(s.bp, scopes) };
+      },
+    });
+    await expect(testPlanTask(s.input, 'design').run({ ...ctx, lots: await openLots(store, ctx.taskId) })).rejects.toThrow(/đứt kết nối/);
+    broken = false;
+    asked.length = 0;
+    const again = { ...ctx, lots: await openLots(store, ctx.taskId), feedback: ['lô SEC đứt kết nối'], level: 'fix-from-log' as const };
+    const out = (await testPlanTask(s.input, 'design').run(again)) as TestsDoc;
+    expect(asked).toEqual(['SEC']);
+    expect(out.tests.length).toBeGreaterThan(s.bp.requirements.length);
   });
 
   it('lô có test sai thiết kế: làm lại đúng lô đó kèm lỗi; vẫn sai sau 2 vòng thì bỏ test, ghi lý do, không vào khung', async () => {
