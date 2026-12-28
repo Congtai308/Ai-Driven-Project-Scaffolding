@@ -981,3 +981,13 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 - **Sửa.** Kho lô `.aipso/tmp/lots/<việc>/` (`team/lots.ts`): `askStructured` lưu câu trả lời đạt schema, khóa theo phiên bản prompt, system, schema, dữ liệu, ảnh, phiếu và phản hồi; Test và Phản biện đặt `independent` để bỏ phản hồi khỏi khóa. Việc chạy xong (dù cổng trượt) thì bỏ kho.
 - **Test.** `engine-lots.test.ts`, `agents/test.test.ts`.
 - **Cùng kiểu.** Agent chia lô mới: phản hồi có phải chỉ thị sửa không? Không thì đặt `independent`. UX (`askHtml`) không đi qua kho vì đã giữ trang trên đĩa.
+
+## L-66 · Agent Test sinh lại cả lô 4 requirement để sửa một test (28/12/2026)
+
+- **Sửa:** vòng sửa chỉ xin lại requirement có lỗi (`mergeFixed`): test đang đúng giữ bản cũ.
+- **Test.** `agents/test.test.ts`.
+
+## L-67 · Đổi một requirement thì sinh lại toàn bộ test (28/12/2026)
+
+- **Sửa:** `TestsDoc.sources` lưu mã băm phần thiết kế + kịch bản của từng scope; scope không đổi giữ test. Đổi seed, testid chung hay prompt thì vẫn sinh lại hết. Bản test cũ chưa có `sources` nên lần đổi đầu tiên vẫn sinh lại hết.
+- **Test.** `agents/test.test.ts`. **Cùng kiểu.** Thiết kế, Kiến trúc chưa làm phần chênh.

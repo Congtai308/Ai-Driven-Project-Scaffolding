@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
-import { mentionsId, sha256 } from '../../util';
+import { mentionsId, sha256, stableJson } from '../../util';
 import { nfrTests } from '../../tests/nfr-tests';
 import { seedIssues } from '../../tests/seed-oracle';
 import { TEST_DATA_PLAYBOOK } from './test-playbook';
@@ -173,8 +173,23 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       };
       // Lô test dài quá trần thì chia đôi (L-46).
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
-      ctx.progress(`${batches.length} lô test (${bp.requirements.length} requirement + bảo mật)`);
-      const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, (b) => ask(b));
+      // Phần thiết kế + kịch bản của từng scope không đổi so với bản trước thì giữ test đã có (R3). Phiếu gửi Agent Test thì
+      // làm lại cả, vì phiếu có thể nêu chính test đang giữ.
+      const sources = Object.fromEntries(
+        batches.flat().map((id) => {
+          const p = testPrompt(design.analysis, design.data, design.iface, [id]);
+          return [id, sha256(stableJson({ v: TEST_PROMPTS.plan, system: p.system, user: p.user, gwt: scenarios.filter((s) => s.requirement === id) }))];
+        }),
+      );
+      const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
+      // Test NFR (id 90–99) sinh lại bằng code bên dưới.
+      const kept = (before?.tests ?? []).filter((t) => before!.sources?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
+      const have = new Set(kept.map((t) => t.scope));
+      const todo = batches.map((b) => b.filter((id) => !have.has(id)));
+      ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);
+      const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, async (b, i) =>
+        [...kept.filter((t) => b.includes(t.scope)), ...(todo[i]!.length ? await ask(todo[i]!) : [])].sort((x, y) => b.indexOf(x.scope) - b.indexOf(y.scope)),
+      );
       const all = () => byBatch.flat();
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
         const issues = generationIssues({ ...bp, tests: all() });
@@ -203,7 +218,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       tests = [...tests, ...nfr];
       const uncovered = bp.requirements.map((r) => r.id).filter((id) => !tests.some((t) => t.scope === id));
       ctx.progress(`${tests.length} test${dropped.length ? `, bỏ ${dropped.length} test sai thiết kế` : ''}${uncovered.length ? `, ${uncovered.length} requirement chưa có test` : ''}`);
-      return { tests, dropped, uncovered };
+      return { tests, dropped, uncovered, sources };
     },
   };
 }
