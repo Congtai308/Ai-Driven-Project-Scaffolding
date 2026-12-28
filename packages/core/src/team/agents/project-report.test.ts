@@ -134,6 +134,17 @@ describe('Báo cáo dự án docs/BAO-CAO-DU-AN.md (S2-91)', () => {
     expect(md).toContain(`| AT-${r1}-01 | Nền tảng | Test đúng, Build sửa code | API chưa đúng |`);
   });
 
+  it('test nghiệm thu chạy tay (AIPSO chưa chạy) thì báo cáo ghi kết quả đó, không ghi "chưa chạy"', () => {
+    const { aipso, khung, r1 } = project();
+    mkdirSync(join(khung, 'acceptance-report'), { recursive: true });
+    const spec = (n: number, ok: boolean) => ({ title: `AT-${r1}-0${n} t`, ok, tests: [{ results: [{ status: ok ? 'passed' : 'failed' }] }] });
+    writeFileSync(join(khung, 'acceptance-report', 'results.json'), JSON.stringify({ suites: [{ specs: [spec(1, true), spec(2, false)] }] }));
+    writeProjectReport(aipso, khung, { copyInputs: true });
+    const md = readFileSync(join(khung, PROJECT_REPORT_PATH), 'utf8');
+    expect(md).toContain('1/2 đạt (chạy tay)');
+    expect(md).toContain(`| Test nghiệm thu còn trượt | AT-${r1}-02 |`);
+  });
+
   it('chi phí theo chế độ AI: gói Claude theo token chưa cache ÷ sức chứa; API key theo giá model; dòng calls hỏng bị bỏ qua', () => {
     const { aipso, khung } = project();
     const d = loadReportData(aipso, khung);
