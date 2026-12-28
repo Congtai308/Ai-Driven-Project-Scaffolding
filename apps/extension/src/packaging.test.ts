@@ -56,11 +56,11 @@ describe('prompt Agent UX/UI dựng được từ skill đã đóng gói', () =>
     ({ uxSystem } = await import('@aipco/core/team'));
   }, 120_000);
 
-  it('mọi bước tìm thấy file skill thật; bước vẽ màn ứng dụng dưới 60k token (~4 ký tự/token)', () => {
+  it('mọi bước tìm thấy file skill thật; bước vẽ màn ứng dụng dưới 15k token (~4 ký tự/token)', () => {
     const o = { skillsDir: join(root, 'skills'), projectName: 'Quán cà phê Mộc', kb: '' };
     for (const step of ['direction', 'page', 'fix', 'revise'] as const) for (const kind of ['app', 'page'] as const) expect(() => uxSystem(step, { ...o, kind }), `${step}/${kind}`).not.toThrow();
     const page = uxSystem('page', { ...o, kind: 'app' });
-    expect(page).toContain('# App screens');
-    expect(page.length / 4).toBeLessThan(60_000);
+    expect(page).toContain('# Giao diện tương lai');
+    expect(page.length / 4).toBeLessThan(15_000);
   });
 });

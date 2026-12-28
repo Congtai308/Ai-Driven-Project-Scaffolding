@@ -1101,3 +1101,11 @@ Lượt vẽ và bộ nhận diện bỏ các mục chạy script, đo, chụp, 
 ## L-85 · Tắt bớt loại test mà vẫn gọi AI, có thể làm dừng lần chạy (28/12/2026)
 
 Requirement vốn chưa có test bị xin AI viết bù mỗi lần việc viết test chạy lại. Chỉ tắt bớt mức thì để nguyên các requirement đó. Phát hiện khi chạy thử trọn luồng trên bản sao dự án thật: luồng mới phải chạy thử trọn một lần, không chỉ test từng việc.
+
+## L-86 · Mockup phẳng, thưa dù đã có skill giao diện (28/12/2026)
+
+Skill `taste` cấm gradient, bóng, đường viền, kính và cổng bắt sửa cho phẳng; skill AIPSO quá ngắn nên bị đè. Nay vẽ theo skill "Giao diện tương lai" (`ux/ui-playbook.ts`, bản dùng ngoài ở `docs/skills/`), không gửi `taste` khi vẽ, cổng bỏ luật trái kiểu (`STYLE_RULES`). Quy tắc trong skill phải khớp với cổng (ví dụ tiêu đề tối đa hai dòng). Trang đã vẽ không vẽ lại.
+
+## L-87 · Tắt rồi bật lại một loại test thì tốn token viết lại (28/12/2026)
+
+Test bị tắt được cất ở `tests.json` (`parked`), bật lại thì dùng tiếp nếu phần thiết kế không đổi.

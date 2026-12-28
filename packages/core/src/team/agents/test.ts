@@ -264,8 +264,22 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const had = before && hadSources(before, ctx.previous, batches);
       // Test NFR (id 90–99) sinh lại bằng code bên dưới.
       const same = withinLevels((before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id)), levels);
-      const kept = !wanted.includes('edge') && (before?.levels ?? ALL_LEVELS).includes('edge') ? withoutEdge(same) : same;
+      // Tắt mức thì cất test đi, bật lại thì lấy ra (S2-115); phần thiết kế đã đổi thì bỏ bản cất.
+      const prevLevels = before?.levels ?? ALL_LEVELS;
+      const all0 = (before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
+      const parkedTests = (before?.parked?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope]);
+      const restored = parkedTests.filter((t) => wanted.includes(isE2e(t) ? 'ui' : 'edge') && !same.some((x) => x.id === t.id));
+      const now = !wanted.includes('edge') && prevLevels.includes('edge') ? withoutEdge(same) : same;
+      const kept = [...now, ...restored];
       const have = new Set(kept.map((t) => t.scope));
+      const done: NonNullable<TestsDoc['parked']>['done'] = {};
+      for (const l of ['edge', 'ui'] as const) {
+        const had0 = (before?.parked?.done[l] ?? []).filter((id) => had?.[id] === sources[id]);
+        const ids = [...new Set([...had0, ...(prevLevels.includes(l) ? all0.map((t) => t.scope) : [])])];
+        if (!wanted.includes(l) && ids.length) done[l] = ids;
+      }
+      const used = new Set(kept.map((t) => t.id));
+      const parked = [...parkedTests, ...all0].filter((t) => !used.has(t.id) && !wanted.includes(isE2e(t) ? 'ui' : 'edge') && !!used.add(t.id));
       // Chỉ tắt bớt mức (S2-115): requirement vốn chưa có test và không đổi thì để nguyên, không xin AI viết bù.
       const added = (['edge', 'ui'] as const).filter((l) => wanted.includes(l) && !(before?.levels ?? ALL_LEVELS).includes(l));
       const onlyOff = !!before && !added.length && (before.levels ?? ALL_LEVELS).some((l) => !wanted.includes(l));
@@ -273,11 +287,13 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const todo = batches.map((b) => b.filter((id) => !have.has(id) && !gaps.has(id)));
       ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);
       // Vừa bật thêm ca biên hoặc giao diện: phần đã giữ chỉ xin đúng loại mới.
-      const extend = async (scopes: string[]): Promise<AcceptanceTest[]> => {
-        if (!added.length || !scopes.length) return [];
+      const extend = async (ids: string[]): Promise<AcceptanceTest[]> => {
+        const missing = (id: string) => added.filter((l) => !before?.parked?.done[l]?.includes(id) || had?.[id] !== sources[id]);
+        const scopes = ids.filter((id) => missing(id).length);
+        if (!scopes.length) return [];
         const mine = kept.filter((t) => scopes.includes(t.scope));
         const got = await ask(scopes, [`Chỉ viết THÊM ${added.map((l) => LEVEL_TEXT[l]).join(' và ')}. Không viết lại test đã có:`, ...mine.map((t) => `- ${t.id}: ${t.title}`)].join('\n'));
-        return renumber(got.filter((t) => (isE2e(t) ? added.includes('ui') : added.includes('edge'))), mine);
+        return renumber(got.filter((t) => missing(t.scope).includes(isE2e(t) ? 'ui' : 'edge')), mine);
       };
       const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, async (b, i) =>
         [...kept.filter((t) => b.includes(t.scope)), ...(todo[i]!.length ? await ask(todo[i]!) : []), ...(await extend(b.filter((id) => id !== 'SEC' && have.has(id))))].sort((x, y) => b.indexOf(x.scope) - b.indexOf(y.scope)),
@@ -329,7 +345,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       tests = [...tests, ...nfr];
       const uncovered = bp.requirements.map((r) => r.id).filter((id) => !tests.some((t) => t.scope === id));
       ctx.progress(`${tests.length} test${dropped.length ? `, bỏ ${dropped.length} test sai thiết kế` : ''}${uncovered.length ? `, ${uncovered.length} requirement chưa có test` : ''}`);
-      return { tests, dropped, uncovered, sources, ...(levels ? { levels } : {}) };
+      return { tests, dropped, uncovered, sources, ...(levels ? { levels } : {}), ...(Object.keys(done).length ? { parked: { tests: parked, done } } : {}) };
     },
   };
 }
