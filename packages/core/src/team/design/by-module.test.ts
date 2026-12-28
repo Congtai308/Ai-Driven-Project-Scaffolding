@@ -129,3 +129,90 @@ describe('Thiết kế theo từng module (S2-78)', () => {
     expect(again.order).toEqual(['api:b', 'ui:b']);
   });
 });
+
+describe('phần giữ lại không lệch với phần đã đổi (L-71)', () => {
+  type Sent = { version: string; module: string; data: Record<string, unknown> & { trangHienTai?: { route: string }[]; bangLienQuan?: { name: string }[] } };
+  /** AI giả: `shape` là response của b.list; trang của a gọi b.list. Lượt sửa lệch cố tình đổi route, id để kiểm code chặn. */
+  function world(o: { shape: string; objects?: { name: string; shape: string }[]; aUses?: string }) {
+    const sent: Sent[] = [];
+    const ctx = {
+      inputs: {}, feedback: [], level: 'normal',
+      call: async (r: CallRequest) => {
+        const d = JSON.parse(r.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!);
+        const reply = (x: unknown) => ({ text: JSON.stringify(x), tokensIn: 1, tokensOut: 1, cacheHit: false });
+        if (r.promptVersion === DESIGN_PROMPTS.core) return reply(core);
+        const id = d.module.id as string;
+        sent.push({ version: r.promptVersion, module: id, data: d });
+        if (r.promptVersion === DESIGN_PROMPTS.api) {
+          const e = { ...ep(`${id}.list`, id, `/${id}`), response: id === 'b' ? o.shape : (o.aUses ?? '{}') };
+          if (d.apiHienTai) return reply({ endpoints: [{ ...e, path: '/duong-khac', response: '{ sửa }' }, ep(`${id}.them`, id, `/${id}/them`)] });
+          return reply({ endpoints: [e], objects: id === 'b' ? (o.objects ?? []) : [] });
+        }
+        const pg = { ...page(`/${id}`, R(id)), apis: id === 'a' ? ['a.list', 'b.list'] : [`${id}.list`], testids: [{ id: `${id}-bang`, element: 'bảng' }] };
+        if (d.trangHienTai) return reply({ pages: [{ ...pg, description: 'đã sửa theo API mới', testids: [{ id: `${id}-moi`, element: 'mới' }] }, page('/trang-la', R(id))] });
+        return reply({ pages: [pg] });
+      },
+    } as unknown as AgentContext;
+    return { ctx, sent };
+  }
+  const changedB = (mods: ReturnType<typeof mod>[]) => {
+    const i = input(mods);
+    i.analysis.requirements[1]!.title = 'b đổi';
+    return i;
+  };
+  const two = () => [mod('a'), mod('b')];
+
+  it('API module khác đổi hình dạng trả về: trang đang gọi nó được sửa phần lệch, nhận hợp đồng mới, giữ route và testid', async () => {
+    const first = newDesignMemo();
+    await designByModule(world({ shape: '{ name }' }).ctx, input(two()), first);
+    const w = world({ shape: '{ title }' });
+    const memo = newDesignMemo();
+    const out = await designByModule(w.ctx, { ...changedB(two()), before: first.parts }, memo);
+    expect(w.sent.map((x) => `${x.version === DESIGN_PROMPTS.api ? 'api' : 'ui'}:${x.module}`)).toEqual(['api:b', 'ui:a', 'ui:b']);
+    const fix = w.sent.find((x) => x.module === 'a')!.data;
+    expect((fix.endpointKhacDangDung as unknown[])[0]).toMatchObject({ id: 'b.list', response: '{ title }' });
+    expect(fix.trangHienTai![0]!.route).toBe('/a');
+    const a = out.pages.find((p) => p.route === '/a')!;
+    expect(a.description).toBe('đã sửa theo API mới');
+    expect(a.testids!.map((t) => t.id)).toEqual(['a-bang', 'a-moi']);
+    expect(out.pages.map((p) => p.route)).not.toContain('/trang-la');
+
+    // Lần nữa không đổi gì thêm: không gọi AI.
+    const w2 = world({ shape: '{ title }' });
+    await designByModule(w2.ctx, { ...changedB(two()), before: memo.parts }, newDesignMemo());
+    expect(w2.sent).toEqual([]);
+  });
+
+  it('bảng của module khác có quan hệ đổi: API được sửa phần lệch, giữ id và đường dẫn, không thêm endpoint', async () => {
+    const table = (name: string, fields: unknown[]) => ({ name, table: name.toLowerCase(), fields });
+    const make = (field: string) => {
+      const i = input(two());
+      i.analysis.modules[0]!.entities = ['Order'];
+      i.analysis.modules[1]!.entities = ['Product'];
+      i.data.entities = [table('Order', [{ name: 'productId', type: 'Int', ref: { entity: 'Product', onDelete: 'restrict' } }]), table('Product', [{ name: field, type: 'String' }])] as never;
+      return i;
+    };
+    const first = newDesignMemo();
+    await designByModule(world({ shape: '{}' }).ctx, make('name'), first);
+    const w = world({ shape: '{}' });
+    const out = await designByModule(w.ctx, { ...make('title'), before: first.parts }, newDesignMemo());
+    const a = w.sent.find((x) => x.module === 'a' && x.version === DESIGN_PROMPTS.api)!;
+    expect(a.data.bangLienQuan![0]!.name).toBe('Product');
+    expect(out.endpoints.filter((e) => e.module === 'a').map((e) => [e.id, e.path, e.response])).toEqual([['a.list', '/a', '{ sửa }']]);
+  });
+
+  it('object dùng chung bị module chủ bỏ mà phần giữ lại còn dùng: giữ định nghĩa cũ, không tốn token', async () => {
+    const first = newDesignMemo();
+    await designByModule(world({ shape: '{ name }', aUses: 'Product[]', objects: [{ name: 'Product', shape: '{ name }' }] }).ctx, input(two()), first);
+    const out = await designByModule(world({ shape: '{ name }', aUses: 'Product[]', objects: [] }).ctx, { ...changedB(two()), before: first.parts }, newDesignMemo());
+    expect(out.api.objects).toContainEqual({ name: 'Product', shape: '{ name }' });
+  });
+
+  it('yêu cầu bổ sung: module được giữ mà trang gọi API vừa đổi thì sửa phần lệch', async () => {
+    const prev = await designByModule(world({ shape: '{ name }' }).ctx, input(two()));
+    const w = world({ shape: '{ title }' });
+    await designByModule(w.ctx, { ...changedB(two()), reuse: { iface: prev, keep: new Set(['a']) } });
+    expect(w.sent.map((x) => x.module)).toEqual(['b', 'a', 'b']);
+    expect(w.sent.find((x) => x.module === 'a')!.data.trangHienTai).toBeDefined();
+  });
+});

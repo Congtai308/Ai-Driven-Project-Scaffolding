@@ -1007,3 +1007,9 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 - **Nguyên nhân gốc.** Kết quả từng module chỉ nhớ trong bộ nhớ của lượt chạy; lời gọi của module còn kèm API của module khác nên không so được.
 - **Sửa:** `design.json` lưu `parts` (câu trả lời + mã băm dữ liệu riêng của lượt nền, API và trang từng module); lần sau phần không đổi giữ nguyên, trừ phần cổng G2 nêu lỗi. Mã băm không tính API, trang của module khác; lượt nền chỉ tính tên dự án, vai trò, tài khoản seed, danh sách module, câu trả lời. Đổi enum, quy ước chung thì vẫn thiết kế lại hết. Bản thiết kế cũ chưa có `parts` nên lần đổi đầu tiên vẫn làm lại hết.
 - **Test.** `design/by-module.test.ts`. **Cùng kiểu.** Kiến trúc chưa làm phần chênh.
+
+## L-71 · Module giữ nguyên lệch với API, bảng, object vừa đổi của module khác (28/12/2026)
+
+- **Nguyên nhân gốc.** Phần được giữ không ghi nó dựa vào hợp đồng nào của module khác; lời gọi thiết kế trang chỉ thấy id và đường dẫn API module khác.
+- **Sửa** (`design/drift.ts`): `parts.deps` là mã băm API module khác mà trang gọi (kèm object) và bảng có quan hệ mà API dùng. Lệch thì gọi AI sửa đúng chỗ kèm hợp đồng mới; code giữ route, id, testid, không nhận trang hay API thêm. Object bị module chủ bỏ mà còn dùng thì giữ định nghĩa cũ. Áp cả cho yêu cầu bổ sung (module được giữ).
+- **Test.** `design/by-module.test.ts`. **Cùng kiểu.** Chỗ nào giữ kết quả cũ thì phải ghi cả cái nó dựa vào.

@@ -38,7 +38,7 @@ export const DesignBundle = z.object({
   /** Yêu cầu bổ sung: ghim thứ tự module và chủ trang của bản trước (mã task không đổi); luồng chính không có. */
   layoutPin: z.object({ order: z.array(z.string()), pageOwner: z.record(z.string(), z.string().nullable()) }).optional(),
   /** Câu trả lời từng phần của Agent thiết kế: lần sau phần không đổi giữ nguyên (L-70). */
-  parts: z.record(z.string(), z.object({ h: z.string(), out: z.unknown() })).optional(),
+  parts: z.record(z.string(), z.object({ h: z.string(), deps: z.string().optional(), out: z.unknown() })).optional(),
 });
 export type DesignBundle = z.infer<typeof DesignBundle>;
 

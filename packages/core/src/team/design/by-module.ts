@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { COMMON } from '../agents/analysis';
 import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
+import { calledElsewhere, mergeEndpoints, mergePages, pageDeps, relatedTables, restoreObjects, type ApiObj } from './drift';
 import type { AgentContext } from '../types';
 import { mapLimit } from '../ux/limit';
 
@@ -41,16 +42,13 @@ type UiOut = z.infer<typeof UiOut>;
 
 /** Kết quả các lượt của lần thử trước trong cùng lần chạy: làm lại theo cổng thì chỉ hỏi lại phần có lỗi. */
 export interface DesignMemo {
-  core?: CoreOut;
   /** Bản ghép lần trước (vị trí pages.N, endpoints.N trong lỗi cổng trỏ vào đây). */
   last?: { endpoints: Ep[]; pages: Pg[] };
-  api: Map<string, ApiOut>;
-  ui: Map<string, UiOut>;
-  /** Câu trả lời từng phần kèm mã băm dữ liệu riêng của phần đó: ghi vào bản thiết kế để lần sau giữ phần không đổi. */
+  /** Câu trả lời từng phần, mã băm dữ liệu riêng (`h`) và hợp đồng của phần khác mà nó dựa vào (`deps`). Ghi vào bản thiết kế. */
   parts: DesignParts;
 }
-export type DesignParts = Record<string, { h: string; out?: unknown }>;
-export const newDesignMemo = (): DesignMemo => ({ api: new Map(), ui: new Map(), parts: {} });
+export type DesignParts = Record<string, { h: string; deps?: string | undefined; out?: unknown }>;
+export const newDesignMemo = (): DesignMemo => ({ parts: {} });
 
 export interface ByModuleInput {
   project: ProjectInput;
@@ -151,6 +149,11 @@ export function routeFeedback(lines: string[], o: { mods: Mod[]; endpoints: Ep[]
   return out;
 }
 
+const FIX_API = `
+- Đang SỬA LỆCH: "apiHienTai" đã thiết kế, "bangLienQuan" là bảng của module khác vừa đổi. Trả lại các endpoint trong apiHienTai, chỉ sửa chỗ lệch; giữ nguyên id, method, path, auth; không thêm endpoint.`;
+const FIX_UI = `
+- Đang SỬA LỆCH: "trangHienTai" đã thiết kế, "endpointKhacDangDung" là hợp đồng mới của API module khác mà các trang này gọi ("khongCon": API đó đã bỏ, dùng API khác trong endpointKhac). Trả lại các trang trong trangHienTai, chỉ sửa chỗ lệch; giữ nguyên route, tên, testid, thông báo còn đúng; không thêm trang.`;
+
 const quiet = (ctx: AgentContext, feedback: string[]): AgentContext => (feedback.length ? { ...ctx, feedback } : { ...ctx, feedback: [], level: 'normal' });
 
 export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: DesignMemo = newDesignMemo()): Promise<In<typeof InterfaceDesign>> {
@@ -161,40 +164,32 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   // Phản hồi của lần thử trước: chỉ phần được nêu hỏi lại (phần khác dùng kết quả đã có, không tốn token).
   const fb = routeFeedback(ctx.feedback, { mods, endpoints: memo.last?.endpoints ?? [], pages: memo.last?.pages ?? [] });
   const redo = (k: string) => !!fb.get(k)?.length;
-  // Phần có dữ liệu riêng không đổi so với bản trước thì giữ (L-70). Mã băm không tính danh sách API, trang của module khác
-  // (đổi một module là đổi mọi mã băm); chỗ lệch giữa module do cổng G2 bắt và gửi về đúng module.
-  const prior = <T>(part: string, h: string, schema: z.ZodType<T>, k: string): T | null => {
-    const p = o.before?.[part];
+  // Phần có dữ liệu riêng không đổi so với lần trước thì giữ (L-70). Mã băm không tính danh sách API, trang của module khác
+  // (đổi một module là đổi mọi mã băm); phần phụ thuộc module khác nằm ở `deps`, lệch thì chỉ sửa chỗ lệch (L-71).
+  const stored = { ...o.before, ...memo.parts };
+  const prior = <T>(part: string, h: string, schema: z.ZodType<T>, k: string): { out: T; deps: string | undefined } | null => {
+    const p = stored[part];
     if (p?.h !== h || redo(k)) return null;
     const r = schema.safeParse(p.out);
-    if (!r.success) return null;
-    memo.parts[part] = p;
-    return r.data;
+    return r.success ? { out: r.data, deps: p.deps } : null;
   };
   const hashOf = (version: string, system: string, data: unknown) => sha256(stableJson({ version, system, data }));
+  const ask = <T>(k: string, promptVersion: string, system: string, schema: z.ZodType<T>, data: unknown, maxTokens = 32_000) =>
+    askStructured(quiet(ctx, fb.get(k) ?? []), { promptVersion, system, schema, data, maxTokens });
 
   // 1. Lượt nền.
   let core: CoreOut;
   if (prev && !redo('core')) {
     core = CoreOut.parse({ defaults: prev.defaults, api: prev.api, endpoints: [], ui: prev.ui, auth: prev.auth, pages: prev.pages.filter((p) => pageModule(p, mods) === null) });
-  } else if (memo.core && !redo('core')) {
-    core = memo.core;
   } else {
+    const data = { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers };
     const h = hashOf(DESIGN_PROMPTS.core, coreSystem(o.ports), { ten: o.project.name, vaiTro: o.analysis.roles, accounts: o.data.seed.accounts, modules: mods.map((m) => m.id), traLoi: o.answers });
-    core =
-      prior('core', h, CoreOut, 'core') ??
-      (await askStructured(quiet(ctx, fb.get('core') ?? []), {
-        promptVersion: DESIGN_PROMPTS.core,
-        system: coreSystem(o.ports),
-        schema: CoreOut,
-        data: { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers },
-        maxTokens: 16_000,
-      }));
-    memo.core = core;
+    core = prior('core', h, CoreOut, 'core')?.out ?? (await ask('core', DESIGN_PROMPTS.core, coreSystem(o.ports), CoreOut, data, 16_000));
     memo.parts.core = { h, out: core };
   }
 
   // 2. API từng module theo tầng phụ thuộc, song song trong tầng.
+  const apis = new Map<string, ApiOut>();
   const known: Ep[] = [...core.endpoints];
   const keptApi = (m: Mod): ApiOut => ({ endpoints: (prev?.endpoints ?? []).filter((e) => e.module === m.id) as Ep[], objects: [] });
   for (const m of mods) if (keep.has(m.id)) known.push(...keptApi(m).endpoints);
@@ -202,68 +197,96 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   for (const level of levelsOf(mods)) {
     const got = await mapLimit(level, DESIGN_CONCURRENCY, async (m) => {
       if (keep.has(m.id)) return [m.id, keptApi(m)] as const;
-      if (memo.api.has(m.id) && !redo(m.id)) return [m.id, memo.api.get(m.id)!] as const;
       const mine = new Set(m.requirements ?? []);
       const data = {
-          duAn: { name: o.project.name },
-          module: { id: m.id, name: m.name, responsibility: m.responsibility, dependsOn: m.dependsOn ?? [] },
-          requirements: reqs(m),
-          vaiTro: o.analysis.roles,
-          enums: o.data.enums ?? [],
-          bang: entities(m),
-          bangKhac: o.data.entities.filter((e) => !(m.entities ?? []).includes(e.name)).map((e) => e.name),
-          quyTac: (o.extra?.moHinhNghiepVu?.rules ?? []).filter((b) => b.requirements.some((x) => mine.has(x))),
-          quyUoc: core.api,
-          macDinh: core.defaults,
-          endpointCo: known.map(compact),
-          traLoi: o.answers,
-          ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
+        duAn: { name: o.project.name },
+        module: { id: m.id, name: m.name, responsibility: m.responsibility, dependsOn: m.dependsOn ?? [] },
+        requirements: reqs(m),
+        vaiTro: o.analysis.roles,
+        enums: o.data.enums ?? [],
+        bang: entities(m),
+        bangKhac: o.data.entities.filter((e) => !(m.entities ?? []).includes(e.name)).map((e) => e.name),
+        quyTac: (o.extra?.moHinhNghiepVu?.rules ?? []).filter((b) => b.requirements.some((x) => mine.has(x))),
+        quyUoc: core.api,
+        macDinh: core.defaults,
+        endpointCo: known.map(compact),
+        traLoi: o.answers,
+        ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
       };
+      const part = `api:${m.id}`;
       const h = hashOf(DESIGN_PROMPTS.api, apiSystem(m), { ...data, endpointCo: undefined });
-      const r =
-        prior(`api:${m.id}`, h, ApiOut, m.id) ??
-        (await askStructured(quiet(ctx, fb.get(m.id) ?? []), { promptVersion: DESIGN_PROMPTS.api, system: apiSystem(m), schema: ApiOut, data, maxTokens: 32_000 }));
+      const related = relatedTables(o.data.entities, m.entities ?? []);
+      const deps = sha256(stableJson(related));
+      const old = prior(part, h, ApiOut, m.id);
+      let r: ApiOut;
+      if (!old) r = await ask(m.id, DESIGN_PROMPTS.api, apiSystem(m), ApiOut, data);
+      else if (old.deps === undefined || old.deps === deps) r = old.out;
+      else {
+        const fix = await ask(m.id, DESIGN_PROMPTS.api, apiSystem(m) + FIX_API, ApiOut, { ...data, apiHienTai: old.out.endpoints, bangLienQuan: related });
+        r = { endpoints: mergeEndpoints(old.out.endpoints as Ep[], fix.endpoints as Ep[]), objects: [...fix.objects, ...old.out.objects.filter((x) => !fix.objects.some((y) => y.name === x.name))] };
+      }
       // Endpoint luôn thuộc đúng module đang thiết kế.
       const fixed = { ...r, endpoints: r.endpoints.map((e) => ({ ...e, module: m.id })) };
-      memo.api.set(m.id, fixed);
-      memo.parts[`api:${m.id}`] = { h, out: fixed };
+      memo.parts[part] = { h, deps, out: fixed };
       return [m.id, fixed] as const;
     });
-    for (const [, r] of got) known.push(...r.endpoints);
+    for (const [id, r] of got) {
+      apis.set(id, r);
+      known.push(...r.endpoints);
+    }
   }
 
   // 3. Trang từng module, song song (đã có đủ API của mọi module).
   const endpoints = dedupeEndpoints(known);
+  let objects: ApiObj[] = [...core.api.objects];
+  for (const m of mods) {
+    for (const ob of apis.get(m.id)?.objects ?? []) {
+      const at = objects.findIndex((x) => x.name === ob.name);
+      if (at < 0) objects.push(ob);
+      // Yêu cầu bổ sung: `quyUoc` chép từ bản trước, hình dạng mới của module vừa làm lại phải thắng.
+      else if (prev && !keep.has(m.id)) objects[at] = ob;
+    }
+  }
+  const previous = Object.values(o.before ?? {}).flatMap((p) => ApiOut.safeParse(p.out).data?.objects ?? []);
+  objects = restoreObjects(objects, endpoints, previous);
+
   const keptUi = (m: Mod): UiOut => ({ pages: (prev?.pages ?? []).filter((p) => pageModule(p, mods) === m.id) as Pg[] });
   const routes = [...core.pages.map((p) => p.route), ...mods.filter((m) => keep.has(m.id)).flatMap((m) => keptUi(m).pages.map((p) => p.route))];
   const uis = await mapLimit(mods, DESIGN_CONCURRENCY, async (m) => {
-    if (keep.has(m.id)) return keptUi(m);
-    if (memo.ui.has(m.id) && !redo(m.id)) return memo.ui.get(m.id)!;
     const data = {
-        duAn: { name: o.project.name },
-        module: { id: m.id, name: m.name },
-        requirements: reqs(m),
-        vaiTro: o.analysis.roles,
-        endpointCuaModule: endpoints.filter((e) => e.module === m.id),
-        endpointKhac: endpoints.filter((e) => e.module !== m.id).map(compact),
-        uiChung: core.ui,
-        auth: { loginRoute: core.auth.loginRoute },
-        routeDaCo: routes,
-        luongManHinh: o.extra?.luongManHinh ?? [],
-        frontendUrl: o.ports.frontend,
-        ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
+      duAn: { name: o.project.name },
+      module: { id: m.id, name: m.name },
+      requirements: reqs(m),
+      vaiTro: o.analysis.roles,
+      endpointCuaModule: endpoints.filter((e) => e.module === m.id),
+      endpointKhac: endpoints.filter((e) => e.module !== m.id).map(compact),
+      uiChung: core.ui,
+      auth: { loginRoute: core.auth.loginRoute },
+      routeDaCo: routes,
+      luongManHinh: o.extra?.luongManHinh ?? [],
+      frontendUrl: o.ports.frontend,
+      ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
     };
+    const align = async (pages: Pg[]) => {
+      const fix = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m) + FIX_UI, UiOut, { ...data, trangHienTai: pages, endpointKhacDangDung: calledElsewhere(pages, endpoints, m.id) });
+      return { pages: mergePages(pages, fix.pages as Pg[]) };
+    };
+    if (keep.has(m.id)) {
+      const kept = keptUi(m);
+      const same = pageDeps(kept.pages, prev!.endpoints as Ep[], prev!.api.objects ?? [], m.id) === pageDeps(kept.pages, endpoints, objects, m.id);
+      return same ? kept : align(kept.pages);
+    }
+    const part = `ui:${m.id}`;
     const h = hashOf(DESIGN_PROMPTS.ui, uiSystem(m), { ...data, endpointKhac: undefined, routeDaCo: undefined, luongManHinh: undefined });
-    const r =
-      prior(`ui:${m.id}`, h, UiOut, m.id) ??
-      (await askStructured(quiet(ctx, fb.get(m.id) ?? []), { promptVersion: DESIGN_PROMPTS.ui, system: uiSystem(m), schema: UiOut, data, maxTokens: 32_000 }));
-    memo.ui.set(m.id, r);
-    memo.parts[`ui:${m.id}`] = { h, out: r };
+    const old = prior(part, h, UiOut, m.id);
+    let r: UiOut;
+    if (!old) r = await ask(m.id, DESIGN_PROMPTS.ui, uiSystem(m), UiOut, data);
+    else if (old.deps === undefined || old.deps === pageDeps(old.out.pages as Pg[], endpoints, objects, m.id)) r = old.out;
+    else r = await align(old.out.pages as Pg[]);
+    memo.parts[part] = { h, deps: pageDeps(r.pages as Pg[], endpoints, objects, m.id), out: r };
     return r;
   });
 
-  const objects = [...core.api.objects];
-  for (const m of mods) for (const ob of memo.api.get(m.id)?.objects ?? []) if (!objects.some((x) => x.name === ob.name)) objects.push(ob);
   const pages = dedupePages([...core.pages, ...uis.flatMap((u) => u.pages)]);
   memo.last = { endpoints, pages };
   return { defaults: core.defaults, api: { ...core.api, objects }, endpoints, ui: core.ui, pages, auth: core.auth };
