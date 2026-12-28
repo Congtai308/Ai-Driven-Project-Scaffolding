@@ -1077,3 +1077,11 @@ Cùng kiểu cần để ý: kết quả chứa số đo máy (RAM, ổ đĩa, t
 ## L-79 · Nút "Sinh thêm test" gây hiểu lầm, chữ "ca biên" khó hiểu (28/12/2026)
 
 Bỏ nút. Đổi bộ test rồi lưu thì thông báo hỏi "Áp dụng ngay" (dự án đã xong không còn nút chạy khác). Giao diện gọi "ca biên" là "tình huống ngoại lệ"; lời hướng dẫn cho AI giữ nguyên để bộ test cũ không phải sinh lại.
+
+## L-80 · Lỗi chất lượng chỉ lộ khi build hoặc khi dùng thử (28/12/2026)
+
+Báo cáo dự án mục 7 có "Cảnh báo chất lượng", kiểm bằng code, không chặn: test dùng mã không có trong dữ liệu mẫu; API không trang nào gọi; menu khác nhau, ký hiệu tiền lẫn lộn, màu trạng thái khác nhau giữa các trang mẫu; màu sửa sau chưa có trong DESIGN.md.
+
+## L-81 · Bộ chạy test không tải được file (28/12/2026)
+
+Bước gọi API nhận `files` (gửi multipart), thêm bước giao diện `upload`. Cùng kiểu: mã runtime của test nằm trong chuỗi, phải biên dịch thử file sinh ra.

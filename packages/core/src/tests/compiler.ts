@@ -15,6 +15,7 @@ function compileStep(step: TestStep): string {
   if (step.do === 'request') {
     const call: Record<string, unknown> = { as: step.as, method: step.method, path: step.path };
     if (step.body !== undefined) call.body = step.body;
+    if (step.files) call.files = step.files;
     if (Object.keys(step.headers).length) call.headers = step.headers;
     if (step.expect) {
       const e: Record<string, unknown> = { status: step.expect.status };
@@ -35,6 +36,7 @@ function compileStep(step: TestStep): string {
     case 'fill': return `await ctx.fill(${lit(step.testid)}, ${lit(step.value)});`;
     case 'click': return step.nth !== undefined ? `await ctx.click(${lit(step.testid)}, ${step.nth});` : `await ctx.click(${lit(step.testid)});`;
     case 'select': return `await ctx.select(${lit(step.testid)}, ${lit(step.value)});`;
+    case 'upload': return `await ctx.upload(${lit(step.testid)}, ${lit(step.file)});`;
     case 'press': return `await ctx.press(${lit(step.testid)}, ${lit(step.key)});`;
     case 'expectText': return step.nth !== undefined ? `await ctx.expectText(${lit(step.testid)}, ${lit(step.text)}, ${step.nth});` : `await ctx.expectText(${lit(step.testid)}, ${lit(step.text)});`;
     case 'expectContains': return `await ctx.expectContains(${lit(step.testid)}, ${lit(step.text)});`;

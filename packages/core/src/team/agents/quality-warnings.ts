@@ -32,7 +32,7 @@ function seedCodes(bp: Blueprint, tests: AcceptanceTest[]): string[] {
   for (const t of [...tests].sort((a, b) => a.id.localeCompare(b.id))) {
     const file = `${t.scope}/${t.level}`;
     for (const s of t.steps ?? []) {
-      if (s.do === 'click' || s.do === 'fill' || s.do === 'select' || s.do === 'press') dirty.add(file);
+      if (s.do === 'click' || s.do === 'fill' || s.do === 'select' || s.do === 'press' || s.do === 'upload') dirty.add(file);
       if (s.do !== 'request') continue;
       if (s.method === 'GET') continue;
       if (!dirty.has(file) && t.polarity === 'happy') {

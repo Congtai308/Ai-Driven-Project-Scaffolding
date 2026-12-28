@@ -11,6 +11,6 @@ export const TEST_DATA_PLAYBOOK = [
   '- Test cùng file chạy lần lượt trên cùng DB: mỗi test phải tự đủ (tự tạo dữ liệu, tự đăng nhập), tên/slug/mã kèm {{uniq}}, không dùng biến của test khác (biến không chuyển giữa các test). Kiểm danh sách thì lọc theo đúng dữ liệu vừa tạo; chỉ test đầu file mới được kiểm tổng số, doanh thu hay danh sách rỗng.',
   '- "as": "admin" | "customer" | "new" tự gửi token, KHÔNG tự viết header Authorization; chỉ viết header khi kiểm token cũ, token đã đăng xuất. Test làm đổi giỏ, đơn, hồ sơ, mật khẩu, khóa tài khoản thì dùng "new".',
   '- Chỉ dùng {{biến}} đã "save" ở bước trước trong cùng test (hoặc {{uniq}}, {{new.email}}). Webhook có chữ ký: header chữ ký đặt đúng là {{webhookSignature}}, bộ chạy tự ký HMAC-SHA256 trên body; kiểm chữ ký sai thì đặt chuỗi bất kỳ. Không đổi khóa webhook trong cấu hình.',
-  '- Tải file không làm được bằng "fill": gọi API tải file trong bước request.',
+  '- Tải file không làm được bằng "fill": bước request thêm "files": {"<tên trường>": "anh.png"} (gửi multipart, các trường của body gửi kèm); trên giao diện dùng bước {"do": "upload", "testid": ..., "file": "anh.png"}. Bộ chạy tự tạo nội dung file.',
   '- Phần không kiểm được theo các quy tắc trên (cần cổng thanh toán thật, chờ hết hạn, lỗi máy chủ giả) thì KHÔNG viết test cho phần đó; không viết test ghi "BỊ CHẶN" hay "GIẢ ĐỊNH SEED".',
 ].join('\n');
