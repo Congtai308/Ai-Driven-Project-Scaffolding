@@ -1085,3 +1085,7 @@ Báo cáo dự án mục 7 có "Cảnh báo chất lượng", kiểm bằng code
 ## L-81 · Bộ chạy test không tải được file (28/12/2026)
 
 Bước gọi API nhận `files` (gửi multipart), thêm bước giao diện `upload`. Cùng kiểu: mã runtime của test nằm trong chuỗi, phải biên dịch thử file sinh ra.
+
+## L-82 · Bản vá đặc tả hỏng một lần là viết lại cả đặc tả (28/12/2026)
+
+Lô sửa trả lời hỏng thì xin lại từng requirement trong lô đó (R7). Từng cái vẫn hỏng mới viết lại đầy đủ như cũ.

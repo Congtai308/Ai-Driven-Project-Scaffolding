@@ -92,6 +92,21 @@ describe('Spec sửa theo phiếu hoặc cổng: chỉ trả requirement cần s
     expect(data.canSua.map((r) => r.id)).toEqual(['R02']);
   });
 
+  it('lô sửa hỏng (S2-113): xin lại từng requirement, không viết lại cả đặc tả', async () => {
+    const t = specTask(input);
+    await t.run(fake('{}').ctx);
+    const two = fake('', { feedback: ['[major] R01: thiếu thời hạn', '[major] R02: thiếu số tối đa'], pass: 1 });
+    const inner = two.ctx.call.bind(two.ctx);
+    two.ctx.call = async (req) => {
+      const out = await inner(req);
+      const data = JSON.parse(req.user.match(/<du_lieu>([\s\S]*?)<\/du_lieu>/)![1]!) as { canSua?: { id: string }[] };
+      return { ...out, text: data.canSua?.length === 1 ? JSON.stringify({ requirements: [{ ...data.canSua[0], title: `sửa ${data.canSua[0]!.id}` }] }) : 'hỏng' };
+    };
+    const out = (await t.run(two.ctx)) as typeof s.spec;
+    expect(new Set(two.calls.map((c) => c.promptVersion))).toEqual(new Set([SPEC_FIX_PROMPT]));
+    expect(out.requirements.filter((r) => r.title.startsWith('sửa ')).map((r) => r.id)).toEqual(['R01', 'R02']);
+  });
+
   it('phản hồi không nêu mã requirement nào, hoặc phần sửa hỏng: viết lại đầy đủ như cũ', async () => {
     const t = specTask(input);
     await t.run(fake('{}').ctx);
