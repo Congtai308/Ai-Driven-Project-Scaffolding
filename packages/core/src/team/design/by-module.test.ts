@@ -102,4 +102,30 @@ describe('Thiết kế theo từng module (S2-78)', () => {
     expect(out.endpoints.map((e) => e.id)).toEqual(['a.list', 'b.list', 'c.list']);
     expect(out.pages.map((p) => p.route)).toEqual(['/login', '/a', '/b', '/c']);
   });
+
+  it('lần sau (đặc tả đổi một module): chỉ module đó hỏi AI, phần khác lấy từ bản thiết kế trước', async () => {
+    const first = newDesignMemo();
+    const out = await designByModule(fakeCtx().ctx, input([mod('a'), mod('b', ['a']), mod('c')]), first);
+    const before = JSON.parse(JSON.stringify(first.parts));
+
+    const changed = input([mod('a'), mod('b', ['a']), mod('c')]);
+    changed.analysis.requirements[1]!.title = 'b đổi';
+    // Danh sách chức năng của dự án đổi theo nhưng không làm lượt nền chạy lại.
+    changed.project = { ...changed.project, description: 'mô tả khác' } as ByModuleInput['project'];
+    const again = fakeCtx();
+    const next = await designByModule(again.ctx, { ...changed, before }, newDesignMemo());
+    expect(again.order).toEqual(['api:b', 'ui:b']);
+    expect(again.calls).toHaveLength(2);
+    expect(next).toEqual(out);
+  });
+
+  it('lỗi cổng nêu một module thì module đó hỏi lại, không lấy từ bản trước', async () => {
+    const first = newDesignMemo();
+    await designByModule(fakeCtx().ctx, input([mod('a'), mod('b')]), first);
+    const memo = newDesignMemo();
+    memo.last = { endpoints: [ep('a.list', 'a', '/a'), ep('b.list', 'b', '/b')], pages: [] };
+    const again = fakeCtx();
+    await designByModule({ ...again.ctx, feedback: ['[api] b.list thiếu lỗi 404'] }, { ...input([mod('a'), mod('b')]), before: first.parts }, memo);
+    expect(again.order).toEqual(['api:b', 'ui:b']);
+  });
 });

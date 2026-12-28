@@ -1001,3 +1001,9 @@ kiểu.** Cổng chỉ được đòi điều Agent sửa được; lỗi môi t
 
 - **Sửa:** sau khi bỏ test sai, requirement còn trống được sinh bù một lượt kèm lý do; chỉ nhận test qua cổng. Tốn thêm tối đa một lời gọi cho mỗi lô có requirement trống.
 - **Test.** `agents/test.test.ts`.
+
+## L-70 · Đặc tả đổi một chút thì thiết kế lại mọi module (28/12/2026)
+
+- **Nguyên nhân gốc.** Kết quả từng module chỉ nhớ trong bộ nhớ của lượt chạy; lời gọi của module còn kèm API của module khác nên không so được.
+- **Sửa:** `design.json` lưu `parts` (câu trả lời + mã băm dữ liệu riêng của lượt nền, API và trang từng module); lần sau phần không đổi giữ nguyên, trừ phần cổng G2 nêu lỗi. Mã băm không tính API, trang của module khác; lượt nền chỉ tính tên dự án, vai trò, tài khoản seed, danh sách module, câu trả lời. Đổi enum, quy ước chung thì vẫn thiết kế lại hết. Bản thiết kế cũ chưa có `parts` nên lần đổi đầu tiên vẫn làm lại hết.
+- **Test.** `design/by-module.test.ts`. **Cùng kiểu.** Kiến trúc chưa làm phần chênh.

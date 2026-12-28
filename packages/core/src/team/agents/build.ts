@@ -37,6 +37,8 @@ export const DesignBundle = z.object({
   iface: InterfaceDesign,
   /** Yêu cầu bổ sung: ghim thứ tự module và chủ trang của bản trước (mã task không đổi); luồng chính không có. */
   layoutPin: z.object({ order: z.array(z.string()), pageOwner: z.record(z.string(), z.string().nullable()) }).optional(),
+  /** Câu trả lời từng phần của Agent thiết kế: lần sau phần không đổi giữ nguyên (L-70). */
+  parts: z.record(z.string(), z.object({ h: z.string(), out: z.unknown() })).optional(),
 });
 export type DesignBundle = z.infer<typeof DesignBundle>;
 
@@ -145,10 +147,11 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       // Kết quả từng module của lần thử trước (cùng đầu vào): lỗi cổng chỉ hỏi lại module có lỗi (S2-78).
       const key = sha256(stableJson(ctx.inputs));
       if (memo.key !== key) memo = { key, ...newDesignMemo() };
-      const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra }, memo);
+      const before = DesignBundle.safeParse(ctx.previous?.data).data?.parts;
+      const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra, ...(before ? { before } : {}) }, memo);
       // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
       iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
-      return DesignBundle.parse({ analysis, data, iface });
+      return DesignBundle.parse({ analysis, data, iface, parts: memo.parts });
     },
   };
 }
