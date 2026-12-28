@@ -1,6 +1,7 @@
 import { ApiConventions, AuthContract, Endpoint, InterfaceDesign, Page, UiCommon, type DataDesign, type ProjectInput, type RequirementAnalysis } from '@aipco/blueprint';
 import { z } from 'zod';
 import { COMMON } from '../agents/analysis';
+import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
 import type { AgentContext } from '../types';
 import { mapLimit } from '../ux/limit';
@@ -45,8 +46,11 @@ export interface DesignMemo {
   last?: { endpoints: Ep[]; pages: Pg[] };
   api: Map<string, ApiOut>;
   ui: Map<string, UiOut>;
+  /** Câu trả lời từng phần kèm mã băm dữ liệu riêng của phần đó: ghi vào bản thiết kế để lần sau giữ phần không đổi. */
+  parts: DesignParts;
 }
-export const newDesignMemo = (): DesignMemo => ({ api: new Map(), ui: new Map() });
+export type DesignParts = Record<string, { h: string; out?: unknown }>;
+export const newDesignMemo = (): DesignMemo => ({ api: new Map(), ui: new Map(), parts: {} });
 
 export interface ByModuleInput {
   project: ProjectInput;
@@ -58,6 +62,8 @@ export interface ByModuleInput {
   extra?: { moHinhNghiepVu?: { rules?: { code: string; statement: string; requirements: string[] }[]; states?: unknown[] }; luongManHinh?: unknown; kienTruc?: unknown; yeuCauBoSung?: string[] };
   /** Yêu cầu bổ sung: module giữ nguyên API và trang của bản trước (không gọi AI). */
   reuse?: { iface: In<typeof InterfaceDesign>; keep: Set<string> };
+  /** `parts` của bản thiết kế trước. */
+  before?: DesignParts;
 }
 
 const RULES_API = `- endpoints: id dạng "<module>.<action>" với <module> đúng id module đang thiết kế; path bắt đầu "/" (không gồm /api); auth là public, auth (mọi người đã đăng nhập) hoặc id vai trò có trong roles, nhiều vai trò nối bằng dấu phẩy; requirements là mã R của module; errors liệt kê MỌI lỗi với status + message nguyên văn (field khi là lỗi validate).
@@ -155,6 +161,17 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   // Phản hồi của lần thử trước: chỉ phần được nêu hỏi lại (phần khác dùng kết quả đã có, không tốn token).
   const fb = routeFeedback(ctx.feedback, { mods, endpoints: memo.last?.endpoints ?? [], pages: memo.last?.pages ?? [] });
   const redo = (k: string) => !!fb.get(k)?.length;
+  // Phần có dữ liệu riêng không đổi so với bản trước thì giữ (L-70). Mã băm không tính danh sách API, trang của module khác
+  // (đổi một module là đổi mọi mã băm); chỗ lệch giữa module do cổng G2 bắt và gửi về đúng module.
+  const prior = <T>(part: string, h: string, schema: z.ZodType<T>, k: string): T | null => {
+    const p = o.before?.[part];
+    if (p?.h !== h || redo(k)) return null;
+    const r = schema.safeParse(p.out);
+    if (!r.success) return null;
+    memo.parts[part] = p;
+    return r.data;
+  };
+  const hashOf = (version: string, system: string, data: unknown) => sha256(stableJson({ version, system, data }));
 
   // 1. Lượt nền.
   let core: CoreOut;
@@ -163,14 +180,18 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   } else if (memo.core && !redo('core')) {
     core = memo.core;
   } else {
-    core = await askStructured(quiet(ctx, fb.get('core') ?? []), {
-      promptVersion: DESIGN_PROMPTS.core,
-      system: coreSystem(o.ports),
-      schema: CoreOut,
-      data: { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers },
-      maxTokens: 16_000,
-    });
+    const h = hashOf(DESIGN_PROMPTS.core, coreSystem(o.ports), { ten: o.project.name, vaiTro: o.analysis.roles, accounts: o.data.seed.accounts, modules: mods.map((m) => m.id), traLoi: o.answers });
+    core =
+      prior('core', h, CoreOut, 'core') ??
+      (await askStructured(quiet(ctx, fb.get('core') ?? []), {
+        promptVersion: DESIGN_PROMPTS.core,
+        system: coreSystem(o.ports),
+        schema: CoreOut,
+        data: { duAn: o.project, vaiTro: o.analysis.roles, seed: { accounts: o.data.seed.accounts }, modules: mods.map((m) => ({ id: m.id, name: m.name, requirements: m.requirements ?? [] })), traLoi: o.answers },
+        maxTokens: 16_000,
+      }));
     memo.core = core;
+    memo.parts.core = { h, out: core };
   }
 
   // 2. API từng module theo tầng phụ thuộc, song song trong tầng.
@@ -183,11 +204,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
       if (keep.has(m.id)) return [m.id, keptApi(m)] as const;
       if (memo.api.has(m.id) && !redo(m.id)) return [m.id, memo.api.get(m.id)!] as const;
       const mine = new Set(m.requirements ?? []);
-      const r = await askStructured(quiet(ctx, fb.get(m.id) ?? []), {
-        promptVersion: DESIGN_PROMPTS.api,
-        system: apiSystem(m),
-        schema: ApiOut,
-        data: {
+      const data = {
           duAn: { name: o.project.name },
           module: { id: m.id, name: m.name, responsibility: m.responsibility, dependsOn: m.dependsOn ?? [] },
           requirements: reqs(m),
@@ -201,12 +218,15 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
           endpointCo: known.map(compact),
           traLoi: o.answers,
           ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
-        },
-        maxTokens: 32_000,
-      });
+      };
+      const h = hashOf(DESIGN_PROMPTS.api, apiSystem(m), { ...data, endpointCo: undefined });
+      const r =
+        prior(`api:${m.id}`, h, ApiOut, m.id) ??
+        (await askStructured(quiet(ctx, fb.get(m.id) ?? []), { promptVersion: DESIGN_PROMPTS.api, system: apiSystem(m), schema: ApiOut, data, maxTokens: 32_000 }));
       // Endpoint luôn thuộc đúng module đang thiết kế.
       const fixed = { ...r, endpoints: r.endpoints.map((e) => ({ ...e, module: m.id })) };
       memo.api.set(m.id, fixed);
+      memo.parts[`api:${m.id}`] = { h, out: fixed };
       return [m.id, fixed] as const;
     });
     for (const [, r] of got) known.push(...r.endpoints);
@@ -219,11 +239,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
   const uis = await mapLimit(mods, DESIGN_CONCURRENCY, async (m) => {
     if (keep.has(m.id)) return keptUi(m);
     if (memo.ui.has(m.id) && !redo(m.id)) return memo.ui.get(m.id)!;
-    const r = await askStructured(quiet(ctx, fb.get(m.id) ?? []), {
-      promptVersion: DESIGN_PROMPTS.ui,
-      system: uiSystem(m),
-      schema: UiOut,
-      data: {
+    const data = {
         duAn: { name: o.project.name },
         module: { id: m.id, name: m.name },
         requirements: reqs(m),
@@ -236,10 +252,13 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
         luongManHinh: o.extra?.luongManHinh ?? [],
         frontendUrl: o.ports.frontend,
         ...(o.extra?.yeuCauBoSung ? { yeuCauBoSung: o.extra.yeuCauBoSung } : {}),
-      },
-      maxTokens: 32_000,
-    });
+    };
+    const h = hashOf(DESIGN_PROMPTS.ui, uiSystem(m), { ...data, endpointKhac: undefined, routeDaCo: undefined, luongManHinh: undefined });
+    const r =
+      prior(`ui:${m.id}`, h, UiOut, m.id) ??
+      (await askStructured(quiet(ctx, fb.get(m.id) ?? []), { promptVersion: DESIGN_PROMPTS.ui, system: uiSystem(m), schema: UiOut, data, maxTokens: 32_000 }));
     memo.ui.set(m.id, r);
+    memo.parts[`ui:${m.id}`] = { h, out: r };
     return r;
   });
 
