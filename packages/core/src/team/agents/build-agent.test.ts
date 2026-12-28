@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { G3Report, type BuildRequest, type TeamEvent } from '@aipco/contracts';
+import { G3Report, TestFiles, type BuildRequest, type TeamEvent } from '@aipco/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BuildPart } from '../../assemble/modules';
 import { runTeam } from '../engine';
@@ -12,6 +12,7 @@ import { gitAt } from '../runtime/git';
 import { cleanupTemp, tempDir, tempRepo } from '../runtime/temp-repo';
 import { AwaitUserError, EnvBlockedError, type TeamTask } from '../types';
 import { buildTeamTasks, type BuildRuntime } from './build-agent';
+import { lit } from '../../tests/compiler';
 
 vi.setConfig({ testTimeout: 180_000 });
 afterEach(cleanupTemp);
@@ -57,7 +58,7 @@ async function setup(mode: BuildRequest['mode'], onCall?: (task: string) => void
     prepare: async () => undefined,
   };
   const request: BuildRequest = { mode, workers: 2, requestedAt: '2026-12-06T00:00:00.000Z', rescaffoldOk: false };
-  const tasks = () => [g3Stub, ...buildTeamTasks({ request, plan: PLAN, rt, runMode: 'review' })];
+  const tasks = (extra: { verify?: boolean } = {}) => [g3Stub, ...buildTeamTasks({ request, plan: PLAN, rt, runMode: 'review', ...extra })];
   return { khung, rt, calls, tasks, git: gitAt(khung) };
 }
 
@@ -339,5 +340,73 @@ describe('so web với mockup sau build (S2-81)', () => {
     expect(fixCall.prompt).toContain('Trang /menu (giống 5/10). Mockup: `docs/mockups/menu.html`');
     expect(fixCall.prompt).toContain('KHÔNG đổi route, data-testid');
     expect(await s.git.dirty()).toBe(false);
+  });
+});
+
+describe('sinh thêm test sau khi đã build (S2-111)', () => {
+  const spec = (ids: string[]) => ids.map((id) => `test(${lit(`${id} kiểm`)}, async () => {});`).join('\n');
+  /** Khung giả + việc ghi test giả: `ids` là bộ test hiện tại; `red` là các test trượt khi chạy. */
+  async function world() {
+    const state = { ids: ['AT-R01-01'], red: [] as string[], ram: 8, runs: [] as string[] };
+    const s = await setup('sequential');
+    writeFileSync(join(s.khung, '.gitignore'), 'node_modules/\nacceptance-report/\n');
+    await s.git.commitAll('chore: gitignore');
+    s.rt.sys = { freeDiskGb: async () => 50, freeRamGb: async () => state.ram };
+    s.rt.shell = fakeShell({
+      onRun: (line) => {
+        if (!line.startsWith('npx playwright test')) return;
+        state.runs.push(line);
+        mkdirSync(join(s.khung, 'acceptance-report'), { recursive: true });
+        const specs = state.ids.map((id) => ({ title: `${id} kiểm`, ok: !state.red.includes(id), tests: [{ results: [{ status: state.red.includes(id) ? 'failed' : 'passed', error: { message: 'x' } }] }] }));
+        writeFileSync(join(s.khung, 'acceptance-report', 'results.json'), JSON.stringify({ suites: [{ title: 'api', specs }] }));
+      },
+    });
+    const testFiles: TeamTask = {
+      id: 'test-files', agent: 'test', step: 'build', inputs: [], output: { kind: 'testFiles', path: 'design/test-files.json', schema: TestFiles },
+      run: async () => {
+        mkdirSync(join(s.khung, 'acceptance', 'api'), { recursive: true });
+        writeFileSync(join(s.khung, 'acceptance', 'api', 'all.spec.ts'), spec(state.ids));
+        mkdirSync(join(s.rt.aipsoDir, 'design'), { recursive: true });
+        writeFileSync(join(s.rt.aipsoDir, 'design', 'tests.json'), JSON.stringify({ data: { tests: state.ids.map((id) => ({ id, scope: id.split('-')[1], title: 'kiểm', polarity: 'happy', level: 'api', given: 'g', when: 'w', then: 't', steps: [{ do: 'request', as: 'none', method: 'GET', path: '/a', expect: { status: 200 } }] })) } }));
+        return { outDir: '.', specs: ['acceptance/api/all.spec.ts'], tests: state.ids.length, testsHash: state.ids.join(',') };
+      },
+    };
+    const store = new MemoryStore();
+    const tasks = () => [{ ...testFiles, userInput: state.ids.join(',') }, ...s.tasks({ verify: true })];
+    return { s, state, store, run: () => go(tasks(), store) };
+  }
+
+  it('thêm test sau khi build: không build lại phần nào, chỉ chạy đúng test mới, không gọi AI', async () => {
+    const w = await world();
+    expect((await w.run()).res.status).toBe('done');
+    const calls = w.s.calls.length;
+    w.state.ids = ['AT-R01-01', 'AT-R02-01'];
+    w.state.ram = 3;
+    w.state.runs.length = 0;
+    const second = await w.run();
+    expect(second.res.status).toBe('done');
+    expect(second.started).toEqual(['test-files', 'build-preflight', 'build-verify']);
+    expect(w.s.calls.length).toBe(calls);
+    expect(w.state.runs).toEqual(['npx playwright test --grep @(R02)\\b']);
+  });
+
+  it('chỉ bớt test: không chạy gì thêm', async () => {
+    const w = await world();
+    w.state.ids = ['AT-R01-01', 'AT-R02-01'];
+    await w.run();
+    w.state.ids = ['AT-R01-01'];
+    w.state.runs.length = 0;
+    const second = await w.run();
+    expect(second.res.status).toBe('done');
+    expect(w.state.runs).toEqual([]);
+  });
+
+  it('test mới trượt: không cho qua', async () => {
+    const w = await world();
+    await w.run();
+    w.state.ids = ['AT-R01-01', 'AT-R02-01'];
+    w.state.red = ['AT-R02-01'];
+    const second = await w.run();
+    expect(second.res.status).not.toBe('done');
   });
 });

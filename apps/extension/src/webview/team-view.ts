@@ -216,6 +216,7 @@ function partName(id: string): string {
   if (id === 'build-foundation') return 'Nền tảng';
   if (id === 'build-integration') return 'Tích hợp + HDSD';
   if (id === 'build-preflight') return 'Kiểm trước khi build';
+  if (id === 'build-verify') return 'Chạy test mới';
   return id.replace(/^build-module:/, '').replace(/^build-/, '');
 }
 

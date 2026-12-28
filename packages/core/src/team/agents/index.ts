@@ -96,7 +96,7 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
     ...test,
     // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).
-    ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
+    ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, verify: test.length > 0, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
   ] as TeamTask[];
 }
 export * from './test-guard';
