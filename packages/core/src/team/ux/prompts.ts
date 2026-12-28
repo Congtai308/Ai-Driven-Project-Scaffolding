@@ -89,14 +89,45 @@ const TASK: Record<UxStep, string> = {
   critique: 'BƯỚC CHẤM THẨM MỸ: bạn là art director khó tính. Nhìn ảnh chụp thật 1440 px và 390 px, chấm theo critique.md và đối chiếu danh sách dấu hiệu "trang do máy làm" trong tells.md. Điểm 0–10 (7 là đạt mức một designer chuyên nghiệp chịu ký tên). Nêu tối đa 6 lỗi nặng nhất, mỗi lỗi một câu nói rõ chỗ nào và sửa thành gì. Ảnh không liên quan tới sản phẩm, thanh trên lẫn vào nền, nút che ô nhập là lỗi nặng: điểm dưới 7. Không khen, không nêu lỗi vặt.',
 };
 
+/**
+ * Mục skill không dùng được khi vẽ (S2-114): chạy script, chia hướng, đo, chụp, viết báo cáo đều do AIPSO làm. So thử trên
+ * trang chủ thật: bớt khoảng 23 nghìn ký tự mỗi lượt vẽ, mockup ngang bản đầy đủ. Đổi file skill thì kiểm lại tên mục.
+ */
+const TOOL_SECTIONS: Record<string, string[]> = {
+  'taste/SKILL.md': ['### 3. ', '### 7. ', '### 8. ', '### 10. ', '## Files'],
+  'taste/references/imagery.md': ['## 1. ', '## 3. ', '## 11. '],
+};
+
+/** Bỏ các mục (kể cả mục con) có tiêu đề bắt đầu bằng một chuỗi trong `drop`; dấu # trong khối mã không phải tiêu đề. */
+function withoutSections(text: string, drop: string[]): string {
+  let skip: number | null = null;
+  let fence = false;
+  return text
+    .split('\n')
+    .filter((line) => {
+      if (line.startsWith('```')) fence = !fence;
+      const level = fence ? 0 : (/^(#{1,6}) /.exec(line)?.[1]!.length ?? 0);
+      if (level && (skip === null || level <= skip)) skip = drop.some((d) => line.startsWith(d)) ? level : null;
+      return skip === null;
+    })
+    .join('\n');
+}
+
+/** Hai điểm mạnh của bản vẽ đủ hướng dẫn khi so với bản gọn (S2-114). */
+const PAGE_STRENGTHS = `TIÊU ĐỀ VÀ HÌNH SẢN PHẨM:
+- Tiêu đề chính to và đậm, là thứ thấy đầu tiên: dùng màu chữ thương hiệu đậm, cỡ cách xa chữ thường, ngắt dòng theo ý; nền phía sau đủ nhạt để tiêu đề nổi.
+- Hình minh họa sản phẩm cho thấy chính sản phẩm đang được dùng (đoạn mã, ô nhập, mã đã mua, sóng âm, tệp thiết kế…) với dữ liệu thật của đề; mỗi thẻ một kiểu riêng theo loại sản phẩm, không lặp một khung giống nhau đổi chữ.`;
+
 /** System prompt của từng bước: vai trò, nguyên văn skill bước đó cần, quy tắc AIPSO, định dạng đầu ra. */
 export function uxSystem(step: UxStep, o: UxSystemOptions): string {
   const skills = (o.bare ? [] : filesFor(step, o.kind)).map((f) => {
     const p = join(o.skillsDir, f);
     if (!existsSync(p)) throw new Error(`Thiếu file skill ${f} trong ${o.skillsDir}; đóng gói lại skill (npm run skills:bundle -w aipso).`);
-    return `<skill file="${f}">\n${readFileSync(p, 'utf8')}\n</skill>`;
+    const raw = readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+    const body = step === 'page' || step === 'guide' ? withoutSections(raw, TOOL_SECTIONS[f] ?? []) : raw;
+    return `<skill file="${f}">\n${body}\n</skill>`;
   });
   const output = step === 'revise' || step === 'fix' ? REVISE_OUTPUT : step === 'guide' ? GUIDE_OUTPUT : step === 'direction' || step === 'critique' ? 'ĐẦU RA: JSON theo schema được giao.' : OUTPUT;
   const playbook = step === 'critique' || step === 'direction' ? [] : [UI_PLAYBOOK];
-  return [ROLE, ...skills, ...playbook, AIPSO_RULES, `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${o.kb}`, TASK[step], output].join('\n\n');
+  return [ROLE, ...skills, ...playbook, AIPSO_RULES, ...(step === 'page' ? [PAGE_STRENGTHS] : []), `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${o.kb}`, TASK[step], output].join('\n\n');
 }
