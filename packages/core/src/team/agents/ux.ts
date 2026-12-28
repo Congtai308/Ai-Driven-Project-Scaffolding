@@ -238,7 +238,7 @@ const WHOLE_REQUEST = /vẽ lại (cả|toàn)|làm lại (cả|toàn) |vẽ l�
 function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string) {
   const kind = kindOf(page);
   const sheet = sheetOf(dealt, kind);
-  const sys = (step: 'page' | 'fix' | 'revise' | 'critique') => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}` });
+  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare });
   const data = { ...pageData(brief, page), ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(request ? { yeuCauSua: request } : {}) };
   const htmlRel = join('mockups', dealt.id, `${page.id}.html`).split('\\').join('/');
   const htmlPath = join(o.uiDir, htmlRel);
@@ -248,12 +248,13 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
   const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind, browser, cwd: join(o.uiDir, 'work', dealt.id) });
   const gates = (st: PageState) => [...pageGates(st.r.html, page, brief, st.check), ...(kit ? sharedGates(st.r.html) : [])];
   // Một lượt sửa: AI nhận bản lượt trước làm gốc và trả khối vá (ít token ra), kèm ảnh và danh sách cần sửa.
-  const fix = async (st: PageState, issues: string[]) => {
+  // taste: true khi sửa theo điểm chấm thẩm mỹ (cần skill); lỗi cổng thì không.
+  const fix = async (st: PageState, issues: string[], taste = false) => {
     st.rounds++;
     st.log.push(`Vòng ${st.rounds}: ${issues.join(' | ').slice(0, 400)}`);
     const r = await patchOnly(ctx, st.log, st.r, {
       promptVersion: UX_PROMPTS.fix,
-      system: sys('fix'),
+      system: sys('fix', !taste),
       data,
       base: st.r.html,
       text: [...(kit ? [`${SHARED_CSS} (bộ nhận diện, chỉ để tra class):\n\`\`\`css\n${kit.css}\`\`\``] : []), `Bản lượt trước:\n\`\`\`html\n${st.r.html}\n\`\`\``, `Cần sửa:\n${issues.map((e) => `- ${e}`).join('\n')}`, `Cảnh báo đo: ${st.check.warns.slice(0, 10).join(' | ') || 'không có'}`, 'Ảnh chụp thật 1440 px và 390 px đính kèm.'].join('\n\n'),
@@ -272,7 +273,7 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
     st.score = Math.round(c.score * 10) / 10;
     if (c.score >= CRITIQUE_PASS || !c.issues.length) return;
     const passed = { r: st.r };
-    await fix(st, c.issues.map((x) => `Thẩm mỹ (${st.score}/10): ${x}`));
+    await fix(st, c.issues.map((x) => `Thẩm mỹ (${st.score}/10): ${x}`), true);
     // Chỉ bỏ bản sửa khi nó phạm quy tắc bắt buộc hoặc làm trang khó dùng. Một góp ý đo nhỏ (bóng đổ, lệch giữa) không đáng
     // vứt cả lượt sửa đã trả tiền (L-51: 7 trang giữ bản 5/10).
     const blocking = st.errs.filter((e) => !e.startsWith(TASTE_FAIL) || /(contrast|overflow|broken-image):/.test(e));

@@ -25,6 +25,7 @@
 
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
+| 28/12/2026 | S2-113 cảnh báo chất lượng, tải file trong test, vá đặc tả lô nhỏ, sửa cổng giao diện gọn (L-80..L-83): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext`, thử Chạy tiếp trên bản sao dự án thật (AI bị chặn) | PASS – 1407/1407 test; độ phủ nhánh 80,71% / dòng 94,64%; extension 516/516; golden 0 lỗi 0 cảnh báo; chỉ `build-verify` chạy, 0 lời gọi AI. NOT RUN: chạy AI thật, tải file thật bằng Playwright |
 | 28/12/2026 | S2-112 bỏ nút Sinh thêm test, đổi chữ (L-79): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext` | PASS. NOT RUN: bấm thông báo trong VS Code thật |
 | 28/12/2026 | S2-111 sinh thêm test sau build (L-78): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso`, `package:ext`, thử Chạy tiếp trên bản sao dự án thật (AI bị chặn) | PASS – 166 file, 1398/1398 test; độ phủ nhánh 80,61% / dòng 94,61%; extension 516/516; golden 0 lỗi 0 cảnh báo; chỉ `build-verify` chạy, 0 test mới. NOT RUN: chạy AI thật, bấm nút trong VS Code thật |
 | 28/12/2026 | S2-110 xét lại test trượt gọn và đúng (L-77): `lint`, `typecheck`, `test:coverage`, `golden`, `npm test -w aipso` | PASS – 166 file, 1393/1393 test; độ phủ nhánh 80,51% / dòng 94,56%; extension 516/516; golden 0 lỗi 0 cảnh báo. NOT RUN: chạy AI thật |

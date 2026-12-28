@@ -576,7 +576,13 @@ ${SPEC_PREVENT}`;
       split: canSplit,
     }).then((p) => p.requirements.filter((r) => mine.has(r.id) || r.id.startsWith('NEW')));
   };
-  const outs = (await mapLimit(batches, SPEC_CONCURRENCY, (b) => askSplit(b, ask))).flat();
+  // Lô trả lời hỏng thì xin lại từng requirement (dữ liệu khác nên không trúng cache), không viết lại cả đặc tả (S2-113).
+  const small = (b: SpecRequirement[]) => askSplit(b, ask).catch(async (e: unknown) => {
+    rewriteUnlessAi(e);
+    if (b.length === 1) throw e;
+    return mapLimit(b, SPEC_CONCURRENCY, (r) => ask([r], false));
+  });
+  const outs = (await mapLimit(batches, SPEC_CONCURRENCY, small)).flat();
   const features = new Set(cur.requirements.map((r) => r.featureId));
   let n = Math.max(0, ...cur.requirements.map((r) => Number(r.id.slice(1)) || 0));
   const added: SpecRequirement[] = [];

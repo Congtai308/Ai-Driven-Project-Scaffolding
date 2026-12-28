@@ -213,6 +213,8 @@ export const ApiStep = z.object({
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: z.string(),
   body: Json.optional(),
+  /** Gửi multipart: tên trường → tên file; bộ chạy test tự tạo nội dung theo đuôi file (S2-113). */
+  files: z.record(z.string(), z.string()).optional(),
   headers: z.record(z.string(), z.string()).default({}),
   save: z.record(z.string(), z.string()).default({}),
   expect: ApiExpect.optional(),
@@ -225,6 +227,7 @@ export const UiStep = z.discriminatedUnion('do', [
   z.object({ do: z.literal('click'), testid: z.string(), nth: z.number().int().optional() }),
   z.object({ do: z.literal('select'), testid: z.string(), value: z.string() }),
   z.object({ do: z.literal('press'), testid: z.string(), key: z.string() }),
+  z.object({ do: z.literal('upload'), testid: z.string(), file: z.string() }),
   z.object({ do: z.literal('expectText'), testid: z.string(), text: z.string(), nth: z.number().int().optional() }),
   z.object({ do: z.literal('expectContains'), testid: z.string(), text: z.string() }),
   z.object({ do: z.literal('expectEveryContains'), testid: z.string(), text: z.string() }),

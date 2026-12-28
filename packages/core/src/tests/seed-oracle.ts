@@ -19,7 +19,7 @@ export function seedIssues(bp: Blueprint, tests: AcceptanceTest[]): { id: string
     let dirty = dirtyFiles.has(file);
     for (const s of t.steps) {
       // Thao tác trên giao diện (bấm, điền, chọn, phím) có thể ghi dữ liệu (vd. form tạo sản phẩm): coi như đã đổi.
-      if (s.do === 'click' || s.do === 'fill' || s.do === 'select' || s.do === 'press') dirty = true;
+      if (s.do === 'click' || s.do === 'fill' || s.do === 'select' || s.do === 'press' || s.do === 'upload') dirty = true;
       if (s.do !== 'request') continue;
       if (s.method !== 'GET') {
         dirty = true;

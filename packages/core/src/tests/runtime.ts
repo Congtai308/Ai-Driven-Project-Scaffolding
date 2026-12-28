@@ -27,9 +27,20 @@ export interface ApiCall {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   body?: unknown;
+  /** Tên trường multipart → tên file. */
+  files?: Record<string, string>;
   headers?: Record<string, string>;
   expect?: ApiExpect;
   save?: Record<string, string>;
+}
+
+/** File giả để tải lên: ảnh PNG 1x1 thật, PDF và chữ tối thiểu. */
+function fakeFile(name: string): { name: string; mimeType: string; buffer: Buffer } {
+  const ext = name.split('.').pop()?.toLowerCase() ?? '';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return { name, mimeType: ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, buffer: Buffer.from(png, 'base64') };
+  if (ext === 'pdf') return { name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\\n%%EOF\\n') };
+  return { name, mimeType: ext === 'zip' ? 'application/zip' : 'text/plain', buffer: Buffer.from('aipso test file\\n') };
 }
 
 /** Lấy giá trị theo đường dẫn a.b.0.c */
@@ -139,10 +150,13 @@ export class Ctx {
       headers['Content-Type'] = 'application/json';
       headers[name] = createHmac('sha256', process.env.AIPSO_WEBHOOK_KEY ?? 'aipso-test-webhook-key').update(data as string).digest('hex');
     }
+    const multipart = call.files
+      ? { ...Object.fromEntries(Object.entries((data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)])), ...Object.fromEntries(Object.entries(call.files).map(([field, name]) => [field, fakeFile(name)])) }
+      : undefined;
     const res: APIResponse = await this.request.fetch(API + path, {
       method: call.method,
       headers,
-      data,
+      ...(multipart ? { multipart } : { data }),
       failOnStatusCode: false,
     });
     const text = await res.text();
@@ -212,6 +226,10 @@ export class Ctx {
 
   async select(testid: string, value: string): Promise<void> {
     await this.el(testid).selectOption(this.interpolate(value));
+  }
+
+  async upload(testid: string, file: string): Promise<void> {
+    await this.el(testid).setInputFiles(fakeFile(file));
   }
 
   async press(testid: string, key: string): Promise<void> {
