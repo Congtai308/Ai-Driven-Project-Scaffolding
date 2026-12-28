@@ -315,7 +315,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
       const prev = await store.read(t.output.path, Art).catch(() => null);
       // Artifact ghi trước khi có userInput (dự án cũ, chưa có '@input'): việc dùng AI (có version) giữ kết quả để không
       // gọi AI lại cả đội khi cập nhật AIPSO; việc chạy bằng code (duyệt, chốt, dựng khung) rẻ nên vẫn kiểm lại (L-01).
-      const legacy = !!prev && t.version !== undefined && !('@input' in prev.meta.inputs);
+      const legacy = !!prev && t.version !== undefined && !t.strictInput && !('@input' in prev.meta.inputs);
       const want = legacy ? Object.fromEntries(Object.entries(inHashes).filter(([k]) => k !== '@input')) : inHashes;
       const intact = !!prev && sha256(stableJson(prev.data)) === prev.meta.hash && !openFor(kind).length;
       // Đầu vào đã bỏ không còn so; đầu vào mới thêm mà bản cũ chưa có thì chưa so (compat, S2-80).

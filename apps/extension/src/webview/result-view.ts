@@ -233,6 +233,7 @@ function renderConfig(v: ProjectView): string {
 <label class="field"><span><b>Số worker</b><span class="small muted block">Số việc chạy cùng lúc; build song song dùng số này</span></span><input type="number" name="workers" min="1" max="6" value="${o.workers}"></label>
 <label class="field check"><input type="checkbox" name="buildAfterScaffold"${o.buildAfterScaffold ? ' checked' : ''}><span><b>Xong khung thì build luôn</b><span class="small muted block">Không cần bấm "Build đủ chức năng"</span></span></label>
 <label class="field check"><input type="checkbox" name="compareUi"${o.compareUi !== false ? ' checked' : ''}><span><b>So web với mockup sau build</b><span class="small muted block">Chụp web, so với giao diện đã duyệt, lệch nhiều thì Build sửa một vòng (thêm khoảng 1 lượt AI mỗi trang)</span></span></label>
+<fieldset class="runmode"><legend>Bộ test (khi có Agent Test)</legend><p class="small muted">Test API cơ bản và phi chức năng luôn có. Bật thêm phần nào thì lần chạy sau chỉ sinh phần đó.</p>${([['security', 'Bảo mật'], ['edge', 'Ca biên và lỗi nhập'], ['ui', 'Giao diện']] as const).map(([id, label]) => `<label class="field check"><input type="checkbox" name="test.${id}"${(o.testLevels ?? ['edge', 'ui', 'security']).includes(id) ? ' checked' : ''}><span><b>${label}</b></span></label>`).join('')}</fieldset>
 <button type="button" class="primary" data-action="options.save">${icon('check')}Lưu cấu hình</button>
 </form></section>`;
 }

@@ -16,6 +16,10 @@ export interface NewProjectDraft {
   runMode: 'auto' | 'review';
   /** Mức hỏi của Spec (S2-26). */
   askLevel: 'basic' | 'advanced';
+  /** Mức test thêm ngoài cơ bản và phi chức năng (S2-109). */
+  testEdge: boolean;
+  testUi: boolean;
+  testSecurity: boolean;
   budgetTokens: string;
   budgetMinutes: string;
   workers: string;
@@ -87,7 +91,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 ];
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
-    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic',
+    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
     budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true, test: false }, preset: s.preset, models: { ...s.models },
   };
 }
@@ -227,6 +231,10 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <span class="l">Máy</span>${machine}
 <span class="l">Sau khi dựng khung</span><label class="tg-line">${toggle('buildAfterScaffold', 'Xong khung thì build luôn đủ chức năng', d.buildAfterScaffold)}<span>Build luôn đủ chức năng</span></label>
 <label class="tg-line">${toggle('compareUi', 'So web với mockup sau build', d.compareUi)}<span>So web với mockup sau build</span></label>
+<span class="l">Bộ test (khi có Agent Test)</span><p class="note4">API cơ bản và phi chức năng luôn có. Bật thêm thì tốn thêm token.</p>
+<label class="tg-line">${toggle('testSecurity', 'Test bảo mật', d.testSecurity)}<span>Bảo mật</span></label>
+<label class="tg-line">${toggle('testEdge', 'Test ca biên', d.testEdge)}<span>Ca biên và lỗi nhập</span></label>
+<label class="tg-line">${toggle('testUi', 'Test giao diện', d.testUi)}<span>Giao diện trên trình duyệt</span></label>
 <button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng <kbd>Ctrl ⏎</kbd></button>
 <p class="note4">${d.buildAfterScaffold ? 'Xong khung thì build tiếp đủ chức năng.' : 'Dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.'}</p></aside>`;
 

@@ -14,7 +14,7 @@ describe('formFromDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.topic.name).toBe('Quán Cà Phê Online');
-    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, compareUi: true, agents: { accept: true, critic: true, ux: true, test: false }, askLevel: 'basic' });
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, compareUi: true, agents: { accept: true, critic: true, ux: true, test: false }, askLevel: 'basic', testLevels: ['security'] });
     expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
   });
@@ -73,5 +73,16 @@ describe('tên đề tài có ký tự đặc biệt (chặn từ đầu vào M1
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errors.name).toBe(PROJECT_NAME_RULE);
+  });
+});
+
+describe('mức test ở M1 (S2-109)', () => {
+  it('ba công tắc thành testLevels; không tick gì thì chỉ cơ bản', () => {
+    const levels = (o: Record<string, unknown>) => {
+      const r = formFromDraft(draft(o), 'D:/p', []);
+      return r.ok ? r.form.run.testLevels : null;
+    };
+    expect(levels({ testEdge: true, testUi: true, testSecurity: true })).toEqual(['edge', 'ui', 'security']);
+    expect(levels({ testSecurity: false })).toEqual([]);
   });
 });

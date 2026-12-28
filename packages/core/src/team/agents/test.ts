@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AcceptanceTest, findCombo, testBatches, TestPlan, type Blueprint } from '@aipco/blueprint';
-import { ARTIFACT_PATHS, STORE_PATHS, TestDisputes, TestFiles, TestsDoc, type Acceptance, type PipelineStep, type ScaffoldReport } from '@aipco/contracts';
+import { ARTIFACT_PATHS, STORE_PATHS, TestDisputes, TestFiles, TestsDoc, type Acceptance, type TestLevel, type PipelineStep, type ScaffoldReport } from '@aipco/contracts';
 import { z } from 'zod';
 import { testPrompt } from '../../agents';
 import { generatePackage } from '../../generate';
@@ -162,11 +162,49 @@ function hadSources(before: TestsDoc, previous: PreviousResult | undefined, batc
   return before.sources ?? (was?.design ? sourcesOf(batches, was.design, was.acceptance?.scenarios ?? []) : undefined);
 }
 
+const ALL_LEVELS: TestLevel[] = ['edge', 'ui', 'security'];
+const LEVEL_TEXT = { edge: 'ca biên, lỗi nhập và kịch bản GWT (level "api")', ui: 'test giao diện cho luồng chính (level "e2e")' } as const;
+const isE2e = (t: AcceptanceTest) => t.level === 'e2e';
+
+/** Chỉ thị khi người dùng chọn gọn hơn mức đủ; chọn đủ thì không thêm chữ nào để trúng cache cũ. */
+function levelNote(levels: TestLevel[]): string {
+  return [
+    'MỨC TEST người dùng chọn (ghi đè yêu cầu số lượng ở trên):',
+    levels.includes('edge') ? '- Có ca biên: mỗi edge case 1 test, mỗi scenario GWT 1 test.' : '- Mỗi yêu cầu đúng 1 test "happy" và 1 test "negative"; KHÔNG viết thêm ca cho từng edge case hay từng scenario.',
+    levels.includes('ui') ? '- Có test giao diện cho luồng chính.' : '- KHÔNG viết test level "e2e"; chỉ kiểm qua API.',
+  ].join('\n');
+}
+
+/** Bỏ test giao diện khi không chọn, trừ requirement chỉ kiểm được bằng giao diện. */
+function withinLevels(tests: AcceptanceTest[], levels: TestLevel[] | undefined): AcceptanceTest[] {
+  if (!levels || levels.includes('ui')) return tests;
+  const byApi = new Set(tests.filter((t) => !isE2e(t)).map((t) => t.scope));
+  return tests.filter((t) => !isE2e(t) || !byApi.has(t.scope));
+}
+
+/** Đánh lại id test thêm cho khỏi trùng test đã có (id trùng bị cổng bỏ). */
+function renumber(got: AcceptanceTest[], old: AcceptanceTest[]): AcceptanceTest[] {
+  const used = new Set(old.map((t) => t.id));
+  return got.map((t) => {
+    let n = 1;
+    let id = t.id;
+    while (used.has(id)) id = `AT-${t.scope}-${String(n++).padStart(2, '0')}`;
+    used.add(id);
+    return { ...t, id };
+  });
+}
+
 export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: string): TeamTask<TestsDoc> {
+  // Chọn đủ cả ba cũng coi như không chọn: prompt và checkpoint y như trước khi có mức test.
+  const levels = input.testLevels && input.testLevels.length < ALL_LEVELS.length ? [...input.testLevels].sort() : undefined;
+  const wanted = levels ?? ALL_LEVELS;
+  const batchesOf = (reqs: { id: string }[]) => testBatches(reqs.map((r) => r.id)).map((b) => b.filter((id) => id !== 'SEC' || wanted.includes('security'))).filter((b) => b.length);
   return {
     id: 'test-plan',
     agent: 'test',
     step,
+    ...(levels ? { userInput: { testLevels: levels } } : {}),
+    strictInput: true,
     version: TEST_PROMPTS.plan,
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture', 'design'],
     optionalInputs: ['acceptance'],
@@ -174,7 +212,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
     redo: (inputs, previous) => {
       const before = TestsDoc.safeParse(previous.data).data;
       if (!before) return null;
-      const batches = testBatches(blueprintFor(input, inputs, packsDir).requirements.map((r) => r.id));
+      const batches = batchesOf(blueprintFor(input, inputs, packsDir).requirements);
       const had = hadSources(before, previous, batches);
       const now = sourcesOf(batches, inputs.design as DesignBundle, (inputs.acceptance as Acceptance | undefined)?.scenarios ?? []);
       const todo = batches.filter((b) => b.some((id) => had?.[id] !== now[id])).length;
@@ -184,21 +222,21 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const bp = blueprintFor(input, ctx.inputs, packsDir);
       const design = ctx.inputs.design as DesignBundle;
       const scenarios = (ctx.inputs.acceptance as Acceptance | undefined)?.scenarios ?? [];
-      // testBatches đã gồm lô SEC ở cuối.
-      const batches = testBatches(bp.requirements.map((r) => r.id));
+      // Lô SEC ở cuối, chỉ có khi chọn mức bảo mật.
+      const batches = batchesOf(bp.requirements);
       const askPart = (scopes: string[], feedback: string | undefined, split: boolean) => {
         const p = testPrompt(design.analysis, design.data, design.iface, scopes, feedback);
         const gwt = scenarios.filter((s) => scopes.includes(s.requirement));
         return askStructured(ctx, {
           promptVersion: TEST_PROMPTS.plan,
-          system: `${p.system}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}`,
+          system: `${p.system}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}${levels ? `\n${levelNote(levels)}` : ''}`,
           schema: TestPlan,
           data: { ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
           maxTokens: 64_000,
           split,
           // Lỗi của lượt trước nằm trong dữ liệu (fixIssues) khi cần sửa; phản hồi của Agent tổng chỉ là lỗi của lô khác.
           independent: true,
-        }).then((r) => r.tests.filter((t) => scopes.includes(t.scope)));
+        }).then((r) => withinLevels(r.tests.filter((t) => scopes.includes(t.scope)), levels));
       };
       // Lô test dài quá trần thì chia đôi (L-46).
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
@@ -208,12 +246,20 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       const before = ctx.feedback.some((f) => /^\[(critical|major|minor)\]/.test(f)) ? undefined : TestsDoc.safeParse(ctx.previous?.data).data;
       const had = before && hadSources(before, ctx.previous, batches);
       // Test NFR (id 90–99) sinh lại bằng code bên dưới.
-      const kept = (before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id));
+      const kept = withinLevels((before?.tests ?? []).filter((t) => had?.[t.scope] === sources[t.scope] && !/-9\d$/.test(t.id)), levels);
       const have = new Set(kept.map((t) => t.scope));
       const todo = batches.map((b) => b.filter((id) => !have.has(id)));
       ctx.progress(`${todo.filter((b) => b.length).length} lô test (${bp.requirements.length} requirement + bảo mật)${have.size ? `, giữ test của ${have.size} phần không đổi` : ''}`);
+      // Vừa bật thêm ca biên hoặc giao diện: phần đã giữ chỉ xin đúng loại mới.
+      const added = (['edge', 'ui'] as const).filter((l) => wanted.includes(l) && !(before?.levels ?? ALL_LEVELS).includes(l));
+      const extend = async (scopes: string[]): Promise<AcceptanceTest[]> => {
+        if (!added.length || !scopes.length) return [];
+        const mine = kept.filter((t) => scopes.includes(t.scope));
+        const got = await ask(scopes, [`Chỉ viết THÊM ${added.map((l) => LEVEL_TEXT[l]).join(' và ')}. Không viết lại test đã có:`, ...mine.map((t) => `- ${t.id}: ${t.title}`)].join('\n'));
+        return renumber(got.filter((t) => (isE2e(t) ? added.includes('ui') : added.includes('edge'))), mine);
+      };
       const byBatch = await mapLimit(batches, BATCH_CONCURRENCY, async (b, i) =>
-        [...kept.filter((t) => b.includes(t.scope)), ...(todo[i]!.length ? await ask(todo[i]!) : [])].sort((x, y) => b.indexOf(x.scope) - b.indexOf(y.scope)),
+        [...kept.filter((t) => b.includes(t.scope)), ...(todo[i]!.length ? await ask(todo[i]!) : []), ...(await extend(b.filter((id) => id !== 'SEC' && have.has(id))))].sort((x, y) => b.indexOf(x.scope) - b.indexOf(y.scope)),
       );
       const all = () => byBatch.flat();
       for (let round = 1; round <= TEST_FIX_ROUNDS; round++) {
@@ -262,7 +308,7 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
       tests = [...tests, ...nfr];
       const uncovered = bp.requirements.map((r) => r.id).filter((id) => !tests.some((t) => t.scope === id));
       ctx.progress(`${tests.length} test${dropped.length ? `, bỏ ${dropped.length} test sai thiết kế` : ''}${uncovered.length ? `, ${uncovered.length} requirement chưa có test` : ''}`);
-      return { tests, dropped, uncovered, sources };
+      return { tests, dropped, uncovered, sources, ...(levels ? { levels } : {}) };
     },
   };
 }

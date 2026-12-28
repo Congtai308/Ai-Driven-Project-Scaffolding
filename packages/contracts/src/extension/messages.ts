@@ -7,7 +7,7 @@ import { KnowledgeSystem } from './knowledge.js';
 import { GithubView } from './github.js';
 import { EnvReport } from './env.js';
 import { AiStatus, LlmAgent, ModelPreset } from './models.js';
-import { ProjectSummary } from './projects.js';
+import { TestLevel, ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
 import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, FollowUps, Coverage, Proposal, SkillCandidate, SkillCandidates, QualityReview, ScaffoldReport, G3Report, BuildPartResult, BuildRequest } from './artifacts.js';
@@ -86,7 +86,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Tab File: mở một file trong thư mục khung (đường dẫn tương đối, extension kiểm nằm trong khung). */
   z.object({ type: z.literal('file.open'), path: z.string().min(1).max(260) }),
   /** Tab Cấu hình: đổi cách chạy của dự án đang mở. */
-  z.object({ type: z.literal('project.options'), runMode: z.enum(['auto', 'review']), workers: z.number().int().min(1).max(6), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional() }),
+  z.object({ type: z.literal('project.options'), runMode: z.enum(['auto', 'review']), workers: z.number().int().min(1).max(6), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), testLevels: z.array(TestLevel).optional() }),
   /** Khung bên: mở Cài đặt AIPSO hoặc trợ giúp. */
   z.object({ type: z.literal('sidebar.command'), cmd: z.enum(['settings', 'help']) }),
   /** M4: Build đủ chức năng (UC-19), lần lượt (mặc định) hoặc song song bằng git worktree. */
@@ -278,7 +278,7 @@ export const ProjectView = z.object({
   /** Tab File: tài liệu chính có trong thư mục khung (đường dẫn tương đối). */
   files: z.array(z.string()).optional(),
   /** Tab Cấu hình: cách chạy hiện tại của dự án (input/run-options.json). */
-  options: z.object({ runMode: z.enum(['auto', 'review']), workers: z.number().int(), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), agents: z.object({ accept: z.boolean(), critic: z.boolean() }).optional() }).nullable().optional(),
+  options: z.object({ runMode: z.enum(['auto', 'review']), workers: z.number().int(), buildAfterScaffold: z.boolean(), compareUi: z.boolean().optional(), testLevels: z.array(TestLevel).optional(), agents: z.object({ accept: z.boolean(), critic: z.boolean() }).optional() }).nullable().optional(),
   /** Yêu cầu Agent Trích xuất đọc từ tài liệu (đầu vào "Từ tài liệu yêu cầu"). */
   extracted: Extracted.nullable().optional(),
   /** Từ khóa nghiệp vụ của đề (Mô hình nghiệp vụ): M11 nhận ra yêu cầu đổi nghiệp vụ để hỏi mở phiếu. */

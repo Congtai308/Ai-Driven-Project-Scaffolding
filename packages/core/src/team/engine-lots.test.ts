@@ -34,7 +34,7 @@ function fake(fail: (lot: number, call: number) => Error | null) {
   };
   return { calls, llm, lots: () => calls.map((c) => c.lot) };
 }
-const go = (task: TeamTask, store: MemoryStore, llm: TeamOptions['llm']) => runTeam({ runId: 'r', tasks: [task], store, clock, llm: llm! });
+const go = (task: TeamTask, store: MemoryStore, llm: TeamOptions['llm']) => runTeam({ runId: 'r', tasks: [task], store, clock, ...(llm ? { llm } : {}) });
 
 describe('không trả tiền hai lần cho lô đã đạt', () => {
   it('một lô lỗi: làm lại chỉ gọi lại lô lỗi và lô chưa chạy', async () => {
@@ -159,5 +159,20 @@ describe('hỏi trước khi làm lại toàn bộ (R9)', () => {
       expect((await start(store, [dep('ab'), big(ran, redo)], confirmRedo)).res.status).toBe('done');
       expect(ran).toHaveLength(2);
     }
+  });
+});
+
+describe('lựa chọn mới thêm sau khi đã có kết quả (S2-109)', () => {
+  it('việc khai strictInput: chọn gọn lại thì chạy lại, dù bản cũ chưa ghi lựa chọn', async () => {
+    const store = new MemoryStore();
+    const seen: unknown[] = [];
+    const t = (userInput?: unknown): TeamTask =>
+      ({ id: 't', agent: 'test' as AgentId, step: 'analyze', version: 'v1', strictInput: true, ...(userInput ? { userInput } : {}), inputs: [], output: { kind: 'a', path: 'a/a.json', schema: Data }, run: async (ctx: AgentContext) => (seen.push(ctx.previous?.data), { v: 1 }) }) as TeamTask;
+    await go(t(), store, undefined);
+    await go(t(), store, undefined);
+    expect(seen).toHaveLength(1);
+    await go(t({ testLevels: [] }), store, undefined);
+    // Chạy lại và vẫn thấy bản cũ để giữ phần không đổi.
+    expect(seen[1]).toEqual({ v: 1 });
   });
 });
