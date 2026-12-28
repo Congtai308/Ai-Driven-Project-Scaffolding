@@ -40,6 +40,7 @@ import { table } from '../../util';
 import { projectCost } from '../project-cost';
 import { renderScaffoldReport } from './report';
 
+import { qualityWarnings } from './quality-warnings';
 /** Đường dẫn báo cáo dự án và thư mục đầu vào trong khung (S2-91). Build Agent không được sửa (zones.ts). */
 export const PROJECT_REPORT_PATH = 'docs/BAO-CAO-DU-AN.md';
 export const REPORT_INPUT_DIR = 'docs/input';
@@ -90,6 +91,8 @@ export interface ReportData {
   spend?: ProjectCost;
   decisions: number;
   hdsd: boolean;
+  /** Cảnh báo chất lượng kiểm bằng code (S2-113). */
+  warnings?: string[];
   /** Báo cáo Playwright trong khung (acceptance-report/results.json). */
   manual?: ReturnType<typeof parseAcceptanceReport>;
 }
@@ -208,6 +211,7 @@ export function reportDataFrom(r: ReportReaders, docsCopied: { file: string; cop
     calls,
     decisions: (r.khung('DECISIONS.md')?.match(/^\| D\d+ \|/gm) ?? []).length,
     hdsd: r.khung('docs/HDSD.md') !== null,
+    warnings: qualityWarnings(r, parse<Blueprint>(r.khung('blueprint.json')), art<TestsDoc>(ARTIFACT_PATHS.tests)?.tests ?? []),
     manual: parseAcceptanceReport(r.khung('acceptance-report/results.json') ?? ''),
   };
 }
@@ -533,6 +537,7 @@ export function renderProjectReport(d: ReportData, cost?: ReportCost, g3Override
     '',
     table(['Mục', 'Tình trạng'], pending),
     '',
+    ...(d.warnings?.length ? ['**Cảnh báo chất lượng** (kiểm bằng code, không chặn):', '', ...d.warnings.map((w) => `- ${w}`), ''] : []),
     '## 8. Chi phí',
     '',
     costMd,
