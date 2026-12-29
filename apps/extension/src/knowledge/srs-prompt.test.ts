@@ -12,4 +12,8 @@ describe('prompt viết SRS ở Bộ tri thức (S2-128)', () => {
     expect(p).not.toContain('Cách dùng:');
     expect(p).not.toContain('````');
   });
+
+  it('gói .vsix có kèm file prompt', () => {
+    expect(readFileSync(join(fileURLToPath(import.meta.url), '../../../.vscodeignore'), 'utf8')).toContain('!dist/PROMPT-VIET-SRS.md');
+  });
 });
