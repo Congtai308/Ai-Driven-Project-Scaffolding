@@ -747,6 +747,9 @@ button.rp .s { font-size: 12px; white-space: nowrap; }
 .me .dot { margin-right: 5px; vertical-align: middle; }
 ul.file-list button.file, ul.file-list button.file:has(> svg.i) { justify-content: flex-start; align-items: flex-start; text-align: left; }
 .result .card:has(ul.file-list) { max-width: none; }
+/* Thẻ cùng hàng cao bằng nhau, thẻ không có mô tả không bị lùn. */
+ul.file-list:not(.compact) li { display: flex; }
+ul.file-list:not(.compact) button.file { height: 100%; }
 
 /* ================= v2 (mockup-v2.html, duyệt 06/12/2026): khung rõ cho mọi thành phần ================= */
 .box { border: 1px solid var(--border); border-radius: 10px; background: var(--sheet); box-shadow: 0 1px 2px rgba(16, 24, 40, .05); min-width: 0; }
