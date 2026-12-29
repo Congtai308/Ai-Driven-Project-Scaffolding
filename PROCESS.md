@@ -26,6 +26,7 @@
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
 | 28/12/2026 | S2-115 skill Giao diện tương lai (L-86), cất test khi tắt (L-87): kiểm mã đủ bộ; vẽ trang chủ thật 1 lần | PASS một phần – 8 khối, khoảng 120 nghìn token; cổng còn báo 1 lỗi che chữ ở mục hỏi đáp; chưa vẽ thử trang quản trị; chưa chạy lại sau 3 chỉnh sửa skill cuối |
+| 29/12/2026 | S2-119 mức test xổ xuống trong thẻ Agent test: lint, typecheck, test extension, đóng gói; chụp ảnh lúc bật và tắt | PASS – 518 test; chưa bấm thử trong VS Code |
 | 29/12/2026 | S2-116 mức 3D (tick mới vẽ), skill theo loại trang, bộ CSS dựng sẵn, cổng khối trang chủ (L-88, L-89), 18 hình bìa, skill đa ngành (L-90): kiểm mã đủ bộ; thử Chạy tiếp trên bản sao; vẽ thật web bán key và đề nha khoa | PASS một phần – 1424 + 517 test, golden 0/0; chưa bấm thử trong VS Code |
 | 28/12/2026 | S2-114 tắt bớt loại test không gọi AI (L-85): thử Chạy tiếp trên bản sao dự án thật, AI bị chặn | PASS – không đổi gì: 0 lời gọi AI; tắt tình huống ngoại lệ: 0 lời gọi AI, 980 → 721 test, không build lại module |
 | 28/12/2026 | S2-114 hướng dẫn vẽ gọn (L-84): kiểm mã đủ bộ; vẽ trang chủ thật 3 lần (bản cũ, bản gọn, bản gọn + 2 quy tắc) | PASS – bản cuối còn 0 lỗi cổng, 2 vòng sửa; người dùng chọn cách B. Mới thử 1 trang, chưa thử trang quản trị (app-screens) |

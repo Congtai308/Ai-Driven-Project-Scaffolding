@@ -156,6 +156,9 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
     return `<label class="drg-card ${p.tone}${on ? ' on' : ''}" title="${esc(`${p.dragon}: “${p.joke}” ${p.hint}`)}"><input type="radio" name="preset" value="${p.id}"${checked(on)}>${art}`
       + `<span class="drg-top"><b>${p.label}</b><span class="drg-chip">${models}</span></span><span class="sr-only">${p.dragon}. ${p.hint}</span></label>`;
   }).join('');
+  // Mức test (S2-109) nằm ngay trong thẻ Agent test; vẫn hiện khi Agent tắt vì build sẽ tự bật (S2-119).
+  const level = (name: string, label: string, text: string, on: boolean) => `<label class="tg-line">${toggle(name, label, on)}<span>${text}</span></label>`;
+  const testLevels = `<div class="ac-levels"><p>API cơ bản và phi chức năng luôn có. Bật thêm thì tốn thêm token:</p>${level('testSecurity', 'Test bảo mật', 'Bảo mật', d.testSecurity)}${level('testEdge', 'Test ngoại lệ', 'Tình huống ngoại lệ', d.testEdge)}${level('testUi', 'Test giao diện', 'Giao diện trên trình duyệt', d.testUi)}</div>`;
   const card = ([a, what, opt]: [LlmAgent, string, Optional?]) => {
     const f = field(s, `models.${a}`);
     const opts = s.modelIds.map((m) => `<option value="${esc(m)}"${d.models[a] === m ? ' selected' : ''}>${esc(short(m))}</option>`).join('');
@@ -166,7 +169,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
       ? `<span class="opt-tag">Tự chọn</span><span class="sp"></span>${toggle(`agent.${opt}`, `Bật Agent ${nm}`, on)}<span class="sr-only">${on ? 'Đang bật' : 'Đang tắt'}</span>`
       : `<span class="sp"></span><span class="lk" title="${esc(WHEN[a] ?? 'Luôn chạy')}">${icon('lock')}${esc(WHEN_SHORT[a] ?? 'Luôn')}</span><span class="sr-only">${esc(WHEN[a] ?? 'Luôn chạy')}</span>`;
     return `<li class="agent-card${opt ? ' opt' : ''}${on ? '' : ' off'}" data-agent="${a}">${avatar(a, 28, on ? '' : 'off')}<div class="ac-head"><b title="${esc(what)}">${esc(nm)}</b>${state}</div>`
-      + `<label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}</li>`;
+      + `<label class="ac-model"><span class="sr-only">Model cho ${esc(nm)}</span><select name="model.${a}"${f.attrs}>${unknown}${opts}</select></label>${f.msg}${a === 'test' ? testLevels : ''}</li>`;
   };
   const all = GROUPS.flatMap(([, list]) => list);
   const optOn = all.filter(([, , o]) => o && d.agents[o]).length;
@@ -233,10 +236,6 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <span class="l">Máy</span>${machine}
 <span class="l">Sau khi dựng khung</span><label class="tg-line">${toggle('buildAfterScaffold', 'Xong khung thì build luôn đủ chức năng', d.buildAfterScaffold)}<span>Build luôn đủ chức năng</span></label>
 <label class="tg-line">${toggle('compareUi', 'So web với mockup sau build', d.compareUi)}<span>So web với mockup sau build</span></label>
-<span class="l">Bộ test (khi có Agent Test)</span><p class="note4">API cơ bản và phi chức năng luôn có. Bật thêm thì tốn thêm token.</p>
-<label class="tg-line">${toggle('testSecurity', 'Test bảo mật', d.testSecurity)}<span>Bảo mật</span></label>
-<label class="tg-line">${toggle('testEdge', 'Test ngoại lệ', d.testEdge)}<span>Tình huống ngoại lệ</span></label>
-<label class="tg-line">${toggle('testUi', 'Test giao diện', d.testUi)}<span>Giao diện trên trình duyệt</span></label>
 <button type="button" class="primary big" data-action="m1.create">Đề xuất chức năng <kbd>Ctrl ⏎</kbd></button>
 <p class="note4">${d.buildAfterScaffold ? 'Xong khung thì build tiếp đủ chức năng.' : 'Dừng ở khung project chạy được, bấm "Build đủ chức năng" sau.'}</p></aside>`;
 
