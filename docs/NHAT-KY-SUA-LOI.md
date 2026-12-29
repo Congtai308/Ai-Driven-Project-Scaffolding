@@ -1135,3 +1135,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Nguyên nhân: mockup dùng ảnh Unsplash, Build Agent không có quyền tải nên báo thiếu mãi; bước làm đẹp được quyền chặn cả lần chạy; thông báo dùng một câu cho mọi lý do.
 - Sửa: phiên so mockup là "làm đẹp" (G4 đạt thì nhận sau một lần nhắc, G4 trượt thì cất thay đổi và chạy tiếp, ghi lý do); thông báo dừng nêu đúng bước trượt hoặc phần Agent báo thiếu.
 - Cùng kiểu cần để ý: bước tùy chọn không được ném NeedsFixError ra ngoài; mockup còn dùng ảnh từ mạng, web build ra dùng hình thay thế.
+
+## L-95 – So mockup vẫn chặn được luồng khi hỏng kiểu khác (S2-123, 29/12/2026)
+
+- L-94 mới bắt lỗi của phiên sửa; trình duyệt hỏng hoặc AI trả sai định dạng vẫn dừng cả lần chạy.
+- Sửa: bọc cả việc build-visual; chỉ hết hạn mức, mất AI, người dùng dừng là tạm dừng, còn lại ghi lý do rồi đi tiếp.
+- Lượt sửa giao diện bị dừng giữa chừng mà lần so lại đạt: trước đây bỏ file sửa dở lơ lửng; giờ làm nốt qua G4 và commit.
