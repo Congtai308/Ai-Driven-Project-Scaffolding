@@ -26,6 +26,15 @@ describe('bộ CSS dựng sẵn', () => {
   });
 });
 
+describe('header nhiều tầng kiểu sàn (S2-130)', () => {
+  it('có đủ class cho dải tiện ích, ô tìm trắng, màn đầu ba cột, khuyến mãi, tab; chỉ thêm class mới', () => {
+    for (const c of ['.k-util', '.k-top.is-rich', '.k-cat', '.k-pill', '.k-home', '.k-side', '.k-stage', '.k-facts', '.k-promos', '.k-promo', '.k-tabs', '.k-deal']) expect(UI_KIT_CSS).toContain(c);
+    // Trang đã vẽ được chèn lại bộ CSS khi sửa: luật cũ của thanh trên không được đổi.
+    expect(UI_KIT_CSS).toContain('.k-top{position:sticky;top:0;z-index:20;background:var(--k-dark);color:#fff}');
+    expect(UI_KIT_CSS).toContain('.k-search{flex:1;min-width:0;');
+  });
+});
+
 describe('hình bìa dựng sẵn', () => {
   const html = (names: string[]) => `<html><head></head><body>${names.map((n) => `<div class="k-cover" data-art="${n}"></div>`).join('')}</body></html>`;
   it('chỉ chèn hình của loại trang đang dùng', () => {
