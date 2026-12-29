@@ -1121,3 +1121,10 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 ## L-90 · CSS dựng sẵn ép chữ trắng làm mất chữ (29/12/2026)
 
 `.k-hero` mặc định nền đậm chữ trắng; AI đổi nền sáng nên viên chữ nền trắng thành trắng trên trắng, `inspect.mjs` không bắt. Nay hero mặc định sáng (`is-dark` mới đậm) và có cổng `faint-text` đo chữ gần trùng màu nền đặc. Cùng kiểu: CSS chèn sẵn không được đặt màu chữ trên khối mà trang hay đổi nền.
+
+## L-91 – Agent Test sinh test thừa (S2-120, 29/12/2026)
+
+- Hiện tượng: đề 213 requirement ra 980 test; "Thêm danh mục" 21 test, mỗi quy tắc nhập một test rồi lặp lại trên giao diện.
+- Nguyên nhân: lời dặn "mỗi edge case 1 test" và không có trần nào bằng code.
+- Sửa: dặn gộp lỗi nhập vào một test nhiều bước; `agents/test-cap.ts` cắt phần quá trần của test vừa sinh, giữ test gọi endpoint chưa ai gọi. Test đã có không bị đụng, mã băm nguồn không đổi nên dự án cũ không sinh lại.
+- Cùng kiểu cần để ý: việc nào nhờ AI "viết đủ" mà không có trần bằng code đều dễ phình.

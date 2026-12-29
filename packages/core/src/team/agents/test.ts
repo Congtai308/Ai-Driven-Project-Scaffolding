@@ -10,6 +10,7 @@ import { mentionsId, sha256, stableJson } from '../../util';
 import { nfrTests } from '../../tests/nfr-tests';
 import { seedIssues } from '../../tests/seed-oracle';
 import { TEST_DATA_PLAYBOOK } from './test-playbook';
+import { capTests, TEST_COUNT_RULES } from './test-cap';
 import { validateBlueprint } from '../../validate';
 import { askStructured } from '../llm-task';
 import type { AgentContext, PreviousResult, TeamTask } from '../types';
@@ -181,7 +182,7 @@ const isE2e = (t: AcceptanceTest) => t.level === 'e2e';
 function levelNote(levels: TestLevel[]): string {
   return [
     'MỨC TEST người dùng chọn (ghi đè yêu cầu số lượng ở trên):',
-    levels.includes('edge') ? '- Có ca biên: mỗi edge case 1 test, mỗi scenario GWT 1 test.' : '- Mỗi yêu cầu đúng 1 test "happy" và 1 test "negative"; KHÔNG viết thêm ca cho từng edge case hay từng scenario.',
+    levels.includes('edge') ? '- Có ca biên: phủ edge case và scenario GWT, gộp theo quy tắc số lượng ở trên.' : '- Mỗi yêu cầu đúng 1 test "happy" và 1 test "negative"; KHÔNG viết thêm ca cho từng edge case hay từng scenario.',
     levels.includes('ui') ? '- Có test giao diện cho luồng chính.' : '- KHÔNG viết test level "e2e"; chỉ kiểm qua API.',
   ].join('\n');
 }
@@ -246,14 +247,14 @@ export function testPlanTask(input: TeamInput, step: PipelineStep, packsDir?: st
         const gwt = scenarios.filter((s) => scopes.includes(s.requirement));
         return askStructured(ctx, {
           promptVersion: TEST_PROMPTS.plan,
-          system: `${p.system.replace(`CHỈ cho phạm vi: ${scopes.join(', ')}.`, 'CHỈ cho phạm vi ghi ở trường "phamVi" trong dữ liệu.')}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}${levels ? `\n${levelNote(levels)}` : ''}`,
+          system: `${p.system.replace(`CHỈ cho phạm vi: ${scopes.join(', ')}.`, 'CHỈ cho phạm vi ghi ở trường "phamVi" trong dữ liệu.')}\n- Có scenarios (Given/When/Then người dùng đã thấy) thì mỗi scenario có ít nhất một test tương ứng, cùng dữ liệu và thông báo.\n${TEST_DATA_PLAYBOOK}\n${TEST_COUNT_RULES}${levels ? `\n${levelNote(levels)}` : ''}`,
           schema: TestPlan,
           data: { phamVi: scopes, ...p.user, ...(gwt.length ? { scenarios: gwt } : {}) },
           maxTokens: 64_000,
           split,
           // Lỗi của lượt trước nằm trong dữ liệu (fixIssues) khi cần sửa; phản hồi của Agent tổng chỉ là lỗi của lô khác.
           independent: true,
-        }).then((r) => withinLevels(r.tests.filter((t) => scopes.includes(t.scope)), levels));
+        }).then((r) => capTests(withinLevels(r.tests.filter((t) => scopes.includes(t.scope)), levels), wanted.includes('edge')));
       };
       // Lô test dài quá trần thì chia đôi (L-46).
       const ask = async (scopes: string[], feedback?: string) => (await askSplit(scopes, (part, canSplit) => askPart(part, feedback, canSplit))).flat();
