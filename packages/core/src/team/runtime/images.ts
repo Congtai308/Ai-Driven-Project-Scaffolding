@@ -6,7 +6,15 @@ export type FetchImage = (url: string) => Promise<Buffer | null>;
 
 /** Chỉ ảnh của bộ ảnh taste (picsum.photos/id/<id>/<rộng>/<cao>, ảnh Unsplash): không tải link lạ có trong mockup. */
 const PICSUM = /https:\/\/picsum\.photos\/id\/(\d{1,5})\/(\d{2,4})\/(\d{2,4})/g;
+const UNSPLASH = /https:\/\/images\.unsplash\.com\/photo-([\w-]+)(?:\?[^"'\s)<>]*)?/g;
 const MAX_IMAGES = 80;
+
+/** Tên file theo mã ảnh và kích thước xin trong URL. */
+const unsplashFile = (id: string, url: string) => {
+  const q = new URL(url.replaceAll('&amp;', '&')).searchParams;
+  const size = [q.get('w'), q.get('h')].filter((x) => x && /^\d{1,4}$/.test(x)).join('x');
+  return `u${id}${size ? `-${size}` : ''}.jpg`;
+};
 
 /** Tải ảnh qua fetch có sẵn của Node, tối đa 20 giây mỗi ảnh. */
 export const fetchImageDefault: FetchImage = async (url) => {
@@ -29,7 +37,9 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
   if (!existsSync(dir)) return { saved: [], downloaded: 0, failed: 0 };
   const urls = new Map<string, string>();
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.html')).sort()) {
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(PICSUM)) urls.set(m[0], `p${m[1]}-${m[2]}x${m[3]}.jpg`);
+    const html = readFileSync(join(dir, f), 'utf8');
+    for (const m of html.matchAll(PICSUM)) urls.set(m[0], `p${m[1]}-${m[2]}x${m[3]}.jpg`);
+    for (const m of html.matchAll(UNSPLASH)) urls.set(m[0], unsplashFile(m[1]!, m[0]));
   }
   if (!urls.size) return { saved: [], downloaded: 0, failed: 0 };
   const out = join(khung, 'frontend', 'public', 'images');
@@ -39,7 +49,7 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
   let downloaded = 0;
   for (const [url, file] of [...urls].slice(0, MAX_IMAGES)) {
     if (!existsSync(join(out, file))) {
-      const buf = await fetchImage(url);
+      const buf = await fetchImage(url.replaceAll('&amp;', '&'));
       if (!buf) {
         failed++;
         continue;
@@ -56,9 +66,9 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
       '# Ảnh của giao diện (DO AIPSO TẢI)',
       '',
       'Ảnh trong trang mẫu đã duyệt (`docs/mockups/`) tải sẵn về đây để web chạy không cần mạng. Trang và dữ liệu mẫu (seed)',
-      'dùng đường dẫn `/images/...` ở cột phải thay cho link gốc. Nguồn: Lorem Picsum (picsum.photos), ảnh từ Unsplash theo',
+      'dùng đường dẫn `/images/...` ở cột phải thay cho link gốc. Nguồn: Unsplash, trực tiếp hoặc qua Lorem Picsum, theo',
       'giấy phép Unsplash (https://unsplash.com/license): dùng miễn phí, kể cả thương mại; thông tin tác giả ở',
-      '`https://picsum.photos/id/<số>/info`.',
+      '`https://picsum.photos/id/<số>/info` hoặc trang ảnh trên unsplash.com.',
       '',
       '| Link gốc trong mockup | Đường dẫn trong web |',
       '|---|---|',
