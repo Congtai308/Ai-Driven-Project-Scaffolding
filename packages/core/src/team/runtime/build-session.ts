@@ -109,6 +109,7 @@ export const BUILD_SYSTEM = [
   '- KHÔNG đổi dependencies, scripts, jest trong package.json; KHÔNG npm install gói mới, --force, db:reset.',
   '- Không hỏi lại người dùng: tự quyết theo PROMPT.md mục 3 và ghi giả định.',
   '- Không chạy cả bộ test nghiệm thu và không chạy lệnh nền (AIPSO tự chạy ở G4). Cần thì chạy đúng file của test đang sửa.',
+  '- Không bật web (npm run dev:all), không chạy browser-check hay chụp ảnh bằng chứng: AIPSO tự bật web và kiểm sau. Mục nào trong TASKS.md, PROMPT.md đòi các việc đó thì AIPSO lo, không vì thế mà báo done=false.',
   'Giữ ngữ cảnh gọn:',
   '- Đọc gói ngữ cảnh docs/build/<phần>.md trước. Cần thêm thì Grep đúng tiêu đề hoặc đoạn cần, không đọc lại cả file dài.',
   '- Lệnh kiểm có output dài (npm run build, npm test, npm run lint, npm run typecheck): chạy kèm "2>&1 | tail -n 60"; cần thêm thì chạy lại với tail dài hơn hoặc grep đúng lỗi.',
@@ -409,7 +410,11 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     }
     if (i.signal?.aborted) throw new Error('Đã tạm dừng build theo yêu cầu.');
     // Chỉ còn đề nghị sửa file cấm (đã ghi vào giả định) mà G4 gồm cả test nghiệm thu đã đạt: phần này xong (L-28, L-57).
-    const done = verdict.done || (onlyRefused && g4.acceptance?.ok === true);
+    // Tích hợp đã nhắc một lần mà vẫn báo chưa xong dù G4 gồm cả bộ test nghiệm thu đạt: phần thiếu là việc Agent không làm
+    // được (bật web, chụp ảnh), nhắc nữa chỉ tốn lời gọi (L-93).
+    const stuck = part.key === 'integration' && round > 0 && !verdict.done && !extra.length && g4.passed && g4.acceptance?.ok === true && !now.length;
+    if (stuck) assumptions.push('Build Agent báo chưa xong | AIPSO nhận vì G4 và test nghiệm thu đã đạt | L-93');
+    const done = verdict.done || stuck || (onlyRefused && g4.acceptance?.ok === true);
     if (g4.passed && done && !now.length) {
       if (i.finalize === 'main') {
         const tasksMd = join(i.dir, 'docs', 'TASKS.md');
