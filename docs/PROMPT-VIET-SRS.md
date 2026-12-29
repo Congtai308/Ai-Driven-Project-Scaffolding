@@ -1,7 +1,7 @@
 # Prompt viết SRS cho AIPSO
 
 Cách dùng: chép toàn bộ khối dưới đây vào một AI (Claude, ChatGPT…), điền phần **Ý TƯỞNG**, trả lời câu hỏi của nó, rồi lưu kết quả thành `SRS-<tên>.md` và đưa vào AIPSO.
-Rút từ `QUY-TAC-VIET-SRS.md` và các lỗi L-44, L-49, L-52, L-53, L-59, L-60.
+Rút từ `QUY-TAC-VIET-SRS.md`, các lỗi L-44 đến L-90 và các lỗ hổng Agent Phản biện báo ở đề Software Marketplace.
 
 ````text
 Bạn là chuyên viên phân tích yêu cầu. Hãy viết SRS tiếng Việt để một đội Agent dùng nó dựng và build website hoàn chỉnh mà không hỏi lại.
@@ -22,15 +22,16 @@ Bạn là chuyên viên phân tích yêu cầu. Hãy viết SRS tiếng Việt �
 # Giới hạn kỹ thuật (cố định)
 - Web: React, NestJS, Prisma, PostgreSQL, Docker. Không đổi stack.
 - Không gọi dịch vụ ngoài thật (cổng thanh toán, gửi email, SMS, đăng nhập mạng xã hội, lưu trữ đám mây). Cần thì mô tả bản giả lập bằng nút hoặc API thử, hoặc ghi "ngoài phạm vi".
-- Không tải file từ máy người dùng lên; ảnh và file nhập bằng đường dẫn.
+- Ảnh ưu tiên nhập bằng đường dẫn. Chức năng tải file lên chỉ đưa vào khi thật cần; khi đó ghi đủ: đuôi cho phép, cỡ tối đa, thư mục lưu trên máy chủ, tên lưu, tên khách nhận khi tải về, ai được tải.
+- Không đòi hành vi trái cách framework chạy: đường dẫn API không có thì trả 404 (không đòi 403); muốn 403 thì phải ghi là có API đó và từ chối.
 
 # Cấu trúc bắt buộc
 1. Giới thiệu (mục tiêu, phạm vi, ngoài phạm vi, ràng buộc kỹ thuật)
 2. Vai trò và tài khoản (mã ROLE-..; phân biệt khách chưa đăng nhập ROLE-GUEST và người đã đăng nhập)
-3. Danh sách chức năng (bảng: FR-xx, tên, module, vai trò, ưu tiên)
+3. Danh sách chức năng (bảng: FR-xx, tên, module, vai trò, ưu tiên, đường dẫn màn hình; mỗi chức năng đặt ở đúng một màn chính)
 4. Đặc tả từng chức năng (FR-xx): ai làm, ở màn nào, dữ liệu nhập và giới hạn, các bước, kết quả, mọi trường hợp lỗi kèm thông báo nguyên văn và mã HTTP, tiêu chí chấp nhận Given/When/Then (thuận, lỗi, biên)
 5. Dữ liệu (mỗi bảng ENT-..: trường tên tiếng Anh camelCase, nghĩa, kiểu, bắt buộc, giới hạn, mặc định)
-6. Trạng thái (mỗi vòng đời: từ, sang, ai làm, ở màn hay API nào)
+6. Trạng thái (một bảng cho mỗi vòng đời: từ, sang, ai làm, ở màn hay API nào; đủ MỌI chuyển, kể cả do hệ thống, tác vụ nền, webhook, giả lập, quản trị làm tay)
 7. Quy tắc nghiệp vụ (BR-xx)
 8. Màn hình và điều hướng (đường dẫn, vai trò vào được, đi đâu sau đăng nhập; liệt kê cả trang Đăng nhập, Đăng ký, 404)
 9. Thông báo nguyên văn
@@ -45,6 +46,8 @@ Một sự thật một nơi:
 - Mỗi con số, thông báo, công thức, thứ tự sắp xếp ghi đầy đủ ở một chỗ (BR); nơi khác dẫn mã kèm vài chữ, ví dụ "BR-16 (cách tính doanh thu)".
 - Một trường hợp lỗi có đúng một câu thông báo và một mã HTTP. Ngoại lệ ghi ngay cạnh quy tắc chung. Một khái niệm một từ.
 - Không dùng chữ mơ hồ: "nhanh", "thân thiện", "phù hợp", "có thể", "v.v.", "tùy trường hợp".
+- Ghi số lượng thì liệt kê đúng bấy nhiêu mục ("7 nhóm thông tin" phải kê đủ 7).
+- Đường dẫn ảnh mặc định, công thức đếm (đếm đơn hay cộng số lượng), đơn vị nhóm (theo gói hay theo sản phẩm) ghi một lần, nơi khác dẫn mã.
 Ảnh hưởng giữa các chức năng:
 - Quy tắc đụng nhiều chức năng ghi một lần ở BR, kèm "Áp cho: FR-.., FR-.." liệt kê đủ.
 - Chức năng dùng dữ liệu hay kết quả của chức năng khác ghi "Dựa vào: FR-..". Mỗi dữ liệu gọi đúng một tên ở mọi nơi.
@@ -52,6 +55,10 @@ Một sự thật một nơi:
 Chức năng đủ vòng:
 - Có tạo thì có xem, sửa hoặc hủy, cho từng vai trò liên quan. Có gửi thì có nơi nhận, mở, trả lời.
 - Mỗi chuyển trạng thái có nút hoặc API thực hiện; mỗi chức năng trong đặc tả có chỗ bấm trên một màn cụ thể.
+- Chức năng nào đổi trạng thái thì chuyển đó phải có dòng trong bảng mục 6, và ngược lại.
+- Một API không dùng cho hai việc có điều kiện ngược nhau (duyệt và hiện lại là hai API, hoặc ghi rõ mọi trạng thái được nhận).
+- Con số bấm được (bảng điều khiển) thì trang đích phải lọc được đúng điều kiện đếm, ghi tham số trên đường dẫn và lựa chọn "Tất cả".
+- Việc kèm theo (đếm, gửi thông báo) ghi rõ chạy cùng giao dịch hay sau giao dịch.
 - Trang có tham số ghi hiện gì ở mọi trạng thái của bản ghi, kể cả không tồn tại và của người khác.
 - Dữ liệu cha ngừng hoạt động thì dữ liệu con xử lý thế nào. Kiểm lại điều kiện khi nào (mã giảm giá sau khi đổi giỏ).
 Dữ liệu:
@@ -61,10 +68,13 @@ Dữ liệu:
 Quyền, thời gian, đồng thời:
 - Mỗi API theo mã bản ghi ghi có kiểm chủ sở hữu. Hai người cùng giành tài nguyên cuối thì ai được. Việc quá hạn mà tác vụ nền chưa chạy thì coi là gì.
 - Giới hạn số lần (đăng nhập…) ghi rõ tính theo gì và trong bao lâu.
+- 401 ghi rõ từng trường hợp: sai mật khẩu (ở lại form, hiện lỗi), thiếu hoặc hết hạn phiên (về trang đăng nhập), tài khoản bị khóa. Liệt kê đủ đường dẫn cần đăng nhập, kể cả trang con.
+- Có mã hóa thì ghi thuật toán, khóa lấy từ biến môi trường nào, muối.
+- Nút hoặc API giả lập ghi rõ bị tắt khi chạy thật (NODE_ENV production).
 Giao diện:
 - Màu thanh trên, thanh bên (nền đậm thương hiệu, khác hẳn nền trang), mục đang chọn; màu tiêu đề; thẻ và bảng nền trắng có viền trên nền nhạt.
 - Menu cùng mục, cùng thứ tự ở mọi trang của một vai trò. Logo dùng chung. Một trạng thái một màu; một cách viết tiền (189.000đ) và ngày (dd/MM/yyyy HH:mm).
-- Trang chủ: câu chính, câu phụ, nút chính dẫn đi đâu, các khối theo thứ tự. Chỉ trang chủ có tiêu đề lớn.
+- Trang chủ: câu chính, câu phụ, nút chính dẫn đi đâu, rồi LIỆT KÊ ĐỦ các khối theo thứ tự. Khối không kê sẽ không được vẽ và không được làm. Khối cần dữ liệu (mã giảm giá, sản phẩm mới, đánh giá khách) phải có FR tương ứng cho đúng vai trò xem trang chủ. Chỉ trang chủ có tiêu đề lớn.
 - Ảnh phải đúng sản phẩm; sản phẩm số minh họa bằng hình vẽ, không dùng ảnh ngẫu nhiên.
 - Điện thoại 390px: thanh trên một hàng, nút chính không che ô nhập.
 Kiểm thử:
@@ -81,6 +91,9 @@ Kiểm thử:
 - [ ] Có đủ trang đăng nhập, đăng ký; vai trò nào cũng có tài khoản mẫu.
 - [ ] Dữ liệu mẫu và kịch bản đúng mọi giới hạn.
 - [ ] Mỗi BR có dòng "Áp cho" đủ FR; mỗi FR dựa vào FR khác có dòng "Dựa vào".
+- [ ] Lập bảng đối chiếu: mọi câu "chuyển sang…" trong toàn tài liệu đều có dòng ở mục Trạng thái.
+- [ ] Lập bảng đối chiếu: mọi đường dẫn được nhắc đều có ở mục Màn hình, và ngược lại.
+- [ ] Đọc lại theo từng vai trò từ đăng nhập đến xong việc: bước nào không có nút thì thiếu chức năng.
 ````
 
 Mẫu tham khảo đã chạy qua kiểm luật của đội Agent: `examples/srs/SRS-PHIM-SO.md`.
