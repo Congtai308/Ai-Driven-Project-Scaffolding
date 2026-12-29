@@ -35,6 +35,15 @@ describe('fetchMockupImages (S2-81: ảnh mockup tải về khung, web chạy of
     expect(again.downloaded).toBe(0);
   });
 
+  it('ảnh Unsplash trong mockup cũng được tải (trước đây bỏ qua, web hiện hình vẽ thay thế)', async () => {
+    const url = 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=1200&amp;h=1200&amp;fit=crop';
+    const k = khungWith({ 'a.html': `<img src="${url}"><div style="background:url('https://images.unsplash.com/photo-12-ab?w=600')"></div>` });
+    const asked: string[] = [];
+    const r = await fetchMockupImages(k, async (u) => { asked.push(u); return Buffer.from('J'); });
+    expect(asked).toContain('https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=1200&h=1200&fit=crop');
+    expect(r.saved).toEqual(['/images/u12-ab-600.jpg', '/images/u1629909613654-28e377c37b09-1200x1200.jpg']);
+  });
+
   it('mất mạng hoặc ảnh lỗi: bỏ qua ảnh đó (trang dùng link gốc), không làm hỏng build; không có mockup thì không làm gì', async () => {
     const k = khungWith({ 'a.html': '<img src="https://picsum.photos/id/1/600/400"><img src="https://picsum.photos/id/2/600/400">' });
     const r = await fetchMockupImages(k, async (url) => (url.includes('/id/1/') ? null : Buffer.from('JPG')));

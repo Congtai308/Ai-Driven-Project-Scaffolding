@@ -1136,6 +1136,11 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Sửa: phiên so mockup là "làm đẹp" (G4 đạt thì nhận sau một lần nhắc, G4 trượt thì cất thay đổi và chạy tiếp, ghi lý do); thông báo dừng nêu đúng bước trượt hoặc phần Agent báo thiếu.
 - Cùng kiểu cần để ý: bước tùy chọn không được ném NeedsFixError ra ngoài; mockup còn dùng ảnh từ mạng, web build ra dùng hình thay thế.
 
+## L-96 – Web hiện hình vẽ thay cho ảnh chụp của mockup (S2-124, 29/12/2026)
+
+- Mockup dùng URL images.unsplash.com nhưng AIPSO chỉ tải picsum; Build Agent không có quyền tải nên vẽ hình thay thế.
+- Sửa: tải cả ảnh Unsplash về frontend/public/images, ghi nguồn trong README.
+- Cùng kiểu cần để ý: nguồn ảnh UX được dùng phải trùng nguồn AIPSO biết tải.
 ## L-95 – So mockup vẫn chặn được luồng khi hỏng kiểu khác (S2-123, 29/12/2026)
 
 - L-94 mới bắt lỗi của phiên sửa; trình duyệt hỏng hoặc AI trả sai định dạng vẫn dừng cả lần chạy.
