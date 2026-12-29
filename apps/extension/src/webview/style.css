@@ -1679,6 +1679,10 @@ dl.bignums > div { display: flex; flex-direction: column-reverse; justify-conten
 .m1v4 .lk svg.i { width: 11px; height: 11px; }
 .m1v4 .ac-model { grid-column: 2; margin: 0; }
 .m1v4 .ac-model select { height: 24px; padding: 0 6px; font-size: 11.5px; border-radius: 6px; }
+/* Mức test xổ xuống dưới thẻ Agent test khi bật (S2-119); ẩn đi thì lựa chọn vẫn được giữ. */
+.m1v4 .agent-card .ac-levels { grid-column: 1 / -1; display: none; flex-direction: column; gap: 5px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+.m1v4 .agent-card:has(input[name="agent.test"]:checked) .ac-levels { display: flex; }
+.m1v4 .ac-levels p { margin: 0; font-size: 11px; display: block; -webkit-line-clamp: unset; line-clamp: unset; }
 .m1v4 .agent-card.opt { border-style: dashed; border-color: color-mix(in srgb, var(--orange) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--orange) 6%, transparent), transparent); }
 .m1v4 .agent-card .ac-toggle input { width: 28px; height: 16px; }
 .m1v4 .agent-card .ac-toggle input::after { width: 12px; height: 12px; }
