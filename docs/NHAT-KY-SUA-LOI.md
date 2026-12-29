@@ -1121,3 +1121,10 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 ## L-90 · CSS dựng sẵn ép chữ trắng làm mất chữ (29/12/2026)
 
 `.k-hero` mặc định nền đậm chữ trắng; AI đổi nền sáng nên viên chữ nền trắng thành trắng trên trắng, `inspect.mjs` không bắt. Nay hero mặc định sáng (`is-dark` mới đậm) và có cổng `faint-text` đo chữ gần trùng màu nền đặc. Cùng kiểu: CSS chèn sẵn không được đặt màu chữ trên khối mà trang hay đổi nền.
+
+## L-93 – Tích hợp kẹt "chưa xong" dù G4 đạt (S2-122, 29/12/2026)
+
+- Hiện tượng: dự án nha khoa mini dừng ở T06, 46/46 test đạt, bấm Sửa lỗi vẫn kẹt.
+- Nguyên nhân: T06 đòi `npm run dev:all` và browser-check, còn BUILD_SYSTEM cấm chạy lệnh nền; Claude báo done=false mãi. Thông báo lại ghi "chưa đạt G4" nên dễ hiểu lầm là lỗi code.
+- Sửa: BUILD_SYSTEM nói rõ AIPSO tự bật web và kiểm; tích hợp đã nhắc một lần mà G4 + test nghiệm thu đạt thì nhận, ghi giả định.
+- Cùng kiểu cần để ý: tiêu chí "Đạt khi" trong TASKS.md viết cho người chạy tay, phải soát với luật cấm của Build Agent.

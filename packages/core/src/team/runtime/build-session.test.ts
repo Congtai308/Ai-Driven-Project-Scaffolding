@@ -141,6 +141,17 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     expect(r.rounds).toBe(1);
   });
 
+  it('tích hợp: G4 và test nghiệm thu đạt mà Agent vẫn báo chưa xong (đòi bật web) thì nhắc một lần rồi nhận (L-93)', async () => {
+    expect(BUILD_SYSTEM).toContain('AIPSO tự bật web');
+    const no = () => ({ text: '{"done":false,"assumptions":[],"needShared":[]}' });
+    const pass = { passed: true, steps: [], hdsdMissing: [], acceptance: { ok: true, total: 46, passed: 46, failed: [] } };
+    const s = await setup([no, no], {}, { part: { ...ORDERS, key: 'integration', moduleId: null, taskIds: ['T05'] }, g4: async () => pass as never });
+    const r = await runBuildSession(s.input);
+    expect(r.rounds).toBe(1);
+    expect(s.calls).toHaveLength(2);
+    expect(r.assumptions.join(' ')).toContain('AIPSO nhận vì G4');
+  });
+
   it('quy tắc chung qua system prompt ở mọi lượt (cả lượt tiếp tục); lệnh lọc log được phép; prompt trỏ gói ngữ cảnh', async () => {
     const s = await setup([(cwd) => write(cwd, 'backend/src/modules/orders/a.ts', '1\n'), (cwd) => write(cwd, 'backend/src/modules/orders/a.ts', '2\n')], {
       results: { 'npm run lint': [{ code: 1, tail: 'lỗi lint' }, { code: 0 }] },
