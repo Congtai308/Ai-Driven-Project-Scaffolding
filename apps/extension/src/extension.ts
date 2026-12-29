@@ -21,6 +21,8 @@ import { approveIntake, cancelChange, openChange, submitChange } from './project
 import { AipsoStore } from './store/aipso-store.js';
 import { lockExists } from './store/lock.js';
 import { srsPrompt } from './knowledge/srs-prompt.js';
+import { LessonStore, lessonsFrom, withLessons } from './knowledge/srs-lessons.js';
+import { saveSrs, writeSrs } from './projects/write-srs.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
 import { PushError, pushToGithub, type GithubApi } from './github/push.js';
@@ -111,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): void {
       screenData: (sc) => screenData(sc, reply),
       projectAction: (id, action, sc) => projectAction(id, action, sc),
       m1: (action) => m1Pick(action, reply),
+      writeSrs: (name, description) => writeSrsFor(name, description),
       createProject: (draft) => createFromDraft(draft, reply),
       searchSkills: async (query) => reply({ type: 'skills.results', query, ...(await searchSkills(query)) }),
       saveLimits: (l) => saveLimits(l),
@@ -351,6 +354,8 @@ export function activate(context: vscode.ExtensionContext): void {
       restartAfter = null;
       void (async () => {
         if (!sameDir(cmd.projectDir, demoDir)) await backup(cmd.projectDir).catch((e: unknown) => log.appendLine(`Sao lưu lỗi: ${(e as Error).message}`));
+        // Chỗ tài liệu thiếu, mơ hồ bắt được ở lần chạy này bổ sung cho prompt viết SRS (không gọi AI).
+        if (!cmd.demo) await learnFrom(cmd.projectDir).catch((e: unknown) => log.appendLine(`Ghi bài học SRS lỗi: ${(e as Error).message}`));
         await usage();
         await screenData('M0');
         void refreshSidebar();
@@ -435,6 +440,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const demoDir = join(globalDir, 'demo-project');
   const registry = new ProjectRegistry(globalDir);
   const knowledge = new KnowledgeStore(globalDir);
+  const lessons = new LessonStore(globalDir);
+  const learnFrom = async (dir: string) => {
+    const aipso = join(dir, '.aipso');
+    const topic = JSON.parse(await readFile(join(aipso, STORE_PATHS.topic), 'utf8')) as { source?: { kind?: string } };
+    await lessons.add(lessonsFrom(aipso, topic.source?.kind === 'docs'));
+  };
   /** M5 GitHub: trạng thái tạm trong phiên; token chỉ lấy từ đăng nhập GitHub của VS Code khi bấm Đẩy, không lưu. */
   const ghMemo: GithubMemo = { busy: null, error: null, notice: null, scan: null };
   const ghState = async () => panels.post({ type: 'gh.state', view: await buildGithubView(activeDir, ghMemo) });
@@ -512,9 +523,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const kbAction = async (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export' | 'srsCopy' | 'srsOpen', id?: string, system?: KnowledgeSystem) => {
     if (action === 'srsCopy' || action === 'srsOpen') {
         const doc = await readFile(join(context.extensionPath, 'dist', 'PROMPT-VIET-SRS.md'), 'utf8');
-        if (action === 'srsOpen') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: doc, language: 'markdown' }));
+        if (action === 'srsOpen') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: withLessons(doc, await lessons.list()), language: 'markdown' }));
         else {
-          await vscode.env.clipboard.writeText(srsPrompt(doc));
+          await vscode.env.clipboard.writeText(withLessons(srsPrompt(doc), await lessons.list()));
           void vscode.window.showInformationMessage('AIPSO: đã chép prompt viết SRS. Dán vào AI, điền phần Ý TƯỞNG rồi lưu kết quả thành file SRS.');
         }
         return;
@@ -748,8 +759,35 @@ export function activate(context: vscode.ExtensionContext): void {
       preset: ai.status.preset,
       models: Object.fromEntries(ai.status.agents.map((a) => [a.agent, a.model])) as NewProjectState['models'],
       errors: m1Errors,
+      ...(m1Srs ? { srsFile: m1Srs } : {}),
       systems: [...BUILTIN_KNOWLEDGE.map((k) => ({ name: k.name, features: k.features.length, mine: false })), ...(await knowledge.mine()).map((k) => ({ name: k.name, features: k.features.length, mine: true }))],
     };
+  };
+  let writingSrs = false;
+  let m1Srs: string | undefined;
+  /** Prompt chuẩn đóng kèm, cộng bài học từ các lần chạy trước (S2-129). */
+  const srsPromptDoc = async () => readFile(join(context.extensionPath, 'dist', 'PROMPT-VIET-SRS.md'), 'utf8');
+  const writeSrsFor = async (name: string, description: string) => {
+    if (name.trim().length < 2) return void vscode.window.showWarningMessage('AIPSO: gõ tên đề tài trước.');
+    if (!m1Dir) return void vscode.window.showWarningMessage('AIPSO: chọn thư mục dự án trước, file SRS sẽ lưu ở đó.');
+    if (writingSrs) return;
+    const ai = await aiConfig();
+    if (!ai) return;
+    writingSrs = true;
+    const dir = m1Dir;
+    try {
+      const prompt = withLessons(srsPrompt(await srsPromptDoc()), await lessons.list());
+      const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `AIPSO: AI đang viết SRS cho "${name.trim()}" (vài phút)` }, () => writeSrs(ai, { name: name.trim(), description }, prompt));
+      m1Srs = saveSrs(dir, name, text);
+      m1Docs = [m1Srs];
+      await vscode.window.showTextDocument(vscode.Uri.file(m1Srs));
+      void vscode.window.showInformationMessage('AIPSO: đã viết SRS và chọn làm tài liệu đầu vào. Đọc lại, sửa chỗ chưa đúng ý rồi bấm "Đề xuất chức năng".');
+    } catch (e) {
+      void vscode.window.showErrorMessage(`AIPSO: ${(e as Error).message}`);
+    } finally {
+      writingSrs = false;
+    }
+    panels.post({ type: 'm1.state', state: await m1State() });
   };
   const m1Pick = async (action: 'pickDir' | 'pickDocs' | 'clearDocs', send: (m: ToWebview) => void) => {
     if (action === 'pickDir') {
@@ -781,6 +819,7 @@ export function activate(context: vscode.ExtensionContext): void {
     try {
       const created = await createProject(r.form, { registry, now: () => new Date(), aipsoVersion, knowledge: async (n) => findKnowledge(n, await knowledge.mine()) });
       m1Docs = [];
+      m1Srs = undefined;
       const wrote = await writeModelSettings(created.dir, r.form.preset, r.form.models);
       if (!wrote) log.appendLine(`Dự án ${created.dir} không phải thư mục đang mở: model chọn ở M1 chưa ghi vào Settings của workspace.`);
       await screenData('M0');

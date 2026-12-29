@@ -64,6 +64,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m1.clearDocs') }),
   /** Bản nháp form M1; extension kiểm lại bằng NewProjectForm. */
   z.object({ type: z.literal('m1.create'), draft: z.record(z.string(), z.unknown()) }),
+  z.object({ type: z.literal('m1.writeSrs'), name: z.string().max(80), description: z.string().max(4000) }),
   /** M1: tìm skill trên skills.sh theo chữ người dùng gõ ở ô skill. */
   z.object({ type: z.literal('skills.search'), query: z.string().trim().min(2).max(80) }),
   z.object({ type: z.literal('limits.save'), limits: UsageLimits }),
@@ -187,6 +188,8 @@ export const NewProjectState = z.object({
   /** Thư mục đã có .aipso/ (UC-04 1a). */
   dirHasProject: z.boolean(),
   docs: z.array(z.string()),
+  /** File SRS AI vừa viết (S2-129): màn chuyển sang "Tài liệu". */
+  srsFile: z.string().optional(),
   /** Thành phần môi trường còn thiếu (UC-04 1b). */
   envMissing: z.array(z.string()),
   /** Đã hết hạn mức tháng và chọn tạm dừng (UC-04 6a). */

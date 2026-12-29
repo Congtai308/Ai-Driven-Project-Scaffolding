@@ -192,6 +192,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   const card1 = `<section class="card4"><h2 class="ch4"><span class="n">1</span>Đề tài</h2>
 <div class="r2"><label><span class="sr-only">Tên đề tài</span><input name="name" value="${esc(d.name)}" placeholder="Tên đề tài, ví dụ Quán Cà Phê Mộc" minlength="2" maxlength="80" required${name.attrs}>${name.msg}</label>
 <div class="dir4"><code${dir.attrs} title="Thư mục dự án">${esc(s.dir ?? 'Chưa chọn thư mục')}</code><button type="button" class="ic" data-action="m1.pickDir" aria-label="Chọn thư mục dự án">${icon('folder')}</button>${dir.msg}</div></div>
+<div class="srs4"><button type="button" class="sm" data-action="m1.writeSrs" title="Một lời gọi AI, vài phút. File SRS lưu vào thư mục dự án để bạn đọc và sửa trước khi chạy.">${icon('file')}AI viết SRS cho đề tài này</button><span class="muted small">Cần tên đề tài và thư mục. Mô tả càng rõ, SRS càng đúng ý.</span></div>
 <div class="src4">${seg('sourceKind', 'Bắt đầu từ', d.sourceKind, [['docs', 'Tài liệu'], ['knowledge', 'Bộ tri thức']])}${source}</div>
 <label><span class="sr-only">Mô tả ngắn</span><textarea name="description" rows="2" minlength="10" maxlength="4000" placeholder="Mô tả ngắn: ai dùng, làm được gì…" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
 ${renderSkillPicker(wishList(d), wish.msg)}</section>`;

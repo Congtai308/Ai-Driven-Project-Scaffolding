@@ -2744,3 +2744,4 @@ button.fp-head:focus-visible { outline: 2px solid var(--vscode-focusBorder); out
 @keyframes fp-stripes { from { background-position: 0 0; } to { background-position: 40px 0; } }
 @keyframes fp-dash { from { background-position: 0 0; } to { background-position: 26px 0; } }
 body.vscode-high-contrast .fp-stripes { background-image: none; animation: none; }
+.m1v4 .srs4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

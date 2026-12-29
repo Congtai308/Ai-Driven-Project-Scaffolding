@@ -397,6 +397,8 @@ function newProjectView(): HTMLElement {
       input.value = String(n);
       draft = { ...draft, workers: String(n) };
       form.querySelectorAll<HTMLButtonElement>('button[data-action="m1.workers"]').forEach((x) => { x.disabled = Number(x.dataset.step) < 0 ? n <= 1 : n >= 6; });
+    } else if (a === 'm1.writeSrs') {
+      post({ type: 'm1.writeSrs', name: draft.name, description: draft.description });
     } else if (a === 'm1.create') {
       // Chữ đang gõ dở trong ô skill (chưa Enter) cũng tính là một ý.
       const pending = box.querySelector<HTMLInputElement>('[data-skill-input]')?.value ?? '';
@@ -1177,6 +1179,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
   } else if (m.type === 'skills.results' && 'results' in m) {
     onSkillResults(m);
   } else if (m.type === 'm1.state' && 'state' in m) {
+    // AI vừa viết xong SRS: chuyển sang đầu vào "Tài liệu", giữ những gì đã gõ.
+    const fresh = m.state as { srsFile?: string };
+    if (fresh.srsFile && fresh.srsFile !== (m1 as { srsFile?: string } | null)?.srsFile && draft) draft = { ...draft, sourceKind: 'docs' };
     m1 = m.state;
     if (document.body.dataset.screen === 'M1') screen('M1');
   } else if (m.type === 'gh.state' && 'view' in m) {

@@ -26,6 +26,7 @@ export type RouteDeps = {
   screenData: (screen: ScreenId) => void | Promise<void>;
   projectAction: (id: string, action: ProjectAction, screen?: 'M2' | 'M3' | 'M11') => void | Promise<void>;
   m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
+  writeSrs: (name: string, description: string) => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   /** M1: tìm skill trên skills.sh cho ô skill. */
   searchSkills: (query: string) => void | Promise<void>;
@@ -122,6 +123,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'skills.search':
       // Chỉ đọc danh mục công khai trên skills.sh, không ghi gì vào máy người dùng ngoài thư mục tạm.
       await d.searchSkills(msg.query);
+      return;
+    case 'm1.writeSrs':
+      if (!trusted(d)) return;
+      await d.writeSrs(msg.name, msg.description);
       return;
     case 'm1.create':
       if (!trusted(d)) return;
