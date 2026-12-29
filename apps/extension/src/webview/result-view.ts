@@ -210,6 +210,7 @@ function renderFiles(v: ProjectView): string {
     'PROCESS.md': 'Quy trình mỗi task',
     'DECISIONS.md': 'Giả định Agent tự quyết',
     'HISTORY.md': 'Lịch sử build',
+    'PROMPT-DAY-DU.md': 'Một file đủ để nhờ AI dựng lại dự án này',
     'BAO-CAO-KHUNG.md': 'Trỏ sang báo cáo dự án (khung cũ: báo cáo khung)',
     'docs/BAO-CAO-DU-AN.md': 'Báo cáo dự án: đầu vào, phân tích, khung, build, test, chi phí, truy vết',
     'README.md': 'Cài đặt và chạy',
@@ -251,7 +252,7 @@ function renderModules(v: ProjectView): string {
 
 /** Thẻ "Tài liệu khung": vài file chính, bấm mở; đủ danh sách ở tab File. */
 function renderDocs(v: ProjectView): string {
-  const files = (v.files ?? []).filter((f) => ['docs/BAO-CAO-DU-AN.md', 'PROMPT.md', 'docs/TASKS.md', 'BAO-CAO-KHUNG.md', 'README.md', 'DECISIONS.md', 'docs/HDSD.md'].includes(f)).slice(0, 5);
+  const files = (v.files ?? []).filter((f) => ['docs/BAO-CAO-DU-AN.md', 'PROMPT-DAY-DU.md', 'PROMPT.md', 'docs/TASKS.md', 'BAO-CAO-KHUNG.md', 'README.md', 'DECISIONS.md', 'docs/HDSD.md'].includes(f)).slice(0, 6);
   if (!files.length) return '';
   return box('Tài liệu khung', 'files', `<ul class="file-list compact">${files.map((f) => `<li><button type="button" class="file" data-file="${esc(f)}">${icon('file')}<code>${esc(f)}</code></button></li>`).join('')}</ul>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="files">Tab File</button>' });
 }

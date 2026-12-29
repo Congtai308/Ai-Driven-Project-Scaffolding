@@ -20,6 +20,8 @@ const common = { bundle: true, minify: production, sourcemap: !production, logLe
 // Bộ khung mẫu (stack-packs) đi kèm .vsix: đội Agent thật dựng khung từ đây (không tải mạng).
 rmSync('dist/stack-packs', { recursive: true, force: true });
 cpSync('../../stack-packs', 'dist/stack-packs', { recursive: true });
+// Prompt viết SRS đi kèm để chép ngay ở màn Bộ tri thức.
+cpSync('../../docs/PROMPT-VIET-SRS.md', 'dist/PROMPT-VIET-SRS.md');
 
 const ctxs = await Promise.all([
   context({ ...common, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', platform: 'node', format: 'cjs', target: 'node22', external: ['vscode'], define: { __AIPSO_BUILD__: JSON.stringify(sha) } }),
