@@ -105,6 +105,21 @@ describe('uxDirectionTask (FR-68)', () => {
     expect(s.task.userInput).toEqual({ autoUi: true });
   }, 120_000);
 
+  it('chỗ giữ ảnh trong HTML AI trả về được đổi thành ảnh thật trước khi ghi mockup (S2-125)', async () => {
+    const s = setup(false, true);
+    const photo = 'https://cdn.stocksnap.io/img-thumbs/960w/CAFE.jpg';
+    const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect, searchPhotos: async () => [photo] });
+    const call = s.ctx.call;
+    s.ctx.call = async (r) => {
+      const res = await call(r);
+      return { ...res, text: res.text.replace('</h1>', '</h1><img src="https://photo.aipso/coffee-shop/800x600" alt="Quán">') };
+    };
+    const d = await task.run(s.ctx);
+    const page = readFileSync(join(s.uiDir, d.pages[0]!.html), 'utf8');
+    expect(page).toContain(photo);
+    expect(page).not.toContain('photo.aipso');
+  }, 120_000);
+
   it('cổng trượt thì gửi ảnh 1440 + 390 và danh sách lỗi cho AI sửa, tối đa 2 vòng', async () => {
     const s = setup(true);
     const d = await s.task.run(s.ctx);
