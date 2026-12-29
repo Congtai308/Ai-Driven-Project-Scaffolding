@@ -44,13 +44,6 @@ describe('fetchMockupImages (S2-81: ảnh mockup tải về khung, web chạy of
     expect(r.saved).toEqual(['/images/u12-ab-600.jpg', '/images/u1629909613654-28e377c37b09-1200x1200.jpg']);
   });
 
-  it('ảnh tìm theo từ khóa (StockSnap, rawpixel) cũng được tải', async () => {
-    const k = khungWith({ 'a.html': '<img src="https://cdn.stocksnap.io/img-thumbs/960w/AB12.jpg"><img src="https://images.rawpixel.com/editor_1024/cHJp+d=.jpg"><img src="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/D%28x%29.jpg/1280px-D%28x%29.jpg">' });
-    const r = await fetchMockupImages(k, async () => Buffer.from('J'));
-    expect(r.downloaded).toBe(3);
-    expect(r.saved.every((p) => /^\/images\/s-[0-9a-f]{12}\.jpg$/.test(p))).toBe(true);
-  });
-
   it('mất mạng hoặc ảnh lỗi: bỏ qua ảnh đó (trang dùng link gốc), không làm hỏng build; không có mockup thì không làm gì', async () => {
     const k = khungWith({ 'a.html': '<img src="https://picsum.photos/id/1/600/400"><img src="https://picsum.photos/id/2/600/400">' });
     const r = await fetchMockupImages(k, async (url) => (url.includes('/id/1/') ? null : Buffer.from('JPG')));

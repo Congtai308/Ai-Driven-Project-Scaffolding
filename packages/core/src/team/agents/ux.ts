@@ -9,7 +9,6 @@ import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
 import { AiUnavailableError, AwaitUserError, type AgentContext, type TeamTask } from '../types';
 import { mapLimit, UX_CONCURRENCY } from '../ux/limit';
-import { fillPhotos, type PhotoSearch } from '../runtime/photos';
 import { askHtml, PatchError, type AskHtmlSpec } from '../ux/ask-html';
 import { findBrowser, inspectPage, type InspectOptions } from '../ux/browser';
 import { fontNote, viFont } from '../ux/fonts';
@@ -27,8 +26,6 @@ const run = promisify(execFile);
 export const UX_FIX_ROUNDS = 2;
 
 export interface UxOptions {
-  /** Tìm ảnh theo từ khóa (mặc định Openverse, S2-125). */
-  searchPhotos?: PhotoSearch;
   topic: Pick<TopicFile, 'name' | 'uiStyle'> & { autoUi?: boolean; ui3d?: boolean };
   /** Thư mục skill đóng gói (apps/extension/skills). */
   skillsDir: string;
@@ -225,15 +222,6 @@ interface PageState {
 }
 
 /** Sửa đúng thành phần của trang đang có; AI không trả được khối vá thì giữ nguyên trang (không vẽ lại cả trang). */
-/** Mọi câu trả lời của AI đi qua đây: chỗ giữ ảnh thành ảnh thật trước khi đo, chụp và ghi file. */
-const withPhotos = (ctx: AgentContext, o: UxOptions): AgentContext =>
-  Object.assign(Object.create(ctx) as AgentContext, {
-    call: async (r: Parameters<AgentContext['call']>[0]) => {
-      const res = await ctx.call(r);
-      return { ...res, text: await fillPhotos(res.text, { cacheDir: o.uiDir, ...(o.searchPhotos ? { search: o.searchPhotos } : {}) }) };
-    },
-  });
-
 async function patchOnly(ctx: AgentContext, log: string[], current: { html: string; notes: string }, spec: AskHtmlSpec): Promise<{ html: string; notes: string }> {
   // CSS dựng sẵn do code chèn: không gửi cho AI, chèn lại sau khi vá (theo đúng hình trang đang dùng).
   const kit = current.html.includes('id="ui-kit"');
@@ -548,8 +536,7 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
     inputs: ['uiBrief'],
     output: { kind: 'uiDirection', path: ARTIFACT_PATHS.uiDirection, schema: UiDirections },
     gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages),
-    run: async (raw) => {
-      const ctx = withPhotos(raw, o);
+    run: async (ctx) => {
       const brief = ctx.inputs.uiBrief as UiBrief;
       requireBrowser(o);
       const dealt = await deal(o, brief);
@@ -627,8 +614,7 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
     inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
     output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
     gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages.filter((p) => p.direction === d.chosen)),
-    run: async (raw) => {
-      const ctx = withPhotos(raw, o);
+    run: async (ctx) => {
       const brief = ctx.inputs.uiBrief as UiBrief;
       const dirs = ctx.inputs.uiDirection as UiDirections;
       const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
@@ -679,8 +665,7 @@ NHIỆM VỤ: chỉ viết lại các khối trong "khoi" theo yêu cầu (và s
  * wholePage; trang khác giữ nguyên (trừ khi bản thiết kế mới làm trang trượt cổng: khi đó sửa khối theo lỗi cổng).
  */
 export function uxPagesChangeRun(o: UxOptions, prev: UiDoc, targets: UiTarget[], request: string): (ctx: AgentContext) => Promise<UiDoc> {
-  return async (raw) => {
-    const ctx = withPhotos(raw, o);
+  return async (ctx) => {
     const brief = ctx.inputs.uiBrief as UiBrief;
     const dirs = ctx.inputs.uiDirection as UiDirections;
     const chosen = (ctx.inputs.uiApproval as UiApproval).direction;
