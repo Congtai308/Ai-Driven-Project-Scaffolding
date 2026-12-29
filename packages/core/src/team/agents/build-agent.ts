@@ -224,6 +224,7 @@ function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
       const prompt = [
         'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
         'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
+        'Ảnh trong mockup lấy từ mạng thì không tải: dùng hình thay thế trong dự án, không tính là việc chưa xong.',
         ...report.needsFix.flatMap((f) => [
           '',
           `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
@@ -231,7 +232,14 @@ function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
         ]),
       ].join('\n');
       const ids = integration.taskIds;
-      await runPart(integration, prompt, ids[ids.length - 1])(ctx);
+      // So mockup chỉ để đẹp hơn, web đã qua G4 và test: sửa không xong thì ghi lại, không dừng cả lần chạy (L-94).
+      try {
+        await runPart(integration, prompt, ids[ids.length - 1], true)(ctx);
+      } catch (e) {
+        if (!(e instanceof NeedsFixError || e instanceof AcceptanceFailedError)) throw e;
+        ctx.progress(`giữ giao diện đã đạt, chưa sửa theo mockup được: ${e.message}`);
+        return { pages: report.pages, fixed: [], skipped: `Chưa sửa theo mockup được: ${e.message}` };
+      }
       return { pages: report.pages, fixed: report.needsFix.map((f) => f.route) };
     },
   };
@@ -255,7 +263,7 @@ export interface BuildKit {
   parts: Map<string, BuildPart>;
   /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
   /** as: mã dòng riêng trong TASKS.md (yêu cầu bổ sung): tick, tên commit theo mã đó thay cho Txx. */
-  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>;
+  runPart(p: BuildPart, prompt?: string, as?: string, cosmetic?: boolean): (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>;
 }
 
 export function buildKit(o: BuildOptions): BuildKit {
@@ -345,7 +353,7 @@ export function buildKit(o: BuildOptions): BuildKit {
     },
   };
 
-  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext, feedback?: string, stronger?: boolean): Promise<BuildPartResult> => {
+  const runPart = (owner: BuildPart, prompt?: string, as?: string, cosmetic?: boolean) => async (ctx: AgentContext, feedback?: string, stronger?: boolean): Promise<BuildPartResult> => {
       const p = as ? { ...owner, taskIds: [as] } : owner;
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
@@ -392,6 +400,7 @@ export function buildKit(o: BuildOptions): BuildKit {
           dir: khung,
           git,
           finalize: 'main',
+          ...(cosmetic ? { cosmetic } : {}),
           note: (s) => ctx.progress(s),
           g4: async (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal, ...(await acceptanceFor(p)) }),
         });

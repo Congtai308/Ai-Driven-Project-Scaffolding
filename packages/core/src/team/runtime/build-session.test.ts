@@ -152,6 +152,31 @@ describe('runBuildSession: một phần build lần lượt (B3)', () => {
     expect(r.assumptions.join(' ')).toContain('AIPSO nhận vì G4');
   });
 
+  const stuck = () => ({ text: '{"done":false,"assumptions":[],"needShared":[{"path":"frontend/public/images/a.jpg","why":"không tải được ảnh"}]}' });
+  const g4Of = (passed: boolean) => async () => ({ passed, steps: passed ? [] : [{ id: 'lint', ok: false, tail: 'x' }], hdsdMissing: [] }) as never;
+
+  it('G4 đạt mà Agent báo chưa xong: lỗi nêu đúng lý do, không ghi "chưa đạt G4" (L-94)', async () => {
+    const s = await setup([stuck, stuck, stuck], {}, { g4: g4Of(true) });
+    const e = await runBuildSession(s.input).catch((x: Error) => x);
+    expect((e as Error).message).toContain('không tải được ảnh');
+    expect((e as Error).message).not.toContain('chưa đạt G4');
+  });
+
+  it('phiên sửa làm đẹp: G4 đạt thì nhận sau một lần nhắc (L-94)', async () => {
+    const s = await setup([stuck, stuck], {}, { cosmetic: true, g4: g4Of(true) });
+    const r = await runBuildSession(s.input);
+    expect(r.rounds).toBe(1);
+    expect(r.assumptions.join(' ')).toContain('không tải được ảnh');
+  });
+
+  it('phiên sửa làm đẹp mà G4 trượt: cất thay đổi, web giữ bản đã đạt (L-94)', async () => {
+    const dirty = (cwd: string) => { write(cwd, 'backend/src/modules/orders/a.ts', 'hong\n'); return undefined; };
+    const s = await setup([dirty, dirty, dirty], {}, { cosmetic: true, g4: g4Of(false) });
+    await expect(runBuildSession(s.input)).rejects.toThrow('lint');
+    expect(await s.git.dirty()).toBe(false);
+    expect(s.progress.value).toBeNull();
+  });
+
   it('quy tắc chung qua system prompt ở mọi lượt (cả lượt tiếp tục); lệnh lọc log được phép; prompt trỏ gói ngữ cảnh', async () => {
     const s = await setup([(cwd) => write(cwd, 'backend/src/modules/orders/a.ts', '1\n'), (cwd) => write(cwd, 'backend/src/modules/orders/a.ts', '2\n')], {
       results: { 'npm run lint': [{ code: 1, tail: 'lỗi lint' }, { code: 0 }] },
