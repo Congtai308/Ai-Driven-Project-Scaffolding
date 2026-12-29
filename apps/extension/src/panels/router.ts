@@ -8,6 +8,8 @@ export type RouteDeps = {
   open: (screen: ScreenId, filter?: NavFilter) => void;
   openExternal: (url: string) => void;
   recheck: () => void | Promise<void>;
+  /** Cài công cụ hoặc đăng nhập Claude trong terminal (M9). */
+  install: (tool: 'node' | 'git' | 'claude' | 'login') => void;
   sendState: () => void;
   postError: (message: string) => void;
   log: (message: string) => void;
@@ -104,6 +106,18 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'env.recheck':
       await d.recheck();
+      return;
+    case 'env.installNode':
+      d.install('node');
+      return;
+    case 'env.installGit':
+      d.install('git');
+      return;
+    case 'env.installClaude':
+      d.install('claude');
+      return;
+    case 'env.login':
+      d.install('login');
       return;
     case 'ai.probe':
       await d.testAi();

@@ -29,6 +29,7 @@ import { PushError, pushToGithub, type GithubApi } from './github/push.js';
 import { scanSecrets } from './github/secret-scan.js';
 import { buildGithubView, khungOf, readGithubOptions, type GithubMemo } from './github/view.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
+import { installCommand } from './env/install.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
@@ -70,6 +71,11 @@ export function activate(context: vscode.ExtensionContext): void {
       open: (s, f) => open(s, f),
       openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
       recheck: () => checkEnv(),
+      install: (tool) => {
+        const term = vscode.window.createTerminal({ name: 'AIPSO: cài đặt', shellPath: 'powershell.exe' });
+        term.show();
+        term.sendText(installCommand(tool));
+      },
       sendState: () => {
         reply(stateFor(screen));
         reply({ type: 'run.snapshot', snapshot: runner.snapshot });

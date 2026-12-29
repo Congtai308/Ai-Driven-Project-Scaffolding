@@ -28,11 +28,16 @@ export function stepReady(checks: Check[], step: string): boolean {
 const secs = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} giây`;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
+const INSTALL: Partial<Record<Check['id'], string>> = { node: 'env.installNode', git: 'env.installGit', claude: 'env.installClaude' };
+
 function row(c: Check): string {
   const [tone, label, ic] = STATUS[c.status];
-  const fix = c.installable && c.status === 'missing'
-    ? `<button type="button" class="sm" disabled title="Chưa có: cài theo gợi ý bên dưới rồi bấm Kiểm tra lại">${icon('down')}Cài giúp tôi</button>`
-    : '';
+  const install = c.installable && c.status === 'missing' ? INSTALL[c.id] : undefined;
+  const fix = install
+    ? `<button type="button" class="sm" data-action="${install}" title="Chạy lệnh cài trong terminal để bạn theo dõi">${icon('down')}Cài giúp tôi</button>`
+    : c.id === 'ai' && c.status === 'missing' && c.hint?.includes('claude auth login')
+      ? `<button type="button" class="sm" data-action="env.login" title="Mở trình duyệt để đăng nhập gói Claude của bạn">Đăng nhập Claude</button>`
+      : '';
   return `<li class="env-row" data-tone="${tone}"><span class="sic ${tone}">${icon(ic)}</span><div class="env-main"><div><b>${esc(c.label)}</b> <span class="small muted">cần ${esc(c.required)}</span></div>${c.hint ? `<div class="small ${c.status === 'ok' ? 'muted' : tone}">${esc(c.hint)}</div>` : ''}${fix ? `<div class="env-fix">${fix}</div>` : ''}</div>
 <span class="env-found small mono" title="${esc(c.found ?? '')}">${c.found ? esc(c.found) : '–'}</span><span class="env-chip"><span class="chip ${tone}">${label}</span></span></li>`;
 }

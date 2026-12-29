@@ -49,6 +49,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('navigate'), screen: ScreenId, filter: NavFilter.optional() }),
   z.object({ type: z.literal('openExternal'), url: LocalUrl }),
   z.object({ type: z.literal('env.recheck') }),
+  // M9 (S2-132): cài công cụ còn thiếu và đăng nhập Claude trong terminal.
+  z.object({ type: z.literal('env.installNode') }),
+  z.object({ type: z.literal('env.installGit') }),
+  z.object({ type: z.literal('env.installClaude') }),
+  z.object({ type: z.literal('env.login') }),
   z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.stop') }),

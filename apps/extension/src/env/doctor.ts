@@ -85,7 +85,7 @@ async function aiCheck(exec: Exec, sys: SysInfo, claudeInstalled: boolean): Prom
     const via = typeof info.authMethod === 'string' ? info.authMethod : 'Claude';
     return check('ai', 'Đăng nhập AI', req, `Đã đăng nhập (${via}${plan})`, 'ok', false, null);
   }
-  return check('ai', 'Đăng nhập AI', req, null, 'missing', false, 'Chưa đăng nhập Claude. Mở terminal chạy "claude auth login", hoặc chọn dùng API key trong Settings.');
+  return check('ai', 'Đăng nhập AI', req, null, 'missing', false, 'Chưa đăng nhập Claude. Bấm "Đăng nhập Claude" (lệnh "claude auth login"), hoặc chọn dùng API key trong Settings.');
 }
 
 /** Kiểm 9 thành phần theo thứ tự hiển thị ở M9. Docker chỉ kiểm tra và báo, không cài. */

@@ -53,6 +53,7 @@ function deps(trusted = true) {
     open: (s, f) => { calls.push(`open:${s}${f ? `?${f}` : ''}`); },
     openExternal: (u) => { calls.push(`ext:${u}`); },
     recheck: () => { calls.push('recheck'); },
+    install: (t) => { calls.push(`install:${t}`); },
     sendState: () => { calls.push('state'); },
     postError: (m) => { calls.push(`error:${m}`); },
     log: (m) => { calls.push(`log:${m}`); },
