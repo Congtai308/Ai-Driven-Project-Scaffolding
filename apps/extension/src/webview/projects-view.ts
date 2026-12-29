@@ -290,12 +290,14 @@ ${p.stats ? bigNums(p.stats) : ''}
 <div class="od-act">${nextAction(p)}${p.status === 'missing' ? '' : btn('open', p.id, `${icon('folder')}Thư mục`, 'sm')}${more(p)}</div></div>`;
 }
 
-/** Danh sách gọn dưới quỹ đạo: bấm tên để chọn trên quỹ đạo. */
+/** Danh sách gọn dưới quỹ đạo: bấm tên hoặc icon để mở thư mục (chọn trên quỹ đạo thì bấm hành tinh). Mất thư mục thì chỉ chọn. */
 function orbitList(shown: ProjectSummary[], sel: ProjectSummary | undefined): string {
   const rows = shown.map((p) => {
     const [tone, label] = statusChip(p);
     const segs = p.steps ? `<span class="segs" role="img" aria-label="${STEPS.filter((s) => p.steps![s] === 'done').length}/4 bước">${STEPS.map((s) => seg(p.steps![s])).join('')}</span>` : '<span class="muted">–</span>';
-    return `<div class="orow${sel?.id === p.id ? ' on' : ''}">${folderMark(p.name, 30)}<button type="button" class="name ell" data-pselect="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
+    const open = p.status === 'missing' ? `data-pselect="${esc(p.id)}"` : `data-action="open" data-id="${esc(p.id)}"`;
+    const tip = p.status === 'missing' ? p.name : `Mở thư mục ${p.dir}`;
+    return `<div class="orow${sel?.id === p.id ? ' on' : ''}"><button type="button" class="fopen" ${open} title="${esc(tip)}" aria-label="${esc(`${tip}: ${p.name}`)}" tabindex="-1">${folderMark(p.name, 30)}</button><button type="button" class="name ell" ${open} title="${esc(tip)}">${esc(p.name)}</button>${segs}<span class="num small">${p.stats ? tokensShort(p.stats.tokens) : '–'}</span><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span><span class="row-actions">${nextAction(p)}${more(p)}</span></div>`;
   }).join('');
   return box('Tất cả dự án', 'list', rows || '<p class="muted">Không có dự án khớp bộ lọc.</p>', { body: 'flush olist', right: `<span class="small muted">${shown.length} dự án</span>` });
 }
