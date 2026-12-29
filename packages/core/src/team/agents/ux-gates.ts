@@ -12,7 +12,7 @@ export const TASTE_FAIL = '8–9. inspect/lint FAIL';
 export const LOOK_FAIL = '16. Giao diện:';
 /** Sản phẩm số: không có ảnh chụp ngoài đời nào đúng, ảnh ngẫu nhiên luôn lạc đề (L-52). */
 const DIGITAL = /bản quyền|mã nguồn|phần mềm|sản phẩm số|license|saas|\bkey\b|\btool\b|\bapi\b/iu;
-const STOCK_PHOTO = /picsum\.photos|images\.unsplash\.com|loremflickr\.com|cdn\.stocksnap\.io|images\.rawpixel\.com|wikimedia\.org/i;
+const STOCK_PHOTO = /picsum\.photos|images\.unsplash\.com|loremflickr\.com/i;
 
 /** Luật của taste cho trang giới thiệu (ảnh lớn, hero, chuyển động): chỉ đúng với trang đại diện, không đúng với giỏ hàng, hồ sơ, form. */
 const LANDING_ONLY = /^(few-pictures|no-real-pictures|no-footage|focal-point|no-hero|still-page):/;

@@ -1,7 +1,5 @@
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AGENT } from './photos';
 
 /** Tải một ảnh; null khi lỗi (mất mạng, 404). */
 export type FetchImage = (url: string) => Promise<Buffer | null>;
@@ -9,8 +7,6 @@ export type FetchImage = (url: string) => Promise<Buffer | null>;
 /** Chỉ ảnh của bộ ảnh taste (picsum.photos/id/<id>/<rộng>/<cao>, ảnh Unsplash): không tải link lạ có trong mockup. */
 const PICSUM = /https:\/\/picsum\.photos\/id\/(\d{1,5})\/(\d{2,4})\/(\d{2,4})/g;
 const UNSPLASH = /https:\/\/images\.unsplash\.com\/photo-([\w-]+)(?:\?[^"'\s)<>]*)?/g;
-/** Ảnh tìm theo từ khóa (S2-125, photos.ts). */
-const STOCK = /https:\/\/(?:cdn\.stocksnap\.io\/img-thumbs\/960w|images\.rawpixel\.com\/\w+|(?:thumb|upload)\.wikimedia\.org\/wikipedia\/commons)\/[\w+=%.,!~*/-]+\.jpe?g/gi;
 const MAX_IMAGES = 80;
 
 /** Tên file theo mã ảnh và kích thước xin trong URL. */
@@ -23,8 +19,7 @@ const unsplashFile = (id: string, url: string) => {
 /** Tải ảnh qua fetch có sẵn của Node, tối đa 20 giây mỗi ảnh. */
 export const fetchImageDefault: FetchImage = async (url) => {
   try {
-    // Wikimedia từ chối tải ảnh nếu không khai báo trình gọi.
-    const r = await fetch(url, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+    const r = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
     if (!r.ok || !/^image\//.test(r.headers.get('content-type') ?? '')) return null;
     return Buffer.from(await r.arrayBuffer());
   } catch {
@@ -45,7 +40,6 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
     const html = readFileSync(join(dir, f), 'utf8');
     for (const m of html.matchAll(PICSUM)) urls.set(m[0], `p${m[1]}-${m[2]}x${m[3]}.jpg`);
     for (const m of html.matchAll(UNSPLASH)) urls.set(m[0], unsplashFile(m[1]!, m[0]));
-    for (const m of html.matchAll(STOCK)) urls.set(m[0], `s-${createHash('sha256').update(m[0]).digest('hex').slice(0, 12)}.jpg`);
   }
   if (!urls.size) return { saved: [], downloaded: 0, failed: 0 };
   const out = join(khung, 'frontend', 'public', 'images');
@@ -72,7 +66,7 @@ export async function fetchMockupImages(khung: string, fetchImage: FetchImage = 
       '# Ảnh của giao diện (DO AIPSO TẢI)',
       '',
       'Ảnh trong trang mẫu đã duyệt (`docs/mockups/`) tải sẵn về đây để web chạy không cần mạng. Trang và dữ liệu mẫu (seed)',
-      'dùng đường dẫn `/images/...` ở cột phải thay cho link gốc. Nguồn: StockSnap, rawpixel, Wikimedia Commons (giấy phép CC0) hoặc Unsplash, trực tiếp hay qua Lorem Picsum theo',
+      'dùng đường dẫn `/images/...` ở cột phải thay cho link gốc. Nguồn: Unsplash, trực tiếp hoặc qua Lorem Picsum, theo',
       'giấy phép Unsplash (https://unsplash.com/license): dùng miễn phí, kể cả thương mại; thông tin tác giả ở',
       '`https://picsum.photos/id/<số>/info` hoặc trang ảnh trên unsplash.com.',
       '',
