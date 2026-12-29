@@ -55,6 +55,23 @@ export function pageGates(html: string, page: UiBrief['pages'][number], brief: U
   return errs;
 }
 
+const HOME_BLOCKS = [
+  { block: 'coupons', asked: /mã giảm giá|khuyến mãi/iu, name: 'mã giảm giá đang chạy' },
+  { block: 'reviews', asked: /đánh giá/iu, name: 'đánh giá của khách' },
+  { block: 'steps', asked: /các bước|quy trình/iu, name: 'các bước mua hàng' },
+];
+
+/**
+ * Trang chủ phải có đủ khối mà đặc tả trang nêu (S2-116). Không ép theo dữ liệu dự án: khối đặc tả không nêu thì web
+ * build ra không có API cho nó. Chỉ xét khi vẽ mới, không xét trang đã vẽ.
+ */
+export function blockGates(html: string, page: UiBrief['pages'][number], brief: UiBrief): string[] {
+  if (page.id !== brief.pages[0]?.id) return [];
+  const spec = `${page.spec ?? ''} ${page.purpose ?? ''}`;
+  return HOME_BLOCKS.filter((b) => b.asked.test(spec) && !html.includes(`data-block="${b.block}"`))
+    .map((b) => `${LOOK_FAIL} trang chủ thiếu khối ${b.name}: thêm <section data-block="${b.block}">.`);
+}
+
 /** Quy tắc 13: trang vẽ sau Bộ nhận diện dùng shared.css, không đặt lại biến gốc (màu, chữ) cho riêng trang. */
 export function sharedGates(html: string): string[] {
   const errs: string[] = [];

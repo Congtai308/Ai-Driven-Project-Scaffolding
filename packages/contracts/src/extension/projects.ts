@@ -79,6 +79,8 @@ export const TopicFile = z.object({
   autoUi: z.boolean(),
   /** Agent UX/UI vẽ đủ mọi trang hay chỉ trang chính (S2-82, M1). Không có = all. */
   uiPages: z.enum(['all', 'main']).optional(),
+  /** "Hiệu ứng 3D" (S2-116, M1): chỉ tick mới vẽ 3D. */
+  ui3d: z.boolean().optional(),
   /** Skill người dùng muốn thêm cho khung (M1, mỗi dòng một ý); AIPSO tìm trên skills.sh. */
   skillWishes: z.array(z.string().trim().min(2).max(120)).max(10).optional(),
 });
