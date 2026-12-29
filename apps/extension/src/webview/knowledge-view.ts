@@ -77,6 +77,7 @@ export function renderKnowledge(v: KbViewState): string {
   const sel = all.find((k) => k.id === v.selected) ?? v.builtIn[0] ?? null;
   const isMine = !!sel && v.mine.some((k) => k.id === sel.id);
   const k = isMine && v.draft && v.draft.id === sel!.id ? v.draft : sel;
+  const srs = box('Prompt viết SRS', 'file', `<p class="small">Dán vào Claude hoặc ChatGPT, điền ý tưởng, AI viết ra file SRS đúng chuẩn để đưa vào AIPSO.</p><div class="acts"><button type="button" class="cta sm" data-kb="srsCopy">${icon('copy')}Chép prompt</button><button type="button" class="sm" data-kb="srsOpen">${icon('file')}Mở xem</button></div>`);
   const how = box('Spec Agent dùng thế nào', 'help', '<p class="small">Chọn loại hệ thống ở Dự án mới (đầu vào "Bộ tri thức"). Spec Agent đưa chức năng bắt buộc vào đề xuất, dùng vai trò và yêu cầu phi chức năng làm mặc định khi đề không nói. Dự án đã tạo giữ bản chép riêng.</p>');
   const head = !k
     ? ''
@@ -91,7 +92,7 @@ ${v.error ? `<p class="error" role="alert">${esc(v.error)}</p>` : ''}
 <div class="kt">${v.builtIn.map((x, i) => tile(x, x.id === sel?.id, false, i)).join('')}${v.mine.map((x, i) => tile(x, x.id === sel?.id, true, i + v.builtIn.length)).join('')}<button type="button" class="kti add" data-kb="add">${icon('plus')}<b>Thêm loại hệ thống</b><span class="small muted">trống hoặc sao chép từ loại có sẵn</span></button></div>
 ${v.mine.length ? '' : '<p class="small muted kb-empty">Chưa có. Bấm Sao chép ở một loại có sẵn, hoặc Thêm loại hệ thống.</p>'}
 <div class="stackv kb-detail">${head}${k ? (isMine ? editable(k) : readOnly(k)) : ''}
-${how}
+${srs}${how}
 <p class="small muted">Lưu trên máy (globalStorage), dùng được cho mọi dự án sau. Cấu trúc được kiểm trước khi lưu.</p></div>
 </section>`;
 }

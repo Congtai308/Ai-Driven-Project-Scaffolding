@@ -4,6 +4,7 @@
 !dist/runner.cjs
 !dist/webview.js
 !dist/webview.css
+!dist/PROMPT-VIET-SRS.md
 !dist/stack-packs/**
 !media/**
 !README.md

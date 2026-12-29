@@ -24,8 +24,8 @@ export const BUILD_FORBIDDEN: RegExp[] = [
   /^rules\//,
 ];
 
-/** File AIPSO tự ghi vào khung ngoài phiên Build (S2-91): báo cáo dự án, tài liệu đầu vào. */
-export const aipsoReport = (p: string) => p === 'docs/BAO-CAO-DU-AN.md' || p.startsWith('docs/input/');
+/** File AIPSO tự ghi vào khung ngoài phiên Build (S2-91): báo cáo dự án, tài liệu đầu vào, prompt gộp (S2-128). */
+export const aipsoReport = (p: string) => p === 'docs/BAO-CAO-DU-AN.md' || p === 'PROMPT-DAY-DU.md' || p.startsWith('docs/input/');
 
 /**
  * Glob đơn giản của vùng sở hữu: "thư/mục/**" hoặc "thư/mục" (mọi file bên dưới) hoặc đường dẫn file chính xác. Build xin
