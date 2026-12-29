@@ -52,6 +52,8 @@ export type RouteDeps = {
   /** Tab File: mở file trong thư mục khung (chỉ đọc, extension kiểm đường dẫn nằm trong khung). */
   openFile: (path: string) => void | Promise<void>;
   /** Tab Cấu hình: lưu cách chạy (ghi .aipso/input/run-options.json, cần Workspace Trust). */
+  /** Hỏi Agent tư vấn nâng cấp (S2-121). */
+  advise: () => void | Promise<void>;
   saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean; compareUi?: boolean; testLevels?: TestLevel[] }) => void | Promise<void>;
   /** M5 Kho: tên repo, topics, nhánh chính (ghi .aipso/input/github-options.json, cần Workspace Trust). */
   ghConfig: (c: { repoName: string | null; topics: string[]; branch: string | null }) => void | Promise<void>;
@@ -226,6 +228,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       if (!trusted(d)) return;
       if (msg.type === 'build.start') await d.build('start', msg.mode);
       else await d.build(msg.type === 'build.rescaffold' ? 'rescaffold' : 'openWebsite');
+      return;
+    case 'result.advice':
+      if (!trusted(d)) return;
+      await d.advise();
       return;
     case 'result.open':
       await d.openResult(msg.target);

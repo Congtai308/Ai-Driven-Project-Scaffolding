@@ -10,6 +10,7 @@ export const TEST_COUNT_RULES = [
   '- Mỗi yêu cầu tối đa: level "api" 2 happy + 4 negative; level "e2e" 1 happy + 1 negative; level "security" 1.',
   '- "e2e" chỉ kiểm luồng chính trên giao diện; không lặp lại các ca kiểm dữ liệu đã kiểm qua API.',
   '- Scenario hay edge case giống nhau về bước thì gộp vào một test.',
+  '- CHỈ kiểm hành vi đã ghi trong requirement, scenario hoặc thiết kế (endpoint, trang, rules); không tự nghĩ thêm chức năng, ca hay yêu cầu chất lượng tài liệu không nêu (lô SEC người dùng bật thì theo nhiệm vụ của lô).',
 ].join('\n');
 
 /** Endpoint được gọi; id và biến trong đường dẫn coi như nhau. */

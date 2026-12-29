@@ -97,6 +97,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('build.openWebsite') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
+  /** M4: hỏi Agent tư vấn độc lập (một lời gọi AI, chỉ khi bấm). */
+  z.object({ type: z.literal('result.advice') }),
   /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
   z.object({ type: z.literal('ui.choose'), direction: z.string().regex(/^[a-z][a-z-]*$/) }),
   /**
@@ -198,7 +200,13 @@ export const NewProjectState = z.object({
 export type NewProjectState = z.infer<typeof NewProjectState>;
 
 /** Dữ liệu dự án đang làm việc cho M2 (đề xuất, câu hỏi), M3 (điểm duyệt thiết kế) và M4 (kết quả). */
+/** Gợi ý của Agent tư vấn độc lập (S2-121), lưu ở .aipso/metrics/advice.json. */
+const AdviceItem = z.object({ title: z.string().min(1), detail: z.string().min(1) });
+export const Advice = z.object({ upgrades: z.array(AdviceItem).max(5), watch: z.array(AdviceItem).max(5), tokens: z.number() });
+export type Advice = z.infer<typeof Advice>;
+
 export const ProjectView = z.object({
+  advice: Advice.nullable().optional(),
   dir: z.string(),
   name: z.string(),
   runMode: z.enum(['auto', 'review']),

@@ -1017,6 +1017,10 @@ function resultView(): HTMLElement {
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
+    else if (b?.dataset.action === 'result.advice') {
+      (b as HTMLButtonElement).disabled = true;
+      post({ type: 'result.advice' });
+    }
     else if (b?.dataset.action === 'build.start') {
       if (b.disabled) return;
       const mode = box.querySelector<HTMLInputElement>('input[name="buildMode"]:checked')?.value === 'parallel' ? 'parallel' : 'sequential';

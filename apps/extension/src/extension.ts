@@ -33,6 +33,7 @@ import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
 import { choiceAction, restartNow, RunnerHost, type Restart } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
+import { askAdvice } from './projects/advice.js';
 import { monthBuildTokens, planOf, projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
@@ -204,6 +205,20 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!abs) return void vscode.window.showWarningMessage('AIPSO: chỉ mở được file nằm trong thư mục khung.');
         if (abs.endsWith('.md')) await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(abs));
         else await vscode.window.showTextDocument(vscode.Uri.file(abs));
+      }),
+      advise: () => withActive(async (dir) => {
+        if (advising) return;
+        const ai = await aiConfig();
+        const view = ai && (await readProjectView(dir));
+        if (!ai || !view) return void (await postView());
+        advising = true;
+        try {
+          const advice = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: Agent tư vấn đang đọc dự án' }, () => askAdvice(ai, view));
+          await new AipsoStore(dir).writeJson(STORE_PATHS.advice, advice);
+        } finally {
+          advising = false;
+        }
+        await postView();
       }),
       saveOptions: (o) => withActive(async (dir) => {
         const store = new AipsoStore(dir);
@@ -611,6 +626,8 @@ export function activate(context: vscode.ExtensionContext): void {
     runner.pause();
     void refreshSidebar();
   };
+  /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
+  let advising = false;
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
     try {
