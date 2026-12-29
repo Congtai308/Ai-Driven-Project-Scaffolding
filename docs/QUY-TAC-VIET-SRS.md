@@ -71,6 +71,19 @@ Rút ra khi duyệt giao diện đề Source Code Store (24/12/2026, L-52). Ghi 
 41. Chức năng dùng dữ liệu hay kết quả của chức năng khác ghi "Dựa vào: FR-xx". Dữ liệu gọi đúng một tên như trong mục Dữ liệu (không lúc "đơn", lúc "giao dịch").
 42. Với mỗi trạng thái, ghi nút và màn nào bị ẩn hoặc khóa ở trạng thái đó, kể cả ở chức năng khác. Điều không viết ra thì Agent không thể biết.
 
+## Rút từ các vòng Phản biện đề Software Marketplace (29/12/2026)
+
+43. Bảng trạng thái đủ **mọi** chuyển mà chỗ khác trong tài liệu nhắc tới, kể cả do hệ thống, tác vụ nền, webhook, giả lập, quản trị làm tay. Đây là loại lỗi lặp nhiều nhất.
+44. Mỗi chức năng đặt ở một màn chính, ghi đường dẫn ngay trong bảng danh sách chức năng.
+45. Một API không phục vụ hai việc có điều kiện ngược nhau.
+46. Con số bấm được thì trang đích lọc được đúng điều kiện đếm.
+47. Không đòi hành vi trái framework (API không đăng ký trả 404, không phải 403).
+48. 401 ghi rõ từng trường hợp; đường dẫn cần đăng nhập liệt kê đủ, kể cả trang con.
+49. Ghi số lượng thì kê đúng bấy nhiêu mục.
+50. Trang chủ kê đủ khối; khối không kê thì không được vẽ (S2-116). Khối cần dữ liệu phải có chức năng cho vai trò xem được.
+51. Tải file lên (khi thật cần) ghi đuôi, cỡ, thư mục lưu, tên lưu, tên tải về, quyền tải.
+52. Nút giả lập bị tắt khi chạy thật.
+
 ## 7. Kiểm trước khi đưa vào AIPSO
 
 - [ ] Tìm từng thông báo lỗi trong tài liệu: cùng trường hợp chỉ có một câu.
