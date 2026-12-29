@@ -35,6 +35,28 @@ describe('inspectPage', () => {
     expect(r.consoleErrors).toEqual([]);
   }, 180_000);
 
+  it.skipIf(!browser)('chữ chỉ lướt qua dưới thanh dính đáy không tính là bị che; che thật thì vẫn tính (S2-116)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ux-cover-'));
+    const check = async (name: string, body: string) => {
+      const html = join(dir, `${name}.html`);
+      writeFileSync(html, page(body));
+      return (await inspectPage({ skillsDir: SKILLS, htmlPath: html, outDir: join(dir, name), kind: 'page', browser })).fails.filter((f) => f.startsWith('covered-text'));
+    };
+    const filler = '<p style="height:900px">Đoạn dẫn.</p>';
+    expect(await check('dock', `${filler}<h2 style="font-size:34px">Câu hỏi thường gặp</h2>${filler}<div style="position:fixed;left:0;right:0;bottom:0;height:120px;background:#111"></div>`)).toEqual([]);
+    expect(await check('that', `${filler}<div style="position:relative"><h2 style="font-size:34px">Câu hỏi thường gặp</h2><div style="position:absolute;inset:0;background:#111"></div></div>${filler}`)).not.toEqual([]);
+  }, 120_000);
+
+  it.skipIf(!browser)('chữ trắng thừa kế trong viên nền trắng là lỗi; chữ rõ và chữ đang mờ dần thì không (S2-116)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ux-faint-'));
+    const html = join(dir, 'index.html');
+    writeFileSync(html, page('<div style="background:#111;color:#fff;padding:20px"><p>Chữ trắng trên nền đậm</p></div><div style="color:#fff"><span style="background:#fff">Xem giá trước khi đặt</span><p style="opacity:0">Câu đang ẩn chờ hiện</p></div>'));
+    const r = await inspectPage({ skillsDir: SKILLS, htmlPath: html, outDir: join(dir, 'out'), kind: 'page', browser });
+    const faint = r.fails.filter((f) => f.startsWith('faint-text'));
+    expect(faint).toHaveLength(1);
+    expect(faint[0]).toContain('Xem giá trước khi đặt');
+  }, 120_000);
+
   it.skipIf(!browser)('trang lỗi: gom FAIL của inspect (blank-gap) và luật trái kiểu (shadow) không còn tính; console.assert sai; nút chính dưới nếp gập', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ux-insp-'));
     const html = join(dir, 'index.html');

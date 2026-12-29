@@ -11,6 +11,7 @@ export interface NewProjectDraft {
   system: string;
   uiStyle: 'ban-hang' | 'doanh-nghiep' | 'am-cung' | 'toi-gian';
   autoUi: boolean;
+  ui3d: boolean;
   /** Agent UX/UI vẽ đủ mọi trang (S2-82); tắt thì chỉ trang chính. */
   uiPagesAll: boolean;
   runMode: 'auto' | 'review';
@@ -91,7 +92,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 ];
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
-    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
+    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, ui3d: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
     budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true, test: false }, preset: s.preset, models: { ...s.models },
   };
 }
@@ -212,6 +213,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <div class="rw4">${lt('chat', 'questions', 'Mức hỏi', dd('basic', 'Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.') + dd('advanced', 'Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng.'))}${seg('askLevel', 'Mức hỏi', d.askLevel, [['basic', 'Cơ bản · ≤5 câu'], ['advanced', 'Nâng cao · 10 khía cạnh']])}</div>
 <div class="rw4 top">${lt('monitor', 'web-style', 'Phong cách web', STYLES.map(([id, , hint]) => dd(id, `Giao diện khởi đầu: ${hint}.`)).join(''))}<div class="sty4"><div class="sty-grid" role="radiogroup" aria-label="Phong cách giao diện">${styles}</div>
 <label class="tg-line">${toggle('autoUi', 'Tự dùng giao diện đề xuất', d.autoUi)}<span>Tự dùng giao diện @ux đề xuất, bỏ qua bước duyệt</span></label>
+<label class="tg-line">${toggle('ui3d', 'Hiệu ứng 3D', d.ui3d)}<span>Hiệu ứng 3D: vật thể nổi khối, nghiêng theo chuột (vẽ lâu hơn)</span></label>
 <label class="tg-line">${toggle('uiPagesAll', 'Vẽ đủ mọi trang', d.uiPagesAll)}<span>${d.uiPagesAll ? 'Vẽ đủ mọi trang (đẹp đều, tốn hơn)' : 'Chỉ trang cho khách và 2 trang quản trị mẫu (tiết kiệm)'}</span></label></div></div>
 <div class="rw4">${lt('cpu', 'workers', 'Worker song song', '<span class="d4 on">Số module build cùng lúc khi bấm Build đủ chức năng (1–6).</span>')}<div class="stp4"><button type="button" data-action="m1.workers" data-step="-1" aria-label="Bớt worker"${workers <= 1 ? ' disabled' : ''}>−</button><input type="number" name="workers" min="1" max="6" value="${workers}" aria-label="Worker build song song"><button type="button" data-action="m1.workers" data-step="1" aria-label="Thêm worker"${workers >= 6 ? ' disabled' : ''}>+</button></div></div>
 <div class="rw4">${lt('coin', 'budget', 'Ngân sách', '<span class="d4 on">Để trống = không giới hạn. Chạm ngân sách thì tạm dừng, chạy tiếp được.</span>')}<div class="bud4">${unit('budgetTokens', d.budgetTokens, 'token', 'Ngân sách token', tb)}${unit('budgetMinutes', d.budgetMinutes, 'phút', 'Thời gian tối đa (phút)', tm)}</div></div></section>`;

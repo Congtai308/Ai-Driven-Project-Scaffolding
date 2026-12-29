@@ -15,7 +15,7 @@ const state = (over: Partial<NewProjectState> = {}): NewProjectState => ({
 describe('renderNewProject', () => {
   it('đủ các ô theo mockup: tên, thư mục, bắt đầu từ, mô tả, gói model, model từng Agent, phong cách, cách chạy, ngân sách, build luôn', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
-    for (const name of ['name', 'description', 'sourceKind', 'system', 'preset', 'uiStyle', 'autoUi', 'runMode', 'budgetTokens', 'budgetMinutes', 'workers', 'buildAfterScaffold', 'compareUi', 'uiPagesAll']) {
+    for (const name of ['name', 'description', 'sourceKind', 'system', 'preset', 'uiStyle', 'autoUi', 'runMode', 'budgetTokens', 'budgetMinutes', 'workers', 'buildAfterScaffold', 'compareUi', 'uiPagesAll', 'ui3d']) {
       expect(html).toContain(`name="${name}"`);
     }
     expect(html).toContain('D:\\projects\\quan-ca-phe');

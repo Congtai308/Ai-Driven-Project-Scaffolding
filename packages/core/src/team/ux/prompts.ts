@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { UI_PLAYBOOK } from './ui-playbook';
+import { UI_3D, UI_KIT_GUIDE, UI_PLAYBOOK } from './ui-playbook';
 
 /** Phiên bản prompt Agent UX/UI (đổi prompt hoặc quy tắc thì tăng, R-LLM-2). */
 export const UX_PROMPTS = {
@@ -35,8 +35,8 @@ export const AIPSO_RULES = `QUY TẮC AIPSO (bắt buộc, thêm vào skill; m�
 8. Không ghi đè thuộc tính hidden bằng display; không dùng box-shadow làm viền chọn (dùng border).
 9. Điện thoại là bố cục riêng: vùng bấm từ 44 px, không chữ nào cách mép dưới 16 px, không cắt chữ giữa chừng bằng dấu ba chấm (ẩn phần phụ thay vì cắt).
 10. Tiếng Việt có dấu đầy đủ; tiền dạng 35.000đ (dấu chấm hàng nghìn, chữ đ liền sau số); giờ 24h dạng 09:45; ngày dạng 17/12/2026.
-11. Đúng đặc tả: trang có \`trang.spec\` thì vẽ đúng route đó với đủ mọi thành phần trong spec (gắn data-testid đúng mã), thông báo nguyên văn, hành vi. Không thêm trang, mục điều hướng, nút hay chức năng ngoài spec (trang chủ được thêm khối giới thiệu theo skill giao diện, viết từ sự thật trong đặc tả và dữ liệu mẫu, chỉ link tới route đã có); điều hướng chỉ trỏ tới route trong \`tomTat.routes\` mà vai trò của trang được vào, viết href đúng route (vd. href="/bai-viet") (lần chạy 07/12: mockup tự thêm "Tra cứu đơn" mà đặc tả ghi không có, web build ra lệch mockup). Bố cục và cách trình bày được sáng tạo cho bắt mắt miễn đủ thành phần: Build Agent làm web theo đúng mockup này.
-12. HTML gọn dưới 40 KB (trang chủ) và 25 KB (trang khác): dùng lại class CSS, dữ liệu mẫu sinh bằng vòng lặp JS thay vì chép tay từng khối (lần chạy 07/12: trang 37 KB, vẽ mất 5 phút; Build Agent cũng phải đọc file này).
+11. Đúng đặc tả: trang có \`trang.spec\` thì vẽ đúng route đó với đủ mọi thành phần trong spec (gắn data-testid đúng mã), thông báo nguyên văn, hành vi. Không thêm trang, mục điều hướng, nút hay chức năng ngoài spec (trang chủ được thêm khối giới thiệu theo skill giao diện, viết từ sự thật trong đặc tả và dữ liệu mẫu, chỉ link tới route đã có; thanh trên khu khách được có ô tìm, menu danh mục, giỏ, tài khoản khi đặc tả có chức năng và route tương ứng); điều hướng chỉ trỏ tới route trong \`tomTat.routes\` mà vai trò của trang được vào, viết href đúng route (vd. href="/bai-viet") (lần chạy 07/12: mockup tự thêm "Tra cứu đơn" mà đặc tả ghi không có, web build ra lệch mockup). Bố cục và cách trình bày được sáng tạo cho bắt mắt miễn đủ thành phần: Build Agent làm web theo đúng mockup này.
+12. HTML gọn dưới 55 KB (trang chủ) và 35 KB (trang khác): dùng lại class CSS, dữ liệu mẫu sinh bằng vòng lặp JS thay vì chép tay từng khối (lần chạy 07/12: trang 37 KB, vẽ mất 5 phút; Build Agent cũng phải đọc file này).
 13. Một bộ nhận diện cho cả web: khi dữ liệu có \`boNhanDien\`, trang PHẢI có <link rel="stylesheet" href="${SHARED_CSS}"> trong <head>, dùng lại đúng biến CSS, class, nút, ô nhập, thẻ, thanh trên, menu, chân trang và logo của bộ nhận diện; <style> riêng của trang chỉ bố cục phần thân (tối đa khoảng 150 dòng), không định nghĩa lại :root, màu, font, nút. Trang nào cũng phải nhìn ra là cùng một web.
 14. Đủ trạng thái như sản phẩm thật: danh sách có khối trống (data-state="empty", ẩn bằng thuộc tính hidden) với lời người thật và nút dẫn tới việc tiếp theo; form có chỗ báo lỗi cạnh ô và lời thành công nguyên văn theo spec; nút có :hover, :focus-visible, :disabled; dữ liệu tải lâu có khung chờ (skeleton) thay cho chữ "Đang tải".
 15. Kỷ luật thị giác: một màu nhấn cho nút chính và link, nút phụ dạng viền hoặc chữ; tối đa 2 họ font; khoảng cách theo thang 4/8 px; bo góc theo một thang (ô nhập và nút, thẻ, dải lớn); chữ thân từ 16 px, chữ nhỏ nhất 13 px; tương phản chữ đạt WCAG AA.
@@ -69,6 +69,8 @@ export interface UxSystemOptions {
   kb: string;
   /** Sửa lỗi cổng (S2-113): lỗi đã nêu cụ thể nên không gửi lại file skill. */
   bare?: boolean;
+  /** Người dùng tick "Hiệu ứng 3D" (S2-116). */
+  threeD?: boolean;
 }
 
 const TASK: Record<UxStep, string> = {
@@ -93,6 +95,6 @@ export function uxSystem(step: UxStep, o: UxSystemOptions): string {
     return `<skill file="${f}">\n${readFileSync(p, 'utf8')}\n</skill>`;
   });
   const output = step === 'revise' || step === 'fix' ? REVISE_OUTPUT : step === 'guide' ? GUIDE_OUTPUT : step === 'direction' || step === 'critique' ? 'ĐẦU RA: JSON theo schema được giao.' : OUTPUT;
-  const playbook = step === 'critique' || step === 'direction' ? [] : [UI_PLAYBOOK];
+  const playbook = step === 'critique' || step === 'direction' ? [] : [UI_PLAYBOOK, ...(step === 'page' ? [UI_KIT_GUIDE] : []), ...(o.threeD ? [UI_3D] : [])];
   return [ROLE, ...skills, ...playbook, AIPSO_RULES, `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${withoutHouseRules(o.kb)}`, TASK[step], output].join('\n\n');
 }

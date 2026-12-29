@@ -1109,3 +1109,15 @@ Skill `taste` cấm gradient, bóng, đường viền, kính và cổng bắt s�
 ## L-87 · Tắt rồi bật lại một loại test thì tốn token viết lại (28/12/2026)
 
 Test bị tắt được cất ở `tests.json` (`parked`), bật lại thì dùng tiếp nếu phần thiết kế không đổi.
+
+## L-88 · Cổng báo che tiêu đề vì thanh nút dính đáy (29/12/2026)
+
+Trên điện thoại, quy tắc bắt buộc thanh hành động dính đáy, còn `inspect.mjs` coi mọi chữ cuộn qua dưới nó là bị che. Nay `covered-text` chỉ giữ khi đưa chữ ra giữa màn hình vẫn bị che.
+
+## L-89 · Đưa CSS dựng sẵn vào skill làm các bước khác tưởng cũng có (29/12/2026)
+
+Skill được gửi cho cả bước dựng Bộ nhận diện và bước sửa. Mô tả CSS dựng sẵn để riêng (`UI_KIT_GUIDE`), chỉ gửi ở bước vẽ trang mới, là bước duy nhất chèn CSS. Cùng kiểu: thêm thứ code làm hộ AI thì chỉ nói với bước thật sự được làm hộ.
+
+## L-90 · CSS dựng sẵn ép chữ trắng làm mất chữ (29/12/2026)
+
+`.k-hero` mặc định nền đậm chữ trắng; AI đổi nền sáng nên viên chữ nền trắng thành trắng trên trắng, `inspect.mjs` không bắt. Nay hero mặc định sáng (`is-dark` mới đậm) và có cổng `faint-text` đo chữ gần trùng màu nền đặc. Cùng kiểu: CSS chèn sẵn không được đặt màu chữ trên khối mà trang hay đổi nền.

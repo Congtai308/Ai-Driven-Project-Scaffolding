@@ -15,7 +15,8 @@ import { fontNote, viFont } from '../ux/fonts';
 import { productProfile, toneFor, type ProductProfile } from '../ux/profile';
 import { SHARED_CSS, UX_PROMPTS, uxSystem } from '../ux/prompts';
 import { withChanges, type TeamInput } from './analysis';
-import { guideGates, pageGates, sharedGates, splitGuide, LOOK_FAIL, TASTE_FAIL } from './ux-gates';
+import { guideGates, blockGates, pageGates, sharedGates, splitGuide, LOOK_FAIL, TASTE_FAIL } from './ux-gates';
+import { injectKit, stripKit } from '../ux/ui-kit';
 import { CHANGE_PROMPTS } from '../change/intake';
 import { ensureParts, outline, partHtml, replaceParts } from '../change/ui-parts';
 
@@ -25,7 +26,7 @@ const run = promisify(execFile);
 export const UX_FIX_ROUNDS = 2;
 
 export interface UxOptions {
-  topic: Pick<TopicFile, 'name' | 'uiStyle'> & { autoUi?: boolean };
+  topic: Pick<TopicFile, 'name' | 'uiStyle'> & { autoUi?: boolean; ui3d?: boolean };
   /** Thư mục skill đóng gói (apps/extension/skills). */
   skillsDir: string;
   /** Thư mục tuyệt đối .aipso/design/ui của dự án: mockup, ảnh, thư mục làm việc của draw/inspect. */
@@ -209,7 +210,7 @@ const shotsOf = (check: PageCheck) =>
     .filter((p): p is string => !!p && existsSync(p))
     .map((p) => ({ mediaType: 'image/jpeg' as const, base64: b64(p) }));
 
-const kitText = (kit: SharedKit) => `Bộ nhận diện đã duyệt (nội dung <style id="shared"> chính là ${SHARED_CSS}; dùng lại đúng class, thanh trên, menu, chân trang, logo):\n\`\`\`html\n${kit.guideHtml}\n\`\`\``;
+const kitText = (kit: SharedKit) => `Bộ nhận diện đã duyệt (nội dung <style id="shared"> chính là ${SHARED_CSS}; dùng lại đúng class, thanh trên, menu, chân trang, logo):\n\`\`\`html\n${stripKit(kit.guideHtml)}\n\`\`\``;
 
 interface PageState {
   r: { html: string; notes: string };
@@ -222,8 +223,12 @@ interface PageState {
 
 /** Sửa đúng thành phần của trang đang có; AI không trả được khối vá thì giữ nguyên trang (không vẽ lại cả trang). */
 async function patchOnly(ctx: AgentContext, log: string[], current: { html: string; notes: string }, spec: AskHtmlSpec): Promise<{ html: string; notes: string }> {
+  // CSS dựng sẵn do code chèn: không gửi cho AI, chèn lại sau khi vá (theo đúng hình trang đang dùng).
+  const kit = current.html.includes('id="ui-kit"');
+  const bare = kit ? stripKit(current.html) : current.html;
   try {
-    return await askHtml(ctx, { ...spec, base: current.html, patchOnly: true });
+    const next = await askHtml(ctx, { ...spec, ...(spec.text ? { text: spec.text.split(current.html).join(bare) } : {}), base: bare, patchOnly: true });
+    return kit ? { ...next, html: injectKit(next.html) } : next;
   } catch (e) {
     if (!(e instanceof PatchError)) throw e;
     log.push(`${e.message}: giữ nguyên trang.`);
@@ -235,10 +240,10 @@ async function patchOnly(ctx: AgentContext, log: string[], current: { html: stri
 const WHOLE_REQUEST = /vẽ lại (cả|toàn)|làm lại (cả|toàn) |vẽ lại trang từ đầu/iu;
 
 /** Phần dùng chung của vẽ, tự sửa và chấm một trang: prompt theo kiểu trang, đo, cổng, một lượt sửa, một lượt chấm. */
-function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string) {
+function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string, fresh = false) {
   const kind = kindOf(page);
   const sheet = sheetOf(dealt, kind);
-  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare });
+  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare, threeD: o.topic.ui3d });
   const data = { ...pageData(brief, page), ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(request ? { yeuCauSua: request } : {}) };
   const htmlRel = join('mockups', dealt.id, `${page.id}.html`).split('\\').join('/');
   const htmlPath = join(o.uiDir, htmlRel);
@@ -246,7 +251,7 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
   const inspect = o.inspect ?? inspectPage;
   const browser = o.browser === undefined ? findBrowser() : o.browser;
   const measure = () => inspect({ skillsDir: o.skillsDir, htmlPath, outDir: join(o.uiDir, 'work', dealt.id, page.id), kind, browser, cwd: join(o.uiDir, 'work', dealt.id) });
-  const gates = (st: PageState) => [...pageGates(st.r.html, page, brief, st.check), ...(kit ? sharedGates(st.r.html) : [])];
+  const gates = (st: PageState) => [...pageGates(st.r.html, page, brief, st.check), ...(fresh ? blockGates(st.r.html, page, brief) : []), ...(kit ? sharedGates(st.r.html) : [])];
   // Một lượt sửa: AI nhận bản lượt trước làm gốc và trả khối vá (ít token ra), kèm ảnh và danh sách cần sửa.
   // taste: true khi sửa theo điểm chấm thẩm mỹ (cần skill); lỗi cổng thì không.
   const fix = async (st: PageState, issues: string[], taste = false) => {
@@ -300,10 +305,10 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
  * chia hướng: chấm sau khi người dùng chọn hướng, polishPage). HTML ghi vào mockups/<hướng>/<trang>.html.
  */
 export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string; whole?: boolean }, kit?: SharedKit): Promise<UiPage> {
-  const k = pageKit(ctx, o, brief, page, dealt, kb, kit, prior?.request);
+  const k = pageKit(ctx, o, brief, page, dealt, kb, kit, prior?.request, !prior);
   // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
   const keyFile = `${k.htmlPath}.page.json`;
-  const key = sha256(stableJson({ page, dir: dealt.id, sheet: k.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(kit.css) : null, critique: o.critique !== false, v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
+  const key = sha256(stableJson({ page, dir: dealt.id, sheet: k.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(kit.css) : null, critique: o.critique !== false, ...(o.topic.ui3d ? { ui3d: true } : {}), v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
   if (!prior && existsSync(k.htmlPath) && existsSync(keyFile)) {
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
     if (saved.key === key) return saved.page;
@@ -327,6 +332,8 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
   const r = saved ? saved.r : revise
     ? prior!.whole ? await askHtml(ctx, revise) : await patchOnly(ctx, kept, { html: prior!.html, notes: '' }, revise)
     : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: k.sys('page'), data: k.data, ...(kit ? { text: kitText(kit) } : {}) });
+  // Trang vẽ mới được chèn bộ CSS dựng sẵn; bản vẽ dở và bản sửa theo yêu cầu giữ nguyên.
+  if (!saved && !prior) r.html = injectKit(r.html);
   writeFileSync(k.htmlPath, r.html);
   const st: PageState = { r, check: await k.measure(), rounds: saved?.rounds ?? 0, errs: [], score: null, log: saved?.log ?? kept };
   st.errs = k.gates(st);
@@ -421,16 +428,17 @@ export async function drawGuide(ctx: AgentContext, o: UxOptions, brief: UiBrief,
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { page: UiPage };
     return { page: saved.page, kit: { css: readFileSync(cssPath, 'utf8'), guideHtml: readFileSync(htmlPath, 'utf8') } };
   }
-  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n') });
+  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n'), threeD: o.topic.ui3d });
   const data = { tomTat: { projectName: brief.projectName, systemType: brief.systemType, roles: brief.roles, routes: brief.routes } };
-  const text = `Trang đại diện đã duyệt:\n\`\`\`html\n${repHtml}\n\`\`\``;
+  const text = `Trang đại diện đã duyệt:\n\`\`\`html\n${stripKit(repHtml)}\n\`\`\``;
   let r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text });
   let rounds = 0;
   for (let errs = guideGates(r.html, brief); errs.length && rounds < UX_FIX_ROUNDS; errs = guideGates(r.html, brief)) {
     rounds++;
     r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text: `${text}\n\nBản lượt trước chưa đạt:\n${errs.map((e) => `- ${e}`).join('\n')}\n\`\`\`html\n${r.html}\n\`\`\`` });
   }
-  writeFileSync(htmlPath, r.html);
+  // Bộ nhận diện chép class từ trang đại diện thì cũng cần CSS dựng sẵn mới hiện đúng.
+  writeFileSync(htmlPath, /class="[^"]*\bk-/.test(r.html) ? injectKit(r.html) : r.html);
   const parts = splitGuide(r.html);
   writeFileSync(cssPath, parts.css);
   if (parts.logo) writeFileSync(join(dir, 'logo.svg'), parts.logo);

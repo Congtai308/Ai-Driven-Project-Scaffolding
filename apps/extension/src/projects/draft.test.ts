@@ -26,6 +26,11 @@ describe('formFromDraft', () => {
     expect(none.ok && 'skillWishes' in none.form.topic).toBe(false);
   });
 
+  it('hiệu ứng 3D chỉ có khi tick (S2-116)', () => {
+    expect(JSON.stringify(formFromDraft(draft({ ui3d: true }), 'D:/p', []))).toContain('"ui3d":true');
+    expect(JSON.stringify(formFromDraft(draft(), 'D:/p', []))).not.toContain('ui3d');
+  });
+
   it('vẽ đủ trang (mặc định) không ghi vào topic; tắt thì uiPages "main" (S2-82)', () => {
     const all = formFromDraft(draft(), 'D:/p', []);
     expect(all.ok && 'uiPages' in all.form.topic).toBe(false);
