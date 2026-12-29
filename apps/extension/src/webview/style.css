@@ -2100,6 +2100,7 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .olist .orow.on { background: color-mix(in srgb, var(--a2, var(--orange)) 8%, transparent); }
 .olist .orow .name { text-align: left; justify-self: start; justify-content: flex-start; font-weight: 600; max-width: 100%; }
 .olist .orow .segs { width: 96px; }
+.olist .orow .fopen { display: flex; padding: 0; border: 0; background: none; cursor: pointer; }
 .osum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .osum .big { font-size: 26px; font-weight: 750; background: var(--tit, none); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .olegend { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }

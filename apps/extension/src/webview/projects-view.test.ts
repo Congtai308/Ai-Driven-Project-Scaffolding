@@ -202,10 +202,11 @@ describe('M0 thẻ lớn (bản 4)', () => {
       expect(html).toContain('Khung chạy được. Bấm Build đủ chức năng để ra web.');
     });
 
-    it('danh sách gọn dưới quỹ đạo: tên bấm để chọn, việc tiếp theo; cột phải có tổng và số dự án theo vòng', () => {
+    it('danh sách gọn dưới quỹ đạo: bấm tên hoặc icon mở thư mục, việc tiếp theo; cột phải có tổng và số dự án theo vòng', () => {
       const html = orbit();
       expect(html.match(/<div class="orow/g)).toHaveLength(3);
-      expect(html).toContain('<button type="button" class="name ell" data-pselect="c"');
+      expect(html).toContain('<button type="button" class="name ell" data-action="open" data-id="c"');
+      expect(html).toContain('<button type="button" class="fopen" data-action="open" data-id="c"');
       expect(html).toContain('data-review="M3"');
       expect(html).toContain('<h2>Trên máy này</h2>');
       expect(html).toMatch(/<i class="r0"><\/i><span class="small">Phân tích<\/span><b class="num small">1<\/b>/);
