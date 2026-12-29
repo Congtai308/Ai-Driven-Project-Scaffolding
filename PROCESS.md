@@ -26,6 +26,12 @@
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
 | 28/12/2026 | S2-115 skill Giao diện tương lai (L-86), cất test khi tắt (L-87): kiểm mã đủ bộ; vẽ trang chủ thật 1 lần | PASS một phần – 8 khối, khoảng 120 nghìn token; cổng còn báo 1 lỗi che chữ ở mục hỏi đáp; chưa vẽ thử trang quản trị; chưa chạy lại sau 3 chỉnh sửa skill cuối |
+| 29/12/2026 | S2-129 nút AI viết SRS ở Dự án mới và kho bài học tự bổ sung vào prompt viết SRS: kiểm mã đủ bộ | PASS – chưa gọi AI thật |
+| 29/12/2026 | S2-121 sửa nút Dùng đề xuất, ô Độ bao phủ, thẻ chức năng, vạch build, số test đạt (L-92); gợi ý nâng cấp theo số mục của Agent: kiểm mã đủ bộ, chụp M2, Chạy tiếp bản sao không AI | PASS – 1435 + 524 test; chưa bấm thử trong VS Code |
+| 29/12/2026 | S2-121 nút Xin gợi ý nâng cấp ở trang dự án; Agent Test chỉ kiểm hành vi đã ghi trong đặc tả: kiểm mã đủ bộ | PASS – 1432 + 521 test; chưa hỏi Agent tư vấn bằng AI thật, chưa xem khối mới trong VS Code |
+| 29/12/2026 | S2-120 trần số test mỗi requirement, gộp lỗi nhập (L-91): kiểm mã đủ bộ; đo trần trên 980 test thật (không gọi AI) | PASS – 1428 + 517 test, golden 0/0; 980 → 791 (đủ mức) / 667 (tắt ca biên); chưa sinh test thật với lời dặn mới |
+| 29/12/2026 | S2-130 bộ CSS và skill giao diện: header nhiều tầng, màn đầu ba cột, thẻ khuyến mãi, tab; ảnh chụp mẫu 1440 và 390px; kiểm mã đủ bộ | PASS – chưa vẽ thử bằng AI |
+| 29/12/2026 | S2-131 sáu phong cách web và 12 bộ màu (kèm màu riêng) ở Dự án mới; Agent UX/UI vẽ đúng phong cách đã chọn; chống tràn ngang ở 390px: lint, build, typecheck, test core và extension, golden, đóng vsix; vẽ thật phong cách Sàn thương mại với đề quán cà phê; chụp màn M1 ở 900 và 520px | PASS – core 1456/1456, extension 533/533, golden 0 lỗi 0 cảnh báo. Lần vẽ thật và ảnh chụp bắt được 2 lỗi đã sửa (mất nút ở 390px, 6 thẻ bị đẩy khỏi màn). Năm phong cách còn lại chưa vẽ thật qua luồng này; đổi màu ngay ở M11 chưa làm |
 | 29/12/2026 | S2-128 PROMPT-DAY-DU.md (một file dựng lại dự án, không AI) và nút chép prompt viết SRS ở Bộ tri thức: kiểm mã đủ bộ; sinh thử trên dự án nha khoa | PASS – 1435 + 519 test; golden 0 lỗi; chưa nhờ AI dựng lại từ file này |
 | 29/12/2026 | S2-126 hoàn tác S2-125 (tìm ảnh theo từ khóa), giữ cách lấy ảnh cũ theo yêu cầu người dùng | PASS – kiểm mã đủ bộ |
 | 29/12/2026 | S2-125 ảnh mockup tìm theo từ khóa (Openverse, dự phòng Wikimedia Commons, CC0): kiểm mã đủ bộ; thử thật: tải được ảnh nha sĩ, quán cà phê; 2 từ khóa trống do Commons bận | PASS – 1440 + 518 test; golden 0 lỗi; chưa vẽ mockup thật bằng AI |

@@ -1,3 +1,4 @@
+import { WEB_PALETTES, WEB_STYLES } from '@aipco/contracts';
 // Màn M1 (Dự án mới, UC-04) theo mockup docs/mockups/extension/M1.png. Chỉ import kiểu để webview không phải gộp zod.
 import type { LlmAgent, ModelPreset, NewProjectState } from '@aipco/contracts';
 import { avatar, icon, mediaUrl } from './art.js';
@@ -10,6 +11,9 @@ export interface NewProjectDraft {
   sourceKind: 'docs' | 'knowledge';
   system: string;
   uiStyle: 'ban-hang' | 'doanh-nghiep' | 'am-cung' | 'toi-gian';
+  /** Phong cách web và bộ màu (S2-131). Bộ màu '' = theo phong cách; "#chính,#nhấn" = màu riêng. */
+  webStyle?: string;
+  webPalette?: string;
   autoUi: boolean;
   ui3d: boolean;
   /** Agent UX/UI vẽ đủ mọi trang (S2-82); tắt thì chỉ trang chính. */
@@ -49,17 +53,6 @@ const PRESETS: { id: ModelPreset; label: string; hint: string; model: string; dr
   { id: 'balanced', label: 'Cân bằng', hint: 'Sonnet, Opus cho Kiến trúc và Phản biện', model: 'Sonnet', dragon: 'Rồng điềm tĩnh', joke: 'Đủ khôn, đủ nhanh, ít khi cáu.', tone: 'b', pick: true },
   { id: 'strongest', label: 'Mạnh nhất', hint: 'Opus cho thiết kế và build', model: 'Opus', dragon: 'Rồng chúa', joke: 'Cháy hết mình, cháy luôn hạn mức.', tone: 'o' },
 ];
-/**
- * Phong cách giao diện: tên, một dòng mô tả (màu nhấn · phông · bo góc) theo preset thật của khung
- * (packages/core/src/render/design.ts). Màu xem trước nằm ở style.css (.pv-<id>): CSP chặn style viết trong thẻ.
- */
-const STYLES: [NewProjectDraft['uiStyle'], string, string][] = [
-  ['ban-hang', 'Bán hàng', 'Cam nổi bật · Inter · bo 8'],
-  ['doanh-nghiep', 'Doanh nghiệp', 'Xanh dương · Inter · bo 6'],
-  ['am-cung', 'Ấm cúng', 'Hồng ấm · Nunito · bo tròn'],
-  ['toi-gian', 'Tối giản', 'Nền tối, xanh ngọc · Inter'],
-];
-
 /** Ý skill trong bản nháp (mỗi dòng một ý). */
 export const wishList = (d: NewProjectDraft) => d.skillWishes.split('\n').map((l) => l.trim()).filter(Boolean);
 type Optional = 'accept' | 'critic' | 'ux' | 'test';
@@ -92,7 +85,7 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
 ];
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
-    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'am-cung', autoUi: false, ui3d: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
+    name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'ban-hang', webStyle: 'san', webPalette: '', autoUi: false, ui3d: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
     budgetTokens: '', budgetMinutes: '', workers: '3', buildAfterScaffold: false, compareUi: true, skillWishes: '', agents: { accept: true, critic: true, ux: true, test: false }, preset: s.preset, models: { ...s.models },
   };
 }
@@ -192,6 +185,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   const card1 = `<section class="card4"><h2 class="ch4"><span class="n">1</span>Đề tài</h2>
 <div class="r2"><label><span class="sr-only">Tên đề tài</span><input name="name" value="${esc(d.name)}" placeholder="Tên đề tài, ví dụ Quán Cà Phê Mộc" minlength="2" maxlength="80" required${name.attrs}>${name.msg}</label>
 <div class="dir4"><code${dir.attrs} title="Thư mục dự án">${esc(s.dir ?? 'Chưa chọn thư mục')}</code><button type="button" class="ic" data-action="m1.pickDir" aria-label="Chọn thư mục dự án">${icon('folder')}</button>${dir.msg}</div></div>
+<div class="srs4"><button type="button" class="sm" data-action="m1.writeSrs" title="Một lời gọi AI, vài phút. File SRS lưu vào thư mục dự án để bạn đọc và sửa trước khi chạy.">${icon('file')}AI viết SRS cho đề tài này</button><span class="muted small">Cần tên đề tài và thư mục. Mô tả càng rõ, SRS càng đúng ý.</span></div>
 <div class="src4">${seg('sourceKind', 'Bắt đầu từ', d.sourceKind, [['docs', 'Tài liệu'], ['knowledge', 'Bộ tri thức']])}${source}</div>
 <label><span class="sr-only">Mô tả ngắn</span><textarea name="description" rows="2" minlength="10" maxlength="4000" placeholder="Mô tả ngắn: ai dùng, làm được gì…" required${desc.attrs}>${esc(d.description)}</textarea>${desc.msg}</label>
 ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
@@ -199,7 +193,11 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
 <div class="drg-grid" role="radiogroup" aria-label="Gói model">${presets}</div>${team}</section>`;
 
   // Thẻ 3: cách chạy (từng dòng: nhãn trái, lựa chọn phải).
-  const styles = STYLES.map(([id, label, hint]) => `<label class="style-card${d.uiStyle === id ? ' on' : ''}" title="${esc(hint)}"><input type="radio" name="uiStyle" value="${id}"${checked(d.uiStyle === id)}><span class="pv pv-${id}" aria-hidden="true"><i></i><i></i></span><b>${label}</b><span class="sr-only">${hint}</span></label>`).join('');
+  const styles = WEB_STYLES.map((s) => `<label class="style-card${d.webStyle === s.id ? ' on' : ''}" title="${esc(s.hint)}"><input type="radio" name="webStyle" value="${s.id}"${checked(d.webStyle === s.id)}><span class="ws ws-${s.id}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${s.name}</b><span class="sr-only">${s.hint}</span></label>`).join('');
+  const own = /^(#[0-9a-f]{6}),(#[0-9a-f]{6})$/.exec(d.webPalette ?? '');
+  const pal = (value: string, cls: string, label: string, on: boolean) => `<label class="pal-chip"><input type="radio" name="webPalette" value="${value}"${checked(on)}><i class="pp ${cls}" aria-hidden="true"></i>${label}</label>`;
+  const palettes = [pal('', 'pp-auto', 'Theo phong cách', !d.webPalette), ...WEB_PALETTES.map((p) => pal(p.id, `pp-${p.id}`, p.name, d.webPalette === p.id)), pal('custom', 'pp-custom', 'Màu riêng', !!own)].join('');
+  const colors = `<span class="own-colors"><input type="color" name="webC1" value="${own?.[1] ?? '#1550ff'}" aria-label="Màu chính"><input type="color" name="webC2" value="${own?.[2] ?? '#ffcf33'}" aria-label="Màu nhấn"></span>`;
   const workers = Math.min(6, Math.max(1, Number(d.workers) || 3));
   // Mỗi dòng: ô icon màu + tên + câu giải thích (đổi theo lựa chọn bằng :has, không vẽ lại màn) bên trái, nút chọn bên phải.
   // Icon pixel-art media/run/<tên>.webp; không có data-media thì vẽ icon SVG.
@@ -214,7 +212,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
   const card3 = `<section class="card4 run4"><h2 class="ch4"><span class="n">3</span>Cách chạy</h2>
 <div class="rw4">${lt('eye', 'review', 'Duyệt', dd('auto', 'Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.') + dd('review', 'Dừng cho bạn chọn mẫu kiến trúc và duyệt giao diện rồi chạy tiếp.'))}${seg('runMode', 'Cách chạy', d.runMode, [['auto', 'Agent tự quyết'], ['review', 'Có điểm duyệt']])}</div>
 <div class="rw4">${lt('chat', 'questions', 'Mức hỏi', dd('basic', 'Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.') + dd('advanced', 'Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng.'))}${seg('askLevel', 'Mức hỏi', d.askLevel, [['basic', 'Cơ bản · ≤5 câu'], ['advanced', 'Nâng cao · 10 khía cạnh']])}</div>
-<div class="rw4 top">${lt('monitor', 'web-style', 'Phong cách web', STYLES.map(([id, , hint]) => dd(id, `Giao diện khởi đầu: ${hint}.`)).join(''))}<div class="sty4"><div class="sty-grid" role="radiogroup" aria-label="Phong cách giao diện">${styles}</div>
+<div class="rw4 top web">${lt('monitor', 'web-style', 'Phong cách web', WEB_STYLES.map((s) => dd(s.id, `${s.hint}. Dùng khi bật Agent UX/UI.`)).join(''))}<div class="sty4"><input type="hidden" name="uiStyle" value="${d.uiStyle}"><div class="sty-grid six" role="radiogroup" aria-label="Phong cách web">${styles}</div><div class="pal-row" role="radiogroup" aria-label="Bộ màu">${palettes}${colors}</div>
 <label class="tg-line">${toggle('autoUi', 'Tự dùng giao diện đề xuất', d.autoUi)}<span>Tự dùng giao diện @ux đề xuất, bỏ qua bước duyệt</span></label>
 <label class="tg-line">${toggle('ui3d', 'Hiệu ứng 3D', d.ui3d)}<span>Hiệu ứng 3D: vật thể nổi khối, nghiêng theo chuột (vẽ lâu hơn)</span></label>
 <label class="tg-line">${toggle('uiPagesAll', 'Vẽ đủ mọi trang', d.uiPagesAll)}<span>${d.uiPagesAll ? 'Vẽ đủ mọi trang (đẹp đều, tốn hơn)' : 'Chỉ trang cho khách và 2 trang quản trị mẫu (tiết kiệm)'}</span></label></div></div>

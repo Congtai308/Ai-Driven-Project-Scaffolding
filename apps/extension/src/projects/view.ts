@@ -32,6 +32,7 @@ import {
   STORE_PATHS,
   type Feature,
   type ProjectView,
+  Advice,
 } from '@aipco/contracts';
 import { projectCost, realFails, ticketsFromReview } from '@aipco/core/team';
 import { z } from 'zod';
@@ -115,6 +116,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
       return { build, usage: await projectUsage(dir, build.parts), cost: projectCost(store.root, build.parts) };
     })()),
     reqs: await reqsView(dir, store),
+    advice: await store.readJson(STORE_PATHS.advice, Advice).catch(() => null),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, ...(run.testLevels ? { testLevels: run.testLevels } : {}), agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,

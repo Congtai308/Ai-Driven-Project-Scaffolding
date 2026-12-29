@@ -1220,10 +1220,11 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 .coverage .meter b { display: block; height: 100%; background: var(--pos); }
 .asp-grid { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .asp { border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
-.asp > a, .asp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit; text-decoration: none; }
+.asp > a, .asp > button.link, .asp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit; text-decoration: none; }
+.asp > button.link { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; justify-content: flex-start; }
 .asp .small { color: var(--vscode-descriptionForeground); }
 .asp.srs { border-left: 3px solid var(--pos); }
-.asp.ask { border-left: 3px solid var(--orange); }
+.asp.ask { border-left: 3px solid var(--orange); margin: 0; }
 .asp.ask:hover, .asp.ask:focus-within { border-color: var(--vscode-focusBorder); }
 .asp.agent { border-left: 3px solid var(--vscode-descriptionForeground); }
 .asp-h { margin: 14px 0 4px; font-size: 13px; }
@@ -1375,6 +1376,11 @@ ol.ribbon .gt.neg { background: color-mix(in srgb, var(--neg) 16%, transparent);
 .lane .part.wait { opacity: .7; }
 .lane .part .fxbar { height: 5px; }
 .lane .part .fxbar.ok > i { background: var(--pos); }
+.advice { margin: 4px 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.advice p { margin: 2px 0; color: var(--vscode-descriptionForeground); }
+.advice button.link { padding: 0; min-height: 0; font-size: 12px; }
+/* Đang làm, chưa biết được mấy phần trăm: vạch sọc mờ, không phải vạch đầy (S2-121). */
+.lane .fxbar.indet > i { opacity: .45; background: repeating-linear-gradient(-45deg, var(--blue) 0 6px, transparent 6px 12px); background-size: 34px 100%; }
 .lane .part .f { font-family: var(--vscode-editor-font-family); color: color-mix(in srgb, var(--blue) 70%, var(--vscode-foreground)); }
 .lane .lane-foot, .lane .empty { list-style: none; padding: 2px 4px; }
 .inspector { padding: 14px; }
@@ -1997,10 +2003,6 @@ body:is(.vscode-dark, .vscode-light)[data-screen='sidebar'] .me .av { background
 .m1v4 .rw4:has(input[name='runMode'][value='review']:checked) .d-review,
 .m1v4 .rw4:has(input[name='askLevel'][value='basic']:checked) .d-basic,
 .m1v4 .rw4:has(input[name='askLevel'][value='advanced']:checked) .d-advanced,
-.m1v4 .rw4:has(input[name='uiStyle'][value='ban-hang']:checked) .d-ban-hang,
-.m1v4 .rw4:has(input[name='uiStyle'][value='doanh-nghiep']:checked) .d-doanh-nghiep,
-.m1v4 .rw4:has(input[name='uiStyle'][value='am-cung']:checked) .d-am-cung,
-.m1v4 .rw4:has(input[name='uiStyle'][value='toi-gian']:checked) .d-toi-gian { display: block; }
 .m1v4 .rw4 > .seg4, .m1v4 .rw4 > .sty4, .m1v4 .rw4 > .stp4, .m1v4 .rw4 > .bud4 { flex: none; }
 .m1v4 .bud4 .unit4 { position: relative; display: flex; align-items: center; width: 170px; margin: 0; }
 .m1v4 .unit4 input { height: 34px; padding-right: 58px; font-size: 12.5px; }
@@ -2143,7 +2145,8 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .m2.r3 .ftile { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); cursor: pointer; }
 .m2.r3 .ftile.off { opacity: .55; }
 .m2.r3 .ftile .ft-b { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
-.m2.r3 .ftile .ft-name { font-weight: 600; }
+.m2.r3 .ftile .ft-name { flex-basis: 100%; font-weight: 600; }
+.m2.r3 .ftile .ft-tags { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
 .m2.r3 .ftile .ft-d { flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .m2.r3 .fadd { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .m2.r3 .roadmap { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -2737,3 +2740,41 @@ button.fp-head:focus-visible { outline: 2px solid var(--vscode-focusBorder); out
 @keyframes fp-stripes { from { background-position: 0 0; } to { background-position: 40px 0; } }
 @keyframes fp-dash { from { background-position: 0 0; } to { background-position: 26px 0; } }
 body.vscode-high-contrast .fp-stripes { background-image: none; animation: none; }
+.m1v4 .srs4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* M1: phong cách web (hình thu nhỏ theo bố cục) và bộ màu (S2-131). CSP chặn style trong thẻ nên màu nằm ở đây. */
+.m1v4 .sty-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.m1v4 .rw4.web { flex-wrap: wrap; }
+.m1v4 .rw4.web > .sty4 { flex: 1 1 100%; min-width: 0; align-items: stretch; }
+.ws { position: relative; display: block; height: 46px; overflow: hidden; }
+.ws i { position: absolute; display: block; }
+.ws-san { background: #eef2fb; } .ws-san i:nth-child(1) { inset: 0 0 auto; height: 10px; background: #1550ff; } .ws-san i:nth-child(2) { left: 4px; top: 14px; width: 18%; height: 28px; background: #fff; } .ws-san i:nth-child(3) { left: 24%; top: 14px; width: 50%; height: 28px; background: #1550ff; } .ws-san i:nth-child(4) { right: 4px; top: 14px; width: 20%; height: 28px; background: #ffcf33; }
+.ws-cong-nghe { background: #05080c; } .ws-cong-nghe i:nth-child(1) { left: 34%; top: 8px; width: 30px; height: 30px; border: 1px solid #3ff5c8; border-radius: 50%; } .ws-cong-nghe i:nth-child(2) { left: 6px; top: 8px; width: 24%; height: 5px; background: #eaf6f4; } .ws-cong-nghe i:nth-child(3) { right: 6px; top: 8px; width: 18%; height: 30px; border: 1px solid #1f3a36; } .ws-cong-nghe i:nth-child(4) { inset: auto 6px 4px; height: 2px; background: #3ff5c8; }
+.ws-ke-chuyen { background: linear-gradient(160deg, #4a3a2c, #0d0b0a); } .ws-ke-chuyen i:nth-child(1) { left: 6px; top: 8px; width: 2px; height: 30px; background: #ffb454; } .ws-ke-chuyen i:nth-child(2) { left: 16px; bottom: 14px; width: 55%; height: 7px; background: #f6efe6; } .ws-ke-chuyen i:nth-child(3) { left: 16px; bottom: 6px; width: 35%; height: 3px; background: #b9ab9c; } .ws-ke-chuyen i:nth-child(4) { right: 8px; top: 6px; width: 22px; height: 8px; background: #f6efe6; }
+.ws-tap-chi { background: #f3efe7; } .ws-tap-chi i:nth-child(1) { inset: 4px 6px auto; height: 8px; border-bottom: 2px solid #13100d; } .ws-tap-chi i:nth-child(2) { left: 6px; top: 17px; width: 40%; height: 6px; background: #13100d; } .ws-tap-chi i:nth-child(3) { right: 6px; top: 17px; width: 40%; height: 26px; background: #7a6656; } .ws-tap-chi i:nth-child(4) { left: 6px; top: 30px; width: 18%; height: 8px; background: #c2330f; }
+.ws-brutal { background: #fbf5e6; } .ws-brutal i { border: 2px solid #111; box-shadow: 3px 3px 0 #111; } .ws-brutal i:nth-child(1) { left: 6px; top: 7px; width: 34%; height: 9px; background: #ffd23f; } .ws-brutal i:nth-child(2) { left: 6px; top: 25px; width: 20%; height: 10px; background: #ff5a36; } .ws-brutal i:nth-child(3) { right: 10px; top: 6px; width: 34%; height: 28px; background: #2fd178; } .ws-brutal i:nth-child(4) { left: 32%; top: 25px; width: 16%; height: 10px; background: #fff; }
+.ws-kinh { background: linear-gradient(135deg, #bfe8df, #f1fbf8 60%, #7ed9c5); } .ws-kinh i { border: 1px solid #fff; border-radius: 6px; background: rgba(255, 255, 255, .55); } .ws-kinh i:nth-child(1) { inset: 4px 8px auto; height: 7px; } .ws-kinh i:nth-child(2) { left: 8px; top: 16px; width: 46%; height: 26px; } .ws-kinh i:nth-child(3) { right: 8px; top: 20px; width: 30%; height: 18px; } .ws-kinh i:nth-child(4) { left: 14px; top: 28px; width: 20%; height: 6px; background: #0b7d72; }
+.m1v4 .pal-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.m1v4 .pal-chip { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; padding: 3px 10px 3px 4px; border: 1px solid var(--vscode-panel-border); border-radius: 999px; font-size: 11.5px; cursor: pointer; }
+.m1v4 .pal-chip:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.m1v4 .pal-chip:focus-within { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.m1v4 .pal-chip input { position: absolute; opacity: 0; pointer-events: none; width: 1px; }
+.pp { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(128, 128, 128, .5); }
+.pp-auto { background: conic-gradient(#1550ff, #2fd178, #ffd23f, #c22a60, #1550ff); }
+.pp-custom { background: repeating-linear-gradient(45deg, #888 0 3px, #ddd 3px 6px); }
+.m1v4 .own-colors { display: none; gap: 4px; }
+.m1v4 .pal-row:has(input[value='custom']:checked) .own-colors { display: inline-flex; }
+.m1v4 .pal-row .own-colors input[type='color'] { flex: none; width: 34px; min-width: 34px; height: 24px; min-height: 24px; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; cursor: pointer; }
+.pp-dai-duong { background: linear-gradient(135deg, #1550ff 50%, #ffcf33 50%); }
+.pp-cho-sang { background: linear-gradient(135deg, #ff5a36 50%, #ffd23f 50%); }
+.pp-cuc-quang { background: linear-gradient(135deg, #05080c 50%, #3ff5c8 50%); }
+.pp-ngoc-bich { background: linear-gradient(135deg, #0b7d72 50%, #7ed9c5 50%); }
+.pp-muc-giay { background: linear-gradient(135deg, #f3efe7 50%, #c2330f 50%); }
+.pp-ca-phe-toi { background: linear-gradient(135deg, #0d0b0a 50%, #ffb454 50%); }
+.pp-neon-dem { background: linear-gradient(135deg, #c8ff2e 50%, #ff3ea5 50%); }
+.pp-hong-dao { background: linear-gradient(135deg, #c22a60 50%, #ffc4da 50%); }
+.pp-ca-phe-rang { background: linear-gradient(135deg, #7a4426 50%, #e8a643 50%); }
+.pp-rung-thong { background: linear-gradient(135deg, #1f5c3a 50%, #d7ec5c 50%); }
+.pp-hac-kim { background: linear-gradient(135deg, #0f0e10 50%, #d9b56c 50%); }
+.pp-than-chi { background: linear-gradient(135deg, #111827 50%, #2563eb 50%); }
+.m1v4 .rw4:has(input[name='webStyle'][value='san']:checked) .d-san, .m1v4 .rw4:has(input[name='webStyle'][value='cong-nghe']:checked) .d-cong-nghe, .m1v4 .rw4:has(input[name='webStyle'][value='ke-chuyen']:checked) .d-ke-chuyen, .m1v4 .rw4:has(input[name='webStyle'][value='tap-chi']:checked) .d-tap-chi, .m1v4 .rw4:has(input[name='webStyle'][value='brutal']:checked) .d-brutal, .m1v4 .rw4:has(input[name='webStyle'][value='kinh']:checked) .d-kinh { display: block; }

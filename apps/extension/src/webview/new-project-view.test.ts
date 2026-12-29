@@ -26,7 +26,7 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/name="uiPagesAll"[^>]*checked/);
     // CSP của webview chặn style trong thẻ: màu mẫu phong cách đi qua class.
     expect(html).not.toContain('style=');
-    expect(html).toContain('pv pv-am-cung');
+    expect(html).toContain('ws ws-san');
     expect(html.match(/<select name="model\./g)).toHaveLength(11);
     expect(html).toContain('data-action="m1.create"');
     expect(html).toContain('Đề xuất chức năng');
@@ -93,11 +93,17 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/class="info"[^>]*title="[^"]*skills.sh/);
   });
 
-  it('phong cách giao diện: thẻ có khung xem trước theo preset và dòng mô tả màu, phông', () => {
+  it('phong cách web: 6 thẻ hình thu nhỏ theo bố cục và 12 bộ màu kèm màu riêng (S2-131)', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
-    for (const id of ['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']) expect(html).toContain(`class="pv pv-${id}"`);
-    expect(html).toMatch(/<label class="style-card on"[^>]*><input type="radio" name="uiStyle" value="am-cung" checked><span class="pv pv-am-cung"/);
-    expect(html).toContain('Hồng ấm · Nunito · bo tròn');
+    for (const id of ['san', 'cong-nghe', 'ke-chuyen', 'tap-chi', 'brutal', 'kinh']) expect(html).toContain(`class="ws ws-${id}"`);
+    expect(html).toMatch(/<label class="style-card on"[^>]*><input type="radio" name="webStyle" value="san" checked>/);
+    expect(html.match(/name="webPalette"/g)).toHaveLength(14);
+    expect(html).toMatch(/name="webPalette" value="" checked/);
+    expect(html).toContain('name="uiStyle" value="ban-hang"');
+    const own = renderNewProject(state(), { ...emptyDraft(state()), webStyle: 'tap-chi', webPalette: '#112233,#ffcc00' });
+    expect(own).toMatch(/name="webPalette" value="custom" checked/);
+    expect(own).toContain('name="webC1" value="#112233"');
+    expect(own).not.toContain('style=');
   });
 
   it('mức hỏi: Cơ bản (mặc định) và Nâng cao, có mô tả', () => {
@@ -197,7 +203,7 @@ describe('M1 Cách chạy đỡ trống', () => {
   it('mỗi dòng có icon, tên, câu giải thích theo từng lựa chọn; ngân sách có nhãn đơn vị, để trống là không giới hạn', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
     expect(html.match(/class="lt4"/g)).toHaveLength(5);
-    for (const k of ['auto', 'review', 'basic', 'advanced', 'ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']) expect(html).toContain(`class="d4 d-${k}"`);
+    for (const k of ['auto', 'review', 'basic', 'advanced', 'san', 'cong-nghe', 'ke-chuyen', 'tap-chi', 'brutal', 'kinh']) expect(html).toContain(`class="d4 d-${k}"`);
     expect(html).toMatch(/name="budgetTokens" value="" inputmode="numeric" placeholder="Không giới hạn"><span class="u">token<\/span>/);
     expect(html).toMatch(/name="budgetMinutes"[^>]*><span class="u">phút<\/span>/);
   });

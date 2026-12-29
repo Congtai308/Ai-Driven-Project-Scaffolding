@@ -64,6 +64,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m1.clearDocs') }),
   /** Bản nháp form M1; extension kiểm lại bằng NewProjectForm. */
   z.object({ type: z.literal('m1.create'), draft: z.record(z.string(), z.unknown()) }),
+  z.object({ type: z.literal('m1.writeSrs'), name: z.string().max(80), description: z.string().max(4000) }),
   /** M1: tìm skill trên skills.sh theo chữ người dùng gõ ở ô skill. */
   z.object({ type: z.literal('skills.search'), query: z.string().trim().min(2).max(80) }),
   z.object({ type: z.literal('limits.save'), limits: UsageLimits }),
@@ -96,7 +97,9 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** M4: bật DB, chạy web, chờ health rồi mở trình duyệt. */
   z.object({ type: z.literal('build.openWebsite') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
-  z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report']) }),
+  z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report', 'advice']) }),
+  /** M4: hỏi Agent tư vấn độc lập (một lời gọi AI, chỉ khi bấm). */
+  z.object({ type: z.literal('result.advice') }),
   /** M11 (FR-69): chọn hướng giao diện, gõ yêu cầu sửa, duyệt giao diện, mở trang tổng bằng trình duyệt. */
   z.object({ type: z.literal('ui.choose'), direction: z.string().regex(/^[a-z][a-z-]*$/) }),
   /**
@@ -185,6 +188,8 @@ export const NewProjectState = z.object({
   /** Thư mục đã có .aipso/ (UC-04 1a). */
   dirHasProject: z.boolean(),
   docs: z.array(z.string()),
+  /** File SRS AI vừa viết (S2-129): màn chuyển sang "Tài liệu". */
+  srsFile: z.string().optional(),
   /** Thành phần môi trường còn thiếu (UC-04 1b). */
   envMissing: z.array(z.string()),
   /** Đã hết hạn mức tháng và chọn tạm dừng (UC-04 6a). */
@@ -200,7 +205,15 @@ export const NewProjectState = z.object({
 export type NewProjectState = z.infer<typeof NewProjectState>;
 
 /** Dữ liệu dự án đang làm việc cho M2 (đề xuất, câu hỏi), M3 (điểm duyệt thiết kế) và M4 (kết quả). */
+/** Gợi ý của Agent tư vấn độc lập (S2-121), lưu ở .aipso/metrics/advice.json. */
+/** request: câu yêu cầu viết sẵn, đưa thẳng vào "Yêu cầu bổ sung". */
+const AdviceItem = z.object({ title: z.string().min(1), detail: z.string().min(1), request: z.string().optional() });
+/** 20 chỉ là chặn phình; số mục do Agent quyết theo dự án. */
+export const Advice = z.object({ upgrades: z.array(AdviceItem).max(20), watch: z.array(AdviceItem).max(20), tokens: z.number() });
+export type Advice = z.infer<typeof Advice>;
+
 export const ProjectView = z.object({
+  advice: Advice.nullable().optional(),
   dir: z.string(),
   name: z.string(),
   runMode: z.enum(['auto', 'review']),

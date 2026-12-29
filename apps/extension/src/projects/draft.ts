@@ -1,4 +1,4 @@
-import { type TestLevel, LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels } from '@aipco/contracts';
+import { type TestLevel, LLM_AGENTS, MODEL_PRESETS, modelInfo, ModelPreset, NewProjectForm, type AgentModels, WEB_STYLES } from '@aipco/contracts';
 
 /** Ô tick Agent ở M1: thiếu hoặc sai kiểu thì bật (giữ chất lượng như trước); Agent Test chỉ bật khi tick (S2-83). */
 function agentsOf(v: unknown): { accept: boolean; critic: boolean; ux: boolean; test: boolean } {
@@ -50,8 +50,12 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
   const kind = d.sourceKind === 'docs' ? 'docs' : 'knowledge';
   const wishes = wishesOf(d.skillWishes).skillWishes ?? [];
   if (wishes.length > 10) errors.skillWishes = 'Tối đa 10 ý, mỗi dòng một ý';
+  // Phong cách web quyết luôn phong cách khung (preset và tone); bộ màu chỉ có nghĩa khi đã chọn phong cách.
+  const web = WEB_STYLES.find((s) => s.id === d.webStyle);
+  const palette = str(d.webPalette).toLowerCase();
+  const look = web ? { webStyle: web.id, ...(palette ? { webPalette: palette } : {}), uiStyle: web.uiStyle } : { uiStyle: d.uiStyle };
   const candidate = {
-    topic: { name: str(d.name).trim(), description: str(d.description).trim(), uiStyle: d.uiStyle, autoUi: d.autoUi === true, ...(d.ui3d === true ? { ui3d: true } : {}), ...(d.uiPagesAll === false ? { uiPages: 'main' as const } : {}), ...wishesOf(d.skillWishes) },
+    topic: { name: str(d.name).trim(), description: str(d.description).trim(), ...look, autoUi: d.autoUi === true, ...(d.ui3d === true ? { ui3d: true } : {}), ...(d.uiPagesAll === false ? { uiPages: 'main' as const } : {}), ...wishesOf(d.skillWishes) },
     source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
     dir: dir ?? '',
     run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic', testLevels: levelsOf(d) },

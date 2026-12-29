@@ -198,7 +198,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '',
   ].filter(Boolean).join('');
   const buildBlock = built || parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : renderBuild(v);
-  return `${switcher(v, others)}${act}<div class="grid-side"><div class="stackv">${renderChangeBox(v, !!v.busy)}${metrics}${gates}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
+  return `${switcher(v, others)}${act}<div class="grid-side"><div class="stackv">${renderChangeBox(v, !!v.busy)}${metrics}${gates}${renderAdvice(v)}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */
@@ -284,6 +284,17 @@ function buildButton(v: ProjectView, started: boolean): string {
     return `<button type="button" class="big" data-action="build.start" disabled title="${esc(why)}">${icon('play')}${v.busy.here ? 'Đang chạy…' : label}</button>`;
   }
   return `<button type="button" class="cta big" data-action="build.start">${icon('play')}${label}</button>`;
+}
+
+/** Hướng nâng cấp và điểm cần chú ý, do Agent tư vấn độc lập đưa ra khi người dùng bấm (S2-121). */
+export function renderAdvice(v: ProjectView): string {
+  const a = v.advice;
+  // Ô yêu cầu bổ sung chỉ mở khi dự án đã xong 4 bước; trước đó không hiện nút đưa vào.
+  const use = (i: { title: string; detail: string; request?: string }) => (v.done4 ? `<button type="button" class="link" data-advice="${esc(i.request || `${i.title}: ${i.detail}`)}">+ Đưa vào yêu cầu bổ sung</button>` : '');
+  const list = (title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<h3>${title} <span class="muted small">${items.length}</span></h3><ol class="advice">${items.map((i) => `<li><b>${esc(i.title)}</b><p>${esc(i.detail)}</p>${use(i)}</li>`).join('')}</ol>` : '');
+  const body = a ? list('Hướng nâng cấp', a.upgrades) + list('Cần chú ý cải thiện', a.watch) + `<p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
+  const doc = a ? `<button type="button" data-action="result.adviceDoc">${icon('file')}Mở bản chữ</button>` : '';
+  return box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`);
 }
 
 export function renderBuild(v: ProjectView): string {

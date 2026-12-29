@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { STUDIO_PLAYBOOK } from './studio-playbook';
 import { UI_3D, UI_KIT_GUIDE, UI_PLAYBOOK } from './ui-playbook';
 
 /** Phiên bản prompt Agent UX/UI (đổi prompt hoặc quy tắc thì tăng, R-LLM-2). */
@@ -71,6 +72,8 @@ export interface UxSystemOptions {
   bare?: boolean;
   /** Người dùng tick "Hiệu ứng 3D" (S2-116). */
   threeD?: boolean;
+  /** Người dùng chọn phong cách web ở M1 (S2-131): luật art direction thay cho skill giao diện mặc định. */
+  styled?: boolean;
 }
 
 const TASK: Record<UxStep, string> = {
@@ -81,6 +84,9 @@ const TASK: Record<UxStep, string> = {
   guide: 'BƯỚC BỘ NHẬN DIỆN (style guide): từ trang đại diện đã duyệt (đính kèm), dựng một trang "Bộ nhận diện" như designer bàn giao: logo chữ, bảng màu có tên vai trò, thang chữ, nút (chính, phụ, nguy hiểm, đủ trạng thái), ô nhập (thường, lỗi, khóa), thẻ, bảng, badge trạng thái, thông báo, khung ảnh, trạng thái trống, thanh trên và chân trang mẫu (menu theo tomTat.routes), cả bản điện thoại. Giữ đúng màu, chữ, bo góc, nhịp của trang đại diện; chỉ chuẩn hóa và bổ sung phần còn thiếu.',
   critique: 'BƯỚC CHẤM THẨM MỸ: bạn là art director khó tính, gu hiện đại kiểu tương lai. Nhìn ảnh chụp thật 1440 px và 390 px, chấm 0–10 (7 là đạt mức một designer chuyên nghiệp chịu ký tên): chiều sâu và ánh sáng, độ lớn của tiêu đề, hình minh họa sản phẩm, nhịp giữa các khối, độ đầy đặn. Trang trắng phẳng, thưa, không hình, các khối giống hệt nhau: dưới 6. Chữ khó đọc, thanh trên lẫn vào nền, vật trang trí che ô nhập: dưới 7. Nêu tối đa 6 lỗi nặng nhất, mỗi lỗi một câu nói rõ chỗ nào và sửa thành gì. Không khen, không nêu lỗi vặt.',
 };
+
+/** Chấm theo đúng phong cách đã chọn: không trừ điểm vì tối giản, phẳng hay không có hình khi phong cách yêu cầu vậy. */
+const STYLED_CRITIQUE = 'BƯỚC CHẤM THẨM MỸ: bạn là art director khó tính. Người dùng đã chọn một phong cách web (mục "Phong cách web" trong bộ thông số): nhìn ảnh chụp thật 1440 px và 390 px, chấm 0–10 (7 là đạt mức một designer chuyên nghiệp chịu ký tên) theo: đúng phong cách đó, lưới và thang chữ chặt, không dấu hiệu trang do máy sinh. Không trừ điểm vì ít gradient, ít bóng hay nhiều khoảng trắng nếu phong cách yêu cầu. Chữ khó đọc, vật che ô nhập: dưới 7. Nêu tối đa 6 lỗi nặng nhất, mỗi lỗi một câu nói rõ chỗ nào và sửa thành gì.';
 
 /** Bỏ mục "## Always" của bộ thông số draw.mjs: cấm gradient, bóng, đường mảnh, trái với skill giao diện. */
 function withoutHouseRules(kb: string): string {
@@ -95,6 +101,7 @@ export function uxSystem(step: UxStep, o: UxSystemOptions): string {
     return `<skill file="${f}">\n${readFileSync(p, 'utf8')}\n</skill>`;
   });
   const output = step === 'revise' || step === 'fix' ? REVISE_OUTPUT : step === 'guide' ? GUIDE_OUTPUT : step === 'direction' || step === 'critique' ? 'ĐẦU RA: JSON theo schema được giao.' : OUTPUT;
-  const playbook = step === 'critique' || step === 'direction' ? [] : [UI_PLAYBOOK, ...(step === 'page' ? [UI_KIT_GUIDE] : []), ...(o.threeD ? [UI_3D] : [])];
-  return [ROLE, ...skills, ...playbook, AIPSO_RULES, `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${withoutHouseRules(o.kb)}`, TASK[step], output].join('\n\n');
+  const base = o.styled ? [STUDIO_PLAYBOOK] : [UI_PLAYBOOK, ...(step === 'page' ? [UI_KIT_GUIDE] : [])];
+  const playbook = step === 'critique' || step === 'direction' ? [] : [...base, ...(o.threeD ? [UI_3D] : [])];
+  return [ROLE, ...skills, ...playbook, AIPSO_RULES, `TÊN DỰ ÁN: ${o.projectName}`, `TRA CỨU VÀ BỘ THÔNG SỐ (AIPSO chạy sẵn):\n${withoutHouseRules(o.kb)}`, o.styled && step === 'critique' ? STYLED_CRITIQUE : TASK[step], output].join('\n\n');
 }

@@ -26,6 +26,7 @@ export type RouteDeps = {
   screenData: (screen: ScreenId) => void | Promise<void>;
   projectAction: (id: string, action: ProjectAction, screen?: 'M2' | 'M3' | 'M11') => void | Promise<void>;
   m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
+  writeSrs: (name: string, description: string) => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   /** M1: tìm skill trên skills.sh cho ô skill. */
   searchSkills: (query: string) => void | Promise<void>;
@@ -40,7 +41,7 @@ export type RouteDeps = {
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser' | 'addPage', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   /** M11: đọc ảnh chụp của tab vừa mở rồi gửi lại webview. */
   uiShots: (paths: string[]) => void | Promise<void>;
-  openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
+  openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
@@ -52,6 +53,8 @@ export type RouteDeps = {
   /** Tab File: mở file trong thư mục khung (chỉ đọc, extension kiểm đường dẫn nằm trong khung). */
   openFile: (path: string) => void | Promise<void>;
   /** Tab Cấu hình: lưu cách chạy (ghi .aipso/input/run-options.json, cần Workspace Trust). */
+  /** Hỏi Agent tư vấn nâng cấp (S2-121). */
+  advise: () => void | Promise<void>;
   saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean; compareUi?: boolean; testLevels?: TestLevel[] }) => void | Promise<void>;
   /** M5 Kho: tên repo, topics, nhánh chính (ghi .aipso/input/github-options.json, cần Workspace Trust). */
   ghConfig: (c: { repoName: string | null; topics: string[]; branch: string | null }) => void | Promise<void>;
@@ -120,6 +123,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'skills.search':
       // Chỉ đọc danh mục công khai trên skills.sh, không ghi gì vào máy người dùng ngoài thư mục tạm.
       await d.searchSkills(msg.query);
+      return;
+    case 'm1.writeSrs':
+      if (!trusted(d)) return;
+      await d.writeSrs(msg.name, msg.description);
       return;
     case 'm1.create':
       if (!trusted(d)) return;
@@ -228,6 +235,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       if (!trusted(d)) return;
       if (msg.type === 'build.start') await d.build('start', msg.mode);
       else await d.build(msg.type === 'build.rescaffold' ? 'rescaffold' : 'openWebsite');
+      return;
+    case 'result.advice':
+      if (!trusted(d)) return;
+      await d.advise();
       return;
     case 'result.open':
       await d.openResult(msg.target);

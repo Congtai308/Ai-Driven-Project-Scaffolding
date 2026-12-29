@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { loadKb, kbBrief, recommend, type Kb } from '@aipco/design-kb';
-import { ARTIFACT_PATHS, PageCheck, UiApproval, UiDirections, UiDoc, type Approvals, type TopicFile, type UiBrief, type UiDirection, type UiPage } from '@aipco/contracts';
+import { WEB_STYLES, ARTIFACT_PATHS, PageCheck, UiApproval, UiDirections, UiDoc, type Approvals, type TopicFile, type UiBrief, type UiDirection, type UiPage } from '@aipco/contracts';
 import { z } from 'zod';
 import { sha256, stableJson } from '../../util';
 import { askStructured } from '../llm-task';
@@ -16,6 +16,7 @@ import { productProfile, toneFor, type ProductProfile } from '../ux/profile';
 import { SHARED_CSS, UX_PROMPTS, uxSystem } from '../ux/prompts';
 import { withChanges, type TeamInput } from './analysis';
 import { guideGates, blockGates, pageGates, sharedGates, splitGuide, LOOK_FAIL, TASTE_FAIL } from './ux-gates';
+import { styledDealt } from '../ux/web-styles';
 import { injectKit, stripKit } from '../ux/ui-kit';
 import { CHANGE_PROMPTS } from '../change/intake';
 import { ensureParts, outline, partHtml, replaceParts } from '../change/ui-parts';
@@ -26,7 +27,7 @@ const run = promisify(execFile);
 export const UX_FIX_ROUNDS = 2;
 
 export interface UxOptions {
-  topic: Pick<TopicFile, 'name' | 'uiStyle'> & { autoUi?: boolean; ui3d?: boolean };
+  topic: Pick<TopicFile, 'name' | 'uiStyle' | 'webStyle' | 'webPalette'> & { autoUi?: boolean; ui3d?: boolean };
   /** Thư mục skill đóng gói (apps/extension/skills). */
   skillsDir: string;
   /** Thư mục tuyệt đối .aipso/design/ui của dự án: mockup, ảnh, thư mục làm việc của draw/inspect. */
@@ -106,6 +107,8 @@ const hex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{3,
  * luôn chạy `--app` theo trang đầu nên báo, shop bị vẽ như bảng quản trị (L-31).
  */
 async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[]> {
+  // Người dùng đã chọn phong cách ở M1 (S2-131): đúng một hướng theo phong cách đó, không chia ngẫu nhiên bằng draw.mjs.
+  if (o.topic.webStyle) return [styledDealt(o.topic.webStyle, o.topic.webPalette, brief)];
   const work = join(o.uiDir, 'work');
   mkdirSync(work, { recursive: true });
   const draw = join(o.skillsDir, 'taste/scripts/draw.mjs');
@@ -243,7 +246,7 @@ const WHOLE_REQUEST = /vẽ lại (cả|toàn)|làm lại (cả|toàn) |vẽ l�
 function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string, fresh = false) {
   const kind = kindOf(page);
   const sheet = sheetOf(dealt, kind);
-  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare, threeD: o.topic.ui3d });
+  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare, threeD: o.topic.ui3d, styled: !!o.topic.webStyle });
   const data = { ...pageData(brief, page), ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(request ? { yeuCauSua: request } : {}) };
   const htmlRel = join('mockups', dealt.id, `${page.id}.html`).split('\\').join('/');
   const htmlPath = join(o.uiDir, htmlRel);
@@ -304,6 +307,10 @@ function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief[
  * một lượt riêng (critique.md + tells.md), dưới 7 thì sửa một vòng (S2-80). `o.critique === false` thì chỉ vẽ (bước
  * chia hướng: chấm sau khi người dùng chọn hướng, polishPage). HTML ghi vào mockups/<hướng>/<trang>.html.
  */
+/** Trang theo phong cách không dùng CSS dựng sẵn nên tự chống tràn ngang: ô lưới co được, ảnh không vượt khung. Độ ưu tiên 0. */
+const FIT_CSS = '<style id="aipso-fit">:where(div,section,article,main,aside,nav,header,footer,ul,ol,li,form,fieldset){min-width:0}:where(img,svg,video,canvas){max-width:100%}</style>';
+const injectFit = (html: string) => html.replace(/<head[^>]*>/i, (head) => head + FIT_CSS);
+
 export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, prior?: { html: string; request: string; whole?: boolean }, kit?: SharedKit): Promise<UiPage> {
   const k = pageKit(ctx, o, brief, page, dealt, kb, kit, prior?.request, !prior);
   // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
@@ -333,7 +340,7 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
     ? prior!.whole ? await askHtml(ctx, revise) : await patchOnly(ctx, kept, { html: prior!.html, notes: '' }, revise)
     : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: k.sys('page'), data: k.data, ...(kit ? { text: kitText(kit) } : {}) });
   // Trang vẽ mới được chèn bộ CSS dựng sẵn; bản vẽ dở và bản sửa theo yêu cầu giữ nguyên.
-  if (!saved && !prior) r.html = injectKit(r.html);
+  if (!saved && !prior) r.html = o.topic.webStyle ? injectFit(r.html) : injectKit(r.html);
   writeFileSync(k.htmlPath, r.html);
   const st: PageState = { r, check: await k.measure(), rounds: saved?.rounds ?? 0, errs: [], score: null, log: saved?.log ?? kept };
   st.errs = k.gates(st);
@@ -428,7 +435,7 @@ export async function drawGuide(ctx: AgentContext, o: UxOptions, brief: UiBrief,
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { page: UiPage };
     return { page: saved.page, kit: { css: readFileSync(cssPath, 'utf8'), guideHtml: readFileSync(htmlPath, 'utf8') } };
   }
-  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n'), threeD: o.topic.ui3d });
+  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n'), threeD: o.topic.ui3d, styled: !!o.topic.webStyle });
   const data = { tomTat: { projectName: brief.projectName, systemType: brief.systemType, roles: brief.roles, routes: brief.routes } };
   const text = `Trang đại diện đã duyệt:\n\`\`\`html\n${stripKit(repHtml)}\n\`\`\``;
   let r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text });
@@ -532,7 +539,7 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
     step: 'design',
     version: [UX_PROMPTS.direction, UX_PROMPTS.page, UX_PROMPTS.fix].join('+'),
     // Dự án cũ (artifact chưa có '@input') giữ kết quả nhờ luật legacy của engine, không vẽ lại.
-    userInput: { autoUi: o.topic.autoUi ?? false },
+    userInput: { autoUi: o.topic.autoUi ?? false, ...(o.topic.webStyle ? { webStyle: o.topic.webStyle, ...(o.topic.webPalette ? { webPalette: o.topic.webPalette } : {}) } : {}) },
     inputs: ['uiBrief'],
     output: { kind: 'uiDirection', path: ARTIFACT_PATHS.uiDirection, schema: UiDirections },
     gate: (d, inputs) => uiPagesGate(o.uiDir, inputs.uiBrief as UiBrief, d.pages),
@@ -541,7 +548,10 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       requireBrowser(o);
       const dealt = await deal(o, brief);
       const kbText = kbTextOf(o, brief);
-      const ai = await askStructured(ctx, {
+      // Đã chọn phong cách thì chỉ có một hướng: không tốn một lượt AI để viết ý tưởng và đề xuất.
+      const ai = o.topic.webStyle
+        ? { directions: [{ id: dealt[0]!.id, idea: WEB_STYLES.find((s) => s.id === o.topic.webStyle)!.hint }], recommended: dealt[0]!.id, reason: 'Vẽ theo phong cách web bạn đã chọn khi tạo dự án.' }
+        : await askStructured(ctx, {
         promptVersion: UX_PROMPTS.direction,
         system: uxSystem('direction', { skillsDir: o.skillsDir, kind: kindOf(brief.pages[0]!), projectName: brief.projectName, kb: kbText }),
         schema: DirectionAi,
@@ -598,7 +608,8 @@ export function approveUiTask(input: Pick<TeamInput, 'topic' | 'uiChoice' | 'uiR
       const d = ctx.inputs.uiDirection as UiDirections;
       if (input.topic.autoUi) return { direction: d.recommended, by: 'auto', requests: input.uiRequests?.length ?? 0 };
       if (input.uiChoice && d.directions.some((x) => x.id === input.uiChoice)) return { direction: input.uiChoice, by: 'user', requests: input.uiRequests?.length ?? 0 };
-      throw new AwaitUserError('M11', `Đã vẽ ${d.directions.length} hướng giao diện. Xem ở M11, chọn một hướng (hoặc gõ yêu cầu sửa) rồi bấm Chạy tiếp.`);
+      const lead = d.directions.length === 1 ? `Đã vẽ giao diện theo phong cách "${d.directions[0]!.name}". Xem ở M11, bấm chọn hướng đó` : `Đã vẽ ${d.directions.length} hướng giao diện. Xem ở M11, chọn một hướng`;
+      throw new AwaitUserError('M11', `${lead} (hoặc gõ yêu cầu sửa) rồi bấm Chạy tiếp.`);
     },
   };
 }
