@@ -691,6 +691,7 @@ function m2View(): HTMLElement {
       m2d.answers[t.dataset.q] = t.value.trim() || (t.matches('[data-other]') ? (q?.suggested ?? '') : AGENT_DECIDES);
     } else if (t.matches('[data-lock]')) m2d.locked = t.checked;
     else if (t.matches('[data-added]')) m2d.added = t.value;
+    if (t.dataset.q || t.dataset.qm) m2d.usedAll = false;
     screen('M2');
   });
   box.addEventListener('click', (e) => {
@@ -726,6 +727,7 @@ function m2View(): HTMLElement {
       screen('M2');
     } else if (b.dataset.action === 'm2.suggest') {
       for (const q of allQuestions(view)) m2d.answers[q.id] = q.suggested;
+      m2d.usedAll = true;
       screen('M2');
     } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true, ...(view.skillCandidates ? { skills: m2d.skills } : {}) });
   });
@@ -1017,6 +1019,18 @@ function resultView(): HTMLElement {
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
     else if (b?.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
+    else if (b?.dataset.advice) {
+      const ta = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
+      if (!ta || ta.value.includes(b.dataset.advice)) return;
+      ta.value = [ta.value.trim(), b.dataset.advice].filter(Boolean).join('\n');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta.scrollIntoView({ block: 'center' });
+      (b as HTMLButtonElement).textContent = '✓ Đã đưa vào ô yêu cầu';
+    } else if (b?.dataset.action === 'result.adviceDoc') post({ type: 'result.open', target: 'advice' });
+    else if (b?.dataset.action === 'result.advice') {
+      (b as HTMLButtonElement).disabled = true;
+      post({ type: 'result.advice' });
+    }
     else if (b?.dataset.action === 'build.start') {
       if (b.disabled) return;
       const mode = box.querySelector<HTMLInputElement>('input[name="buildMode"]:checked')?.value === 'parallel' ? 'parallel' : 'sequential';

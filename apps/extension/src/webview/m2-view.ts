@@ -14,6 +14,8 @@ export interface M2Draft {
   added: string;
   answers: Record<string, string>;
   locked: boolean;
+  /** Đã bấm "Dùng đề xuất cho tất cả" và chưa đổi câu nào. */
+  usedAll?: boolean;
   /** Skill chọn cài vào khung (id owner/repo@skill). */
   skills: string[];
 }
@@ -136,17 +138,17 @@ export function questionOrder(v: ProjectView): Question[] {
 }
 
 /** Khối "Spec hỏi bạn": một câu mỗi lúc, chấm tiến độ bấm được, câu trước / câu tiếp; đáp án giữ trong bản nháp. */
-export function renderAsk(v: ProjectView, answers: Record<string, string>, qi: number): string {
+export function renderAsk(v: ProjectView, answers: Record<string, string>, qi: number, usedAll = false): string {
   const qs = questionOrder(v);
   if (!qs.length) return box('Spec hỏi bạn', 'help', '<p class="muted">Tài liệu và đề tài đã đủ rõ, Spec Agent không cần hỏi thêm.</p>', { cls: 'm2-ask' });
   const i = Math.max(0, Math.min(qs.length - 1, qi));
   const q = qs[i]!;
   const more = v.followups?.questions ?? [];
-  const dots = qs.map((x, k) => `<button type="button" class="qdot${k === i ? ' on' : k < i ? ' ok' : ''}" data-qnav="${k}" aria-label="Câu ${esc(x.id)}"${k === i ? ' aria-current="step"' : ''}>${k < i ? '✓' : k + 1}</button>`).join('<i></i>');
+  const dots = qs.map((x, k) => `<button type="button" class="qdot${k === i ? ' on' : usedAll || k < i ? ' ok' : ''}" data-qnav="${k}" aria-label="Câu ${esc(x.id)}"${k === i ? ' aria-current="step"' : ''}>${k !== i && (usedAll || k < i) ? '✓' : k + 1}</button>`).join('<i></i>');
   const follow = more.length ? `<p class="note followups" role="status"><b>Spec Agent hỏi thêm ${more.length} câu</b> sau câu trả lời của bạn.</p>` : '';
-  const nav = `<div class="ask-nav"><button type="button" data-qnav="${i - 1}"${i === 0 ? ' disabled' : ''}>‹ Câu trước</button><span class="spacer"></span><button type="button" data-action="m2.suggest">Dùng đề xuất cho tất cả</button>${i < qs.length - 1 ? `<button type="button" class="primary" data-qnav="${i + 1}">Câu tiếp ›</button>` : ''}</div>`;
+  const nav = `<div class="ask-nav"><button type="button" data-qnav="${i - 1}"${i === 0 ? ' disabled' : ''}>‹ Câu trước</button><span class="spacer"></span><button type="button" data-action="m2.suggest"${usedAll ? ' disabled' : ''}>${usedAll ? '✓ Đã dùng đề xuất' : 'Dùng đề xuất cho tất cả'}</button>${i < qs.length - 1 ? `<button type="button" class="primary" data-qnav="${i + 1}">Câu tiếp ›</button>` : ''}</div>`;
   return box('Spec hỏi bạn', 'help', `${follow}<div class="qdots" role="group" aria-label="Các câu hỏi">${dots}</div>
-<div class="ask-body">${avatar('spec', 44, 'work')}<div class="ask-q">${renderQuestion(q, answers[q.id])}</div></div>${nav}${renderCoverage(v)}`, { cls: 'm2-ask', right: `<span class="small muted num">Câu ${i + 1}/${qs.length}</span>` });
+<div class="ask-body">${avatar('spec', 44, 'work')}<div class="ask-q">${renderQuestion(q, answers[q.id])}</div></div>${nav}${usedAll ? `<p class="note" role="status">Đã chọn đề xuất cho cả ${qs.length} câu. Bấm "Xác nhận và chạy tiếp" ở cột bên, hoặc đổi câu nào bạn muốn.</p>` : ''}${renderCoverage(v)}`, { cls: 'm2-ask', right: `<span class="small muted num">Câu ${i + 1}/${qs.length}</span>` });
 }
 
 /** Bộ chức năng gửi lên: đề xuất trừ phần bỏ, cộng chức năng thêm (mỗi dòng một chức năng). */
@@ -204,7 +206,7 @@ export function renderM2(v: ProjectView | null, d: M2Draft | null, mod = 'all', 
     const on = !d.removed.includes(f.id);
     const [cls, label] = PRIORITY[f.priority] ?? ['optional', f.priority];
     const src = f.origin === 'extra' ? ' <span class="chip soft warn">Ngoài SRS</span>' : fromSrs(f) ? ' <span class="chip soft">Từ tài liệu</span>' : '';
-    return `<label class="ftile${on ? '' : ' off'}"><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}><span class="ft-b"><span class="ft-name">${esc(f.id)} ${esc(f.name)}${src}</span><span class="chip ${cls}">${label}</span>${f.description ? `<span class="small muted ft-d">${esc(f.description)}</span>` : ''}</span></label>`;
+    return `<label class="ftile${on ? '' : ' off'}"><input type="checkbox" data-keep="${esc(f.id)}" aria-label="Giữ ${esc(f.name)}"${on ? ' checked' : ''}><span class="ft-b"><span class="ft-name">${esc(f.id)} ${esc(f.name)}</span><span class="ft-tags"><span class="chip ${cls}">${label}</span>${src}</span>${f.description ? `<span class="small muted ft-d">${esc(f.description)}</span>` : ''}</span></label>`;
   };
   const groups = mods.map((m) => `<div class="fmod" data-module="${esc(m)}"${mod !== 'all' && m !== mod ? ' hidden' : ''}><h3><code>${esc(m)}</code> <span class="small muted">${p.features.filter((f) => f.module === m).length}</span></h3>${p.features.filter((f) => f.module === m).map(tile).join('')}</div>`).join('');
   // Bỏ chức năng có trong tài liệu yêu cầu: cảnh báo (vẫn cho bỏ, người dùng quyết).
@@ -230,7 +232,7 @@ ${can ? '' : `<p class="muted small">${kept.length ? 'Tick khóa stack để ch�
 <p class="lead" title="${esc(`${p.summary} Mục tiêu: ${p.goal}`)}"><b>${esc(v.name)}</b> · ${esc(p.systemType)}. ${esc(p.summary)} <span class="muted">Mục tiêu: ${esc(p.goal)}</span></p>
 ${done}
 <div class="grid-side"><div class="stackv">
-${renderAsk(v, d.answers, qi)}
+${renderAsk(v, d.answers, qi, d.usedAll)}
 ${renderAssumptions(v)}
 ${feats}
 ${renderExtracted(v)}

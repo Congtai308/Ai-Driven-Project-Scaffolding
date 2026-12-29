@@ -137,7 +137,7 @@ describe('M2 Chức năng & hỏi lại', () => {
     const d = m2Draft(v)!;
     expect(d.removed).toEqual(['F03']);
     const html = renderM2(v, d);
-    expect(html).toMatch(/F01 Đặt món <span class="chip soft">Từ tài liệu<\/span>/);
+    expect(html).toMatch(/F01 Đặt món<\/span><span class="ft-tags"><span class="chip [a-z]+">[^<]+<\/span> <span class="chip soft">Từ tài liệu<\/span>/);
     expect(html.match(/Ngoài SRS/g)).toHaveLength(2);
     expect(html).toContain('Agent đã tự chọn 1 mặc định');
     expect(html).not.toContain('Bạn đang bỏ');

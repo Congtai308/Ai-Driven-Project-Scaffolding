@@ -1,5 +1,5 @@
 import { fork, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, statfs, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
@@ -34,6 +34,7 @@ import { SidebarProvider } from './panels/sidebar.js';
 import { AutoResume } from './runner/auto-resume.js';
 import { choiceAction, restartNow, RunnerHost, type Restart } from './runner/host.js';
 import { readAiConfig } from './ai-config.js';
+import { adviceMarkdown, askAdvice } from './projects/advice.js';
 import { monthBuildTokens, planOf, projectPricing } from './projects/pricing.js';
 import { registerUpdater } from './update/vscode-updater.js';
 
@@ -184,7 +185,8 @@ export function activate(context: vscode.ExtensionContext): void {
         // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
         const out = (await readProjectView(dir))?.scaffold?.outDir ?? '.';
         const khung = join(dir, out);
-        if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(khung, 'PROMPT.md')));
+        if (target === 'advice') await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(join(dir, '.aipso', 'metrics', 'advice.md')));
+        else if (target === 'prompt') await vscode.window.showTextDocument(vscode.Uri.file(join(khung, 'PROMPT.md')));
         // Báo cáo dự án (S2-91) dạng xem trước Markdown; khung cũ chưa có thì mở báo cáo khung.
         else if (target === 'report') {
           const full = join(khung, 'docs', 'BAO-CAO-DU-AN.md');
@@ -205,6 +207,21 @@ export function activate(context: vscode.ExtensionContext): void {
         if (!abs) return void vscode.window.showWarningMessage('AIPSO: chỉ mở được file nằm trong thư mục khung.');
         if (abs.endsWith('.md')) await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(abs));
         else await vscode.window.showTextDocument(vscode.Uri.file(abs));
+      }),
+      advise: () => withActive(async (dir) => {
+        if (advising) return;
+        const ai = await aiConfig();
+        const view = ai && (await readProjectView(dir));
+        if (!ai || !view) return void (await postView());
+        advising = true;
+        try {
+          const advice = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: Agent tư vấn đang đọc dự án' }, () => askAdvice(ai, view));
+          await new AipsoStore(dir).writeJson(STORE_PATHS.advice, advice);
+          writeFileSync(join(dir, '.aipso', 'metrics', 'advice.md'), adviceMarkdown(view.name, advice), 'utf8');
+        } finally {
+          advising = false;
+        }
+        await postView();
       }),
       saveOptions: (o) => withActive(async (dir) => {
         const store = new AipsoStore(dir);
@@ -621,6 +638,8 @@ export function activate(context: vscode.ExtensionContext): void {
     runner.pause();
     void refreshSidebar();
   };
+  /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
+  let advising = false;
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
     try {
