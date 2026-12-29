@@ -15,10 +15,10 @@ describe('tư vấn nâng cấp (S2-121)', () => {
     expect(adviceInput(view)).toEqual({ duAn: 'Nha khoa', kienTruc: 'mvc', chucNang: ['booking: Đặt lịch'], chuaDatG4: ['_integration'], ghiChuValidator: ['thiếu chỉ mục'] });
   });
 
-  it('nhận JSON trong khối ```, cắt còn tối đa 5 mục mỗi phần, ghi token', async () => {
-    const items = Array.from({ length: 7 }, (_, i) => ({ title: `T${i}`, detail: 'd' }));
+  it('nhận JSON trong khối ```, số mục tùy Agent, chặn ở 20, ghi token', async () => {
+    const items = Array.from({ length: 25 }, (_, i) => ({ title: `T${i}`, detail: 'd' }));
     const got = await askAdvice(ai, view, reply('```json\n' + JSON.stringify({ upgrades: items, watch: items.slice(0, 1) }) + '\n```'));
-    expect([got.upgrades.length, got.watch.length, got.tokens]).toEqual([5, 1, 120]);
+    expect([got.upgrades.length, got.watch.length, got.tokens]).toEqual([20, 1, 120]);
   });
 
   it('trả lời không đúng dạng thì báo lỗi đọc được', async () => {

@@ -1128,3 +1128,10 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Nguyên nhân: lời dặn "mỗi edge case 1 test" và không có trần nào bằng code.
 - Sửa: dặn gộp lỗi nhập vào một test nhiều bước; `agents/test-cap.ts` cắt phần quá trần của test vừa sinh, giữ test gọi endpoint chưa ai gọi. Test đã có không bị đụng, mã băm nguồn không đổi nên dự án cũ không sinh lại.
 - Cùng kiểu cần để ý: việc nào nhờ AI "viết đủ" mà không có trần bằng code đều dễ phình.
+
+## L-92 – Màn M2 và tiến độ hiển thị sai (S2-121, 29/12/2026)
+
+- "Dùng đề xuất cho tất cả" bấm không thấy gì: mọi câu đã điền sẵn đề xuất. Sửa: đánh dấu đã chọn và báo số câu.
+- Ô Độ bao phủ dính chữ, lệch cao: CSS viết cho thẻ a trong khi mã dùng button; lớp `ask` trùng tên với khung nhập ở M3.
+- Phần đang build hiện vạch đầy như đã xong; số test đạt cộng cả module lẫn Tích hợp.
+- Cùng kiểu cần để ý: tên lớp CSS ngắn (ask, ok, live) dễ đụng nhau giữa các màn.

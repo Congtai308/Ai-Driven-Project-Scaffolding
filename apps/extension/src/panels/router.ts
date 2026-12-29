@@ -40,7 +40,7 @@ export type RouteDeps = {
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser' | 'addPage', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   /** M11: đọc ảnh chụp của tab vừa mở rồi gửi lại webview. */
   uiShots: (paths: string[]) => void | Promise<void>;
-  openResult: (target: 'folder' | 'prompt' | 'report') => void | Promise<void>;
+  openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */

@@ -1217,10 +1217,11 @@ ol.pstep .bar { opacity: 1; max-width: none; width: auto; border-radius: 3px; }
 .coverage .meter b { display: block; height: 100%; background: var(--pos); }
 .asp-grid { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .asp { border: 1px solid var(--vscode-panel-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
-.asp > a, .asp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit; text-decoration: none; }
+.asp > a, .asp > button.link, .asp { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; color: inherit; text-decoration: none; }
+.asp > button.link { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; justify-content: flex-start; }
 .asp .small { color: var(--vscode-descriptionForeground); }
 .asp.srs { border-left: 3px solid var(--pos); }
-.asp.ask { border-left: 3px solid var(--orange); }
+.asp.ask { border-left: 3px solid var(--orange); margin: 0; }
 .asp.ask:hover, .asp.ask:focus-within { border-color: var(--vscode-focusBorder); }
 .asp.agent { border-left: 3px solid var(--vscode-descriptionForeground); }
 .asp-h { margin: 14px 0 4px; font-size: 13px; }
@@ -1372,6 +1373,11 @@ ol.ribbon .gt.neg { background: color-mix(in srgb, var(--neg) 16%, transparent);
 .lane .part.wait { opacity: .7; }
 .lane .part .fxbar { height: 5px; }
 .lane .part .fxbar.ok > i { background: var(--pos); }
+.advice { margin: 4px 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.advice p { margin: 2px 0; color: var(--vscode-descriptionForeground); }
+.advice button.link { padding: 0; min-height: 0; font-size: 12px; }
+/* Đang làm, chưa biết được mấy phần trăm: vạch sọc mờ, không phải vạch đầy (S2-121). */
+.lane .fxbar.indet > i { opacity: .45; background: repeating-linear-gradient(-45deg, var(--blue) 0 6px, transparent 6px 12px); background-size: 34px 100%; }
 .lane .part .f { font-family: var(--vscode-editor-font-family); color: color-mix(in srgb, var(--blue) 70%, var(--vscode-foreground)); }
 .lane .lane-foot, .lane .empty { list-style: none; padding: 2px 4px; }
 .inspector { padding: 14px; }
@@ -2140,7 +2146,8 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .m2.r3 .ftile { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); cursor: pointer; }
 .m2.r3 .ftile.off { opacity: .55; }
 .m2.r3 .ftile .ft-b { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
-.m2.r3 .ftile .ft-name { font-weight: 600; }
+.m2.r3 .ftile .ft-name { flex-basis: 100%; font-weight: 600; }
+.m2.r3 .ftile .ft-tags { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
 .m2.r3 .ftile .ft-d { flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .m2.r3 .fadd { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .m2.r3 .roadmap { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

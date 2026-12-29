@@ -288,9 +288,12 @@ function buildButton(v: ProjectView, started: boolean): string {
 /** Hướng nâng cấp và điểm cần chú ý, do Agent tư vấn độc lập đưa ra khi người dùng bấm (S2-121). */
 export function renderAdvice(v: ProjectView): string {
   const a = v.advice;
-  const list = (title: string, items: { title: string; detail: string }[]) => items.length ? `<h3>${title}</h3><ul>${items.map((i) => `<li><b>${esc(i.title)}</b>: ${esc(i.detail)}</li>`).join('')}</ul>` : '';
+  // Ô yêu cầu bổ sung chỉ mở khi dự án đã xong 4 bước; trước đó không hiện nút đưa vào.
+  const use = (i: { title: string; detail: string; request?: string }) => (v.done4 ? `<button type="button" class="link" data-advice="${esc(i.request || `${i.title}: ${i.detail}`)}">+ Đưa vào yêu cầu bổ sung</button>` : '');
+  const list = (title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<h3>${title} <span class="muted small">${items.length}</span></h3><ol class="advice">${items.map((i) => `<li><b>${esc(i.title)}</b><p>${esc(i.detail)}</p>${use(i)}</li>`).join('')}</ol>` : '');
   const body = a ? list('Hướng nâng cấp', a.upgrades) + list('Cần chú ý cải thiện', a.watch) + `<p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
-  return box('Gợi ý nâng cấp', 'rocket', `${body}<button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>`);
+  const doc = a ? `<button type="button" data-action="result.adviceDoc">${icon('file')}Mở bản chữ</button>` : '';
+  return box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`);
 }
 
 export function renderBuild(v: ProjectView): string {

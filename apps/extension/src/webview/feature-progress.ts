@@ -353,7 +353,10 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const n = (k: FpState) => rows.filter((r) => r.state === k).length;
   const total = rows.length;
   const pct = (x: number) => ((x / total) * 100).toFixed(1);
-  const accs = (view?.build?.parts ?? []).map((p) => p.g4.acceptance).filter((a): a is NonNullable<typeof a> => !!a);
+  // Phần Tích hợp chạy cả bộ: có nó thì chỉ lấy nó, cộng thêm từng module là đếm một test hai lần.
+  const parts = view?.build?.parts ?? [];
+  const whole = parts.find((p) => p.part === '_integration')?.g4.acceptance;
+  const accs = (whole ? [whole] : parts.map((p) => p.g4.acceptance)).filter((a): a is NonNullable<typeof a> => !!a);
   const tPass = accs.reduce((a, x) => a + x.passed, 0);
   const tAll = accs.reduce((a, x) => a + x.total, 0);
   const tFail = accs.reduce((a, x) => a + x.failed.length, 0);
