@@ -58,7 +58,14 @@ Khối cần dữ liệu (ưu đãi, món mới, đánh giá khách) BẮT BUỘ
 - Không hero quảng cáo, không chuyển động lặp.
 
 ## Thanh trên khu khách (mọi trang cùng một khung)
-Hai tầng khi đặc tả đủ chức năng: tầng trên là logo, ô tìm nhanh rộng ở giữa (gõ rồi Enter sang trang danh sách), giỏ có số lượng, chuông thông báo, tài khoản (chưa đăng nhập thì hai nút); tầng dưới mảnh là menu danh mục (nút "Danh mục" mở bảng có icon) và vài link chính. Dính khi cuộn; ở 390px còn một hàng logo, giỏ, nút menu và ô tìm ở hàng dưới. Chức năng nào đặc tả không có thì bỏ, không vẽ nút chết.
+Luôn hai tầng trở lên, kể cả đề ít chức năng; một thanh mỏng có logo và hai link là KHÔNG ĐẠT.
+- Tầng 1, dải tiện ích mảnh nền đậm: hai đến bốn cam kết, giờ làm việc, hotline hoặc link tra cứu có thật trong đặc tả.
+- Tầng 2, thanh chính nền màu thương hiệu: logo chữ kèm biểu tượng, nút "Danh mục" (đề có loại, dịch vụ hay chuyên mục), ô tìm nhanh MÀU TRẮNG rộng ở giữa (chỉ khi đặc tả có tìm kiếm), các nút dạng viên có icon và chữ (giỏ hoặc lịch của tôi có số, thông báo, tài khoản), nút hành động chính của đề nổi màu nhấn.
+- Tầng 3 (khi đề đủ lớn): menu chuyên mục mảnh. Dính khi cuộn; ở 390px còn logo, nút chính hoặc ô tìm, và nút menu.
+Chức năng đặc tả không có thì không vẽ nút.
+
+## Màn đầu trang chủ kiểu sàn (đề bán hàng, đặt chỗ, dịch vụ, nội dung)
+Dùng khi có từ bốn loại món trở lên: ba cột, trái là danh mục có icon, giữa là banner chính (thêm dải bốn lợi ích ngay dưới), phải là thẻ chào mừng (đăng nhập, đăng ký hoặc việc của tôi). Ngay dưới là ba thẻ khuyến mãi hoặc lối tắt, mỗi thẻ một màu, có nhãn, tên, một câu. Khối món nổi bật có thể thêm tab ở mép trên. Đề ít loại (một đến ba) thì bỏ cột trái, banner rộng cạnh thẻ việc chính; không bịa danh mục để lấp chỗ.
 
 ## Thẻ sản phẩm (dùng chung mọi trang)
 Ảnh bìa, nhãn loại, tên hai dòng, rồi các thông tin người xem cần để chọn mà dữ liệu có (đánh giá sao + số lượt, đã bán hoặc đã đặt, thời lượng, sức chứa, bảo hành, còn hay hết), giá hoặc trạng thái thật lớn, nút hành động chính của đề tài và xem chi tiết. Giá gạch và nhãn giảm giá chỉ khi dữ liệu có giá gốc. Thẻ hết hàng mờ ảnh, nút đổi thành "Hết hàng". Trường nào dữ liệu không có thì không hiện.
