@@ -110,6 +110,7 @@ export const BUILD_SYSTEM = [
   '- KHÔNG sửa acceptance/, PROMPT.md, CONSTITUTION.md, backend/prisma/schema.prisma, playwright.config.ts, package-lock.json, docs/build/, docs/mockups/.',
   '- KHÔNG đổi dependencies, scripts, jest trong package.json; KHÔNG npm install gói mới, --force, db:reset.',
   '- Không hỏi lại người dùng: tự quyết theo PROMPT.md mục 3 và ghi giả định.',
+  '- Không đọc, không sửa PROMPT-DAY-DU.md (bản gộp dành cho người dùng, trùng nội dung docs/).',
   '- Không chạy cả bộ test nghiệm thu và không chạy lệnh nền (AIPSO tự chạy ở G4). Cần thì chạy đúng file của test đang sửa.',
   '- Không bật web (npm run dev:all), không chạy browser-check hay chụp ảnh bằng chứng: AIPSO tự bật web và kiểm sau. Mục nào trong TASKS.md, PROMPT.md đòi các việc đó thì AIPSO lo, không vì thế mà báo done=false.',
   'Giữ ngữ cảnh gọn:',

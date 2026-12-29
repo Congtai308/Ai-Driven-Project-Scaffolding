@@ -1,3 +1,4 @@
+import { FULL_PROMPT_PATH, renderFullPrompt } from './full-prompt';
 import { parseAcceptanceReport } from '../runtime/acceptance';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -640,5 +641,7 @@ export function writeProjectReport(aipsoDir: string, khungDir: string, o: Projec
   const d: ReportData = { ...loaded, spend: projectCost(aipsoDir, loaded.parts) };
   if (writeIfChanged(join(khungDir, REPORT_INPUT_DIR, 'README.md'), inputReadme(d, o.copyInputs))) changed.push(`${REPORT_INPUT_DIR}/README.md`);
   if (writeIfChanged(join(khungDir, PROJECT_REPORT_PATH), renderProjectReport(d, o.cost, o.g3))) changed.push(PROJECT_REPORT_PATH);
+  const full = renderFullPrompt(khungDir);
+  if (full !== null && writeIfChanged(join(khungDir, FULL_PROMPT_PATH), full)) changed.push(FULL_PROMPT_PATH);
   return changed;
 }

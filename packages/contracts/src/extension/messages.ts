@@ -117,6 +117,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('kb.remove'), id: z.string().max(60) }),
   z.object({ type: z.literal('kb.import') }),
   z.object({ type: z.literal('kb.export') }),
+  z.object({ type: z.literal('kb.srsCopy') }),
+  z.object({ type: z.literal('kb.srsOpen') }),
   /** M6 Story: xuất báo cáo Markdown của dự án đang xem (hỏi chỗ lưu). */
   z.object({ type: z.literal('story.export') }),
   /** M5 GitHub: đọc lại, khởi tạo git cho khung, đẩy lên repo private, mở repo, chép lệnh clone. */

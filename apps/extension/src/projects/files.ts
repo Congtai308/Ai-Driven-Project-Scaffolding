@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 /** Tài liệu gốc của khung theo thứ tự hay dùng; báo cáo dự án, docs/TASKS.md, docs/HDSD.md đứng đầu docs/. */
-const ROOT_FILES = ['PROMPT.md', 'CLAUDE.md', 'PROCESS.md', 'DECISIONS.md', 'HISTORY.md', 'BAO-CAO-KHUNG.md', 'README.md'];
+const ROOT_FILES = ['PROMPT.md', 'PROMPT-DAY-DU.md', 'CLAUDE.md', 'PROCESS.md', 'DECISIONS.md', 'HISTORY.md', 'BAO-CAO-KHUNG.md', 'README.md'];
 const DOCS_FIRST = ['docs/BAO-CAO-DU-AN.md', 'docs/TASKS.md', 'docs/HDSD.md'];
 
 /**

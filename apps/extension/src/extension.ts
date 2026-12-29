@@ -20,6 +20,7 @@ import { addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectV
 import { approveIntake, cancelChange, openChange, submitChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { lockExists } from './store/lock.js';
+import { srsPrompt } from './knowledge/srs-prompt.js';
 import { KnowledgeError, KnowledgeStore } from './knowledge/store.js';
 import { initRepo } from './github/git.js';
 import { PushError, pushToGithub, type GithubApi } from './github/push.js';
@@ -491,7 +492,16 @@ export function activate(context: vscode.ExtensionContext): void {
   /** M10: gửi bộ tri thức (có sẵn + của tôi) cho mọi màn đang mở; select = loại cần chọn, error = lỗi kiểm cấu trúc. */
   const kbState = async (select: string | null = null, error: string | null = null) =>
     panels.post({ type: 'kb.state', builtIn: [...BUILTIN_KNOWLEDGE], mine: await knowledge.mine(), select, error });
-  const kbAction = async (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => {
+  const kbAction = async (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export' | 'srsCopy' | 'srsOpen', id?: string, system?: KnowledgeSystem) => {
+    if (action === 'srsCopy' || action === 'srsOpen') {
+        const doc = await readFile(join(context.extensionPath, 'dist', 'PROMPT-VIET-SRS.md'), 'utf8');
+        if (action === 'srsOpen') await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: doc, language: 'markdown' }));
+        else {
+          await vscode.env.clipboard.writeText(srsPrompt(doc));
+          void vscode.window.showInformationMessage('AIPSO: đã chép prompt viết SRS. Dán vào AI, điền phần Ý TƯỞNG rồi lưu kết quả thành file SRS.');
+        }
+        return;
+      }
     try {
       let select: string | null = null;
       if (action === 'add') select = (await knowledge.add()).id;

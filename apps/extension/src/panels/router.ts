@@ -61,7 +61,7 @@ export type RouteDeps = {
   /** Khung bên: mở Cài đặt hoặc trợ giúp. */
   sidebarCommand: (cmd: 'settings' | 'help') => void | Promise<void>;
   /** M10 Bộ tri thức: ghi globalStorage (không đụng workspace nên không cần Workspace Trust). */
-  kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
+  kb: (action: 'add' | 'copy' | 'save' | 'remove' | 'import' | 'export' | 'srsCopy' | 'srsOpen', id?: string, system?: KnowledgeSystem) => void | Promise<void>;
   /** M5 GitHub: init và push ghi vào thư mục dự án nên cần Workspace Trust. */
   github: (action: 'refresh' | 'init' | 'push' | 'open' | 'copyClone') => void | Promise<void>;
 };
@@ -171,7 +171,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'kb.add':
     case 'kb.import':
     case 'kb.export':
-      await d.kb(msg.type.slice(3) as 'add' | 'import' | 'export');
+    case 'kb.srsCopy':
+    case 'kb.srsOpen':
+      await d.kb(msg.type.slice(3) as 'add' | 'import' | 'export' | 'srsCopy' | 'srsOpen');
       return;
     case 'story.export':
       await d.exportStory();

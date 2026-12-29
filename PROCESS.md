@@ -26,6 +26,7 @@
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
 | 28/12/2026 | S2-115 skill Giao diện tương lai (L-86), cất test khi tắt (L-87): kiểm mã đủ bộ; vẽ trang chủ thật 1 lần | PASS một phần – 8 khối, khoảng 120 nghìn token; cổng còn báo 1 lỗi che chữ ở mục hỏi đáp; chưa vẽ thử trang quản trị; chưa chạy lại sau 3 chỉnh sửa skill cuối |
+| 29/12/2026 | S2-128 PROMPT-DAY-DU.md (một file dựng lại dự án, không AI) và nút chép prompt viết SRS ở Bộ tri thức: kiểm mã đủ bộ; sinh thử trên dự án nha khoa | PASS – 1435 + 519 test; golden 0 lỗi; chưa nhờ AI dựng lại từ file này |
 | 29/12/2026 | S2-126 hoàn tác S2-125 (tìm ảnh theo từ khóa), giữ cách lấy ảnh cũ theo yêu cầu người dùng | PASS – kiểm mã đủ bộ |
 | 29/12/2026 | S2-125 ảnh mockup tìm theo từ khóa (Openverse, dự phòng Wikimedia Commons, CC0): kiểm mã đủ bộ; thử thật: tải được ảnh nha sĩ, quán cà phê; 2 từ khóa trống do Commons bận | PASS – 1440 + 518 test; golden 0 lỗi; chưa vẽ mockup thật bằng AI |
 | 29/12/2026 | S2-124 tải cả ảnh Unsplash của mockup về web (L-96): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – 1430 + 518 test; golden 0 lỗi |
