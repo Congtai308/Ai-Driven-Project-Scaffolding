@@ -17,3 +17,4 @@ export * from './github.js';
 export * from './change-request.js';
 export * from './change.js';
 export * from './settings.js';
+export * from './web-style.js';

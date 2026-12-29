@@ -91,3 +91,14 @@ describe('mức test ở M1 (S2-109)', () => {
     expect(levels({ testSecurity: false })).toEqual([]);
   });
 });
+
+describe('phong cách web và bộ màu (S2-131)', () => {
+  it('chọn phong cách thì lưu vào đề tài và suy ra phong cách khung; không chọn thì đề tài như cũ', () => {
+    const r = JSON.stringify(formFromDraft(draft({ webStyle: 'cong-nghe', webPalette: 'neon-dem' }), 'D:/p', []));
+    expect(r).toContain('"webStyle":"cong-nghe"');
+    expect(r).toContain('"webPalette":"neon-dem"');
+    expect(r).toContain('"uiStyle":"toi-gian"');
+    expect(JSON.stringify(formFromDraft(draft(), 'D:/p', []))).not.toContain('webStyle');
+    expect(JSON.stringify(formFromDraft(draft({ webStyle: '', webPalette: 'neon-dem' }), 'D:/p', []))).not.toContain('webPalette');
+  });
+});

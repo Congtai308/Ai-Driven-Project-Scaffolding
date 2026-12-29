@@ -470,3 +470,36 @@ describe('trang đã vẽ không bị vẽ lại cả trang (người dùng khô
     expect(draws(s)).toEqual([]);
   }, 180_000);
 });
+
+describe('phong cách web chọn ở M1 (S2-131)', () => {
+  const page: UiBrief = { ...brief, pages: [{ ...brief.pages[0]!, id: 'menu', kind: 'page' }] };
+  const run = async (webStyle?: 'tap-chi') => {
+    const s = setup(false, true);
+    const task = uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'am-cung', autoUi: true, ...(webStyle ? { webStyle, webPalette: '#112233,#ffcc00' } : {}) }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect });
+    const out = await task.run({ ...s.ctx, inputs: { uiBrief: page } });
+    return { s, task, out };
+  };
+
+  it('chỉ vẽ đúng một hướng theo phong cách, không gọi AI chọn hướng, không chèn CSS dựng sẵn', async () => {
+    const { s, out, task } = await run('tap-chi');
+    expect(out.directions.map((d) => [d.id, d.name])).toEqual([['tap-chi', 'Tạp chí']]);
+    expect(out.directions[0]!.tokens.colors.accent).toBe('#112233');
+    expect(s.calls.some((c) => c.promptVersion === UX_PROMPTS.direction)).toBe(false);
+    const draw = s.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
+    expect(draw.system).toContain('aipso/studio.md');
+    expect(draw.system).toContain('Tạp chí số thế hệ mới');
+    expect(draw.system).not.toContain('Bộ class dựng sẵn');
+    expect(draw.system).not.toContain('giao-dien-tuong-lai.md');
+    const saved = readFileSync(join(s.uiDir, out.pages[0]!.html), 'utf8');
+    expect(saved).not.toContain('id="ui-kit"');
+    // Chống tràn ngang ở 390px (lần vẽ thật làm mất nút bấm), đặt trước CSS của trang để trang ghi đè được.
+    expect(saved).toMatch(/<head><style id="aipso-fit">/);
+    await expect(approveUiTask({ topic: { autoUi: false } as never }).run({ ...s.ctx, inputs: { uiDirection: out } })).rejects.toThrow('Đã vẽ giao diện theo phong cách "Tạp chí"');
+    expect(task.userInput).toEqual({ autoUi: true, webStyle: 'tap-chi', webPalette: '#112233,#ffcc00' });
+  });
+
+  it('không chọn phong cách thì việc giữ nguyên khóa cũ (dự án cũ không vẽ lại)', () => {
+    const task = uxDirectionTask({ topic: { name: 'x', uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: 'D:/x' });
+    expect(task.userInput).toEqual({ autoUi: false });
+  });
+});
