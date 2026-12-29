@@ -1,3 +1,4 @@
+import { rewriteUnlessAi } from './analysis';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -216,31 +217,36 @@ function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
     inputs: [kindOf(integration)],
     output: { kind: 'buildVisual', path: ARTIFACT_PATHS.buildVisual, schema: BuildVisual },
     run: async (ctx) => {
-      const ask: CompareFn = (t, images) =>
-        askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
-      const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
-      ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
-      if (!report.needsFix.length) return { pages: report.pages, fixed: [], ...(report.skipped ? { skipped: report.skipped } : {}) };
-      const prompt = [
-        'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
-        'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
-        'Ảnh trong mockup lấy từ mạng thì không tải: dùng hình thay thế trong dự án, không tính là việc chưa xong.',
-        ...report.needsFix.flatMap((f) => [
-          '',
-          `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
-          ...f.issues.map((i) => `- ${i}`),
-        ]),
-      ].join('\n');
-      const ids = integration.taskIds;
-      // So mockup chỉ để đẹp hơn, web đã qua G4 và test: sửa không xong thì ghi lại, không dừng cả lần chạy (L-94).
+      // So mockup chỉ để đẹp hơn, web đã qua G4 và test: hỏng ở đâu cũng ghi lý do rồi đi tiếp (L-94, L-95). Chỉ hết hạn
+      // mức, mất AI và người dùng bấm dừng là vẫn tạm dừng.
+      let pages: BuildVisual['pages'] = [];
       try {
+        const ask: CompareFn = (t, images) =>
+          askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
+        const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
+        pages = report.pages;
+        ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
+        if (!report.needsFix.length) return { pages, fixed: [], ...(report.skipped ? { skipped: report.skipped } : {}) };
+        const prompt = [
+          'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
+          'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
+          'Ảnh trong mockup lấy từ mạng thì không tải: dùng hình thay thế trong dự án, không tính là việc chưa xong.',
+          ...report.needsFix.flatMap((f) => [
+            '',
+            `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
+            ...f.issues.map((i) => `- ${i}`),
+          ]),
+        ].join('\n');
+        const ids = integration.taskIds;
         await runPart(integration, prompt, ids[ids.length - 1], true)(ctx);
+        return { pages, fixed: report.needsFix.map((f) => f.route) };
       } catch (e) {
-        if (!(e instanceof NeedsFixError || e instanceof AcceptanceFailedError)) throw e;
-        ctx.progress(`giữ giao diện đã đạt, chưa sửa theo mockup được: ${e.message}`);
-        return { pages: report.pages, fixed: [], skipped: `Chưa sửa theo mockup được: ${e.message}` };
+        rewriteUnlessAi(e);
+        if (ctx.signal?.aborted) throw e;
+        const why = `Chưa sửa theo mockup được: ${(e as Error).message}`;
+        ctx.progress(`giữ giao diện đã đạt. ${why}`);
+        return { pages, fixed: [], skipped: why };
       }
-      return { pages: report.pages, fixed: report.needsFix.map((f) => f.route) };
     },
   };
 }

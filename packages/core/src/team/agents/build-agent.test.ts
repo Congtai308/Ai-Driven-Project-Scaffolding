@@ -1,3 +1,4 @@
+import { RateLimitError } from '../types';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { G3Report, TestFiles, type BuildRequest, type TeamEvent } from '@aipco/contracts';
@@ -340,6 +341,19 @@ describe('so web với mockup sau build (S2-81)', () => {
     expect(fixCall.prompt).toContain('Trang /menu (giống 5/10). Mockup: `docs/mockups/menu.html`');
     expect(fixCall.prompt).toContain('KHÔNG đổi route, data-testid');
     expect(await s.git.dirty()).toBe(false);
+  });
+
+  it('so mockup hỏng kiểu gì cũng không dừng lần chạy, chỉ ghi lý do; hết hạn mức thì vẫn tạm dừng (L-95)', async () => {
+    const s = await setup('sequential');
+    mockups(s.rt.aipsoDir);
+    const shoot = async (_u: string, file: string) => { writeFileSync(file, 'WEB'); return true; };
+    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
+    const run = (error: Error) => task.run({
+      runId: 'r', taskId: 'build-visual', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => undefined, usage: () => undefined, openTicket: () => undefined,
+      call: async () => { throw error; },
+    } as never);
+    await expect(run(new Error('trình duyệt hỏng'))).resolves.toMatchObject({ fixed: [], skipped: expect.stringContaining('trình duyệt hỏng') });
+    await expect(run(new RateLimitError())).rejects.toBeInstanceOf(RateLimitError);
   });
 });
 
