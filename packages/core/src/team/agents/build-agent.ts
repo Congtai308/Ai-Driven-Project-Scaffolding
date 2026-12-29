@@ -1,3 +1,4 @@
+import { rewriteUnlessAi } from './analysis';
 import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -216,23 +217,38 @@ function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
     inputs: [kindOf(integration)],
     output: { kind: 'buildVisual', path: ARTIFACT_PATHS.buildVisual, schema: BuildVisual },
     run: async (ctx) => {
-      const ask: CompareFn = (t, images) =>
-        askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
-      const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
-      ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
-      if (!report.needsFix.length) return { pages: report.pages, fixed: [], ...(report.skipped ? { skipped: report.skipped } : {}) };
-      const prompt = [
-        'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
-        'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
-        ...report.needsFix.flatMap((f) => [
-          '',
-          `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
-          ...f.issues.map((i) => `- ${i}`),
-        ]),
-      ].join('\n');
-      const ids = integration.taskIds;
-      await runPart(integration, prompt, ids[ids.length - 1])(ctx);
-      return { pages: report.pages, fixed: report.needsFix.map((f) => f.route) };
+      // So mockup chỉ để đẹp hơn, web đã qua G4 và test: hỏng ở đâu cũng ghi lý do rồi đi tiếp (L-94, L-95). Chỉ hết hạn
+      // mức, mất AI và người dùng bấm dừng là vẫn tạm dừng.
+      let pages: BuildVisual['pages'] = [];
+      try {
+        const ask: CompareFn = (t, images) =>
+          askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
+        const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
+        pages = report.pages;
+        ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
+        // Lượt sửa giao diện bị dừng giữa chừng (hết hạn mức, kẹt ở bản cũ): phải làm nốt để qua G4 và commit (L-95).
+        const dangling = !!(await fileProgress(join(rt.aipsoDir, STORE_PATHS.buildProgress(partDir(integration)))).load());
+        if (!report.needsFix.length && !dangling) return { pages, fixed: [], ...(report.skipped ? { skipped: report.skipped } : {}) };
+        const prompt = [
+          'Làm giao diện web giống mockup đã duyệt hơn (AIPSO đã chụp web và so với mockup). Chỉ sửa frontend: bố cục, màu, chữ, khoảng cách, ảnh, thành phần như mockup.',
+          'KHÔNG đổi route, data-testid, thông báo nguyên văn, luồng nghiệp vụ, API. Dùng component trong src/components/ui và token của index.css.',
+          'Ảnh trong mockup lấy từ mạng thì không tải: dùng hình thay thế trong dự án, không tính là việc chưa xong.',
+          ...report.needsFix.flatMap((f) => [
+            '',
+            `Trang ${f.route} (giống ${f.score}/10). Mockup: \`${f.mockup}\`. Ảnh web đã chụp: ${f.web.map((w) => `\`${w}\``).join(', ')}.`,
+            ...f.issues.map((i) => `- ${i}`),
+          ]),
+        ].join('\n');
+        const ids = integration.taskIds;
+        await runPart(integration, prompt, ids[ids.length - 1], true)(ctx);
+        return { pages, fixed: report.needsFix.map((f) => f.route) };
+      } catch (e) {
+        rewriteUnlessAi(e);
+        if (ctx.signal?.aborted) throw e;
+        const why = `Chưa sửa theo mockup được: ${(e as Error).message}`;
+        ctx.progress(`giữ giao diện đã đạt. ${why}`);
+        return { pages, fixed: [], skipped: why };
+      }
     },
   };
 }
@@ -255,7 +271,7 @@ export interface BuildKit {
   parts: Map<string, BuildPart>;
   /** Chạy một phần: như luồng chính, hoặc với câu lệnh lượt đầu riêng (prompt). */
   /** as: mã dòng riêng trong TASKS.md (yêu cầu bổ sung): tick, tên commit theo mã đó thay cho Txx. */
-  runPart(p: BuildPart, prompt?: string, as?: string): (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>;
+  runPart(p: BuildPart, prompt?: string, as?: string, cosmetic?: boolean): (ctx: AgentContext, feedback?: string, stronger?: boolean) => Promise<BuildPartResult>;
 }
 
 export function buildKit(o: BuildOptions): BuildKit {
@@ -345,7 +361,7 @@ export function buildKit(o: BuildOptions): BuildKit {
     },
   };
 
-  const runPart = (owner: BuildPart, prompt?: string, as?: string) => async (ctx: AgentContext, feedback?: string, stronger?: boolean): Promise<BuildPartResult> => {
+  const runPart = (owner: BuildPart, prompt?: string, as?: string, cosmetic?: boolean) => async (ctx: AgentContext, feedback?: string, stronger?: boolean): Promise<BuildPartResult> => {
       const p = as ? { ...owner, taskIds: [as] } : owner;
       const title = titleOf(tasksMd(), p.taskIds[0]!);
       const ids = p.taskIds.length > 1 ? `${p.taskIds[0]}–${p.taskIds.at(-1)}` : p.taskIds[0]!;
@@ -392,6 +408,7 @@ export function buildKit(o: BuildOptions): BuildKit {
           dir: khung,
           git,
           finalize: 'main',
+          ...(cosmetic ? { cosmetic } : {}),
           note: (s) => ctx.progress(s),
           g4: async (dir) => runG4(dir, rt.shell, { integration, logDir: join(logDir(ctx, p), 'g4'), signal: ctx.signal, ...(await acceptanceFor(p)) }),
         });

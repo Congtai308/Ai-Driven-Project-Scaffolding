@@ -1135,3 +1135,27 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Ô Độ bao phủ dính chữ, lệch cao: CSS viết cho thẻ a trong khi mã dùng button; lớp `ask` trùng tên với khung nhập ở M3.
 - Phần đang build hiện vạch đầy như đã xong; số test đạt cộng cả module lẫn Tích hợp.
 - Cùng kiểu cần để ý: tên lớp CSS ngắn (ask, ok, live) dễ đụng nhau giữa các màn.
+## L-93 – Tích hợp kẹt "chưa xong" dù G4 đạt (S2-122, 29/12/2026)
+
+- Hiện tượng: dự án nha khoa mini dừng ở T06, 46/46 test đạt, bấm Sửa lỗi vẫn kẹt.
+- Nguyên nhân: T06 đòi `npm run dev:all` và browser-check, còn BUILD_SYSTEM cấm chạy lệnh nền; Claude báo done=false mãi. Thông báo lại ghi "chưa đạt G4" nên dễ hiểu lầm là lỗi code.
+- Sửa: BUILD_SYSTEM nói rõ AIPSO tự bật web và kiểm; tích hợp đã nhắc một lần mà G4 + test nghiệm thu đạt thì nhận, ghi giả định.
+- Cùng kiểu cần để ý: tiêu chí "Đạt khi" trong TASKS.md viết cho người chạy tay, phải soát với luật cấm của Build Agent.
+
+## L-94 – So mockup kẹt vì ảnh lấy từ mạng, báo sai lỗi (S2-122, 29/12/2026)
+
+- Hiện tượng: web đạt G4 và 46/46 test nhưng dừng với "T06 chưa đạt G4".
+- Nguyên nhân: mockup dùng ảnh Unsplash, Build Agent không có quyền tải nên báo thiếu mãi; bước làm đẹp được quyền chặn cả lần chạy; thông báo dùng một câu cho mọi lý do.
+- Sửa: phiên so mockup là "làm đẹp" (G4 đạt thì nhận sau một lần nhắc, G4 trượt thì cất thay đổi và chạy tiếp, ghi lý do); thông báo dừng nêu đúng bước trượt hoặc phần Agent báo thiếu.
+- Cùng kiểu cần để ý: bước tùy chọn không được ném NeedsFixError ra ngoài; mockup còn dùng ảnh từ mạng, web build ra dùng hình thay thế.
+
+## L-96 – Web hiện hình vẽ thay cho ảnh chụp của mockup (S2-124, 29/12/2026)
+
+- Mockup dùng URL images.unsplash.com nhưng AIPSO chỉ tải picsum; Build Agent không có quyền tải nên vẽ hình thay thế.
+- Sửa: tải cả ảnh Unsplash về frontend/public/images, ghi nguồn trong README.
+- Cùng kiểu cần để ý: nguồn ảnh UX được dùng phải trùng nguồn AIPSO biết tải.
+## L-95 – So mockup vẫn chặn được luồng khi hỏng kiểu khác (S2-123, 29/12/2026)
+
+- L-94 mới bắt lỗi của phiên sửa; trình duyệt hỏng hoặc AI trả sai định dạng vẫn dừng cả lần chạy.
+- Sửa: bọc cả việc build-visual; chỉ hết hạn mức, mất AI, người dùng dừng là tạm dừng, còn lại ghi lý do rồi đi tiếp.
+- Lượt sửa giao diện bị dừng giữa chừng mà lần so lại đạt: trước đây bỏ file sửa dở lơ lửng; giờ làm nốt qua G4 và commit.

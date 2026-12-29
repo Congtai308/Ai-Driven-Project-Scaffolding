@@ -29,6 +29,12 @@
 | 29/12/2026 | S2-121 sửa nút Dùng đề xuất, ô Độ bao phủ, thẻ chức năng, vạch build, số test đạt (L-92); gợi ý nâng cấp theo số mục của Agent: kiểm mã đủ bộ, chụp M2, Chạy tiếp bản sao không AI | PASS – 1435 + 524 test; chưa bấm thử trong VS Code |
 | 29/12/2026 | S2-121 nút Xin gợi ý nâng cấp ở trang dự án; Agent Test chỉ kiểm hành vi đã ghi trong đặc tả: kiểm mã đủ bộ | PASS – 1432 + 521 test; chưa hỏi Agent tư vấn bằng AI thật, chưa xem khối mới trong VS Code |
 | 29/12/2026 | S2-120 trần số test mỗi requirement, gộp lỗi nhập (L-91): kiểm mã đủ bộ; đo trần trên 980 test thật (không gọi AI) | PASS – 1428 + 517 test, golden 0/0; 980 → 791 (đủ mức) / 667 (tắt ca biên); chưa sinh test thật với lời dặn mới |
+| 29/12/2026 | S2-126 hoàn tác S2-125 (tìm ảnh theo từ khóa), giữ cách lấy ảnh cũ theo yêu cầu người dùng | PASS – kiểm mã đủ bộ |
+| 29/12/2026 | S2-125 ảnh mockup tìm theo từ khóa (Openverse, dự phòng Wikimedia Commons, CC0): kiểm mã đủ bộ; thử thật: tải được ảnh nha sĩ, quán cà phê; 2 từ khóa trống do Commons bận | PASS – 1440 + 518 test; golden 0 lỗi; chưa vẽ mockup thật bằng AI |
+| 29/12/2026 | S2-124 tải cả ảnh Unsplash của mockup về web (L-96): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – 1430 + 518 test; golden 0 lỗi |
+| 29/12/2026 | S2-123 bước so mockup hỏng kiểu gì cũng không chặn luồng (L-95): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – 1430 + 518 test |
+| 29/12/2026 | S2-122 bước so mockup không chặn luồng, báo đúng lý do dừng (L-94): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – 1429 + 518 test; chưa chạy tiếp dự án nha khoa bằng AI thật |
+| 29/12/2026 | S2-122 bước Tích hợp kẹt "chưa xong" dù G4 đạt (L-93): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – chưa chạy lại dự án nha khoa bằng AI thật |
 | 29/12/2026 | S2-119 mức test xổ xuống trong thẻ Agent test: lint, typecheck, test extension, đóng gói; chụp ảnh lúc bật và tắt | PASS – 518 test; chưa bấm thử trong VS Code |
 | 29/12/2026 | S2-116 mức 3D (tick mới vẽ), skill theo loại trang, bộ CSS dựng sẵn, cổng khối trang chủ (L-88, L-89), 18 hình bìa, skill đa ngành (L-90): kiểm mã đủ bộ; thử Chạy tiếp trên bản sao; vẽ thật web bán key và đề nha khoa | PASS một phần – 1424 + 517 test, golden 0/0; chưa bấm thử trong VS Code |
 | 28/12/2026 | S2-114 tắt bớt loại test không gọi AI (L-85): thử Chạy tiếp trên bản sao dự án thật, AI bị chặn | PASS – không đổi gì: 0 lời gọi AI; tắt tình huống ngoại lệ: 0 lời gọi AI, 980 → 721 test, không build lại module |
