@@ -1141,3 +1141,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Mockup dùng URL images.unsplash.com nhưng AIPSO chỉ tải picsum; Build Agent không có quyền tải nên vẽ hình thay thế.
 - Sửa: tải cả ảnh Unsplash về frontend/public/images, ghi nguồn trong README.
 - Cùng kiểu cần để ý: nguồn ảnh UX được dùng phải trùng nguồn AIPSO biết tải.
+## L-95 – So mockup vẫn chặn được luồng khi hỏng kiểu khác (S2-123, 29/12/2026)
+
+- L-94 mới bắt lỗi của phiên sửa; trình duyệt hỏng hoặc AI trả sai định dạng vẫn dừng cả lần chạy.
+- Sửa: bọc cả việc build-visual; chỉ hết hạn mức, mất AI, người dùng dừng là tạm dừng, còn lại ghi lý do rồi đi tiếp.
+- Lượt sửa giao diện bị dừng giữa chừng mà lần so lại đạt: trước đây bỏ file sửa dở lơ lửng; giờ làm nốt qua G4 và commit.
