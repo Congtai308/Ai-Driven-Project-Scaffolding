@@ -53,8 +53,8 @@ describe('renderSidebar (khung bên theo mockup)', () => {
     expect(html).toContain('5 triệu token');
     expect(html).toContain('data-w="25"');
     expect(html).toContain('Claude Code');
-    // Model AI và Cài đặt cùng mở màn Cài đặt (M12).
-    expect(html.match(/data-go="M12"/g)).toHaveLength(2);
+    // Model AI nằm trong màn Cài đặt (M12): chỉ một mục mở màn này.
+    expect(html.match(/data-go="M12"/g)).toHaveLength(1);
     expect(html).toContain('data-cmd="help"');
     expect(html).not.toContain('style=');
   });

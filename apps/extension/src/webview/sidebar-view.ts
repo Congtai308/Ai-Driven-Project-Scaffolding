@@ -25,7 +25,6 @@ ${item('M3', 'users', 'Đội Agent', teamRight, s?.team.status === 'running' ? 
 ${item('M6', 'clock', 'Story')}
 ${item('M5', 'branch', 'GitHub')}
 ${item('M7', 'gauge', 'Usage &amp; hạn mức', s && s.usage.limit > 0 ? `${Math.round((s.usage.tokens / s.usage.limit) * 100)}%` : '')}
-${item('M12', 'cpu', 'Model AI')}
 </nav>`;
   const recent = s?.recent.length
     ? `<p class="sl">Dự án gần đây</p><ul class="side-recent">${s.recent
