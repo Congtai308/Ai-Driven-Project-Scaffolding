@@ -1,4 +1,5 @@
 import type { NewProjectState } from '@aipco/contracts';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setMediaBase } from './art.js';
 import { emptyDraft, estimate, renderNewProject, SAMPLE } from './new-project-view.js';
@@ -210,5 +211,19 @@ describe('icon pixel-art của Cách chạy', () => {
     for (const k of ['review', 'questions', 'web-style', 'workers', 'budget']) expect(html).toContain(`src="vscode-webview://x/media/run/${k}.webp"`);
     setMediaBase(null);
     expect(renderNewProject(state(), emptyDraft(state()))).not.toContain('media/run/');
+  });
+});
+
+describe('mức test trong thẻ Agent test (S2-119)', () => {
+  it('ba công tắc nằm trong thẻ test, chỉ xổ ra khi Agent test bật (CSS)', () => {
+    const html = renderNewProject(state(), emptyDraft(state()));
+    const card = html.slice(html.indexOf('data-agent="test"'));
+    const inside = card.slice(0, card.indexOf('</li>'));
+    for (const n of ['testSecurity', 'testEdge', 'testUi']) {
+      expect(inside).toContain(`name="${n}"`);
+      expect(html.split(`name="${n}"`)).toHaveLength(2);
+    }
+    const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+    expect(css).toContain('.agent-card:has(input[name="agent.test"]:checked) .ac-levels { display: flex; }');
   });
 });
