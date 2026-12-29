@@ -52,6 +52,8 @@ export function fileProgress(path: string): ProgressStore {
 }
 
 export interface BuildSessionInput {
+  /** Phiên sửa làm đẹp (so với mockup): web đã đạt từ trước, không được chặn luồng (L-94). */
+  cosmetic?: boolean;
   /** Thư mục làm: khung (lần lượt) hoặc worktree của module (song song). */
   dir: string;
   part: BuildPart;
@@ -414,7 +416,11 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
     // được (bật web, chụp ảnh), nhắc nữa chỉ tốn lời gọi (L-93).
     const stuck = part.key === 'integration' && round > 0 && !verdict.done && !extra.length && g4.passed && g4.acceptance?.ok === true && !now.length;
     if (stuck) assumptions.push('Build Agent báo chưa xong | AIPSO nhận vì G4 và test nghiệm thu đã đạt | L-93');
-    const done = verdict.done || stuck || (onlyRefused && g4.acceptance?.ok === true);
+    // Làm đẹp: G4 đạt và đã nhắc một lần là đủ; phần còn thiếu ghi vào giả định cho người dùng.
+    const enough = !!i.cosmetic && round > 0 && g4.passed && !now.length;
+    const left = verdict.needShared.map((r) => `${r.path}: ${r.why}`).join('; ');
+    if (enough && !verdict.done) assumptions.push(`Còn chưa làm | ${left || 'Build Agent báo chưa xong'} | L-94`);
+    const done = verdict.done || stuck || enough || (onlyRefused && g4.acceptance?.ok === true);
     if (g4.passed && done && !now.length) {
       if (i.finalize === 'main') {
         const tasksMd = join(i.dir, 'docs', 'TASKS.md');
@@ -444,7 +450,17 @@ export async function runBuildSession(i: BuildSessionInput): Promise<BuildPartRe
       if (a && !a.ok && a.failed.length && !a.setupError && g4.steps.every((s) => s.ok) && !g4.hdsdMissing.length) {
         throw new AcceptanceFailedError(`${part.taskIds.join(', ')}: còn ${a.failed.length}/${a.total} test nghiệm thu trượt sau ${round} vòng sửa (${a.failed.slice(0, 8).map((f) => f.id).join(', ')}${a.failed.length > 8 ? ', …' : ''}).`, a.failed);
       }
-      throw new NeedsFixError(`${part.taskIds.join(', ')} chưa đạt G4 sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
+      // Nói đúng lỗi: bước kiểm nào trượt, hay kiểm đạt mà Agent báo còn thiếu gì (L-94).
+      const bad = g4.steps.find((x) => !x.ok);
+      const why = g4.passed
+        ? `kiểm tra đều đạt nhưng Build Agent báo chưa xong (${left || 'không nêu lý do'})`
+        : `chưa đạt G4, ${bad ? `lỗi ở bước ${bad.id}` : g4.hdsdMissing.length ? `docs/HDSD.md thiếu mục ${g4.hdsdMissing.join(', ')}` : 'còn test nghiệm thu trượt'}`;
+      if (i.cosmetic) {
+        // Cất (không xóa) thay đổi dở để web giữ bản đã đạt.
+        await git.raw(['stash', 'push', '--include-untracked', '-m', 'aipso: sua giao dien chua dat']);
+        await i.progress.clear();
+      }
+      throw new NeedsFixError(`${part.taskIds.join(', ')}: ${why}, sau ${round} vòng sửa. Xem log ở .aipso/runs. Có thể tự sửa (file đã sửa trước khi chạy tiếp được giữ, trừ file cấm như docs/, acceptance/) rồi bấm Chạy tiếp: Build Agent tiếp tục đúng phiên.`);
     }
     if (!free) round++;
     await i.progress.update({ round });

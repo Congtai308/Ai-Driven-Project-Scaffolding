@@ -26,6 +26,7 @@
 | Ngày | Lệnh | Kết quả |
 |---|---|---|
 | 28/12/2026 | S2-115 skill Giao diện tương lai (L-86), cất test khi tắt (L-87): kiểm mã đủ bộ; vẽ trang chủ thật 1 lần | PASS một phần – 8 khối, khoảng 120 nghìn token; cổng còn báo 1 lỗi che chữ ở mục hỏi đáp; chưa vẽ thử trang quản trị; chưa chạy lại sau 3 chỉnh sửa skill cuối |
+| 29/12/2026 | S2-122 bước so mockup không chặn luồng, báo đúng lý do dừng (L-94): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – 1429 + 518 test; chưa chạy tiếp dự án nha khoa bằng AI thật |
 | 29/12/2026 | S2-122 bước Tích hợp kẹt "chưa xong" dù G4 đạt (L-93): test trượt trước, đạt sau; kiểm mã đủ bộ | PASS – chưa chạy lại dự án nha khoa bằng AI thật |
 | 29/12/2026 | S2-119 mức test xổ xuống trong thẻ Agent test: lint, typecheck, test extension, đóng gói; chụp ảnh lúc bật và tắt | PASS – 518 test; chưa bấm thử trong VS Code |
 | 29/12/2026 | S2-116 mức 3D (tick mới vẽ), skill theo loại trang, bộ CSS dựng sẵn, cổng khối trang chủ (L-88, L-89), 18 hình bìa, skill đa ngành (L-90): kiểm mã đủ bộ; thử Chạy tiếp trên bản sao; vẽ thật web bán key và đề nha khoa | PASS một phần – 1424 + 517 test, golden 0/0; chưa bấm thử trong VS Code |
