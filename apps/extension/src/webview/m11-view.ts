@@ -31,6 +31,18 @@ function directionCards(ui: Ui, chosen: string | null, viewing: string): string 
     .join('');
 }
 
+const COLOR_NAMES: [string, string][] = [['ground', 'Nền'], ['surface', 'Mặt thẻ'], ['text', 'Chữ'], ['muted', 'Chữ phụ'], ['accent', 'Thương hiệu'], ['accentInk', 'Chữ trên thương hiệu'], ['highlight', 'Nhấn']];
+
+/** Giao diện theo SRS (S2-134): đổi màu tại chỗ, áp cho mockup và web build, không vẽ lại. */
+function colorBox(v: ProjectView): string {
+  const c = v.uiSrsColors;
+  if (!c) return '';
+  if (v.done4) return '<section class="card"><h3>Màu giao diện (theo SRS)</h3><p class="small muted">Web đã build: muốn đổi màu thì gửi yêu cầu ở ô bên cạnh.</p></section>';
+  const inputs = COLOR_NAMES.map(([k, name]) => `<label>${name}<input type="color" name="srs-${k}" value="${esc(c.current[k] ?? '#000000')}"></label>`).join('');
+  return `<section class="card"><h3>Màu giao diện (theo SRS)</h3><p class="small muted">Đổi màu rồi bấm Áp màu: mockup và web build đổi theo, không vẽ lại, không tốn token.</p>
+<form class="m11-colors" data-form="ui.colors">${inputs}<button type="submit">Áp màu</button><button type="button" data-action="ui.colors.reset">Về màu trong SRS</button></form></section>`;
+}
+
 function selfCheck(c: PageCheck | undefined, score?: number, notes = ''): string {
   // Điểm chấm một lần trước lượt sửa; đã sửa theo góp ý và được giữ thì không còn là điểm của bản đang xem.
   const fixed = score !== undefined && score < 7 && notes.includes('Thẩm mỹ (') && !notes.includes('giữ bản trước');
@@ -110,6 +122,7 @@ ${redrawNote}
 <section class="m11-dirs"><h3>${ui.directions.length} hướng phong cách</h3><ul class="dirs">${directionCards(ui, chosen, dirId)}</ul></section>
 <div class="m11-grid2"><div class="m11-main">
 <div class="note">${esc(ui.reason)}</div>
+${colorBox(v)}
 ${confirm ? confirmBox(confirm) : v.done4
     // Web đã build: sửa giao diện là một yêu cầu bổ sung (chỉ vẽ lại khối liên quan và build lại phần đó, S2-77).
     ? `<form class="m11-request" data-form="change.submit" data-page="${esc(cur?.name ?? '')}"><label>Sửa giao diện trang ${esc(cur?.name ?? '')} (gửi thành yêu cầu bổ sung)<textarea name="ui-request" rows="3" minlength="3" maxlength="2000" placeholder="Ví dụ: nút Đặt món to hơn, khối tin nổi bật thành 3 cột"></textarea></label><button type="submit">Gửi yêu cầu</button></form>`

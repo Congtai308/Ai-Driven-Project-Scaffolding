@@ -61,7 +61,7 @@ export interface AipsoTeamOptions {
  */
 export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
   const on = { accept: true, critic: true, ux: true, test: false, ...o.input.agents };
-  const ux = o.ux && on.ux ? { ...o.ux, topic: o.input.topic } : null;
+  const ux = o.ux && on.ux ? { ...o.ux, topic: o.input.topic, srsDesign: o.input.srsDesign, uiColors: o.input.uiColors } : null;
   // Agent Test (S2-83): tắt mặc định; người dùng yêu cầu build thì tự bật (test sinh trước code, G4 chạy test).
   const build = o.build && o.runtime ? o.build : null;
   const testStep = on.test ? 'design' : 'build';

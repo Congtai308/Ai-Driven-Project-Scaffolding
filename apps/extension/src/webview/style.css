@@ -2778,3 +2778,14 @@ body.vscode-high-contrast .fp-stripes { background-image: none; animation: none;
 .pp-hac-kim { background: linear-gradient(135deg, #0f0e10 50%, #d9b56c 50%); }
 .pp-than-chi { background: linear-gradient(135deg, #111827 50%, #2563eb 50%); }
 .m1v4 .rw4:has(input[name='webStyle'][value='san']:checked) .d-san, .m1v4 .rw4:has(input[name='webStyle'][value='cong-nghe']:checked) .d-cong-nghe, .m1v4 .rw4:has(input[name='webStyle'][value='ke-chuyen']:checked) .d-ke-chuyen, .m1v4 .rw4:has(input[name='webStyle'][value='tap-chi']:checked) .d-tap-chi, .m1v4 .rw4:has(input[name='webStyle'][value='brutal']:checked) .d-brutal, .m1v4 .rw4:has(input[name='webStyle'][value='kinh']:checked) .d-kinh { display: block; }
+
+/* "Theo SRS" (S2-134): thẻ thứ 7 chiếm cả hàng cuối; chọn thì ẩn hàng bộ màu, hiện màu đọc được. */
+.m1v4 .sty-grid.six .style-card.srs { grid-column: 1 / -1; }
+.m1v4 .ws-srs { background: linear-gradient(90deg, #1550ff 0 33%, #ffcf33 33% 50%, var(--vscode-editorWidget-background) 50%); }
+.m1v4 .srs-note { display: none; margin: 8px 0 0; }
+.m1v4 .sty4:has(input[value='srs']:checked) .srs-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.m1v4 .sty4:has(input[value='srs']:checked) .pal-row { display: none; }
+.m1v4 .rw4.web:has(input[value='srs']:checked) .d-srs { display: block; }
+.m11-colors { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.m11-colors label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.m11-colors input[type='color'] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--vscode-panel-border); border-radius: 6px; cursor: pointer; }

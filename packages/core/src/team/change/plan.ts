@@ -70,7 +70,7 @@ export function changeRunsFor(o: ChangeRunsInput): { runs: Map<string, ChangeRun
   keep('arch-review', 'archReview', o.prev.archReview);
   runs.set('design', patchDesignRun({ prev: o.prev.design, prevSpec: o.prev.spec, prevDomain: o.prev.domain, prevBp: o.prevBp, input: o.input }));
   keep('ux-direction', 'uiDirection', o.prev.uiDirection);
-  if (o.ux && o.prev.ui) runs.set('ux-pages', uxPagesChangeRun({ ...o.ux, topic: o.input.topic }, o.prev.ui, o.intake.uiTargets, o.cr.text));
+  if (o.ux && o.prev.ui) runs.set('ux-pages', uxPagesChangeRun({ ...o.ux, topic: o.input.topic, srsDesign: o.input.srsDesign, uiColors: o.input.uiColors }, o.prev.ui, o.intake.uiTargets, o.cr.text));
   runs.set('scaffold', scaffoldChangeRun({ ...o.khung, input: o.input, prevBp: o.prevBp }));
   // Khung đã build: G3 (chạy thử khung trống) không còn ý nghĩa; G4 sau từng phần build kiểm thay.
   keep('g3', 'g3', o.prev.g3);

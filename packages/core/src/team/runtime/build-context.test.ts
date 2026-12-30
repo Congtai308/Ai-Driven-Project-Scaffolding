@@ -108,6 +108,23 @@ describe('áp giao diện M11 lúc build (Agent UX/UI chỉ vẽ, khung không d
     expect(applyApprovedTheme(s.khung, s.aipso)).not.toContain('frontend/package.json');
   });
 
+  it('phong cách SRS: màu đổi ở M11 (input/ui-colors.json) vào index.css; phong cách khác bỏ qua file đó', () => {
+    const s = setup(true);
+    mkdirSync(join(s.aipso, 'input'), { recursive: true });
+    writeFileSync(join(s.aipso, 'input', 'ui-colors.json'), JSON.stringify({ accent: '#00aa55' }));
+    applyApprovedTheme(s.khung, s.aipso);
+    expect(readFileSync(join(s.khung, 'frontend/src/styles/index.css'), 'utf8')).toContain('--color-primary: #1B6C80;');
+    const uiPath = join(s.aipso, 'design', 'ui', 'ui.json');
+    type Ui = { chosen: string; directions: { id: string }[] };
+    const raw = JSON.parse(readFileSync(uiPath, 'utf8')) as Ui & { data?: Ui };
+    const ui = raw.data ?? raw;
+    ui.directions.find((d) => d.id === ui.chosen)!.id = 'srs';
+    ui.chosen = 'srs';
+    writeFileSync(uiPath, JSON.stringify(raw));
+    applyApprovedTheme(s.khung, s.aipso);
+    expect(readFileSync(join(s.khung, 'frontend/src/styles/index.css'), 'utf8')).toContain('--color-primary: #00AA55;');
+  });
+
   it('chưa duyệt: không đụng khung; index.css người dùng tự viết (không có dấu AIPSO sinh): giữ nguyên', () => {
     const a = setup(false);
     expect(applyApprovedTheme(a.khung, a.aipso)).toEqual([]);

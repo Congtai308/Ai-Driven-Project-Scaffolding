@@ -1,6 +1,9 @@
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pickColors, recolorUi } from '@aipco/core/team';
 import {
+  SRS_STYLE,
+  type SrsColors,
   Answers,
   Approvals,
   ARTIFACT_PATHS,
@@ -209,6 +212,20 @@ async function morePages(store: AipsoStore): Promise<{ route: string; name: stri
   return design.data.iface.pages.filter((p) => p.route !== '*' && p.route !== '/' && p.layout !== 'auth' && p.requirements.some((r) => /^R\d+$/.test(r)) && !drawn.has(p.route)).map((p) => ({ route: p.route, name: p.name }));
 }
 
+/**
+ * M11: đổi màu giao diện theo SRS. Ghi input/ui-colors.json (build đọc để khớp mockup), viết lại khối màu của mockup và
+ * chụp lại. Không sửa ui.json nên đội Agent không coi là đầu vào đổi, không vẽ lại.
+ */
+export async function recolorProject(dir: string, colors: Record<string, string>, o: { skillsDir: string; browser: string | null; inspect?: Parameters<typeof recolorUi>[0]['inspect'] }): Promise<void> {
+  const store = new AipsoStore(dir);
+  const ui = (await art(store, ARTIFACT_PATHS.ui, UiDoc))?.data ?? (await art(store, ARTIFACT_PATHS.uiDirection, UiDirections))?.data;
+  const base = ui?.directions.find((d) => d.id === SRS_STYLE)?.tokens.colors as SrsColors | undefined;
+  if (!ui || !base) return;
+  const picked = pickColors(colors);
+  await store.writeJson(STORE_PATHS.uiColors, picked);
+  await recolorUi({ uiDir: join(store.root, 'design', 'ui'), direction: SRS_STYLE, pages: ui.pages, base, colors: picked, ...o });
+}
+
 /** M11: chọn hướng phong cách. */
 export async function chooseUi(dir: string, direction: string): Promise<void> {
   await new AipsoStore(dir).writeJson(STORE_PATHS.uiChoice, { direction });
@@ -279,5 +296,8 @@ async function uiView(store: AipsoStore, approvals: Approvals | null) {
   // Lỗi không phải của trang (font AIPSO tự thay, luật trang chủ ở trang khác) không hiện "Chưa đạt" ở M11 (L-51).
   const landing = ui.pages.find((p) => p.id !== 'bo-nhan-dien')?.id;
   const shown = { ...ui, pages: ui.pages.map((p) => ({ ...p, check: { ...p.check, fails: realFails(p.check.fails, p.id === landing) } })) };
-  return { ui: shown, uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };
+  // Giao diện theo SRS (S2-134): M11 cho đổi màu tại chỗ.
+  const base = ui.directions.find((d) => d.id === SRS_STYLE)?.tokens.colors;
+  const uiSrsColors = base ? { base, current: { ...base, ...pickColors(await store.readJson(STORE_PATHS.uiColors, z.record(z.string(), z.unknown())).catch(() => null)) } } : undefined;
+  return { ui: shown, ...(uiSrsColors ? { uiSrsColors } : {}), uiShots, uiChoice, uiApproved: !!full && approvals?.ui?.hash === full.hash, uiMorePages: await morePages(store) };
 }

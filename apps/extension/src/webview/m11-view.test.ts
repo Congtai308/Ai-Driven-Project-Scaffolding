@@ -161,3 +161,22 @@ describe('Đội Agent dừng chờ M11 và khối giao diện ở M4', () => {
   });
 });
 
+
+describe('đổi màu khi giao diện theo SRS (S2-134)', () => {
+  const colors = { ground: '#f5f6f8', surface: '#ffffff', text: '#0c1a33', muted: '#4a5873', accent: '#1550ff', accentInk: '#ffffff', highlight: '#ffcf33' };
+  const v: ProjectView = { ...choosing, uiSrsColors: { base: colors, current: { ...colors, accent: '#00aa55' } } };
+
+  it('7 ô chọn màu với màu đang dùng, nút áp màu và nút về màu trong SRS', () => {
+    const h = renderM11(v, 'menu');
+    expect(h).toContain('data-form="ui.colors"');
+    expect(h.match(/type="color" name="srs-/g)).toHaveLength(7);
+    expect(h).toContain('name="srs-accent" value="#00aa55"');
+    expect(h).toContain('data-action="ui.colors.reset"');
+  });
+
+  it('phong cách khác không có bảng này; web đã build thì chỉ dẫn gửi yêu cầu', () => {
+    expect(renderM11(choosing, 'menu')).not.toContain('ui.colors');
+    const built = renderM11({ ...v, done4: true } as ProjectView, 'menu');
+    expect(built).not.toContain('data-form="ui.colors"');
+  });
+});

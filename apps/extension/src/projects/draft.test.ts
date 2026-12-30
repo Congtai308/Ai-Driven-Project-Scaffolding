@@ -102,3 +102,21 @@ describe('phong cách web và bộ màu (S2-131)', () => {
     expect(JSON.stringify(formFromDraft(draft({ webStyle: '', webPalette: 'neon-dem' }), 'D:/p', []))).not.toContain('webPalette');
   });
 });
+
+describe('theo giao diện trong SRS (S2-134)', () => {
+  const srs = (over: Record<string, unknown> = {}) => formFromDraft(draft({ webStyle: 'srs', webPalette: 'neon-dem', sourceKind: 'docs', ...over }), 'D:/p', ['D:/p/SRS.md']);
+
+  it('lưu webStyle "srs", giữ phong cách khung đang chọn, bỏ bộ màu', () => {
+    const r = srs();
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.form.topic).toMatchObject({ webStyle: 'srs', uiStyle: 'am-cung' });
+    expect(JSON.stringify(r)).not.toContain('webPalette');
+  });
+
+  it('cần tài liệu và Agent UX/UI bật', () => {
+    const none = srs({ sourceKind: 'knowledge' });
+    expect(none.ok ? '' : none.errors.webStyle).toContain('Tài liệu');
+    const off = srs({ agents: { ux: false } });
+    expect(off.ok ? '' : off.errors.webStyle).toContain('UX/UI');
+  });
+});

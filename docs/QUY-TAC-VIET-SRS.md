@@ -84,6 +84,14 @@ Rút ra khi duyệt giao diện đề Source Code Store (24/12/2026, L-52). Ghi 
 51. Tải file lên (khi thật cần) ghi đuôi, cỡ, thư mục lưu, tên lưu, tên tải về, quyền tải.
 52. Nút giả lập bị tắt khi chạy thật.
 
+## Mục Giao diện để vẽ "Theo giao diện trong SRS" (S2-134)
+
+53. Đề mục chứa chữ "Giao diện", ngay dưới là bảng hai cột với đúng các nhãn: Màu nền, Màu chữ, Màu thương hiệu (bắt buộc); Màu mặt thẻ, Màu chữ phụ, Màu chữ trên thương hiệu, Màu nhấn, Phông tiêu đề, Bo góc (tùy chọn). Mẫu ở `PROMPT-VIET-SRS.md`.
+54. Nguyên văn mục được gửi kèm mỗi lời vẽ, tối đa 8.000 ký tự. Viết bố cục cụ thể (cột, khối theo thứ tự, thành phần thẻ); chỉ ghi "giống web X" là không đủ.
+55. Khối, nút, tab tả trong mục Giao diện phải có chức năng đứng sau, hoặc ghi "chữ tĩnh"; không thì Agent bỏ hoặc vẽ nút chết.
+
+56. Giới hạn số lần gọi ở yêu cầu phi chức năng ghi đường dẫn API cụ thể (đăng nhập, đăng ký được bỏ). Thiếu đường dẫn thì khung áp giới hạn đó cho mọi API.
+
 ## 7. Kiểm trước khi đưa vào AIPSO
 
 - [ ] Tìm từng thông báo lỗi trong tài liệu: cùng trường hợp chỉ có một câu.

@@ -49,6 +49,11 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('navigate'), screen: ScreenId, filter: NavFilter.optional() }),
   z.object({ type: z.literal('openExternal'), url: LocalUrl }),
   z.object({ type: z.literal('env.recheck') }),
+  // M9 (S2-132): cài công cụ còn thiếu và đăng nhập Claude trong terminal.
+  z.object({ type: z.literal('env.installNode') }),
+  z.object({ type: z.literal('env.installGit') }),
+  z.object({ type: z.literal('env.installClaude') }),
+  z.object({ type: z.literal('env.login') }),
   z.object({ type: z.literal('run.demo') }),
   z.object({ type: z.literal('run.pause') }),
   z.object({ type: z.literal('run.stop') }),
@@ -110,6 +115,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ui.addPage'), route: z.string().trim().min(1).max(200).startsWith('/') }),
   z.object({ type: z.literal('ui.request'), text: z.string().trim().min(3).max(2000), scope: z.enum(['ui', 'business']).optional() }),
   z.object({ type: z.literal('ui.approve') }),
+  /** M11: đổi màu giao diện theo SRS; rỗng là về màu trong tài liệu (S2-134). */
+  z.object({ type: z.literal('ui.colors'), colors: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)) }),
   z.object({ type: z.literal('ui.openBrowser') }),
   /** M11 xin ảnh chụp của tab vừa mở (S2-80: view chỉ mang ảnh trang đầu mỗi hướng). */
   z.object({ type: z.literal('ui.shots'), paths: z.array(z.string().max(200)).min(1).max(8) }),
@@ -190,6 +197,8 @@ export const NewProjectState = z.object({
   docs: z.array(z.string()),
   /** File SRS AI vừa viết (S2-129): màn chuyển sang "Tài liệu". */
   srsFile: z.string().optional(),
+  /** Màu đọc được ở mục Giao diện của tài liệu đang chọn (S2-134); không có bảng màu thì không có khóa. */
+  srsColors: z.array(z.string()).optional(),
   /** Thành phần môi trường còn thiếu (UC-04 1b). */
   envMissing: z.array(z.string()),
   /** Đã hết hạn mức tháng và chọn tạm dừng (UC-04 6a). */
@@ -243,6 +252,8 @@ export const ProjectView = z.object({
   uiShots: z.record(z.string(), z.string()).optional(),
   /** Hướng người dùng vừa chọn ở M11 (input/ui-choice.json); khác ui.chosen nghĩa là Agent UX/UI đang/sẽ vẽ lại. */
   uiChoice: z.string().nullable().optional(),
+  /** Giao diện theo SRS (S2-134): màu trong tài liệu và màu đang dùng (sau khi đổi ở M11). */
+  uiSrsColors: z.object({ base: z.record(z.string(), z.string()), current: z.record(z.string(), z.string()) }).optional(),
   /** Trang của thiết kế chưa có mockup (route, tên): M11 cho bấm "Vẽ thêm". */
   uiMorePages: z.array(z.object({ route: z.string(), name: z.string() })).optional(),
   /** Người dùng đã bấm "Duyệt giao diện" cho bản ui.json hiện tại. */

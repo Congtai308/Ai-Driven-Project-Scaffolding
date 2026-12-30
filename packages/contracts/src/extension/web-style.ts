@@ -5,6 +5,25 @@
 export const WEB_STYLE_IDS = ['san', 'cong-nghe', 'ke-chuyen', 'tap-chi', 'brutal', 'kinh'] as const;
 export type WebStyleId = (typeof WEB_STYLE_IDS)[number];
 
+/** "Theo giao diện trong SRS" (S2-134): màu, phông, bố cục lấy từ mục Giao diện của tài liệu yêu cầu. */
+export const SRS_STYLE = 'srs';
+export const WEB_STYLE_CHOICES = [...WEB_STYLE_IDS, SRS_STYLE] as const;
+export type WebStyleChoice = (typeof WEB_STYLE_CHOICES)[number];
+
+export const SRS_COLOR_KEYS = ['ground', 'surface', 'text', 'muted', 'accent', 'accentInk', 'highlight'] as const;
+export type SrsColorKey = (typeof SRS_COLOR_KEYS)[number];
+export type SrsColors = Record<SrsColorKey, string>;
+export const SRS_COLOR_NAMES: SrsColors = {
+  ground: 'Nền', surface: 'Mặt thẻ', text: 'Chữ', muted: 'Chữ phụ', accent: 'Thương hiệu', accentInk: 'Chữ trên thương hiệu', highlight: 'Nhấn',
+};
+export interface SrsDesign {
+  colors: SrsColors;
+  font: string;
+  radius: number;
+  /** Nguyên văn mục Giao diện. */
+  guide: string;
+}
+
 export interface WebStyle {
   id: WebStyleId;
   name: string;

@@ -25,14 +25,14 @@ describe('renderEnv (M9)', () => {
     expect(h).not.toContain('style=');
   });
 
-  it('thiếu Docker: báo thiếu, liệt kê bước chưa chạy được; mục thiếu xếp trước, gợi ý escape; Cài giúp tôi tắt kèm lý do', () => {
+  it('thiếu Docker: báo thiếu, liệt kê bước chưa chạy được; mục thiếu xếp trước, gợi ý escape; Cài giúp tôi bấm được', () => {
     const r: EnvReport = { ...okAll, checks: [...okAll.checks.filter((x) => x.id !== 'docker' && x.id !== 'node'), c('docker', 'missing', { hint: 'Bật <Docker Desktop>' }), c('node', 'missing')] };
     const h = renderEnv(r, ai);
     expect(h).toContain('Thiếu 2 thành phần.');
     expect(h).toContain('Chưa chạy được: Dựng khung project, Build đủ chức năng');
     expect(h).toContain('Bật &lt;Docker Desktop&gt;');
     expect(h.indexOf('<b>docker</b>')).toBeLessThan(h.indexOf('<b>claude</b>'));
-    expect(h).toMatch(/disabled title="Chưa có: cài theo gợi ý[^"]*">[\s\S]*?Cài giúp tôi/);
+    expect(h).toMatch(/data-action="env.installNode"[\s\S]*?Cài giúp tôi/);
   });
 
   it('khối AI: nguồn, gói nhanh, lỗi model escape, thử kết nối (đang thử khóa nút; đạt hiện số; lỗi hiện lời nhắn)', () => {

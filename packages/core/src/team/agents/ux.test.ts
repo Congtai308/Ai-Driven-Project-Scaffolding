@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { recolorUi } from '../ux/recolor';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -501,5 +502,60 @@ describe('phong cách web chọn ở M1 (S2-131)', () => {
   it('không chọn phong cách thì việc giữ nguyên khóa cũ (dự án cũ không vẽ lại)', () => {
     const task = uxDirectionTask({ topic: { name: 'x', uiStyle: 'am-cung' }, skillsDir: SKILLS, uiDir: 'D:/x' });
     expect(task.userInput).toEqual({ autoUi: false });
+  });
+});
+
+describe('theo giao diện trong SRS (S2-134)', () => {
+  const page: UiBrief = { ...brief, pages: [{ ...brief.pages[0]!, id: 'menu', kind: 'page' }] };
+  const srsDesign = {
+    colors: { ground: '#f5f6f8', surface: '#ffffff', text: '#0c1a33', muted: '#4a5873', accent: '#1550ff', accentInk: '#ffffff', highlight: '#ffcf33' },
+    font: 'Be Vietnam Pro', radius: 14, guide: '## Giao diện\nThanh trên hai tầng màu thương hiệu.',
+  };
+  const task = (s: ReturnType<typeof setup>, extra: Record<string, unknown> = {}) =>
+    uxDirectionTask({ topic: { name: brief.projectName, uiStyle: 'ban-hang', webStyle: 'srs', autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect, srsDesign, ...extra });
+
+  it('một hướng đúng màu, phông, bo góc của SRS; lời vẽ kèm nguyên văn mục Giao diện; trang dùng biến màu', async () => {
+    const s = setup(false, true);
+    const out = await task(s).run({ ...s.ctx, inputs: { uiBrief: page } });
+    expect(out.directions.map((d) => [d.id, d.name])).toEqual([['srs', 'Theo SRS']]);
+    expect(out.directions[0]!.tokens).toEqual({ colors: srsDesign.colors, font: 'Be Vietnam Pro', radius: 14, gap: 12 });
+    expect(s.calls.some((c) => c.promptVersion === UX_PROMPTS.direction)).toBe(false);
+    const draw = s.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
+    expect(draw.system).toContain('Thanh trên hai tầng màu thương hiệu.');
+    expect(draw.system).toContain('var(--srs-accent)');
+    expect(draw.system).toContain('aipso/studio.md');
+    expect(draw.system).not.toContain('giao-dien-tuong-lai.md');
+    const saved = readFileSync(join(s.uiDir, out.pages[0]!.html), 'utf8');
+    expect(saved).toContain('<style id="srs-colors">:root{--srs-ground:#f5f6f8');
+  });
+
+  it('màu đã đổi ở M11 áp cho trang vẽ sau; đổi SRS thì việc làm lại, đổi màu ở M11 thì không', async () => {
+    const s = setup(false, true);
+    const out = await task(s, { uiColors: { accent: '#00aa55' } }).run({ ...s.ctx, inputs: { uiBrief: page } });
+    expect(readFileSync(join(s.uiDir, out.pages[0]!.html), 'utf8')).toContain('--srs-accent:#00aa55');
+    expect(out.directions[0]!.tokens.colors.accent).toBe('#1550ff');
+    const key = (t: ReturnType<typeof task>) => JSON.stringify(t.userInput);
+    expect(key(task(s, { uiColors: { accent: '#00aa55' } }))).toBe(key(task(s)));
+    expect(key(task(s, { srsDesign: { ...srsDesign, guide: 'khác' } }))).not.toBe(key(task(s)));
+  });
+
+  it('cả chuỗi: chia hướng, vẽ đủ trang, đổi màu ở M11 rồi chạy lại: không gọi AI thêm, màu mới giữ nguyên', async () => {
+    const two: UiBrief = { ...page, pages: [...page.pages, { ...page.pages[0]!, id: 'don-cua-toi', name: 'Đơn của tôi' }] };
+    const s = setup(false);
+    const o = { topic: { name: brief.projectName, uiStyle: 'ban-hang' as const, webStyle: 'srs' as const }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect, srsDesign };
+    const directions = await uxDirectionTask(o).run({ ...s.ctx, inputs: { uiBrief: two } });
+    const inputs = { uiBrief: two, uiDirection: directions, uiApproval: { direction: 'srs', by: 'user', requests: 0 } };
+    const ui = await uxPagesTask(o, { uiRequests: [] } as never).run({ ...s.ctx, inputs });
+    await recolorUi({ uiDir: s.uiDir, skillsDir: SKILLS, direction: 'srs', pages: ui.pages, base: srsDesign.colors, colors: { accent: '#00aa55' }, browser: null });
+    s.calls.length = 0;
+    await uxPagesTask({ ...o, uiColors: { accent: '#00aa55' } }, { uiRequests: [] } as never).run({ ...s.ctx, inputs });
+    expect(s.calls.map((c) => c.promptVersion)).toEqual([]);
+    for (const p of ui.pages) expect(readFileSync(join(s.uiDir, p.html), 'utf8')).toContain('--srs-accent:#00aa55');
+  });
+
+  it('SRS không còn mục giao diện hợp lệ thì tạm dừng với lời nhắn, không gọi AI, không tự chia hướng khác', async () => {
+    const s = setup(false, true);
+    await expect(task(s, { srsDesign: null }).run({ ...s.ctx, inputs: { uiBrief: page } })).rejects.toThrow('mục Giao diện');
+    expect(s.calls).toEqual([]);
   });
 });

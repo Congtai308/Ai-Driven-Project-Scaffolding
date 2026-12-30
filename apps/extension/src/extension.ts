@@ -1,6 +1,6 @@
 import { fork, spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { readdir, readFile, statfs, writeFile } from 'node:fs/promises';
+import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
@@ -8,15 +8,15 @@ import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
 import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import { cliSkillSource, findBrowser, parseFind, queryOf, rankFor } from '@aipco/core/team';
+import { cliSkillSource, findBrowser, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
-import { TestsDoc, artifactOf, ARTIFACT_PATHS, BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport } from '@aipco/contracts';
+import { TestsDoc, artifactOf, ARTIFACT_PATHS, BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport, SRS_STYLE } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
 import { createProject, ProjectExistsError } from './projects/create.js';
 import { formFromDraft } from './projects/draft.js';
 import { ProjectRegistry, sameDir } from './projects/registry.js';
 import { replaySnapshot } from './projects/replay.js';
-import { addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectView, readUiShots, requestCriticFix, requestUi, saveM2 } from './projects/view.js';
+import { recolorProject, addUiPage, approveDesign, approveUi, chooseArch, chooseUi, readProjectView, readUiShots, requestCriticFix, requestUi, saveM2 } from './projects/view.js';
 import { approveIntake, cancelChange, openChange, submitChange } from './projects/changes.js';
 import { AipsoStore } from './store/aipso-store.js';
 import { lockExists } from './store/lock.js';
@@ -29,6 +29,7 @@ import { PushError, pushToGithub, type GithubApi } from './github/push.js';
 import { scanSecrets } from './github/secret-scan.js';
 import { buildGithubView, khungOf, readGithubOptions, type GithubMemo } from './github/view.js';
 import { aggregateUsage, blocksNewRun, readCalls } from './usage/usage.js';
+import { installCommand } from './env/install.js';
 import { defaultExec, runDoctor, type SysInfo } from './env/doctor.js';
 import { PanelManager } from './panels/panel-manager.js';
 import { routeMessage } from './panels/router.js';
@@ -70,6 +71,11 @@ export function activate(context: vscode.ExtensionContext): void {
       open: (s, f) => open(s, f),
       openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
       recheck: () => checkEnv(),
+      install: (tool) => {
+        const term = vscode.window.createTerminal({ name: 'AIPSO: cài đặt', shellPath: 'powershell.exe' });
+        term.show();
+        term.sendText(installCommand(tool));
+      },
       sendState: () => {
         reply(stateFor(screen));
         reply({ type: 'run.snapshot', snapshot: runner.snapshot });
@@ -147,6 +153,14 @@ export function activate(context: vscode.ExtensionContext): void {
         await postView();
       }),
       uiShots: (paths) => withActive(async (dir) => reply({ type: 'ui.shots', shots: await readUiShots(dir, paths) })),
+      uiColors: (colors) => withActive(async (dir) => {
+        // Đang chạy thì Agent UX/UI có thể đang ghi chính các file này: chờ xong.
+        if (runner.running && runner.runningDir && sameDir(runner.runningDir, dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi đổi màu.');
+        const browser = findBrowser();
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: đổi màu và chụp lại mockup' }, () => recolorProject(dir, colors, { skillsDir: context.asAbsolutePath('skills'), browser }));
+        if (!browser) void vscode.window.showWarningMessage('AIPSO: đã đổi màu trong mockup nhưng không có Edge/Chrome để chụp lại, ảnh ở màn này còn màu cũ.');
+        await postView();
+      }),
       ui: (action, value, scope) => withActive(async (dir) => {
         // M11 "Vẽ thêm" (C3): ghi trang vào danh sách, Agent UX/UI chỉ vẽ trang mới (trang đã vẽ dùng lại).
         if (action === 'addPage' && value) {
@@ -746,8 +760,21 @@ export function activate(context: vscode.ExtensionContext): void {
   let m1Docs: string[] = [];
   let m1Errors: Record<string, string> = {};
   const hasProject = (dir: string) => new AipsoStore(dir).readJson(STORE_PATHS.project, ProjectFile).then(() => true, () => false);
+  /** Màu đọc được ở mục Giao diện của tài liệu đang chọn; nhớ theo file và giờ sửa để không đọc lại mỗi lần vẽ màn. */
+  let srsCache: { key: string; colors: string[] | null } | null = null;
+  const srsColorsOf = async (paths: string[]): Promise<string[] | null> => {
+    if (!paths.length) return null;
+    const key = (await Promise.all(paths.map(async (p) => `${p}:${(await stat(p).catch(() => null))?.mtimeMs ?? 0}`))).join('|');
+    if (srsCache?.key !== key) {
+      const sources = await Promise.all(paths.map(async (p) => toSource(basename(p), await readFile(p).catch(() => Buffer.alloc(0)))));
+      const design = parseSrsDesign(sources);
+      srsCache = { key, colors: design ? Object.values(design.colors) : null };
+    }
+    return srsCache.colors;
+  };
   const m1State = async (): Promise<NewProjectState> => {
     const ai = await readAi();
+    const srsColors = await srsColorsOf(m1Docs);
     return {
       dir: m1Dir,
       dirHasProject: m1Dir ? await hasProject(m1Dir) : false,
@@ -760,6 +787,7 @@ export function activate(context: vscode.ExtensionContext): void {
       models: Object.fromEntries(ai.status.agents.map((a) => [a.agent, a.model])) as NewProjectState['models'],
       errors: m1Errors,
       ...(m1Srs ? { srsFile: m1Srs } : {}),
+      ...(srsColors ? { srsColors } : {}),
       systems: [...BUILTIN_KNOWLEDGE.map((k) => ({ name: k.name, features: k.features.length, mine: false })), ...(await knowledge.mine()).map((k) => ({ name: k.name, features: k.features.length, mine: true }))],
     };
   };
@@ -812,6 +840,11 @@ export function activate(context: vscode.ExtensionContext): void {
     const r = formFromDraft(draft, m1Dir, m1Docs);
     if (!r.ok) {
       m1Errors = r.errors;
+      send({ type: 'm1.state', state: await m1State() });
+      return;
+    }
+    if (r.form.topic.webStyle === SRS_STYLE && !(await srsColorsOf(m1Docs))) {
+      m1Errors = { webStyle: 'Tài liệu chưa có bảng màu ở mục Giao diện. Thêm bảng màu hoặc chọn phong cách khác.' };
       send({ type: 'm1.state', state: await m1State() });
       return;
     }

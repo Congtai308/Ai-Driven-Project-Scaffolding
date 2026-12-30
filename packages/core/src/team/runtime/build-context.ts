@@ -1,4 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { SRS_STYLE } from '@aipco/contracts';
+import { pickColors } from '../ux/srs-design';
 import { dirname, join } from 'node:path';
 import { Blueprint, type DesignTheme } from '@aipco/blueprint';
 import type { G3Report, UiDoc } from '@aipco/contracts';
@@ -235,8 +237,11 @@ export function approvedTheme(ui: UiDoc | null | undefined, final: unknown): Des
  * (người dùng đã tự sửa) thì không đụng tới. Trả các file đã ghi.
  */
 export function applyApprovedTheme(khung: string, aipsoDir: string, packsDir?: string): string[] {
-  const theme = approvedTheme(readJson(join(aipsoDir, 'design', 'ui', 'ui.json')) as UiDoc | null, readJson(join(aipsoDir, 'design', 'ui', 'final.json')));
-  if (!theme) return [];
+  const ui = readJson(join(aipsoDir, 'design', 'ui', 'ui.json')) as UiDoc | null;
+  const approved = approvedTheme(ui, readJson(join(aipsoDir, 'design', 'ui', 'final.json')));
+  if (!approved) return [];
+  // Giao diện theo SRS: màu người dùng đổi ở M11 thắng màu gốc, cho khớp mockup (S2-134).
+  const theme = ui?.chosen === SRS_STYLE ? { ...approved, colors: { ...approved.colors, ...pickColors(readJson(join(aipsoDir, 'input', 'ui-colors.json'))) } } : approved;
   const raw = readJson(join(khung, 'blueprint.json'));
   const parsed = Blueprint.safeParse(raw);
   if (!parsed.success) return [];

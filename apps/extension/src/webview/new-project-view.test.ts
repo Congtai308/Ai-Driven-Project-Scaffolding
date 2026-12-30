@@ -233,3 +233,15 @@ describe('mức test trong thẻ Agent test (S2-119)', () => {
     expect(css).toContain('.agent-card:has(input[name="agent.test"]:checked) .ac-levels { display: flex; }');
   });
 });
+
+describe('thẻ "Theo SRS" (S2-134)', () => {
+  it('là thẻ thứ 7; chọn nó thì báo màu tìm thấy trong tài liệu, không tìm thấy thì nói rõ', () => {
+    const d = { ...emptyDraft(state()), sourceKind: 'docs' as const, webStyle: 'srs' };
+    const found = renderNewProject({ ...state(), srsColors: ['#f5f6f8', '#1550ff'] }, d);
+    expect(found).toMatch(/<input type="radio" name="webStyle" value="srs" checked>/);
+    expect(found).toContain('fill="#1550ff"');
+    expect(found).toContain('Đã đọc bảng màu');
+    expect(renderNewProject(state(), d)).toContain('chưa có bảng màu');
+    expect(renderNewProject({ ...state(), errors: { webStyle: 'Lỗi thử' } }, d)).toContain('Lỗi thử');
+  });
+});

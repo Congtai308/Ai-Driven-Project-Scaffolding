@@ -53,6 +53,7 @@ function deps(trusted = true) {
     open: (s, f) => { calls.push(`open:${s}${f ? `?${f}` : ''}`); },
     openExternal: (u) => { calls.push(`ext:${u}`); },
     recheck: () => { calls.push('recheck'); },
+    install: (t) => { calls.push(`install:${t}`); },
     sendState: () => { calls.push('state'); },
     postError: (m) => { calls.push(`error:${m}`); },
     log: (m) => { calls.push(`log:${m}`); },
@@ -85,7 +86,7 @@ function deps(trusted = true) {
     openSettingsJson: () => { calls.push('settingsJson'); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
-    uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
+    uiColors: () => {}, uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
     writeSrs: () => {}, advise: () => { calls.push('advise'); },
   };
   return { d, calls };
