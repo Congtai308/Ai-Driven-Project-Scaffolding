@@ -25,6 +25,13 @@ describe('renderM11 (Duyệt giao diện, FR-69)', () => {
     expect(h).toContain('#1d5fbf');
   });
 
+  it('chỉ một hướng và chưa chọn: nút chính ở đầu màn để chọn và vẽ đủ trang (không thì tưởng thiếu nút duyệt)', () => {
+    const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, directions: [dir('a', 'Theo mockup mẫu')], pages: [page('menu', 'a')] } };
+    const head = renderM11(v, 'menu').split('class="m11-shots')[0]!;
+    expect(head).toContain('class="primary" data-action="ui.choose" data-direction="a">Chọn và vẽ đủ trang<');
+    expect(renderM11(choosing, 'menu').split('class="m11-shots')[0]).not.toContain('Chọn và vẽ đủ trang');
+  });
+
   it('đã chọn: tab các trang, ảnh 1440 và 390 từ data URI, khối tự kiểm, ô yêu cầu sửa, nút Duyệt giao diện', () => {
     const v: ProjectView = { ...choosing, ui: { ...choosing.ui!, chosen: 'a', pages: [page('menu', 'a'), page('don-cua-toi', 'a', { fails: ['edge-text: chữ sát mép'], primaryAboveFold: false })] } };
     const h = renderM11(v, 'menu');

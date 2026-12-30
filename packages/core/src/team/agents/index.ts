@@ -52,6 +52,13 @@ export interface AipsoTeamOptions {
   skills?: SkillSource;
 }
 
+/** Đề tài đưa cho Agent UX/UI: có mockup mẫu thì giao diện theo mẫu, không theo phong cách web nào (kể cả "Theo SRS"). */
+export function uxTopic(topic: TeamInput['topic'], mockup: unknown): TeamInput['topic'] {
+  if (!mockup) return topic;
+  const { webStyle: _s, webPalette: _p, ...rest } = topic;
+  return rest;
+}
+
 /**
  * Đội Agent thật, bản POC theo SRS. Bắt buộc: Trích xuất (khi có tài liệu), Spec (đề xuất → chốt M2 → requirements),
  * Mô hình nghiệp vụ, chấm chất lượng G1 bằng code, Kiến trúc (G2a), thiết kế module (G2), điểm duyệt, dựng khung (G3).
@@ -61,7 +68,7 @@ export interface AipsoTeamOptions {
  */
 export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
   const on = { accept: true, critic: true, ux: true, test: false, ...o.input.agents };
-  const ux = o.ux && on.ux ? { ...o.ux, topic: o.input.topic, srsDesign: o.input.srsDesign, uiColors: o.input.uiColors, ...(o.input.mockup ? { mockup: o.input.mockup } : {}) } : null;
+  const ux = o.ux && on.ux ? { ...o.ux, topic: uxTopic(o.input.topic, o.input.mockup), srsDesign: o.input.srsDesign, uiColors: o.input.uiColors, ...(o.input.mockup ? { mockup: o.input.mockup } : {}) } : null;
   // Agent Test (S2-83): tắt mặc định; người dùng yêu cầu build thì tự bật (test sinh trước code, G4 chạy test).
   const build = o.build && o.runtime ? o.build : null;
   const testStep = on.test ? 'design' : 'build';

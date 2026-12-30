@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { captureSample, sampleHash, type SampleBrowser } from './sample';
+import { captureSample, sampleDealt, sampleHash, sampleText, type Sample, type SampleBrowser } from './sample';
+import { uxTopic } from '../agents/index';
 
 function mockup() {
   const dir = mkdtempSync(join(tmpdir(), 'mau-'));
@@ -77,5 +78,36 @@ describe('trang không có liên kết (đăng nhập, quản trị của mockup
     };
     const s = await captureSample({ dir, entry: 'index.html', outDir: mkdtempSync(join(tmpdir(), 'ra-')), open: async () => browser });
     expect(s.pages.map((p) => p.at).sort()).toEqual(['index.html', 'index.html#/dang-nhap', 'index.html#/gio-hang', 'index.html#/quan-tri', 'index.html#/quan-tri/don', 'index.html#/sp/1'].sort());
+  });
+});
+
+// S2-141: chạy thật đề mini chọn "Theo SRS" + mockup thì web vẽ theo SRS, không giống mockup.
+describe('mockup mẫu được ưu tiên', () => {
+  it('có mockup thì phong cách web (kể cả Theo SRS) không dùng; không có mockup thì giữ nguyên', () => {
+    const topic = { name: 'x', uiStyle: 'ban-hang', webStyle: 'srs', webPalette: 'a' } as never;
+    expect(uxTopic(topic, { dir: 'd', entry: 'index.html' })).not.toHaveProperty('webStyle');
+    expect(uxTopic(topic, { dir: 'd', entry: 'index.html' })).not.toHaveProperty('webPalette');
+    expect(uxTopic(topic, null)).toBe(topic);
+  });
+
+  it('lời vẽ: bố cục theo mẫu kể cả khi đặc tả tả khác, chỉ bỏ khối cần chức năng không có', () => {
+    const sample = { css: '', colors: { ground: '#ffffff', text: '#111111', accent: '#0057b3' }, font: 'Inter', radius: 12, pages: [] } as unknown as Sample;
+    const ref = { exact: true, page: { html: '<main></main>' } } as never;
+    for (const text of [sampleText(sample, ref, false), sampleDealt(sample, 'page').sheet]) {
+      expect(text).toContain('kể cả khi đặc tả trang tả bố cục khác');
+      expect(text).toContain('chỉ bỏ khối, nút, liên kết cần chức năng đặc tả không có');
+    }
+  });
+
+  it('mẫu đã đọc bằng bản đọc cũ thì đọc lại (bản mới giữ đủ khối trong HTML)', async () => {
+    const dir = mockup();
+    const out = mkdtempSync(join(tmpdir(), 'ra-'));
+    await captureSample({ dir, entry: 'index.html', outDir: out, open: fakeBrowser().open });
+    const file = join(out, 'sample.json');
+    const { reader: _, ...old } = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify(old));
+    const b = fakeBrowser();
+    await captureSample({ dir, entry: 'index.html', outDir: out, open: b.open });
+    expect(b.seen.length).toBeGreaterThan(0);
   });
 });

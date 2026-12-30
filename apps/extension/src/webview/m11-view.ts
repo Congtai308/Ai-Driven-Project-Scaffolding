@@ -114,7 +114,7 @@ export function renderM11(v: ProjectView | null, tab: string | null, preview: st
   // R3 (duyệt 12/12/2026): giao diện chiếm phần lớn màn (máy tính + điện thoại xem trọn), phong cách ở dưới, rồi yêu cầu sửa và tự kiểm.
   return `<div class="m11 r3">
 <div class="m11-head"><h2>${esc(v.name)} · Duyệt giao diện ${status}</h2>
-<div class="actions"><button type="button" data-action="ui.openBrowser">Mở bằng trình duyệt</button>${ui.chosen && !redrawing && !v.uiApproved ? '<button type="button" class="primary" data-action="ui.approve">Duyệt giao diện</button>' : ''}</div></div>
+<div class="actions"><button type="button" data-action="ui.openBrowser">Mở bằng trình duyệt</button>${!chosen && !redrawing && ui.directions.length === 1 ? `<button type="button" class="primary" data-action="ui.choose" data-direction="${esc(ui.directions[0]!.id)}">Chọn và vẽ đủ trang</button>` : ''}${ui.chosen && !redrawing && !v.uiApproved ? '<button type="button" class="primary" data-action="ui.approve">Duyệt giao diện</button>' : ''}</div></div>
 ${redrawNote}
 <div class="tabs" role="group" aria-label="Các trang">${tabs}</div>
 <div class="m11-shots stage11"><div class="desk">${shot(1440)}</div><div class="phone">${shot(390)}</div></div>

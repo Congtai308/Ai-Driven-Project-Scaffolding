@@ -1149,6 +1149,12 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Sửa: phiên so mockup là "làm đẹp" (G4 đạt thì nhận sau một lần nhắc, G4 trượt thì cất thay đổi và chạy tiếp, ghi lý do); thông báo dừng nêu đúng bước trượt hoặc phần Agent báo thiếu.
 - Cùng kiểu cần để ý: bước tùy chọn không được ném NeedsFixError ra ngoài; mockup còn dùng ảnh từ mạng, web build ra dùng hình thay thế.
 
+## L-98 – Đưa mockup mẫu mà web vẽ ra không giống (S2-141, 30/12/2026)
+
+- "Theo SRS" đè lên mockup; lời vẽ cho đặc tả quyết bố cục; HTML trang mẫu bị cắt còn hơn một phần ba.
+- Sửa: có mockup thì không dùng phong cách web nào; bố cục theo mẫu; bản đọc mẫu chỉ giữ 2 thẻ lặp (49k còn 18k ký tự). M11 một hướng thì có nút "Chọn và vẽ đủ trang" ở đầu màn.
+- Cùng kiểu cần để ý: đầu vào người dùng đưa riêng (mẫu) phải thắng lựa chọn mặc định; phần gửi AI bị cắt thì phải biết cắt mất gì.
+
 ## L-97 – Spec làm lại mãi vì "Thiếu FR-01" (S2-140, 30/12/2026)
 
 - Cổng F-SRS lấy mã FR từ đề mục và câu trích, còn dữ liệu gửi Spec chỉ có "file dòng". SRS đặt mã FR ở đề mục thì Spec không thấy mã nào, trượt 4 lần.
