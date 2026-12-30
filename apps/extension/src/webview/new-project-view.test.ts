@@ -245,3 +245,14 @@ describe('thẻ "Theo SRS" (S2-134)', () => {
     expect(renderNewProject({ ...state(), errors: { webStyle: 'Lỗi thử' } }, d)).toContain('Lỗi thử');
   });
 });
+
+describe('mockup mẫu (S2-139)', () => {
+  it('có nút chọn; chọn rồi thì ghi tên file và cho bỏ; chưa chọn thì không có nút bỏ', () => {
+    const none = renderNewProject(state(), emptyDraft(state()));
+    expect(none).toContain('data-action="m1.pickMockup"');
+    expect(none).not.toContain('data-action="m1.clearMockup"');
+    const picked = renderNewProject(state({ mockup: 'D:\\thiet-ke\\mau\\index.html' }), emptyDraft(state()));
+    expect(picked).toContain('mau/index.html');
+    expect(picked).toContain('data-action="m1.clearMockup"');
+  });
+});

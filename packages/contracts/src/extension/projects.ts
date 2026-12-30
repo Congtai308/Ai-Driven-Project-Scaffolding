@@ -151,5 +151,7 @@ export const NewProjectForm = z.object({
   preset: ModelPreset,
   /** Model người dùng đổi so với gói nhanh. */
   models: z.record(z.string(), z.string().min(1)),
+  /** Đường dẫn file index.html của mockup mẫu (S2-139), người dùng chọn qua hộp thoại; không bắt buộc. */
+  mockup: z.string().min(1).optional(),
 });
 export type NewProjectForm = z.infer<typeof NewProjectForm>;

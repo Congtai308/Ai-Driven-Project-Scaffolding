@@ -67,6 +67,9 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('m1.pickDir') }),
   z.object({ type: z.literal('m1.pickDocs') }),
   z.object({ type: z.literal('m1.clearDocs') }),
+  /** M1: chọn / bỏ mockup mẫu (S2-139). */
+  z.object({ type: z.literal('m1.pickMockup') }),
+  z.object({ type: z.literal('m1.clearMockup') }),
   /** Bản nháp form M1; extension kiểm lại bằng NewProjectForm. */
   z.object({ type: z.literal('m1.create'), draft: z.record(z.string(), z.unknown()) }),
   z.object({ type: z.literal('m1.writeSrs'), name: z.string().max(80), description: z.string().max(4000) }),
@@ -199,6 +202,8 @@ export const NewProjectState = z.object({
   docs: z.array(z.string()),
   /** File SRS AI vừa viết (S2-129): màn chuyển sang "Tài liệu". */
   srsFile: z.string().optional(),
+  /** Mockup mẫu đang chọn (S2-139). */
+  mockup: z.string().optional(),
   /** Màu đọc được ở mục Giao diện của tài liệu đang chọn (S2-134); không có bảng màu thì không có khóa. */
   srsColors: z.array(z.string()).optional(),
   /** Thành phần môi trường còn thiếu (UC-04 1b). */

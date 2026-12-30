@@ -398,6 +398,8 @@ function newProjectView(): HTMLElement {
       input.value = String(n);
       draft = { ...draft, workers: String(n) };
       form.querySelectorAll<HTMLButtonElement>('button[data-action="m1.workers"]').forEach((x) => { x.disabled = Number(x.dataset.step) < 0 ? n <= 1 : n >= 6; });
+    } else if (a === 'm1.pickMockup' || a === 'm1.clearMockup') {
+      post({ type: a });
     } else if (a === 'm1.writeSrs') {
       post({ type: 'm1.writeSrs', name: draft.name, description: draft.description });
     } else if (a === 'm1.create') {
