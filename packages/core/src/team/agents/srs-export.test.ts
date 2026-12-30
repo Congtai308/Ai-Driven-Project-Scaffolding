@@ -38,6 +38,7 @@ function fakeBrowser(h = 900) {
       if (path === '/quan-tri' && who !== 'admin@x.vn') path = '/';
     },
     login: async (_api, a) => { who = a?.email ?? null; return true; },
+    title: async () => 'Cửa hàng',
     path: async () => path,
     links: async () => (path === '/' ? ['/san-pham/may-in', '/login'] : []),
     shot: async (file, width) => { seen.push(`${path}@${width}:${who ?? 'khach-vang-lai'}`); await writeFile(file, jpeg(width, h)); },

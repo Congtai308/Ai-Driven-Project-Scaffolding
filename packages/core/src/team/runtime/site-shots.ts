@@ -24,10 +24,11 @@ export interface SiteBrowser {
   login(apiUrl: string, account: SiteAccount | null): Promise<boolean>;
   /** Đường dẫn đang đứng (để biết trang có bị chuyển hướng). */
   path(): Promise<string>;
+  title(): Promise<string>;
   /** Đường dẫn của các liên kết trên trang. */
   links(): Promise<string[]>;
-  /** Chụp cả trang ở bề rộng cho trước ra file jpg. */
-  shot(file: string, width: number): Promise<void>;
+  /** Chụp ở bề rộng cho trước ra file jpg: cả trang, hoặc chỉ màn đầu (fold, như ảnh mockup). */
+  shot(file: string, width: number, fold?: boolean): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -44,8 +45,7 @@ export interface SiteCapture {
 
 const WEB = 'http://localhost:3000';
 const API = 'http://localhost:4000/api';
-const MAX_PAGES = 40;
-/** Số trang khu khách chụp thêm ở cỡ điện thoại. */
+/** Số trang khu khách chụp thêm ở cỡ điện thoại (SRS nộp). */
 const MOBILE_PAGES = 3;
 
 /** Tài khoản mẫu dùng cho một trang; null = khách vãng lai. */
@@ -64,14 +64,15 @@ const routeRe = (route: string) => new RegExp(`^${route.replace(/[.*+?^${}()|[\]
  * chụp xong tắt. Trang cần đăng nhập dùng tài khoản mẫu trong seed. Route có tham số lấy liên kết thật gặp ở trang đã mở.
  * Trang bị chuyển hướng thì bỏ và ghi lý do, không đưa ảnh sai vào tài liệu. Không gọi AI.
  */
-export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void }): Promise<SiteCapture> {
+export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void; fold?: boolean; mobileAll?: boolean; projectName?: string }): Promise<SiteCapture> {
   mkdirSync(o.outDir, { recursive: true });
   const up = async (url: string) => {
     const r = await o.shell.httpGet(url, 3000);
     return !!r && r.status < 500;
   };
   let web: ReturnType<Shell['start']> | null = null;
-  if (!(await up(`${API}/health`))) {
+  const reused = await up(`${API}/health`);
+  if (!reused) {
     o.progress?.('Đang bật cơ sở dữ liệu và web…');
     await o.shell.run('npm', ['run', 'db:up'], { cwd: o.khung, timeoutMs: 3 * 60_000 });
     web = o.shell.start('npm', ['run', 'dev:all'], { cwd: o.khung, logFile: join(o.outDir, 'web.log') });
@@ -86,12 +87,18 @@ export async function captureSite(o: { khung: string; shell: Shell; outDir: stri
     const shots = new Map<SitePage, SiteShot>();
     const links = new Set<string>();
     // Route có tham số chụp sau cùng: cần liên kết thật gom được từ các trang khác.
-    const list = o.pages.filter((p) => p.route !== '*').slice(0, MAX_PAGES);
+    const list = o.pages.filter((p) => p.route !== '*');
     const order = [...list.filter((p) => !p.route.includes(':')), ...list.filter((p) => p.route.includes(':'))];
     const browser = await o.open();
     try {
+      // Web có sẵn có thể là của dự án khác (cùng cổng 3000): đối chiếu tên trước khi chụp.
+      if (reused && o.projectName) {
+        await browser.goto(`${WEB}/`);
+        const title = await browser.title();
+        if (!title.toLowerCase().includes(o.projectName.toLowerCase())) throw new Error(`Cổng 3000 đang chạy web khác ("${title}"), không phải "${o.projectName}". Tắt web đó rồi thử lại.`);
+      }
       let who: string | null | undefined;
-      let mobileLeft = MOBILE_PAGES;
+      let mobileLeft = o.mobileAll ? Infinity : MOBILE_PAGES;
       for (const [i, p] of order.entries()) {
         const url = p.route.includes(':') ? [...links].find((l) => routeRe(p.route).test(l)) : p.route;
         if (!url) {
@@ -114,12 +121,12 @@ export async function captureSite(o: { khung: string; shell: Shell; outDir: stri
           }
           for (const l of await browser.links()) links.add(l);
           const file = join(o.outDir, `${String(shots.size + 1).padStart(2, '0')}.jpg`);
-          await browser.shot(file, 1440);
+          await browser.shot(file, 1440, o.fold);
           const shot: SiteShot = { page: p, file };
-          if (p.layout === 'shop' && mobileLeft > 0) {
+          if ((o.mobileAll || p.layout === 'shop') && mobileLeft > 0) {
             mobileLeft--;
             shot.mobile = file.replace(/\.jpg$/, '-m.jpg');
-            await browser.shot(shot.mobile, 390);
+            await browser.shot(shot.mobile, 390, o.fold);
           }
           shots.set(p, shot);
         } catch (e) {
@@ -163,11 +170,12 @@ export function cdpSiteBrowser(skillsDir: string, browser: string): () => Promis
               localStorage.setItem('accessToken', t); const f = j.refreshToken || (j.data && j.data.refreshToken); if (f) localStorage.setItem('refreshToken', f); return true; })()`,
           )) === true,
         path: async () => (await page.eval('location.pathname')) as string,
+        title: async () => (await page.eval('document.title')) as string,
         links: async () => (await page.eval('Array.from(document.querySelectorAll("a[href]")).filter((a) => a.origin === location.origin).map((a) => a.pathname)')) as string[],
-        shot: async (file, width) => {
+        shot: async (file, width, fold) => {
           await page.setViewport({ width, height: width < 600 ? 844 : 900, mobile: width < 600 });
           await new Promise((r) => setTimeout(r, 400));
-          await page.screenshot({ path: file, fullPage: true });
+          await page.screenshot({ path: file, fullPage: !fold });
           await page.setViewport({ width: 1440, height: 900 });
         },
         close: () => b.close(),

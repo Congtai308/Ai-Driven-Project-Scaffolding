@@ -265,7 +265,7 @@ describe('startRun: bước build (pha 2)', () => {
     expect(rt.model).toBe('claude-sonnet-5-5');
     expect(rt.strongerModel).toBe(MODEL_PRESETS.strongest.build);
     // So web với mockup (S2-81): có thư mục skill và trình duyệt thì có bộ chụp; không có trình duyệt thì bỏ bước so.
-    expect(buildRuntimeFor('D:/p', 'D:/p/.aipso', 'D:/p/k', { mode: 'subscription', models, cacheDir: 'D:/c' }, { skillsDir: 'D:/skills', browser: 'C:/edge.exe' }).visual?.shoot).toBeTypeOf('function');
+    expect(buildRuntimeFor('D:/p', 'D:/p/.aipso', 'D:/p/k', { mode: 'subscription', models, cacheDir: 'D:/c' }, { skillsDir: 'D:/skills', browser: 'C:/edge.exe' }).visual?.open).toBeTypeOf('function');
     expect(buildRuntimeFor('D:/p', 'D:/p/.aipso', 'D:/p/k', { mode: 'subscription', models, cacheDir: 'D:/c' }, { skillsDir: 'D:/skills', browser: null }).visual).toBeUndefined();
   });
 });

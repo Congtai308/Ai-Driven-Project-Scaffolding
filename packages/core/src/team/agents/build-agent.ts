@@ -22,7 +22,8 @@ import { MergeQueue, runModuleParallel, type ParallelDeps } from '../runtime/wor
 import { EnvBlockedError, NeedsFixError, type AgentContext, type TeamTask } from '../types';
 import { installChanged } from '../runtime/g3-checks';
 import { fetchMockupImages, type FetchImage } from '../runtime/images';
-import { compareWithMockups, type CompareFn, type ShootFn } from '../runtime/visual';
+import { compareWithMockups, type CompareFn } from '../runtime/visual';
+import type { SiteBrowser } from '../runtime/site-shots';
 
 /** Phần chạy thật mà runner tiêm vào (test dùng bản giả). */
 export interface BuildRuntime {
@@ -41,7 +42,7 @@ export interface BuildRuntime {
   /** Tải ảnh mockup về khung (test thay bằng hàm giả; mặc định fetch của Node). */
   fetchImage?: FetchImage;
   /** Chụp web để so với mockup (S2-81); không có (máy không có Edge/Chrome) thì bỏ bước so. */
-  visual?: { shoot: ShootFn };
+  visual?: { open: () => Promise<SiteBrowser> };
   /**
    * Kênh trình duyệt cho test nghiệm thu (S2-83): 'msedge'/'chrome' có sẵn trên máy; null = cài chromium của Playwright ở
    * bước kiểm trước khi build. Không truyền = null.
@@ -231,7 +232,7 @@ function visualTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
       try {
         const ask: CompareFn = (t, images) =>
           askStructured(ctx, { promptVersion: BUILD_VISUAL_PROMPT, system: VISUAL_SYSTEM, schema: VisualVerdict, data: { route: t.route, mockup: t.mockupDoc }, text: 'Bốn ảnh đính kèm theo thứ tự trên.', images, maxTokens: 4_000 });
-        const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), shoot: rt.visual!.shoot, ask });
+        const report = await compareWithMockups({ khung: rt.khungDir, aipsoDir: rt.aipsoDir, shell: rt.shell, outDir: join(rt.aipsoDir, 'tmp', 'visual', ctx.runId), open: rt.visual!.open, ask, progress: (m) => ctx.progress(m) });
         pages = report.pages;
         ctx.progress(report.skipped ?? `So với mockup: ${report.pages.map((p) => `${p.route} ${p.score}/10`).join(', ')}`);
         // Lượt sửa giao diện bị dừng giữa chừng (hết hạn mức, kẹt ở bản cũ): phải làm nốt để qua G4 và commit (L-95).
