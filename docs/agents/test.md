@@ -4,7 +4,7 @@
 
 ## Vai trò
 
-Viết bộ test nghiệm thu (Definition of Done) từ đặc tả TRƯỚC khi có code: API, giao diện, bảo mật; Build Agent phải làm test đạt và không được sửa test. Tick ở M1 (mặc định tắt); người dùng yêu cầu build thì tự bật.
+Viết bộ test nghiệm thu (Definition of Done) từ đặc tả TRƯỚC khi có code: API, giao diện, bảo mật; Build Agent phải làm test đạt và không được sửa test. Công tắc ở M1, mặc định tắt: tắt thì không sinh và không chạy test nghiệm thu; dự án tạo trước S2-136 vẫn tự bật khi build.
 
 ## Chạy bằng
 

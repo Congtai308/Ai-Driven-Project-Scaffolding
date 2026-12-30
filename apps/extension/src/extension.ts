@@ -244,14 +244,16 @@ export function activate(context: vscode.ExtensionContext): void {
         const store = new AipsoStore(dir);
         const cur = await store.readJson(STORE_PATHS.runOptions, RunOptions).catch(() => null);
         if (!cur) return void vscode.window.showWarningMessage('AIPSO: dự án chưa có cấu hình chạy (.aipso/input/run-options.json).');
-        await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold, ...(o.compareUi === undefined ? {} : { compareUi: o.compareUi }), ...(o.testLevels && (cur.testLevels || o.testLevels.length < 3) ? { testLevels: o.testLevels } : {}) });
+        await store.writeJson(STORE_PATHS.runOptions, { ...cur, runMode: o.runMode, workers: o.workers, buildAfterScaffold: o.buildAfterScaffold, ...(o.compareUi === undefined ? {} : { compareUi: o.compareUi }), ...(o.acceptance === undefined ? {} : { acceptance: o.acceptance }), ...(o.testLevels && (cur.testLevels || o.testLevels.length < 3) ? { testLevels: o.testLevels } : {}) });
         // Đổi bộ test khi đã có test (S2-112): dự án đã xong không còn nút chạy, nên hỏi áp dụng ngay.
         const all = ['edge', 'security', 'ui'];
         const levels = (x?: readonly string[]) => [...(x ?? all)].sort().join();
         const changed = !!o.testLevels && levels(o.testLevels) !== levels(cur.testLevels) && !!(await store.readJson(ARTIFACT_PATHS.tests, artifactOf(TestsDoc)).catch(() => null));
         await postView();
-        if (!changed) return void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
-        void vscode.window.showInformationMessage('AIPSO: đã đổi bộ test. Áp dụng ngay sẽ chạy tiếp dự án: sinh phần mới bật, bỏ phần đã tắt.', 'Áp dụng ngay').then((pick) => {
+        // Bật lại test nghiệm thu (S2-136): dự án đã xong cần chạy tiếp mới sinh và chạy test.
+        const turnedOn = cur.acceptance === false && o.acceptance === true;
+        if (!changed && !turnedOn) return void vscode.window.showInformationMessage('AIPSO: đã lưu cấu hình chạy, áp dụng cho lần chạy sau.');
+        void vscode.window.showInformationMessage(turnedOn ? 'AIPSO: đã bật test nghiệm thu. Áp dụng ngay sẽ chạy tiếp dự án: sinh test và chạy trên web đã build.' : 'AIPSO: đã đổi bộ test. Áp dụng ngay sẽ chạy tiếp dự án: sinh phần mới bật, bỏ phần đã tắt.', 'Áp dụng ngay').then((pick) => {
           if (pick) resumeActive();
         });
       }),

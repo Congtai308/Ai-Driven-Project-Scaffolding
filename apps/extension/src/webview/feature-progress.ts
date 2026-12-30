@@ -366,7 +366,7 @@ export function renderProgress(s: TeamSnapshot, view: ProjectView | null, eta: s
   const kpis = `<div class="fp-kpis">${[
     kpi('Tiến độ', `${n('done')}/${total}`, 'chức năng xong', [[pct(n('done')), 'done', false], [pct(n('live') + n('fix')), 'live', s.status === 'running']], `${n('live') + n('fix')} đang làm · ${n('wait')} chờ`),
     kpi('Thời gian', elapsed, 'đã chạy', [], eta ? `còn khoảng ${eta}` : s.status === 'running' ? 'đang tính thời gian còn lại' : 'không chạy'),
-    kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : 'chạy ở G4 của từng module'),
+    kpi('Test nghiệm thu', tAll ? `${tPass}/${tAll}` : allTests ? `0/${allTests}` : '–', 'đạt', tAll ? [[((tPass / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'done', false], [((tFail / Math.max(1, allTests || tAll)) * 100).toFixed(1), 'fix', false]] : [], tAll ? `${tFail} trượt · ${Math.max(0, (allTests || tAll) - tAll)} chưa chạy` : view?.options?.acceptance === false ? 'đã tắt' : 'chạy ở G4 của từng module'),
     kpi('Cần xử lý', String(fix.length), fix.length ? 'đang sửa lỗi' : 'không có', fix.length ? [['100', 'fix', s.status === 'running']] : [], fix.length ? `${fix.map((r) => r.id).join(', ')} · Build tự sửa` : 'mọi việc đang chạy bình thường', fix.length ? 'warn' : ''),
     costKpi(s, view),
   ].join('')}</div>${renderProjectCost(view)}`;

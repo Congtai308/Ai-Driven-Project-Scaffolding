@@ -102,6 +102,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       answers: await optional(store, STORE_PATHS.answers, Answers),
       runMode: run?.runMode ?? 'auto',
       agents: run?.agents ?? ALL_AGENTS,
+      ...(run?.acceptance === false ? { acceptance: false } : {}),
       askLevel: run?.askLevel ?? 'basic',
       ...(run?.testLevels ? { testLevels: run.testLevels } : {}),
       dirName: basename(dirname(store.root)),

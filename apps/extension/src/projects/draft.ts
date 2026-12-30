@@ -61,7 +61,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
     topic: { name: str(d.name).trim(), description: str(d.description).trim(), ...look, autoUi: d.autoUi === true, ...(d.ui3d === true ? { ui3d: true } : {}), ...(d.uiPagesAll === false ? { uiPages: 'main' as const } : {}), ...wishesOf(d.skillWishes) },
     source: kind === 'docs' ? { kind, paths: docs } : { kind, system: str(d.system).trim() },
     dir: dir ?? '',
-    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic', testLevels: levelsOf(d) },
+    run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), acceptance: agentsOf(d.agents).test, askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic', testLevels: levelsOf(d) },
     preset,
     models,
   };

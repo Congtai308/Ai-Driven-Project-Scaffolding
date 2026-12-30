@@ -296,6 +296,17 @@ describe('đội Agent POC theo SRS', () => {
     expect(() => validatePlan(withBuild)).not.toThrow();
   });
 
+  it('S2-136: tắt công tắc test nghiệm thu thì có build cũng không có việc test, không có build-verify', () => {
+    const writer = { write: async () => ({ written: 0, skipped: [] }) };
+    const s = setup('auto');
+    const rt = { shell: {} as never, codeAgent: {} as never, projectDir: 'p', aipsoDir: 'p/.aipso', khungDir: 'p/k' };
+    const plan = { foundation: { key: 'foundation', moduleId: null, taskIds: ['T01'], dependsOn: [], zone: [], restricted: false }, modules: [], integration: { key: 'integration', moduleId: null, taskIds: ['T02'], dependsOn: [], zone: [], restricted: false } } as never;
+    const build = { request: { mode: 'sequential', workers: 1, requestedAt: '2026-12-30T00:00:00.000Z', rescaffoldOk: false }, plan, rt } as never;
+    const off = aipsoTasks({ input: { ...s.input, agents: { test: true }, acceptance: false }, approvals: {}, writer, build, runtime: {} as never });
+    expect(off.some((t) => t.agent === 'test' || t.id === 'build-verify')).toBe(false);
+    expect(() => validatePlan(off)).not.toThrow();
+  });
+
   it('tắt cả ba Agent tick thêm: chạy tới khung, Validator 0 lỗi, không gọi AI Tiêu chí chấp nhận / Phản biện', async () => {
     const s = setup('auto', null, {}, 'du-an', { accept: false, critic: false, ux: false });
     const store = new MemoryStore();
