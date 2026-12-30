@@ -30,7 +30,7 @@ import { askStructured, llmTask } from '../llm-task';
 import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import { domainByModule, DOMAIN_MODULES } from './domain-batch';
-import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
+import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel, frLabel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
 import { AiUnavailableError, AwaitUserError, OutputTruncatedError, RateLimitError, type AgentContext, type TeamTask } from '../types';
@@ -58,6 +58,8 @@ export interface TeamInput {
   /** Mục Giao diện đọc từ tài liệu (chỉ khi chọn "Theo giao diện trong SRS") và màu đổi ở M11 (S2-134). */
   srsDesign?: SrsDesign | null;
   uiColors?: Partial<SrsColors>;
+  /** Mockup mẫu người dùng đưa ở M1 (S2-139). */
+  mockup?: { dir: string; entry: string };
   /** Mẫu kiến trúc người dùng chọn ở M3 (null: dùng mẫu code chấm cao nhất). */
   archChoice?: string | null;
   /** Yêu cầu sửa giao diện bằng lời ở M11 (input/ui-requests.jsonl), là dữ liệu. */
@@ -156,6 +158,7 @@ export function extractedData(x: Extracted & { ghiChu?: string }) {
       viec: i.action,
       ...(i.data.length ? { duLieu: i.data } : {}),
       ...(i.constraints.length ? { rangBuoc: i.constraints } : {}),
+      ...(frLabel(i.source.section, i.quote, i.note) ? { chucNang: frLabel(i.source.section, i.quote, i.note) } : {}),
       nguon: `${i.source.file} ${i.source.loc}`,
       ...(i.flags.length ? { danhDau: i.flags.map((f) => EXTRACT_FLAG_LABEL[f]), ghiChu: i.note } : {}),
     })),

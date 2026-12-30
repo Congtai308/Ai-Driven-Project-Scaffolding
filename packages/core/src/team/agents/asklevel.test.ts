@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Coverage, Extracted, Proposal, Question } from '@aipco/contracts';
 import { sha256, stableJson } from '../../util';
 import type { AgentContext } from '../types';
-import { answersBefore, clarifyTask, groundQuestions, levelOf, proposeTask, type TeamInput } from './analysis';
+import { answersBefore, clarifyTask, extractedData, groundQuestions, levelOf, proposeTask, type TeamInput } from './analysis';
 import { coverageScore, fixCoverage, frGate, MAX_BASIC_QUESTIONS, mergeSplitFr, shapeProposal, srsCodes } from './asklevel';
 import { aipsoTasks } from './index';
 import { sample } from './fixtures';
@@ -123,5 +123,30 @@ describe('kế hoạch theo mức hỏi', () => {
     const out = await t3b.run(ctx(round2));
     expect(out.questions).toEqual([expect.objectContaining({ id: 'Q201', round: 3 })]);
     expect(calls).toHaveLength(1);
+  });
+});
+
+// S2-140: cổng F-SRS đọc mã FR ở đề mục và câu trích, Spec phải thấy đúng những mã đó (đề mini AIPSO Digital trượt 4 lần).
+describe('dữ liệu gửi Spec giữ mã FR của tài liệu', () => {
+  const item = (id: string, section: string, quote: string) => ({ id, role: 'Khách', action: 'xem sản phẩm', data: [], constraints: [], quote, flags: [], note: '', source: { file: 'a.md', section, loc: 'dòng 1' } });
+  const x = {
+    items: [item('X01', 'SRS > 4. Đặc tả > FR-01 – Xem và tìm sản phẩm', 'Danh sách mọi sản phẩm'), item('X02', 'SRS > 3. Danh sách chức năng', '| FR-02 | Đăng nhập |'), item('X03', 'SRS > 1. Giới thiệu', 'Web bán phần mềm')],
+    conflicts: [],
+    sources: [],
+  } as unknown as Extracted;
+
+  it('mỗi mã cổng đòi đều có trong dữ liệu gửi đi, kèm tên chức năng', () => {
+    const sent = extractedData(x).yeuCau;
+    expect(sent[0]!.chucNang).toBe('FR-01 – Xem và tìm sản phẩm');
+    expect(sent[1]!.chucNang).toBe('FR-02');
+    expect(sent[2]).not.toHaveProperty('chucNang');
+    for (const code of srsCodes(x)) expect(JSON.stringify(sent)).toContain(code);
+  });
+
+  it('mã chỉ được nhắc trong câu hoặc ghi chú của mục khác cũng gửi đi', () => {
+    const y = { ...x, items: [{ ...item('X01', 'SRS > FR-02 – Đăng nhập', 'cấp mật khẩu mới ở FR-35'), note: 'xem FR-40' }] } as Extracted;
+    const sent = extractedData(y).yeuCau;
+    expect(sent[0]!.chucNang).toBe('FR-02 – Đăng nhập; nhắc: FR-35, FR-40');
+    for (const code of srsCodes(y)) expect(JSON.stringify(sent)).toContain(code);
   });
 });

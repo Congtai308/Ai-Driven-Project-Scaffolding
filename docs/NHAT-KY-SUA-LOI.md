@@ -1149,6 +1149,12 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Sửa: phiên so mockup là "làm đẹp" (G4 đạt thì nhận sau một lần nhắc, G4 trượt thì cất thay đổi và chạy tiếp, ghi lý do); thông báo dừng nêu đúng bước trượt hoặc phần Agent báo thiếu.
 - Cùng kiểu cần để ý: bước tùy chọn không được ném NeedsFixError ra ngoài; mockup còn dùng ảnh từ mạng, web build ra dùng hình thay thế.
 
+## L-97 – Spec làm lại mãi vì "Thiếu FR-01" (S2-140, 30/12/2026)
+
+- Cổng F-SRS lấy mã FR từ đề mục và câu trích, còn dữ liệu gửi Spec chỉ có "file dòng". SRS đặt mã FR ở đề mục thì Spec không thấy mã nào, trượt 4 lần.
+- Sửa: mỗi yêu cầu gửi đi kèm `chucNang` (đề mục FR, không có thì mã trong câu trích).
+- Cùng kiểu cần để ý: cổng chỉ được đòi thứ có trong dữ liệu đã gửi cho Agent.
+
 ## L-96 – Web hiện hình vẽ thay cho ảnh chụp của mockup (S2-124, 29/12/2026)
 
 - Mockup dùng URL images.unsplash.com nhưng AIPSO chỉ tải picsum; Build Agent không có quyền tải nên vẽ hình thay thế.

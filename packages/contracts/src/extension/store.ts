@@ -130,6 +130,9 @@ export const STORE_PATHS = {
   github: 'github.json',
   /** Tài liệu yêu cầu người dùng đưa vào (UC-04 bước 3). */
   docs: 'input/docs',
+  /** Mockup mẫu người dùng đưa ở M1 (S2-139): thư mục chép và file ghi tên trang đầu. */
+  mockupDir: 'input/mockup',
+  mockup: 'input/mockup.json',
   metrics: 'metrics/summary.json',
   lock: 'run.lock',
   tmp: 'tmp',

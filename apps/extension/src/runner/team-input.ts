@@ -90,6 +90,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
   const srs = topic.webStyle === SRS_STYLE
     ? { srsDesign: parseSrsDesign(docs), uiColors: pickColors(await optional(store, STORE_PATHS.uiColors, z.record(z.string(), z.unknown()))) }
     : {};
+  const sample = await optional(store, STORE_PATHS.mockup, z.object({ entry: z.string() }));
   const extraPages = (await optional(store, STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })))?.pages ?? [];
   return {
     input: {
@@ -97,6 +98,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       topic,
       docs,
       ...srs,
+      ...(sample ? { mockup: { dir: join(store.root, STORE_PATHS.mockupDir), entry: sample.entry } } : {}),
       keepExtracted: topic.source.kind === 'docs' ? await keptExtraction(store, topic.source.files) : null,
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),

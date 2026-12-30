@@ -31,7 +31,7 @@ const levelsOf = (d: Record<string, unknown>): TestLevel[] => [
   ...(d.testSecurity === false ? [] : ['security' as const]),
 ];
 
-export function formFromDraft(d: Record<string, unknown>, dir: string | null, docs: string[]): DraftResult {
+export function formFromDraft(d: Record<string, unknown>, dir: string | null, docs: string[], mockup?: string): DraftResult {
   const errors: Record<string, string> = {};
   const budgetTokens = optionalInt(d.budgetTokens);
   const budgetMinutes = optionalInt(d.budgetMinutes);
@@ -56,6 +56,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
   const srs = d.webStyle === SRS_STYLE;
   if (srs && kind !== 'docs') errors.webStyle = 'Theo giao diện trong SRS cần "Bắt đầu từ: Tài liệu"';
   else if (srs && !agentsOf(d.agents).ux) errors.webStyle = 'Theo giao diện trong SRS cần bật Agent UX/UI';
+  if (mockup && !agentsOf(d.agents).ux) errors.mockup = 'Có mockup mẫu thì cần bật Agent UX/UI (hoặc bỏ mockup)';
   const look = srs ? { webStyle: SRS_STYLE, uiStyle: d.uiStyle } : web ? { webStyle: web.id, ...(palette ? { webPalette: palette } : {}), uiStyle: web.uiStyle } : { uiStyle: d.uiStyle };
   const candidate = {
     topic: { name: str(d.name).trim(), description: str(d.description).trim(), ...look, autoUi: d.autoUi === true, ...(d.ui3d === true ? { ui3d: true } : {}), ...(d.uiPagesAll === false ? { uiPages: 'main' as const } : {}), ...wishesOf(d.skillWishes) },
@@ -64,6 +65,7 @@ export function formFromDraft(d: Record<string, unknown>, dir: string | null, do
     run: { runMode: d.runMode === 'review' ? 'review' : 'auto', budgetTokens: budgetTokens === 'bad' ? null : budgetTokens, budgetMinutes: budgetMinutes === 'bad' ? null : budgetMinutes, workers: Number(str(d.workers) || 3), buildAfterScaffold: d.buildAfterScaffold === true, compareUi: d.compareUi !== false, agents: agentsOf(d.agents), acceptance: agentsOf(d.agents).test, askLevel: d.askLevel === 'advanced' ? 'advanced' : 'basic', testLevels: levelsOf(d) },
     preset,
     models,
+    ...(mockup ? { mockup } : {}),
   };
   const r = NewProjectForm.safeParse(candidate);
   if (!r.success) {

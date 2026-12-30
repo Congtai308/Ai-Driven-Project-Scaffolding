@@ -27,7 +27,7 @@ export type RouteDeps = {
   /** Gửi dữ liệu của màn vừa mở (M0 danh sách dự án, M1 trạng thái form, M7 usage, M9 AI). */
   screenData: (screen: ScreenId) => void | Promise<void>;
   projectAction: (id: string, action: ProjectAction, screen?: 'M2' | 'M3' | 'M11') => void | Promise<void>;
-  m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs') => void | Promise<void>;
+  m1: (action: 'pickDir' | 'pickDocs' | 'clearDocs' | 'pickMockup' | 'clearMockup') => void | Promise<void>;
   writeSrs: (name: string, description: string) => void | Promise<void>;
   createProject: (draft: Record<string, unknown>) => void | Promise<void>;
   /** M1: tìm skill trên skills.sh cho ô skill. */
@@ -134,7 +134,9 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'm1.pickDir':
     case 'm1.pickDocs':
     case 'm1.clearDocs':
-      await d.m1(msg.type.slice(3) as 'pickDir' | 'pickDocs' | 'clearDocs');
+    case 'm1.pickMockup':
+    case 'm1.clearMockup':
+      await d.m1(msg.type.slice(3) as 'pickDir' | 'pickDocs' | 'clearDocs' | 'pickMockup' | 'clearMockup');
       return;
     case 'skills.search':
       // Chỉ đọc danh mục công khai trên skills.sh, không ghi gì vào máy người dùng ngoài thư mục tạm.
