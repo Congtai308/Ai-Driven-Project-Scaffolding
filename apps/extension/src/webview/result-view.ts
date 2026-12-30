@@ -159,7 +159,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const rounds = sum(parts.map((p) => p.rounds)) + (v.g3?.rounds ?? 0);
   const tasks = new Set(parts.flatMap((p) => p.tasks)).size;
   const dir = khungDir(v.dir, s.outDir);
-  const act = `<div class="actbar">${built ? `<span class="url mono">http://localhost:3000</span>` : ''}${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
+  const act = `<div class="actbar">${built ? `<span class="url mono">http://localhost:3000</span>` : ''}${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-action="build.exportSrs" title="Chụp web đã build và ghép vào SRS thành file Word, không tốn token">${icon('doc')}Xuất SRS nộp</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
 <span class="spacer"></span><code class="path ell" title="${esc(dir)}">${esc(dir)}</code></div>`;
   const tile = (ic: string, val: string, label: string) => `<div>${px(ic, 30)}<div><div class="v num">${val}</div><div class="k">${label}</div></div></div>`;
   const metrics = box('Thông số dự án', 'chart', `<div class="metrics">${[

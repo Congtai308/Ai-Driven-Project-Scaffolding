@@ -47,7 +47,7 @@ export type RouteDeps = {
   uiColors(colors: Record<string, string>): void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
-  build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
+  build: (action: 'start' | 'rescaffold' | 'openWebsite' | 'exportSrs', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
   exportStory: () => void | Promise<void>;
   /** M8: xem Dashboard của một dự án (null = tất cả); chỉ đọc, không cần Workspace Trust. */
@@ -252,9 +252,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'build.start':
     case 'build.rescaffold':
     case 'build.openWebsite':
+    case 'build.exportSrs':
       if (!trusted(d)) return;
       if (msg.type === 'build.start') await d.build('start', msg.mode);
-      else await d.build(msg.type === 'build.rescaffold' ? 'rescaffold' : 'openWebsite');
+      else await d.build(msg.type === 'build.rescaffold' ? 'rescaffold' : msg.type === 'build.exportSrs' ? 'exportSrs' : 'openWebsite');
       return;
     case 'result.advice':
       if (!trusted(d)) return;

@@ -1047,6 +1047,7 @@ function resultView(): HTMLElement {
       b.disabled = true;
     } else if (b?.dataset.action === 'build.rescaffold') post({ type: 'build.rescaffold' });
     else if (b?.dataset.action === 'build.openWebsite') post({ type: 'build.openWebsite' });
+    else if (b?.dataset.action === 'build.exportSrs') post({ type: 'build.exportSrs' });
     else if (b?.dataset.action === 'options.save') {
       const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
       post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold'), compareUi: f.has('compareUi'), acceptance: f.has('acceptance'), testLevels: (['edge', 'ui', 'security'] as const).filter((l) => f.has(`test.${l}`)) });
