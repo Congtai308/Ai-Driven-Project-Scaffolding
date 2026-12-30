@@ -93,11 +93,11 @@ describe('renderNewProject', () => {
     expect(html).toMatch(/class="info"[^>]*title="[^"]*skills.sh/);
   });
 
-  it('phong cách web: 6 thẻ hình thu nhỏ theo bố cục và 12 bộ màu kèm màu riêng (S2-131)', () => {
+  it('phong cách web: 6 thẻ hình thu nhỏ theo bố cục và 16 bộ màu kèm màu riêng (S2-131, S2-133)', () => {
     const html = renderNewProject(state(), emptyDraft(state()));
     for (const id of ['san', 'cong-nghe', 'ke-chuyen', 'tap-chi', 'brutal', 'kinh']) expect(html).toContain(`class="ws ws-${id}"`);
     expect(html).toMatch(/<label class="style-card on"[^>]*><input type="radio" name="webStyle" value="san" checked>/);
-    expect(html.match(/name="webPalette"/g)).toHaveLength(14);
+    expect(html.match(/name="webPalette"/g)).toHaveLength(18);
     expect(html).toMatch(/name="webPalette" value="" checked/);
     expect(html).toContain('name="uiStyle" value="ban-hang"');
     const own = renderNewProject(state(), { ...emptyDraft(state()), webStyle: 'tap-chi', webPalette: '#112233,#ffcc00' });

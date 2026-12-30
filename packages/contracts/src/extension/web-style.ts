@@ -51,6 +51,10 @@ export const WEB_PALETTES = [
   p('rung-thong', 'Rừng Thông', '#f2f5ec', '#ffffff', '#14261b', '#4c6353', '#1f5c3a', '#ffffff', '#d7ec5c'),
   p('hac-kim', 'Hắc Kim', '#0f0e10', '#19171b', '#efe9dc', '#ada593', '#d9b56c', '#1a1305', '#b8924f'),
   p('than-chi', 'Than Chì', '#f6f7f9', '#ffffff', '#111827', '#4b5563', '#2563eb', '#ffffff', '#111827'),
+  p('dem-cam-xanh', 'Đêm Cam Xanh', '#0b0f1a', '#141a2b', '#f5f1ea', '#aab2c5', '#ff7a2f', '#1c0c00', '#5b9bff'),
+  p('hoang-hon', 'Hoàng Hôn', '#1a1026', '#271a36', '#fdf0ea', '#c4adc4', '#ff8a5b', '#2a0d00', '#d477f0'),
+  p('dien-anh', 'Điện Ảnh', '#0e1113', '#181d20', '#eee8dc', '#a3aaa8', '#e8543f', '#140200', '#4fb8ad'),
+  p('binh-minh', 'Bình Minh', '#fff6ec', '#ffffff', '#231a3a', '#5d5470', '#b8430a', '#ffffff', '#2f5fd0'),
 ] as const;
 
 /** Bộ màu: một mã trong WEB_PALETTES, hoặc hai màu riêng "#rrggbb,#rrggbb" (chính, nhấn). */

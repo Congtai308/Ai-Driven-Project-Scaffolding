@@ -2777,4 +2777,8 @@ body.vscode-high-contrast .fp-stripes { background-image: none; animation: none;
 .pp-rung-thong { background: linear-gradient(135deg, #1f5c3a 50%, #d7ec5c 50%); }
 .pp-hac-kim { background: linear-gradient(135deg, #0f0e10 50%, #d9b56c 50%); }
 .pp-than-chi { background: linear-gradient(135deg, #111827 50%, #2563eb 50%); }
+.pp-dem-cam-xanh { background: linear-gradient(135deg, #ff7a2f 50%, #5b9bff 50%); }
+.pp-hoang-hon { background: linear-gradient(135deg, #ff8a5b 50%, #d477f0 50%); }
+.pp-dien-anh { background: linear-gradient(135deg, #e8543f 50%, #4fb8ad 50%); }
+.pp-binh-minh { background: linear-gradient(135deg, #fff6ec 50%, #b8430a 50%); }
 .m1v4 .rw4:has(input[name='webStyle'][value='san']:checked) .d-san, .m1v4 .rw4:has(input[name='webStyle'][value='cong-nghe']:checked) .d-cong-nghe, .m1v4 .rw4:has(input[name='webStyle'][value='ke-chuyen']:checked) .d-ke-chuyen, .m1v4 .rw4:has(input[name='webStyle'][value='tap-chi']:checked) .d-tap-chi, .m1v4 .rw4:has(input[name='webStyle'][value='brutal']:checked) .d-brutal, .m1v4 .rw4:has(input[name='webStyle'][value='kinh']:checked) .d-kinh { display: block; }
