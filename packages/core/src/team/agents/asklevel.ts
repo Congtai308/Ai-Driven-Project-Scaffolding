@@ -27,12 +27,15 @@ const FR = /\bFR-?(\d{1,3})\b/gi;
 const frOf = (s: string) => [...s.matchAll(FR)].map((m) => `FR-${m[1]!.padStart(2, '0')}`);
 
 /**
- * Chức năng của tài liệu mà một yêu cầu trích thuộc về: đề mục có mã FR ("FR-01 – …"), không có thì mã trong câu trích.
- * Gửi cho Spec, vì cổng F-SRS đòi đúng những mã này (S2-140: chỉ gửi "file dòng" thì Spec không thấy mã nào).
+ * Chức năng của tài liệu mà một yêu cầu trích thuộc về: đề mục có mã FR ("FR-01 – …"), kèm mã khác nhắc trong câu
+ * hoặc ghi chú. Gửi cho Spec, vì cổng F-SRS đòi đúng những mã này (S2-140: chỉ gửi "file dòng" thì Spec không thấy).
  */
-export function frLabel(section = '', quote = ''): string | undefined {
+export function frLabel(section = '', quote = '', note = ''): string | undefined {
   const head = section.split(' > ').reverse().find((s) => frOf(s).length);
-  return head ?? ([...new Set(frOf(quote))].join(', ') || undefined);
+  const inHead = new Set(frOf(head ?? ''));
+  const others = [...new Set(frOf(`${quote} ${note}`))].filter((c) => !inHead.has(c)).join(', ');
+  if (!head) return others || undefined;
+  return others ? `${head}; nhắc: ${others}` : head;
 }
 
 /** Mọi mã FR tài liệu nhắc tới, theo thứ tự lần đầu xuất hiện. */

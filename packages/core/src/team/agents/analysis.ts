@@ -158,7 +158,7 @@ export function extractedData(x: Extracted & { ghiChu?: string }) {
       viec: i.action,
       ...(i.data.length ? { duLieu: i.data } : {}),
       ...(i.constraints.length ? { rangBuoc: i.constraints } : {}),
-      ...(frLabel(i.source.section, i.quote) ? { chucNang: frLabel(i.source.section, i.quote) } : {}),
+      ...(frLabel(i.source.section, i.quote, i.note) ? { chucNang: frLabel(i.source.section, i.quote, i.note) } : {}),
       nguon: `${i.source.file} ${i.source.loc}`,
       ...(i.flags.length ? { danhDau: i.flags.map((f) => EXTRACT_FLAG_LABEL[f]), ghiChu: i.note } : {}),
     })),

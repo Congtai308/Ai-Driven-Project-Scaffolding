@@ -142,4 +142,11 @@ describe('dữ liệu gửi Spec giữ mã FR của tài liệu', () => {
     expect(sent[2]).not.toHaveProperty('chucNang');
     for (const code of srsCodes(x)) expect(JSON.stringify(sent)).toContain(code);
   });
+
+  it('mã chỉ được nhắc trong câu hoặc ghi chú của mục khác cũng gửi đi', () => {
+    const y = { ...x, items: [{ ...item('X01', 'SRS > FR-02 – Đăng nhập', 'cấp mật khẩu mới ở FR-35'), note: 'xem FR-40' }] } as Extracted;
+    const sent = extractedData(y).yeuCau;
+    expect(sent[0]!.chucNang).toBe('FR-02 – Đăng nhập; nhắc: FR-35, FR-40');
+    for (const code of srsCodes(y)) expect(JSON.stringify(sent)).toContain(code);
+  });
 });
