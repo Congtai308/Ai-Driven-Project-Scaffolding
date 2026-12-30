@@ -27,7 +27,7 @@ import {
   type RunnerMessage,
   type StepRecord,
 } from '@aipco/contracts';
-import { analyzeRun, readRun, renderRunReport, loggedCodeAgent, loggedShell, type RunLog, affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, cdpShooter, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, findBrowser, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
+import { analyzeRun, readRun, renderRunReport, loggedCodeAgent, loggedShell, type RunLog, affectedParts, aipsoTasks, buildKit, changeBuildPlan, changedRequirements, doneTaskIds, writeCrTasks, changeRunsFor, changeTasks, cdpSiteBrowser, claudeCodeAgent, cliSkillSource, DEFAULT_CONCURRENCY, demoTasks, findBrowser, gitMerge3, intakeApprovalTask, intakeTask, moduleLayout, nodeShell, resolveQuestions, runTeam, type Affected, type BuildRuntime, type G3Runtime, type TeamBudget, type TeamControl, type TeamInput, type TeamResult, type TeamTask } from '@aipco/core/team';
 import { intakeApproved } from '../projects/changes.js';
 import { applyChangeInput, changeSummary, finishChange, intakePages, isApplied, loadPrev, snapshotPrev } from './change-run.js';
 import { buildStarted, clearRescaffoldOk, loadBuildPlan, loadBuildRequest } from './build-input.js';
@@ -93,7 +93,7 @@ export function buildRuntimeFor(projectDir: string, aipsoDir: string, khungDir: 
   // So web với mockup (S2-81): chụp bằng Edge/Chrome có sẵn qua cdp.mjs của taste; không có trình duyệt thì bỏ bước so.
   const browser = ui.browser === undefined ? findBrowser() : ui.browser;
   return {
-    ...(ui.skillsDir && browser ? { visual: { shoot: cdpShooter(ui.skillsDir, browser) } } : {}),
+    ...(ui.skillsDir && browser ? { visual: { open: cdpSiteBrowser(ui.skillsDir, browser) } } : {}),
     // Test nghiệm thu (S2-83) chạy bằng Edge/Chrome có sẵn; không có thì preflight cài chromium của Playwright.
     pwChannel: browser ? (/msedge/i.test(browser) ? 'msedge' : /chrome(\.exe)?$/i.test(browser) ? 'chrome' : null) : null,
     ...tools(ai, ui.log),

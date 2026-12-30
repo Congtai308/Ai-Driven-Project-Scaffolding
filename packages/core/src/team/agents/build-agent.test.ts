@@ -70,6 +70,19 @@ async function go(tasks: TeamTask[], store: MemoryStore, control = { paused: fal
   return { res, events, started: ids('task.start'), skipped: ids('task.skip') };
 }
 
+/** Trình duyệt giả cho bước so mockup: mở đâu đứng đó, tiêu đề đúng tên dự án của khung. */
+const site = (khung: string) => async () => {
+  let at = '/';
+  const name = () => {
+    try {
+      return (JSON.parse(readFileSync(join(khung, 'blueprint.json'), 'utf8')) as { project?: { name?: string } }).project?.name ?? '';
+    } catch {
+      return '';
+    }
+  };
+  return { goto: async (url: string) => { at = new URL(url).pathname; }, login: async () => true, path: async () => at, title: async () => name(), links: async () => [], shot: async (file: string) => { writeFileSync(file, 'WEB'); }, close: async () => {} };
+};
+
 describe('Build Agent trong Agent tổng', () => {
   it('kế hoạch hợp lệ; lần lượt là chuỗi thẳng; song song theo phụ thuộc module', async () => {
     const seq = (await setup('sequential')).tasks();
@@ -310,11 +323,10 @@ describe('so web với mockup sau build (S2-81)', () => {
 
   it('bật ở M1 (build.json có compareUi) thì có việc build-visual sau tích hợp; build.json cũ (không có trường) thì không', async () => {
     const s = await setup('sequential');
-    const shoot = async () => true;
-    const on = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' });
+    const on = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { open: site(s.khung) } }, runMode: 'review' });
     expect(on.at(-1)).toMatchObject({ id: 'build-visual', inputs: ['build:integration'] });
     expect(() => validatePlan([g3Stub, ...on])).not.toThrow();
-    expect(buildTeamTasks({ request: request(), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).map((t) => t.id)).not.toContain('build-visual');
+    expect(buildTeamTasks({ request: request(), plan: PLAN, rt: { ...s.rt, visual: { open: site(s.khung) } }, runMode: 'review' }).map((t) => t.id)).not.toContain('build-visual');
     // Máy không có Edge/Chrome (không có bộ chụp): bỏ bước so.
     expect(buildTeamTasks({ request: request(true), plan: PLAN, rt: s.rt, runMode: 'review' }).map((t) => t.id)).not.toContain('build-visual');
   });
@@ -326,8 +338,7 @@ describe('so web với mockup sau build (S2-81)', () => {
     mkdirSync(join(s.khung, 'docs'), { recursive: true });
     writeFileSync(join(s.khung, 'docs', 'HDSD.md'), HDSD);
     await s.git.commitAll('tích hợp xong');
-    const shoot = async (_u: string, file: string) => { writeFileSync(file, 'WEB'); return true; };
-    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
+    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { open: site(s.khung) } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
     const asked: { images: number; version: string }[] = [];
     const ctx = {
       runId: 'r', taskId: 'build-visual', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => undefined, usage: () => undefined, openTicket: () => undefined,
@@ -354,8 +365,7 @@ describe('so web với mockup sau build (S2-81)', () => {
     writeFileSync(file, JSON.stringify({ sessionId: 's-old', base: await s.git.head(), round: 2, worktree: null, branch: null, stash: null, assumptions: [], step: 0 }));
     mkdirSync(join(s.khung, 'frontend', 'src'), { recursive: true });
     writeFileSync(join(s.khung, 'frontend', 'src', 'dang-do.css'), 'a{}');
-    const shoot = async (_u: string, f: string) => { writeFileSync(f, 'WEB'); return true; };
-    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
+    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { open: site(s.khung) } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
     await task.run({
       runId: 'r', taskId: 'build-visual', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => undefined, usage: () => undefined, openTicket: () => undefined,
       call: async () => ({ text: '{"score":9,"issues":[]}', tokensIn: 1, tokensOut: 1, cacheHit: false }),
@@ -367,8 +377,7 @@ describe('so web với mockup sau build (S2-81)', () => {
   it('so mockup hỏng kiểu gì cũng không dừng lần chạy, chỉ ghi lý do; hết hạn mức thì vẫn tạm dừng (L-95)', async () => {
     const s = await setup('sequential');
     mockups(s.rt.aipsoDir);
-    const shoot = async (_u: string, file: string) => { writeFileSync(file, 'WEB'); return true; };
-    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { shoot } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
+    const task = buildTeamTasks({ request: request(true), plan: PLAN, rt: { ...s.rt, visual: { open: site(s.khung) } }, runMode: 'review' }).find((t) => t.id === 'build-visual')!;
     const run = (error: Error) => task.run({
       runId: 'r', taskId: 'build-visual', attempt: 1, pass: 0, level: 'normal', inputs: {}, feedback: [], progress: () => undefined, usage: () => undefined, openTicket: () => undefined,
       call: async () => { throw error; },
