@@ -71,6 +71,8 @@ export interface TeamInput {
   askLevel?: AskLevel;
   /** Mức test ở M1 (S2-109); không có = đủ cả ba. */
   testLevels?: TestLevel[];
+  /** Công tắc test nghiệm thu (S2-136): false = không sinh, không chạy. Không có (dự án cũ) = có build thì tự bật. */
+  acceptance?: boolean;
   /** Trang người dùng bấm "Vẽ thêm" ở M11 (input/ui-extra-pages.json, route); không có thì chỉ vẽ trang đại diện. */
   uiExtraPages?: string[];
   /** Yêu cầu bổ sung đã áp (input/changes.json, S2-75); dự án chưa có CR thì không có hoặc rỗng. */

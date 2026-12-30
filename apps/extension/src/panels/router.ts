@@ -59,7 +59,7 @@ export type RouteDeps = {
   /** Tab Cấu hình: lưu cách chạy (ghi .aipso/input/run-options.json, cần Workspace Trust). */
   /** Hỏi Agent tư vấn nâng cấp (S2-121). */
   advise: () => void | Promise<void>;
-  saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean; compareUi?: boolean; testLevels?: TestLevel[] }) => void | Promise<void>;
+  saveOptions: (o: { runMode: 'auto' | 'review'; workers: number; buildAfterScaffold: boolean; compareUi?: boolean; acceptance?: boolean; testLevels?: TestLevel[] }) => void | Promise<void>;
   /** M5 Kho: tên repo, topics, nhánh chính (ghi .aipso/input/github-options.json, cần Workspace Trust). */
   ghConfig: (c: { repoName: string | null; topics: string[]; branch: string | null }) => void | Promise<void>;
   /** M12 Cài đặt: ghi Settings aipso.* phạm vi người dùng (không đụng workspace nên không cần Workspace Trust). */
@@ -238,7 +238,7 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       return;
     case 'project.options':
       if (!trusted(d)) return;
-      await d.saveOptions({ runMode: msg.runMode, workers: msg.workers, buildAfterScaffold: msg.buildAfterScaffold, ...(msg.compareUi === undefined ? {} : { compareUi: msg.compareUi }), ...(msg.testLevels ? { testLevels: msg.testLevels } : {}) });
+      await d.saveOptions({ runMode: msg.runMode, workers: msg.workers, buildAfterScaffold: msg.buildAfterScaffold, ...(msg.compareUi === undefined ? {} : { compareUi: msg.compareUi }), ...(msg.testLevels ? { testLevels: msg.testLevels } : {}), ...(msg.acceptance === undefined ? {} : { acceptance: msg.acceptance }) });
       return;
     case 'file.open':
       await d.openFile(msg.path);

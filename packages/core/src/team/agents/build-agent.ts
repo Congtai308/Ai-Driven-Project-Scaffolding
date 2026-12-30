@@ -60,6 +60,8 @@ export interface BuildOptions {
   packsDir?: string;
   /** Kế hoạch có Agent Test: thêm việc chạy riêng test mới sinh sau khi đã build (S2-111). */
   verify?: boolean;
+  /** false: công tắc test nghiệm thu tắt (S2-136), khung có sẵn test cũng không chạy. */
+  acceptance?: boolean;
 }
 
 export const MIN_DISK_GB = 3;
@@ -188,6 +190,12 @@ function verifyTask(o: BuildOptions, integration: BuildPart, runPart: BuildKit['
       const log = readDisputes(rt.aipsoDir);
       const added = applyFixed(readTests(rt.aipsoDir)?.tests ?? [], log.fixed, log.disputes).filter((t) => !had.includes(lit(`${t.id} ${t.title}`)));
       if (!added.length) return { added: 0, passed: 0 };
+      // Test vừa ghi vào khung có thể chưa được commit (bật lại công tắc sau khi build): commit riêng trước khi Build sửa.
+      const spec = ['acceptance', 'playwright.config.ts', 'docs/TESTING.md'].filter((f) => existsSync(join(rt.khungDir, f)));
+      if (spec.length && (await git.raw(['status', '--porcelain', '--', ...spec])).trim()) {
+        await git.raw(['add', '--', ...spec]);
+        await git.raw(['commit', '-q', '-m', 'test(acceptance): thêm test nghiệm thu', '--', ...spec]);
+      }
       const grep = grepFor([...new Set(added.map((t) => t.scope))])!;
       ctx.progress(`chạy ${added.length} test mới sinh sau khi build`);
       let first = true;
@@ -277,6 +285,7 @@ export interface BuildKit {
 export function buildKit(o: BuildOptions): BuildKit {
   const { rt, plan, request } = o;
   const cr = o.changes?.length ? { userInput: { changes: o.changes } } : {};
+  const testsOff = o.acceptance === false;
   const khung = rt.khungDir;
   const sys = rt.sys ?? nodeSys();
   const git = gitAt(khung);
@@ -310,6 +319,11 @@ export function buildKit(o: BuildOptions): BuildKit {
     compat: { added: ['uiFinal', 'testFiles'] },
     output: { kind: 'buildPreflight', path: ARTIFACT_PATHS.buildPreflight, schema: BuildPreflight },
     run: async (ctx) => {
+      // Vừa tắt test nghiệm thu (S2-136): giữ kết quả cũ, không commit phần đang build dở dưới tên khung.
+      if (testsOff && ctx.previous && !ctx.inputs.testFiles && ctx.previous.changed.every((k) => k === 'testFiles' || k === '@version')) {
+        const kept = BuildPreflight.safeParse(ctx.previous.data).data;
+        if (kept) return kept;
+      }
       if ((ctx.inputs.g3 as G3Report).status !== 'passed') throw new NeedsFixError('Khung chưa qua G3 nên chưa build được. Xem mục "Chạy thử khung (G3)" ở M4.');
       // Máy chưa sẵn sàng (ổ đĩa, RAM, Docker): lý do "env", không phải chờ duyệt (L-26, L-27).
       const disk = await sys.freeDiskGb(khung);
@@ -347,7 +361,7 @@ export function buildKit(o: BuildOptions): BuildKit {
       const images = await fetchMockupImages(khung, rt.fetchImage);
       if (images.downloaded || images.failed) ctx.progress(`Ảnh giao diện: tải ${images.downloaded} ảnh về frontend/public/images (có ${images.saved.length})${images.failed ? `, chưa tải được ${images.failed} ảnh` : ''}.`);
       // Máy không có Edge/Chrome: cài chromium của Playwright (~150 MB, một lần) để G4 chạy được test giao diện.
-      if (hasAcceptanceSpecs(khung) && !rt.pwChannel) {
+      if (!testsOff && hasAcceptanceSpecs(khung) && !rt.pwChannel) {
         ctx.progress('cài trình duyệt cho test nghiệm thu (chromium)');
         const r = await rt.shell.run('npx', ['playwright', 'install', 'chromium'], { cwd: khung, timeoutMs: 15 * 60_000, logFile: join(rt.aipsoDir, 'tmp', 'install', 'playwright.log'), signal: ctx.signal });
         if (r.code !== 0) throw new EnvBlockedError(`Chưa cài được trình duyệt cho test nghiệm thu (npx playwright install chromium, cần mạng): ${r.tail.slice(-300)}. Kiểm tra mạng rồi bấm Chạy tiếp.`);
@@ -422,7 +436,7 @@ export function buildKit(o: BuildOptions): BuildKit {
    * lại một lần trước khi tính là trượt.
    */
   const acceptanceFor = async (p: BuildPart) => {
-    if (p.key === 'foundation' || !hasAcceptanceSpecs(khung)) return {};
+    if (testsOff || p.key === 'foundation' || !hasAcceptanceSpecs(khung)) return {};
     const channel = rt.pwChannel ?? null;
     if (p.key === 'integration') return { acceptance: { grep: null, channel, rerunFailed: true } };
     const bp = blueprintAt(khung);
@@ -528,7 +542,7 @@ export function buildKit(o: BuildOptions): BuildKit {
     output: { kind: kindOf(p), path: buildPartPath(partDir(p)), schema: BuildPartResult },
     gateId: 'G4',
     stillValid: async (r) => git.isAncestor(r.commit),
-    run: withTestReview(p, runPart(p)),
+    run: testsOff ? runPart(p) : withTestReview(p, runPart(p)),
   });
 
   const mods = plan.modules;

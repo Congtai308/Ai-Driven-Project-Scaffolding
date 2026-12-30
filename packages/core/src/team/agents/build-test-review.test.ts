@@ -37,7 +37,7 @@ function testsOf(bp: Blueprint, scope: string): AcceptanceTest[] {
  * Khung ShopVN có test của một module: Playwright giả trượt AT-<R>-01 cho tới khi spec của test đó có tiêu đề đã sửa.
  * AI giả của Agent Test trả phán quyết verdict.
  */
-async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?: number; doneOther?: boolean } = {}) {
+async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?: number; doneOther?: boolean; noTestsYet?: boolean } = {}) {
   let told = 0;
   const f = await crFixture();
   const bp = f.prevBp;
@@ -48,7 +48,7 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
   const tests = [...testsOf(bp, scope), ...(other ? testsOf(bp, other.requirements[0]!) : [])];
   const files = testFilesFor(bp, tests);
   const TASKS = ['T01 – Nền tảng', 'T02 – Module', 'T03 – Tích hợp'].map((x) => `- [ ] **${x}**\n  - Đạt khi: ${x}\n`).join('');
-  const khung = await tempRepo({ '.gitignore': 'node_modules/\nacceptance-report/\n', 'docs/TASKS.md': TASKS, 'DECISIONS.md': '## Giả định\n', 'blueprint.json': JSON.stringify(bp), ...Object.fromEntries(files) });
+  const khung = await tempRepo({ '.gitignore': 'node_modules/\nacceptance-report/\n', 'docs/TASKS.md': TASKS, 'DECISIONS.md': '## Giả định\n', 'blueprint.json': JSON.stringify(bp), ...(opt.noTestsYet ? {} : Object.fromEntries(files)) });
   const aipso = join(khung, '..', '.aipso');
   mkdirSync(join(aipso, 'design'), { recursive: true });
   writeFileSync(join(aipso, 'design', 'tests.json'), JSON.stringify({ meta: {}, data: { tests, dropped: [], uncovered: [] } }));
@@ -111,7 +111,8 @@ async function setup(verdict: 'test-wrong' | 'code-wrong', opt: { fixAfterTold?:
       return { outDir: '.', specs: ['acceptance'], tests: tests.length, testsHash: tests.map((t) => t.id).join() };
     },
   };
-  const run = () => runTeam({ runId: 'r', tasks: [{ ...testFiles, userInput: tests.map((t) => t.id).join() }, g3Stub, ...buildTeamTasks({ request, plan, rt, runMode: 'review', verify: true })], store, clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, control: { paused: false }, onEvent: (e) => events.push(e), llm });
+  // off: công tắc test nghiệm thu tắt, kế hoạch không còn việc test (S2-136).
+  const run = (off = false) => runTeam({ runId: 'r', tasks: [...(off ? [] : [{ ...testFiles, userInput: tests.map((t) => t.id).join() }]), g3Stub, ...buildTeamTasks({ request, plan, rt, runMode: 'review', verify: !off, ...(off ? { acceptance: false } : {}) })], store, clock: { now: () => Date.now(), sleep: async () => undefined }, untilStep: 'build', concurrency: 1, control: { paused: false }, onEvent: (e) => events.push(e), llm });
   return { khung, aipso, shell, prompts, reviewed, run, scope, tests, events, reqs: m.requirements, red, bp };
 }
 
@@ -195,5 +196,52 @@ describe('test sinh thêm sau khi build (S2-111)', () => {
     expect(s.reviewed.map((r) => r.promptVersion)).toEqual([TEST_PROMPTS.review]);
     expect(s.prompts).toHaveLength(1);
     expect(s.prompts[0]).toContain('thiếu API');
+  });
+});
+
+describe('tắt test nghiệm thu (S2-136)', () => {
+  const runsPlaywright = (calls: string[]) => calls.filter((c) => c.startsWith('npx playwright test'));
+  const started = (events: TeamEvent[]) => events.filter((e) => e.kind === 'task.start').map((e) => (e as { taskId: string }).taskId);
+
+  it('khung có sẵn test: build xong mà không chạy test nào, không gọi Agent Test', async () => {
+    const s = await setup('code-wrong');
+    expect((await s.run(true)).status).toBe('done');
+    expect(runsPlaywright(s.shell.calls)).toEqual([]);
+    expect(s.reviewed).toEqual([]);
+  });
+
+  it('đang dừng vì test trượt mà tắt: Chạy tiếp đi tới xong, không chạy test, không làm lại nền tảng, không commit phần đang dở dưới tên khung', async () => {
+    const s = await setup('code-wrong');
+    expect((await s.run()).status).toBe('paused');
+    const before = runsPlaywright(s.shell.calls).length;
+    const scaffoldCommits = async () => (await gitAt(s.khung).raw(['log', '--format=%s'])).split('\n').filter((l) => l.startsWith('chore: khung')).length;
+    const commits = await scaffoldCommits();
+    s.events.length = 0;
+    expect((await s.run(true)).status).toBe('done');
+    expect(runsPlaywright(s.shell.calls)).toHaveLength(before);
+    expect(started(s.events)).not.toContain('build-foundation');
+    expect(await scaffoldCommits()).toBe(commits);
+  });
+
+  it('build xong rồi mới tắt: không phần nào build lại, không gọi AI', async () => {
+    const s = await setup('test-wrong');
+    expect((await s.run()).status).toBe('done');
+    s.prompts.length = 0;
+    s.events.length = 0;
+    expect((await s.run(true)).status).toBe('done');
+    expect(s.prompts).toEqual([]);
+    expect(started(s.events).filter((t) => t !== 'build-preflight')).toEqual([]);
+  });
+
+  it('build lúc tắt rồi bật lại: chạy test trên web đã build, test trượt chỉ sửa một lượt, file test được commit, không build lại module', async () => {
+    const s = await setup('test-wrong', { noTestsYet: true });
+    expect((await s.run(true)).status).toBe('done');
+    s.prompts.length = 0;
+    s.events.length = 0;
+    const r = await s.run();
+    expect(r.status).toBe('done');
+    expect(started(s.events)).toEqual(['test-files', 'build-verify']);
+    expect(s.prompts).toHaveLength(1);
+    expect(await gitAt(s.khung).raw(['status', '--porcelain', '--', 'acceptance'])).toBe('');
   });
 });

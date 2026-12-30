@@ -253,7 +253,7 @@ export async function startRun(cmd: Extract<RunnerCommand, { type: 'start' }>, d
             const ch = changedRequirements(prev.spec, spec);
             const touched = [...ch.added, ...ch.modified, ...ch.removed];
             affected = affectedParts(prev.blueprint, newBp, { requirements: touched, uiPages: intake.uiTargets.map((t) => t.page) });
-            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai, { skillsDir: cmd.skillsDir, log }), runMode: next.input.runMode, changes: next.input.changes });
+            const kit = buildKit({ request, plan: bpNow.plan, rt: buildRuntimeFor(cmd.projectDir, store.root, bpNow.khungDir, ai, { skillsDir: cmd.skillsDir, log }), runMode: next.input.runMode, changes: next.input.changes, ...(next.input.acceptance === false ? { acceptance: false } : {}) });
             const report = (await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport))).data;
             const conflicts = report.validator.issues.filter((x) => x.startsWith('Xung đột ghép: ')).map((x) => x.slice('Xung đột ghép: '.length));
             const layout = moduleLayout(newBp);

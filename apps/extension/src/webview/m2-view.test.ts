@@ -407,6 +407,9 @@ describe('M4: tab dự án (Tổng quan, File, Cấu hình)', () => {
     expect(html).toMatch(/name="buildAfterScaffold" checked/);
     // Không có trường (dự án cũ): so web với mockup bật; tắt thì ô không tick.
     expect(html).toMatch(/name="compareUi" checked/);
+    // S2-136: dự án cũ không có trường acceptance thì công tắc đang bật.
+    expect(html).toMatch(/name="acceptance" checked/);
+    expect(renderResult(view({ scaffold, options: { runMode: 'auto', workers: 3, buildAfterScaffold: false, acceptance: false } }), 'config')).not.toMatch(/name="acceptance" checked/);
     expect(renderResult(view({ scaffold, options: { runMode: 'auto', workers: 3, buildAfterScaffold: false, compareUi: false } }), 'config')).not.toMatch(/name="compareUi" checked/);
     expect(html).toContain('data-action="options.save"');
   });

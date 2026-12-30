@@ -105,7 +105,7 @@ Agent). Docker tắt hoặc cổng bận: dừng báo người dùng, không tí
 ## C. Test nghiệm thu do Agent Test sinh (riêng)
 
 Agent Test viết **Definition of Done** của website từ đặc tả, **trước khi có code**. Build Agent phải làm các test này
-đạt và không được sửa chúng. Bật ở M1 (mặc định tắt; người dùng yêu cầu build thì tự bật).
+đạt và không được sửa chúng. Công tắc ở M1, mặc định tắt: tắt thì không sinh, không chạy, G4 chỉ còn lint, kiểm kiểu, build, test đơn vị (S2-136). Bật lại được ở tab Cấu hình. Dự án tạo trước S2-136 vẫn tự bật khi build.
 
 ### C1. Gồm những test gì
 

@@ -14,7 +14,7 @@ describe('formFromDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.form.topic.name).toBe('Quán Cà Phê Online');
-    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, compareUi: true, agents: { accept: true, critic: true, ux: true, test: false }, askLevel: 'basic', testLevels: ['security'] });
+    expect(r.form.run).toEqual({ runMode: 'auto', budgetTokens: null, budgetMinutes: 90, workers: 3, buildAfterScaffold: true, compareUi: true, agents: { accept: true, critic: true, ux: true, test: false }, acceptance: false, askLevel: 'basic', testLevels: ['security'] });
     expect(r.form.models).toEqual({ build: 'claude-opus-5-5' });
     expect(r.form.source).toEqual({ kind: 'knowledge', system: 'Bán hàng đồ uống' });
   });
@@ -48,7 +48,10 @@ describe('formFromDraft', () => {
   it('ô tick Agent ở M1: bỏ tick thì tắt, thiếu thì bật', () => {
     const r = formFromDraft(draft({ agents: { accept: false, critic: true } }), 'D:/p', []);
     expect(r.ok && r.form.run.agents).toEqual({ accept: false, critic: true, ux: true, test: false });
+    expect(r.ok && r.form.run.acceptance).toBe(false);
     const on = formFromDraft(draft({ agents: { test: true } }), 'D:/p', []);
+    // S2-136: thẻ Agent Test là công tắc test nghiệm thu; bật thì có, tắt thì không sinh không chạy.
+    expect(on.ok && on.form.run.acceptance).toBe(true);
     expect(on.ok && on.form.run.agents.test).toBe(true);
   });
 

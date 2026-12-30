@@ -171,7 +171,7 @@ export function renderNewProject(s: NewProjectState, d: NewProjectDraft): string
   const legend = `<div class="agent-legend"><span class="l1">${icon('lock')}Luôn chạy <b>${always}</b></span><span class="l2"><span class="mini-tgl${optOn ? '' : ' off'}" aria-hidden="true"></span>Tự chọn thêm <b>${optOn}/${optTotal}</b> đang bật</span></div>`;
   const codeRow = `<div class="code-agents"><span class="stack">${CODE_AGENTS.map((a) => avatar(a, 24)).join('')}</span><span>Agent tổng · Scaffold · Validator chạy bằng code, luôn chạy, không cần model</span></div>`;
   const uxOff = d.agents.ux ? '' : '<p class="ac-note">Tắt UX/UI: khung dùng phong cách đã chọn, bỏ bước duyệt M11.</p>';
-  const testNote = d.agents.test ? '' : '<p class="ac-note">Agent Test tắt: khi bạn build, Agent Test tự bật để web build ra phải đạt test nghiệm thu.</p>';
+  const testNote = d.agents.test ? '' : '<p class="ac-note">Agent Test tắt: không sinh và không chạy test nghiệm thu. Build nhanh hơn nhưng không ai kiểm web có đúng SRS; web vẫn phải build và khởi động được.</p>';
   const team = legend + `<div class="ac-groups">${GROUPS.map(([g, list]) => `<div class="ac-group"><h3>${g}<span>${list.length}</span></h3><ul class="agent-cards">${list.map(card).join('')}</ul>${g === 'Thiết kế' ? uxOff : g === 'Dựng và build' ? testNote : ''}</div>`).join('')}</div>` + codeRow;
 
   // Thẻ 1: đề tài, nguồn, mô tả, skill.
