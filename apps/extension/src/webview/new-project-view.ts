@@ -83,6 +83,13 @@ const GROUPS: [string, [LlmAgent, string, Optional?][]][] = [
     ['build', 'build đủ chức năng khi bạn bấm'],
   ]],
 ];
+/** Mockup mẫu (S2-139): có thì Agent UX/UI vẽ theo đúng mẫu, không có thì vẽ theo phong cách và SRS. */
+const mockupRow = (s: NewProjectState) => `<div class="srs4"><button type="button" class="sm" data-action="m1.pickMockup" title="Chọn file index.html của bản thiết kế. AIPSO đọc từng trang để vẽ giống mẫu.">${icon('file')}Mockup mẫu…</button>${
+  s.mockup
+    ? `<span class="small">${esc(s.mockup.split(/[\\/]/).slice(-2).join('/'))}. Giao diện vẽ theo mẫu này.</span><button type="button" class="link" data-action="m1.clearMockup">Bỏ chọn</button>`
+    : '<span class="muted small">Không bắt buộc. Chọn file index.html nếu muốn web giống một bản thiết kế có sẵn.</span>'
+}${field(s, 'mockup').msg}</div>`;
+
 export function emptyDraft(s: NewProjectState): NewProjectDraft {
   return {
     name: '', description: '', sourceKind: 'knowledge', system: KNOWLEDGE_SYSTEMS[0]!, uiStyle: 'ban-hang', webStyle: 'san', webPalette: '', autoUi: false, ui3d: false, uiPagesAll: true, runMode: 'auto', askLevel: 'basic', testEdge: false, testUi: false, testSecurity: true,
@@ -216,7 +223,7 @@ ${renderSkillPicker(wishList(d), wish.msg)}</section>`;
   const card3 = `<section class="card4 run4"><h2 class="ch4"><span class="n">3</span>Cách chạy</h2>
 <div class="rw4">${lt('eye', 'review', 'Duyệt', dd('auto', 'Chạy một mạch, không hỏi bạn. Lỗi thì tự làm lại đến khi đạt.') + dd('review', 'Dừng cho bạn chọn mẫu kiến trúc và duyệt giao diện rồi chạy tiếp.'))}${seg('runMode', 'Cách chạy', d.runMode, [['auto', 'Agent tự quyết'], ['review', 'Có điểm duyệt']])}</div>
 <div class="rw4">${lt('chat', 'questions', 'Mức hỏi', dd('basic', 'Tối đa 5 câu, đúng phạm vi tài liệu. Nhanh, ít token.') + dd('advanced', 'Hỏi theo 10 khía cạnh để ra web hoàn chỉnh, tối đa 3 vòng.'))}${seg('askLevel', 'Mức hỏi', d.askLevel, [['basic', 'Cơ bản · ≤5 câu'], ['advanced', 'Nâng cao · 10 khía cạnh']])}</div>
-<div class="rw4 top web">${lt('monitor', 'web-style', 'Phong cách web', WEB_STYLES.map((s) => dd(s.id, `${s.hint}. Dùng khi bật Agent UX/UI.`)).join('') + dd('srs', 'Màu, chữ, bố cục theo mục Giao diện trong tài liệu. Dùng khi bật Agent UX/UI.'))}<div class="sty4"><input type="hidden" name="uiStyle" value="${d.uiStyle}"><div class="sty-grid six" role="radiogroup" aria-label="Phong cách web">${styles}${srsCard}</div>${srsNote}${field(s, 'webStyle').msg}<div class="pal-row" role="radiogroup" aria-label="Bộ màu">${palettes}${colors}</div>
+<div class="rw4 top web">${lt('monitor', 'web-style', 'Phong cách web', WEB_STYLES.map((s) => dd(s.id, `${s.hint}. Dùng khi bật Agent UX/UI.`)).join('') + dd('srs', 'Màu, chữ, bố cục theo mục Giao diện trong tài liệu. Dùng khi bật Agent UX/UI.'))}<div class="sty4"><input type="hidden" name="uiStyle" value="${d.uiStyle}"><div class="sty-grid six" role="radiogroup" aria-label="Phong cách web">${styles}${srsCard}</div>${srsNote}${field(s, 'webStyle').msg}${mockupRow(s)}<div class="pal-row" role="radiogroup" aria-label="Bộ màu">${palettes}${colors}</div>
 <label class="tg-line">${toggle('autoUi', 'Tự dùng giao diện đề xuất', d.autoUi)}<span>Tự dùng giao diện @ux đề xuất, bỏ qua bước duyệt</span></label>
 <label class="tg-line">${toggle('ui3d', 'Hiệu ứng 3D', d.ui3d)}<span>Hiệu ứng 3D: vật thể nổi khối, nghiêng theo chuột (vẽ lâu hơn)</span></label>
 <label class="tg-line">${toggle('uiPagesAll', 'Vẽ đủ mọi trang', d.uiPagesAll)}<span>${d.uiPagesAll ? 'Vẽ đủ mọi trang (đẹp đều, tốn hơn)' : 'Chỉ trang cho khách và 2 trang quản trị mẫu (tiết kiệm)'}</span></label></div></div>

@@ -123,3 +123,14 @@ describe('theo giao diện trong SRS (S2-134)', () => {
     expect(off.ok ? '' : off.errors.webStyle).toContain('UX/UI');
   });
 });
+
+describe('mockup mẫu (S2-139)', () => {
+  it('có chọn thì vào form; tắt Agent UX/UI thì báo lỗi; không chọn thì form không có khóa này', () => {
+    const ok = formFromDraft(draft(), 'D:/p', [], 'D:/mau/index.html');
+    expect(ok.ok && ok.form.mockup).toBe('D:/mau/index.html');
+    const off = formFromDraft(draft({ agents: { accept: true, critic: true, ux: false, test: false } }), 'D:/p', [], 'D:/mau/index.html');
+    expect(!off.ok && off.errors.mockup).toContain('Agent UX/UI');
+    const none = formFromDraft(draft(), 'D:/p', []);
+    expect(none.ok && 'mockup' in none.form).toBe(false);
+  });
+});

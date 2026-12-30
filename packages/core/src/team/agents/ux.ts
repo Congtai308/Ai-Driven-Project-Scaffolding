@@ -1,3 +1,4 @@
+import { captureSample, cdpSampleBrowser, sampleDealt, sampleHash, sampleMapSystem, sampleText, SAMPLE_MAP_PROMPT, SAMPLE_STYLE, type Sample, type SampleBrowser, type SampleRef } from '../ux/sample';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -43,7 +44,41 @@ export interface UxOptions {
   srsDesign?: SrsDesign | null;
   /** Màu người dùng đổi ở M11 (input/ui-colors.json). Không nằm trong khóa: đổi màu không vẽ lại. */
   uiColors?: Partial<SrsColors>;
+  /** Mockup mẫu người dùng đưa ở M1 (S2-139), đã chép vào .aipso/input/mockup. Không có thì vẽ như cũ. */
+  mockup?: { dir: string; entry: string };
+  /** Thay trình duyệt đọc mẫu (test). */
+  openSample?: () => Promise<SampleBrowser>;
+  /** Trang mẫu đã ghép cho từng trang cần vẽ (do withSample điền). */
+  samples?: { sample: Sample; refs: Record<string, SampleRef> };
 }
+
+/** Đọc mockup mẫu (một lần, nhớ theo mã băm) bằng trình duyệt, không gọi AI. */
+function loadSample(o: UxOptions, progress?: (s: string) => void): Promise<Sample> {
+  const browser = o.browser === undefined ? findBrowser() : o.browser;
+  return captureSample({ ...o.mockup!, outDir: join(o.uiDir, 'sample'), open: o.openSample ?? cdpSampleBrowser(o.skillsDir, browser ?? ''), ...(progress ? { progress } : {}) });
+}
+
+const SampleMap = z.object({ matches: z.array(z.object({ page: z.string(), sample: z.string().nullable() })) });
+
+/** Ghép trang cần vẽ với trang mẫu: một lượt AI, nhớ theo danh sách trang và mẫu. Không có mẫu thì trả nguyên o. */
+async function withSample(ctx: AgentContext, o: UxOptions, brief: UiBrief): Promise<UxOptions> {
+  if (!o.mockup) return o;
+  const sample = await loadSample(o, (s) => ctx.progress(s));
+  const need = brief.pages.map((p) => ({ id: p.id, name: p.name, route: p.route, purpose: p.purpose.slice(0, 200) }));
+  const have = sample.pages.map((p) => ({ id: p.id, at: p.at, title: p.title, heading: p.heading }));
+  const file = join(o.uiDir, 'sample', 'match.json');
+  const key = sha256(stableJson({ need, hash: sample.hash }));
+  const saved = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { key: string; matches: z.infer<typeof SampleMap>['matches'] }) : null;
+  const matches = saved?.key === key ? saved.matches : (await askStructured(ctx, { promptVersion: SAMPLE_MAP_PROMPT, system: sampleMapSystem, schema: SampleMap, data: { canVe: need, mau: have }, maxTokens: 4_000 })).matches;
+  if (saved?.key !== key) writeFileSync(file, JSON.stringify({ key, matches }));
+  const refs = Object.fromEntries(brief.pages.map((p) => {
+    const found = sample.pages.find((s) => s.id === matches.find((m) => m.page === p.id)?.sample);
+    return [p.id, { page: found ?? sample.pages[0]!, exact: !!found }];
+  }));
+  return { ...o, samples: { sample, refs } };
+}
+
+const sampleImages = (o: UxOptions, ref: SampleRef) => [ref.page.shots.desktop, ...(ref.exact ? [ref.page.shots.mobile] : [])].map((f) => ({ mediaType: 'image/jpeg' as const, base64: readFileSync(join(o.uiDir, 'sample', f)).toString('base64') }));
 
 export const NO_SRS_DESIGN =
   'Bạn chọn "Theo giao diện trong SRS" nhưng tài liệu không có mục Giao diện đủ màu nền, màu chữ và màu thương hiệu. Thêm bảng màu vào mục Giao diện (mẫu ở Bộ tri thức, prompt viết SRS) rồi bấm Chạy tiếp.';
@@ -145,6 +180,8 @@ async function deal(o: UxOptions, brief: UiBrief, only?: string): Promise<Dealt[
     if (!o.srsDesign) throw new AiUnavailableError(NO_SRS_DESIGN);
     return [srsDealt(o.srsDesign, brief)];
   }
+  // Có mockup mẫu thì giao diện theo mẫu, phong cách web khác không dùng (S2-139).
+  if (o.mockup) return [sampleDealt(await loadSample(o), brief.pages.some((p) => p.kind === 'page') ? 'page' : 'app')];
   if (o.topic.webStyle) return [styledDealt(o.topic.webStyle, o.topic.webPalette, brief)];
   const work = join(o.uiDir, 'work');
   mkdirSync(work, { recursive: true });
@@ -283,7 +320,7 @@ const WHOLE_REQUEST = /vẽ lại (cả|toàn)|làm lại (cả|toàn) |vẽ l�
 function pageKit(ctx: AgentContext, o: UxOptions, brief: UiBrief, page: UiBrief['pages'][number], dealt: Dealt, kb: string, kit?: SharedKit, request?: string, fresh = false) {
   const kind = kindOf(page);
   const sheet = sheetOf(dealt, kind);
-  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare, threeD: o.topic.ui3d, styled: !!o.topic.webStyle });
+  const sys = (step: 'page' | 'fix' | 'revise' | 'critique', bare = false) => uxSystem(step, { skillsDir: o.skillsDir, kind, projectName: brief.projectName, kb: `${sheet}\n\n${kb}`, bare, threeD: o.topic.ui3d, styled: !!(o.topic.webStyle || o.mockup) });
   const data = { ...pageData(brief, page), ...(kit ? { boNhanDien: SHARED_CSS } : {}), ...(request ? { yeuCauSua: request } : {}) };
   const htmlRel = join('mockups', dealt.id, `${page.id}.html`).split('\\').join('/');
   const htmlPath = join(o.uiDir, htmlRel);
@@ -356,7 +393,7 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
   const k = pageKit(ctx, o, brief, page, dealt, kb, kit, prior?.request, !prior);
   // Trang đã vẽ (cùng trang, cùng hướng, cùng phong cách và dữ liệu mẫu, cùng bộ nhận diện, cùng prompt): dùng lại, không gọi AI.
   const keyFile = `${k.htmlPath}.page.json`;
-  const key = sha256(stableJson({ page, dir: dealt.id, sheet: k.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(stable(o, kit.css, 'css')) : null, critique: o.critique !== false, ...(o.topic.ui3d ? { ui3d: true } : {}), v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
+  const key = sha256(stableJson({ page, dir: dealt.id, sheet: k.sheet, project: brief.projectName, style: brief.uiStyle, roles: brief.roles, sample: brief.sample, kit: kit ? sha256(stable(o, kit.css, 'css')) : null, critique: o.critique !== false, ...(o.topic.ui3d ? { ui3d: true } : {}), ...(o.samples ? { mau: o.samples.sample.hash } : {}), v: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.critique] }));
   if (!prior && existsSync(k.htmlPath) && existsSync(keyFile)) {
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { key: string; page: UiPage };
     if (saved.key === key) return saved.page;
@@ -375,13 +412,15 @@ export async function drawPage(ctx: AgentContext, o: UxOptions, brief: UiBrief, 
     if (!prior) writeFileSync(wipFile, JSON.stringify({ key, r: st.r, rounds: st.rounds, log: st.log }));
   };
   const kitPart = kit ? [kitText(kit)] : [];
+  const ref = o.samples?.refs[page.id];
+  const first = [...kitPart, ...(ref ? [sampleText(o.samples!.sample, ref, !kit)] : [])].join('\n\n');
   const revise = prior && { promptVersion: UX_PROMPTS.revise, system: k.sys('revise'), data: k.data, base: prior.html, text: [...kitPart, `Bản hiện tại:\n\`\`\`html\n${prior.html}\n\`\`\``, ...(prior.whole ? ['Người dùng yêu cầu vẽ lại cả trang: được trả cả file.'] : [])].join('\n\n') };
   const kept: string[] = [];
   const r = saved ? saved.r : revise
     ? prior!.whole ? await askHtml(ctx, revise) : await patchOnly(ctx, kept, { html: prior!.html, notes: '' }, revise)
-    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: k.sys('page'), data: k.data, ...(kit ? { text: kitText(kit) } : {}) });
+    : await askHtml(ctx, { promptVersion: UX_PROMPTS.page, system: k.sys('page'), data: k.data, ...(first ? { text: first } : {}), ...(ref ? { images: sampleImages(o, ref) } : {}) });
   // Trang vẽ mới được chèn bộ CSS dựng sẵn; bản vẽ dở và bản sửa theo yêu cầu giữ nguyên.
-  if (!saved && !prior) r.html = o.topic.webStyle ? injectFit(r.html) : injectKit(r.html);
+  if (!saved && !prior) r.html = o.topic.webStyle || o.mockup ? injectFit(r.html) : injectKit(r.html);
   writeFileSync(k.htmlPath, r.html);
   const st: PageState = { r, check: await k.measure(), rounds: saved?.rounds ?? 0, errs: [], score: null, log: saved?.log ?? kept };
   st.errs = k.gates(st);
@@ -476,7 +515,7 @@ export async function drawGuide(ctx: AgentContext, o: UxOptions, brief: UiBrief,
     const saved = JSON.parse(readFileSync(keyFile, 'utf8')) as { page: UiPage };
     return { page: saved.page, kit: { css: readFileSync(cssPath, 'utf8'), guideHtml: readFileSync(htmlPath, 'utf8') } };
   }
-  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n'), threeD: o.topic.ui3d, styled: !!o.topic.webStyle });
+  const system = uxSystem('guide', { skillsDir: o.skillsDir, kind: repKind, projectName: brief.projectName, kb: [dealt.sheet, dealt.app ?? '', kb].filter(Boolean).join('\n\n'), threeD: o.topic.ui3d, styled: !!(o.topic.webStyle || o.mockup) });
   const data = { tomTat: { projectName: brief.projectName, systemType: brief.systemType, roles: brief.roles, routes: brief.routes } };
   const text = `Trang đại diện đã duyệt:\n\`\`\`html\n${stripKit(repHtml)}\n\`\`\``;
   let r = await askHtml(ctx, { promptVersion: UX_PROMPTS.guide, system, data, text });
@@ -587,6 +626,7 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       ...(o.topic.webStyle === SRS_STYLE
         ? { webStyle: SRS_STYLE, srs: sha256(stableJson(o.srsDesign ?? null)) }
         : o.topic.webStyle ? { webStyle: o.topic.webStyle, ...(o.topic.webPalette ? { webPalette: o.topic.webPalette } : {}) } : {}),
+      ...(o.mockup ? { mockup: sampleHash(o.mockup.dir) } : {}),
     },
     inputs: ['uiBrief'],
     output: { kind: 'uiDirection', path: ARTIFACT_PATHS.uiDirection, schema: UiDirections },
@@ -597,8 +637,9 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const dealt = await deal(o, brief);
       const kbText = kbTextOf(o, brief);
       // Đã chọn phong cách thì chỉ có một hướng: không tốn một lượt AI để viết ý tưởng và đề xuất.
-      const ai = o.topic.webStyle
-        ? { directions: [{ id: dealt[0]!.id, idea: WEB_STYLES.find((s) => s.id === o.topic.webStyle)?.hint ?? SRS_STYLE_IDEA }], recommended: dealt[0]!.id, reason: 'Vẽ theo phong cách web bạn đã chọn khi tạo dự án.' }
+      const sampled = dealt[0]!.id === SAMPLE_STYLE;
+      const ai = o.topic.webStyle || o.mockup
+        ? { directions: [{ id: dealt[0]!.id, idea: sampled ? 'Theo đúng mockup mẫu bạn đưa.' : (WEB_STYLES.find((s) => s.id === o.topic.webStyle)?.hint ?? SRS_STYLE_IDEA) }], recommended: dealt[0]!.id, reason: sampled ? 'Vẽ theo mockup mẫu bạn đưa khi tạo dự án.' : 'Vẽ theo phong cách web bạn đã chọn khi tạo dự án.' }
         : await askStructured(ctx, {
         promptVersion: UX_PROMPTS.direction,
         system: uxSystem('direction', { skillsDir: o.skillsDir, kind: kindOf(brief.pages[0]!), projectName: brief.projectName, kb: kbText }),
@@ -611,7 +652,8 @@ export function uxDirectionTask(o: UxOptions): TeamTask<UiDirections> {
       const page = brief.pages[0]!;
       const draw = o.topic.autoUi ? dealt.filter((d) => d.id === recommended) : dealt;
       // Chưa chọn hướng thì chỉ vẽ, không chấm (S2-80): chấm trang của hướng được chọn ở ux-pages, khỏi tốn cho hướng bị bỏ.
-      const drawOpts = o.topic.autoUi ? o : { ...o, critique: false };
+      const ro = await withSample(ctx, o, brief);
+      const drawOpts = o.topic.autoUi ? ro : { ...ro, critique: false };
       const pages = await mapLimit(draw, UX_CONCURRENCY, (d) => drawPage(ctx, drawOpts, brief, page, d, kbText));
       for (const d of draw) paintDirection(o, d.id);
       return UiDirections.parse({ directions, recommended, reason: ai.reason, pages });
@@ -669,7 +711,7 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
     id: 'ux-pages',
     agent: 'ux',
     step: 'design',
-    userInput: withChanges({ uiRequests: input.uiRequests ?? [] }, input.changes),
+    userInput: withChanges({ uiRequests: input.uiRequests ?? [], ...(o.mockup ? { mockup: sampleHash(o.mockup.dir) } : {}) }, input.changes),
     version: [UX_PROMPTS.page, UX_PROMPTS.fix, UX_PROMPTS.revise].join('+'),
     inputs: ['uiBrief', 'uiDirection', 'uiApproval'],
     output: { kind: 'ui', path: ARTIFACT_PATHS.ui, schema: UiDoc },
@@ -685,12 +727,13 @@ export function uxPagesTask(o: UxOptions, input: Pick<TeamInput, 'uiRequests' | 
       // Trang đại diện của hướng đã chọn (đã vẽ ở bước chia hướng; "Tự dùng đề xuất" mà đổi hướng thì vẽ bây giờ).
       const drawn = dirs.pages.find((p) => p.direction === chosen && p.id === rep.id);
       // Trang đại diện vẽ ở bước chia hướng chưa được chấm: chấm (và sửa nếu dưới 7) trước khi dựng Bộ nhận diện từ nó.
-      const first = drawn ? await polishPage(ctx, o, brief, rep, dealt, kbText, drawn) : await drawPage(ctx, o, brief, rep, dealt, kbText);
+      const ro = await withSample(ctx, o, brief);
+      const first = drawn ? await polishPage(ctx, o, brief, rep, dealt, kbText, drawn) : await drawPage(ctx, ro, brief, rep, dealt, kbText);
       // Bộ nhận diện từ trang đại diện, rồi mọi trang còn lại dùng chung shared.css (S2-80).
       // Bộ nhận diện dựng từ BẢN GỐC trang đại diện (trước mọi yêu cầu sửa): sửa theo yêu cầu không làm vẽ lại bộ đó và mọi trang.
       const repPath = join(o.uiDir, first.html);
       const guide = await drawGuide(ctx, o, brief, dealt, kbText, readFileSync(existsSync(baseOf(repPath)) ? baseOf(repPath) : repPath, 'utf8'), kindOf(rep));
-      const rest = await mapLimit(brief.pages.filter((p) => p.id !== rep.id), UX_CONCURRENCY, (p) => drawPage(ctx, o, brief, p, dealt, kbText, undefined, guide.kit));
+      const rest = await mapLimit(brief.pages.filter((p) => p.id !== rep.id), UX_CONCURRENCY, (p) => drawPage(ctx, ro, brief, p, dealt, kbText, undefined, guide.kit));
       const pages = await applyRequests(ctx, o, brief, dealt, kbText, [guide.page, first, ...rest], input.uiRequests ?? [], guide.kit);
       linkSkin(o.uiDir, chosen, pages);
       linkPrototype(o.uiDir, brief, pages);
@@ -737,7 +780,7 @@ export function uxPagesChangeRun(o: UxOptions, prev: UiDoc, targets: UiTarget[],
     const old = new Map(prev.pages.filter((p) => p.direction === chosen).map((p) => [p.id, p]));
     const pages = await mapLimit(brief.pages, UX_CONCURRENCY, async (page) => {
       const before = old.get(page.id);
-      if (!before) return drawPage(ctx, o, brief, page, dealt, kbText, undefined, kit);
+      if (!before) return drawPage(ctx, await withSample(ctx, o, brief), brief, page, dealt, kbText, undefined, kit);
       const target = targets.find((t) => t.page === page.id || (!!page.route && t.page === page.route));
       const htmlPath = join(o.uiDir, before.html);
       const html = ensureParts(readFileSync(htmlPath, 'utf8'));

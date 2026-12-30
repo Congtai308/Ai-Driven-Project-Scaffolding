@@ -1,11 +1,43 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
 import { ProjectFile, STORE_PATHS, STORE_SCHEMA_VERSION, type KnowledgeSystem, type NewProjectForm, type TopicFile } from '@aipco/contracts';
 import { AipsoStore } from '../store/aipso-store.js';
 import type { ProjectRegistry } from './registry.js';
 
 /** Thư mục đã có dự án AIPSO (UC-04 1a): mở dự án đó thay vì tạo mới. */
+const MOCKUP_FILE = /\.(html?|css|js|mjs|json|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$/i;
+const MOCKUP_MAX_FILES = 500;
+const MOCKUP_MAX_BYTES = 30 * 1024 * 1024;
+
+/**
+ * Chép thư mục chứa index.html của mockup: chỉ file giao diện, bỏ file ẩn và node_modules. Thư mục quá lớn (người dùng để
+ * index.html ngay ở Desktop, Downloads) thì báo lỗi, không chép.
+ */
+export async function copyMockup(index: string, to: string): Promise<{ entry: string; files: string[] }> {
+  const root = dirname(index);
+  const files: string[] = [];
+  let bytes = 0;
+  const walk = async (rel: string): Promise<void> => {
+    for (const e of await readdir(join(root, rel), { withFileTypes: true })) {
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const path = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(path);
+      else if (e.isFile() && MOCKUP_FILE.test(e.name)) {
+        bytes += (await stat(join(root, path))).size;
+        files.push(path);
+        if (files.length > MOCKUP_MAX_FILES || bytes > MOCKUP_MAX_BYTES) throw new Error('Thư mục chứa mockup quá lớn (trên 500 file hoặc 30 MB). Để mockup trong một thư mục riêng rồi chọn lại.');
+      }
+    }
+  };
+  await walk('');
+  for (const f of files.sort()) {
+    await mkdir(dirname(join(to, f)), { recursive: true });
+    await copyFile(join(root, f), join(to, f));
+  }
+  return { entry: basename(index), files };
+}
+
 export class ProjectExistsError extends Error {
   constructor(readonly projectId: string, readonly dir: string) {
     super('Thư mục này đã có dự án AIPSO.');
@@ -65,6 +97,11 @@ export async function createProject(form: NewProjectForm, d: CreateDeps): Promis
     // Chép loại hệ thống vào dự án (M10): dự án tự chứa, sửa bộ tri thức sau này không đổi dự án đã tạo.
     const k = await d.knowledge?.(form.source.system);
     if (k) await store.writeJson(STORE_PATHS.knowledge, k);
+  }
+  // Mockup mẫu (S2-139): chép vào dự án để dự án tự chứa; sửa file gốc sau này không đổi dự án.
+  if (form.mockup) {
+    const { entry } = await copyMockup(form.mockup, join(store.root, STORE_PATHS.mockupDir));
+    await store.writeJson(STORE_PATHS.mockup, { entry });
   }
   const topic: TopicFile = { ...form.topic, source };
   await store.writeJson(STORE_PATHS.topic, topic);

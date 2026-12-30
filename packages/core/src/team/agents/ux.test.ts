@@ -559,3 +559,66 @@ describe('theo giao diện trong SRS (S2-134)', () => {
     expect(s.calls).toEqual([]);
   });
 });
+
+describe('mockup mẫu (S2-139)', () => {
+  const two: UiBrief = { ...brief, pages: [...brief.pages, { ...brief.pages[0]!, id: 'gio-hang', name: 'Giỏ hàng' }] };
+  const sampleDir = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mau-'));
+    writeFileSync(join(dir, 'index.html'), '<html></html>');
+    return dir;
+  };
+  const openSample = async () => {
+    let at = '';
+    return {
+      goto: async (url: string) => { if (url !== 'about:blank') at = new URL(url).hash; },
+      read: async () => ({ links: at ? [] : ['/index.html#/gio-hang'], title: 'Mẫu', heading: at || 'Trang chủ', signature: at || 'home', html: `<main class="mau">${at || 'home'}</main>`, css: '.mau{color:#123456}', colors: { ground: '#ffffff', text: '#111111', accent: '#1d4ed8' }, font: 'Inter', radius: 12 }),
+      shot: async (file: string) => writeFileSync(file, 'JPG'),
+      close: async () => {},
+    };
+  };
+  function world() {
+    const s = setup(false);
+    const call = s.ctx.call;
+    s.ctx.call = async (r) => {
+      if (r.promptVersion !== 'ux-sample-map.v1') return call(r);
+      s.calls.push(r);
+      return { text: JSON.stringify({ matches: [{ page: 'menu', sample: 'm01' }, { page: 'gio-hang', sample: 'm02' }] }), tokensIn: 1, tokensOut: 1, cacheHit: false };
+    };
+    const o = { topic: { name: brief.projectName, uiStyle: 'am-cung' as const, autoUi: true }, skillsDir: SKILLS, uiDir: s.uiDir, browser: 'edge.exe', inspect: s.inspect, mockup: { dir: sampleDir(), entry: 'index.html' }, openSample };
+    return { ...s, o };
+  }
+
+  it('một hướng theo mẫu, không gọi AI chọn hướng; lượt vẽ gửi ảnh, HTML và CSS của trang mẫu tương ứng', async () => {
+    const s = world();
+    s.ctx.inputs = { uiBrief: two };
+    const d = await uxDirectionTask(s.o).run(s.ctx);
+    expect(d.directions.map((x) => x.id)).toEqual(['mau']);
+    expect(d.directions[0]!.tokens.colors.accent).toBe('#1d4ed8');
+    expect(s.calls.map((c) => c.promptVersion).slice(0, 2)).toEqual(['ux-sample-map.v1', UX_PROMPTS.page]);
+    const draw = s.calls[1]!;
+    expect(draw.user).toContain('<main class="mau">home</main>');
+    expect(draw.user).toContain('.mau{color:#123456}');
+    expect(draw.images).toHaveLength(2);
+    expect(uxDirectionTask(s.o).userInput).toMatchObject({ mockup: expect.any(String) });
+  });
+
+  it('các trang còn lại: mỗi trang đúng trang mẫu của nó, không gửi lại CSS (đã nằm trong bộ nhận diện), ghép trang chỉ hỏi một lần', async () => {
+    const s = world();
+    s.ctx.inputs = { uiBrief: two };
+    const dirs = await uxDirectionTask(s.o).run(s.ctx);
+    s.ctx.inputs = { uiBrief: two, uiDirection: dirs, uiApproval: { direction: 'mau', by: 'auto', requests: 0 } };
+    s.calls.length = 0;
+    await uxPagesTask(s.o, {}).run(s.ctx);
+    expect(s.calls.filter((c) => c.promptVersion === 'ux-sample-map.v1')).toHaveLength(0);
+    const cart = s.calls.find((c) => c.promptVersion === UX_PROMPTS.page)!;
+    expect(cart.user).toContain('<main class="mau">#/gio-hang</main>');
+    expect(cart.user).not.toContain('.mau{color:#123456}');
+  });
+
+  it('không có mockup thì khóa và cách vẽ y như cũ', () => {
+    const s = world();
+    const { mockup: _m, openSample: _o, ...plain } = s.o;
+    expect(uxDirectionTask(plain).userInput).toEqual({ autoUi: true });
+    expect(uxPagesTask(plain, {}).userInput).toEqual({ uiRequests: [] });
+  });
+});

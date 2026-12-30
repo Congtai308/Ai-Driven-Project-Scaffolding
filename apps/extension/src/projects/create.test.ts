@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NewProjectForm } from '@aipco/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createProject, ProjectExistsError } from './create.js';
+import { createProject, ProjectExistsError, copyMockup } from './create.js';
 import { ProjectRegistry } from './registry.js';
 
 let root: string;
@@ -60,5 +60,16 @@ describe('createProject', () => {
     expect(e).toBeInstanceOf(ProjectExistsError);
     expect((e as ProjectExistsError).projectId).toBe('7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61');
     expect(JSON.parse(await readFile(join(root, 'quan-ca-phe', '.aipso', 'project.json'), 'utf8')).name).toBe('Quán Cà Phê Online');
+  });
+});
+
+describe('mockup mẫu (S2-139)', () => {
+  it('chép cả thư mục của index.html vào .aipso/input/mockup/, chỉ file giao diện; ghi tên trang đầu', async () => {
+    const src = await mkdtemp(join(tmpdir(), 'mau-'));
+    await mkdir(join(src, 'css'), { recursive: true });
+    await mkdir(join(src, 'node_modules', 'x'), { recursive: true });
+    for (const f of ['index.html', 'css/a.css', 'ghi-chu.docx', '.env', 'node_modules/x/a.js']) await writeFile(join(src, f), 'x');
+    const out = await copyMockup(join(src, 'index.html'), await mkdtemp(join(tmpdir(), 'ra-')));
+    expect(out).toEqual({ entry: 'index.html', files: ['css/a.css', 'index.html'] });
   });
 });

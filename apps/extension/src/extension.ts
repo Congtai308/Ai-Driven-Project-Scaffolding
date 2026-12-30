@@ -783,6 +783,7 @@ export function activate(context: vscode.ExtensionContext): void {
   let m1Dir: string | null = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
   let m1Docs: string[] = [];
   let m1Errors: Record<string, string> = {};
+  let m1Mockup: string | undefined;
   const hasProject = (dir: string) => new AipsoStore(dir).readJson(STORE_PATHS.project, ProjectFile).then(() => true, () => false);
   /** Màu đọc được ở mục Giao diện của tài liệu đang chọn; nhớ theo file và giờ sửa để không đọc lại mỗi lần vẽ màn. */
   let srsCache: { key: string; colors: string[] | null } | null = null;
@@ -803,6 +804,7 @@ export function activate(context: vscode.ExtensionContext): void {
       dir: m1Dir,
       dirHasProject: m1Dir ? await hasProject(m1Dir) : false,
       docs: m1Docs,
+      ...(m1Mockup ? { mockup: m1Mockup } : {}),
       envMissing: (env?.checks ?? []).filter((c) => c.status === 'missing').map((c) => c.label),
       limitOver: blocksNewRun(await usage()),
       presets: MODEL_PRESETS,
@@ -841,7 +843,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     panels.post({ type: 'm1.state', state: await m1State() });
   };
-  const m1Pick = async (action: 'pickDir' | 'pickDocs' | 'clearDocs', send: (m: ToWebview) => void) => {
+  const m1Pick = async (action: 'pickDir' | 'pickDocs' | 'clearDocs' | 'pickMockup' | 'clearMockup', send: (m: ToWebview) => void) => {
+    if (action === 'pickMockup' || action === 'clearMockup') {
+      if (action === 'clearMockup') m1Mockup = undefined;
+      else {
+        const r = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Chọn mockup mẫu', filters: { 'Trang đầu của mockup (index.html)': ['html', 'htm'] } });
+        if (r?.[0]) m1Mockup = r[0].fsPath;
+      }
+      return send({ type: 'm1.state', state: await m1State() });
+    }
     if (action === 'pickDir') {
       const r = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Chọn thư mục dự án' });
       if (r?.[0]) m1Dir = r[0].fsPath;
@@ -861,7 +871,7 @@ export function activate(context: vscode.ExtensionContext): void {
     return true;
   };
   const createFromDraft = async (draft: Record<string, unknown>, send: (m: ToWebview) => void) => {
-    const r = formFromDraft(draft, m1Dir, m1Docs);
+    const r = formFromDraft(draft, m1Dir, m1Docs, m1Mockup);
     if (!r.ok) {
       m1Errors = r.errors;
       send({ type: 'm1.state', state: await m1State() });
@@ -877,6 +887,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const created = await createProject(r.form, { registry, now: () => new Date(), aipsoVersion, knowledge: async (n) => findKnowledge(n, await knowledge.mine()) });
       m1Docs = [];
       m1Srs = undefined;
+      m1Mockup = undefined;
       const wrote = await writeModelSettings(created.dir, r.form.preset, r.form.models);
       if (!wrote) log.appendLine(`Dự án ${created.dir} không phải thư mục đang mở: model chọn ở M1 chưa ghi vào Settings của workspace.`);
       await screenData('M0');
