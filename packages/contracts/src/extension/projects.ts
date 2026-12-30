@@ -123,6 +123,8 @@ export const RunOptions = z.object({
   buildAfterScaffold: z.boolean(),
   /** So web với mockup đã duyệt sau build (S2-81, M1). Không có = bật. */
   compareUi: z.boolean().optional(),
+  /** Công tắc test nghiệm thu (S2-136): false = không sinh, không chạy. Không có (dự án cũ) = có build thì Agent Test tự bật. */
+  acceptance: z.boolean().optional(),
   /** Dự án cũ không có: bật cả ba. */
   agents: AgentChoice.default(ALL_AGENTS),
   /** Mức hỏi của Spec (S2-26): basic = ít câu, đúng phạm vi SRS; advanced = 10 khía cạnh để ra web hoàn chỉnh. */

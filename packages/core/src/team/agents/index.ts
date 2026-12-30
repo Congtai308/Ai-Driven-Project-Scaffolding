@@ -65,7 +65,8 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
   // Agent Test (S2-83): tắt mặc định; người dùng yêu cầu build thì tự bật (test sinh trước code, G4 chạy test).
   const build = o.build && o.runtime ? o.build : null;
   const testStep = on.test ? 'design' : 'build';
-  const test = on.test || build
+  const testsOff = o.input.acceptance === false;
+  const test = !testsOff && (on.test || build)
     ? [testPlanTask(o.input, testStep, o.packsDir), testFilesTask(o.input, testStep, o.writer, { packsDir: o.packsDir, aipsoDir: build?.rt.aipsoDir, afterG3: !!o.runtime })]
     : [];
   return [
@@ -96,7 +97,7 @@ export function aipsoTasks(o: AipsoTeamOptions): TeamTask[] {
     ...(o.runtime ? [g3Task(o.input, o.runtime, { packsDir: o.packsDir })] : []),
     ...test,
     // Bước build chỉ có trong kế hoạch khi người dùng yêu cầu và có G3 chạy thật (đầu vào của build-preflight).
-    ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, verify: test.length > 0, ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
+    ...(build ? buildTeamTasks({ ...build, runMode: o.input.runMode, changes: o.input.changes, verify: test.length > 0, ...(testsOff ? { acceptance: false } : {}), ...(o.packsDir ? { packsDir: o.packsDir } : {}) }) : []),
   ] as TeamTask[];
 }
 export * from './test-guard';
