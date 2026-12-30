@@ -266,12 +266,13 @@ describe('M4: Build đủ chức năng', () => {
     await routeMessage({ type: 'build.start', mode: 'sequential' }, ok.d);
     await routeMessage({ type: 'build.rescaffold' }, ok.d);
     await routeMessage({ type: 'build.openWebsite' }, ok.d);
-    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite']);
+    await routeMessage({ type: 'build.exportSrs' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs']);
     const no = deps(false);
     await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
     expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
     await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
-    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(4);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(5);
   });
 });
 

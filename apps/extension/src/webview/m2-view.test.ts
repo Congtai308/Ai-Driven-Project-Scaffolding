@@ -373,6 +373,8 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).toContain('Đã build xong');
     expect(html).not.toContain('data-action="build.start"');
     expect(html).toContain('data-action="build.openWebsite"');
+    // S2-137: build xong thì xuất được SRS nộp kèm ảnh web thật.
+    expect(html).toContain('data-action="build.exportSrs"');
     expect(html).toContain('data-action="build.rescaffold"');
     expect(html).not.toContain('style=');
     // Token mới = 1.200 vào − 1.000 đọc từ cache + 300 ra; tổng kèm cache ở chú thích.

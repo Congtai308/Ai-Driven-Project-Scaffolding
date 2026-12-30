@@ -33,3 +33,5 @@ export * from './runtime/build-session';
 export * from './runtime/worktree';
 export { buildPlan, moduleLayout, pinOf, type BuildPart } from '../assemble/modules';
 export * from './change';
+export * from './agents/srs-export';
+export * from './runtime/site-shots';

@@ -8,7 +8,7 @@ import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
 import { freemem, homedir, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import { cliSkillSource, findBrowser, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
+import { cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
 import { TestsDoc, artifactOf, ARTIFACT_PATHS, BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport, SRS_STYLE } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
@@ -299,6 +299,27 @@ export function activate(context: vscode.ExtensionContext): void {
           if (pick !== 'Dựng lại khung') return;
           await confirmRescaffold(dir, new Date());
           await runProject(dir);
+        } else if (action === 'exportSrs') {
+          // Đang build thì web và cổng 3000/4000 đang được đội Agent dùng.
+          if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi xuất SRS.');
+          if (exportingSrs) return void vscode.window.showInformationMessage('AIPSO: đang xuất SRS, chờ xong.');
+          const browser = findBrowser();
+          if (!browser) return void vscode.window.showWarningMessage('AIPSO: cần Edge hoặc Chrome để chụp web.');
+          const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
+          exportingSrs = true;
+          try {
+            const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: xuất SRS nộp' }, (p) =>
+              exportSrs({ aipsoDir: join(dir, '.aipso'), khung, shell: nodeShell(), open: cdpSiteBrowser(context.asAbsolutePath('skills'), browser), progress: (message) => p.report({ message }) }));
+            const note = r.skipped.length ? ` Bỏ ${r.skipped.length} trang: ${r.skipped.map((x) => `${x.route} (${x.why})`).join('; ').slice(0, 300)}.` : '';
+            const file = join(khung, r.path);
+            void vscode.window.showInformationMessage(`AIPSO: đã xuất SRS kèm ảnh ${r.screens} trang: ${r.path}.${note}`, 'Mở file').then((pick) => {
+              if (pick) void vscode.env.openExternal(vscode.Uri.file(file));
+            });
+          } catch (e) {
+            void vscode.window.showErrorMessage(`AIPSO: chưa xuất được SRS. ${(e as Error).message} Kiểm tra Docker đang chạy. Nếu file đang mở trong Word thì đóng lại.`);
+          } finally {
+            exportingSrs = false;
+          }
         } else {
           // Mở website: bật DB và chạy web trong terminal của editor, chờ backend báo health rồi mở trình duyệt.
           const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
@@ -664,6 +685,7 @@ export function activate(context: vscode.ExtensionContext): void {
     void refreshSidebar();
   };
   /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
+  let exportingSrs = false;
   let advising = false;
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');
