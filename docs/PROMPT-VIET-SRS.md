@@ -41,6 +41,34 @@ Bạn là chuyên viên phân tích yêu cầu. Hãy viết SRS tiếng Việt �
 13. Kịch bản nghiệm thu chính
 14. Quyết định đã chốt
 
+# Mẫu mục 10 (đúng định dạng này để AIPSO đọc được; thay giá trị bằng của sản phẩm)
+## 10. Giao diện
+
+| Thành phần | Giá trị |
+|---|---|
+| Màu nền | #f7f8fa |
+| Màu mặt thẻ | #ffffff |
+| Màu chữ | #14182b |
+| Màu chữ phụ | #565d74 |
+| Màu thương hiệu | #0b5cad |
+| Màu chữ trên thương hiệu | #ffffff |
+| Màu nhấn | #c2185b |
+| Phông tiêu đề | Be Vietnam Pro |
+| Bo góc | 12px |
+
+### 10.1 Khung chung
+(thanh trên mấy tầng và có gì, menu, chân trang, khác gì ở 390px)
+### 10.2 Thẻ và khối dùng chung
+(thẻ sản phẩm gồm gì theo thứ tự, nhãn trạng thái, nút, ô trống)
+### 10.3 Bố cục từng trang
+(mỗi đường dẫn một đoạn: số cột, cột nào rộng bao nhiêu, các khối từ trên xuống, mỗi khối có gì)
+### 10.4 Chuyển động
+
+- Tên nhãn trong bảng giữ nguyên chữ. Màu viết dạng #rrggbb; bảy màu nên khác nhau (hai vai trùng mã thì không đổi riêng được ở bước duyệt).
+- Cả mục 10 tối đa 7.500 ký tự: chữ quá giới hạn bị cắt khi vẽ. Chi tiết dữ liệu và luật thuộc mục 4, 7, không chép lại vào đây.
+- Có web mẫu thì tự viết lại bố cục của nó bằng chữ (cột, khối, thành phần thẻ); không chỉ ghi "giống trang X": đội Agent không mở được trang đó. Không dùng tên, logo, ảnh của web mẫu.
+- Mỗi khối, nút, ô, tab được tả ở mục 10 phải có FR và dữ liệu đứng sau nó; thứ chỉ để trang trí thì ghi "chữ tĩnh". Nút không làm gì thì bỏ.
+
 # Quy tắc viết
 Một sự thật một nơi:
 - Mỗi con số, thông báo, công thức, thứ tự sắp xếp ghi đầy đủ ở một chỗ (BR); nơi khác dẫn mã kèm vài chữ, ví dụ "BR-16 (cách tính doanh thu)".
@@ -67,7 +95,7 @@ Dữ liệu:
 - Trường danh sách giá trị liệt kê đủ giá trị.
 Quyền, thời gian, đồng thời:
 - Mỗi API theo mã bản ghi ghi có kiểm chủ sở hữu. Hai người cùng giành tài nguyên cuối thì ai được. Việc quá hạn mà tác vụ nền chưa chạy thì coi là gì.
-- Giới hạn số lần (đăng nhập…) ghi rõ tính theo gì và trong bao lâu.
+- Giới hạn số lần (đăng nhập…) ghi rõ tính theo gì và trong bao lâu. Mỗi giới hạn ở mục 11 ghi đường dẫn API (ví dụ "Giới hạn số lần gọi API /orders/lookup, tối đa 10 yêu cầu trong 1 phút"); chỉ đăng nhập và đăng ký được bỏ. Thiếu đường dẫn thì giới hạn bị áp cho mọi API.
 - 401 ghi rõ từng trường hợp: sai mật khẩu (ở lại form, hiện lỗi), thiếu hoặc hết hạn phiên (về trang đăng nhập), tài khoản bị khóa. Liệt kê đủ đường dẫn cần đăng nhập, kể cả trang con.
 - Có mã hóa thì ghi thuật toán, khóa lấy từ biến môi trường nào, muối.
 - Nút hoặc API giả lập ghi rõ bị tắt khi chạy thật (NODE_ENV production).
@@ -94,6 +122,7 @@ Kiểm thử:
 - [ ] Lập bảng đối chiếu: mọi câu "chuyển sang…" trong toàn tài liệu đều có dòng ở mục Trạng thái.
 - [ ] Lập bảng đối chiếu: mọi đường dẫn được nhắc đều có ở mục Màn hình, và ngược lại.
 - [ ] Đọc lại theo từng vai trò từ đăng nhập đến xong việc: bước nào không có nút thì thiếu chức năng.
+- [ ] Mục 10 có bảng màu đúng nhãn, dưới 7.500 ký tự; mọi khối trong đó có FR hoặc ghi "chữ tĩnh".
 ````
 
 Mẫu tham khảo đã chạy qua kiểm luật của đội Agent: `examples/srs/SRS-PHIM-SO.md`.

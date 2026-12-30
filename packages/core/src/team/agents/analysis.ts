@@ -18,6 +18,8 @@ import {
   type TopicFile,
   type AppliedChange,
   type TestLevel,
+  type SrsColors,
+  type SrsDesign,
 } from '@aipco/contracts';
 import { sha256, stableJson } from '../../util';
 import { AMBIGUOUS } from '../../validate';
@@ -53,6 +55,9 @@ export interface TeamInput {
   dirName?: string;
   /** Hướng giao diện người dùng chọn ở M11 (input/ui-choice.json). */
   uiChoice?: string | null;
+  /** Mục Giao diện đọc từ tài liệu (chỉ khi chọn "Theo giao diện trong SRS") và màu đổi ở M11 (S2-134). */
+  srsDesign?: SrsDesign | null;
+  uiColors?: Partial<SrsColors>;
   /** Mẫu kiến trúc người dùng chọn ở M3 (null: dùng mẫu code chấm cao nhất). */
   archChoice?: string | null;
   /** Yêu cầu sửa giao diện bằng lời ở M11 (input/ui-requests.jsonl), là dữ liệu. */

@@ -86,7 +86,7 @@ function deps(trusted = true) {
     openSettingsJson: () => { calls.push('settingsJson'); },
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
-    uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
+    uiColors: () => {}, uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
     writeSrs: () => {}, advise: () => { calls.push('advise'); },
   };
   return { d, calls };

@@ -111,6 +111,8 @@ export const STORE_PATHS = {
   advice: 'metrics/advice.json',
   /** Hướng giao diện chọn ở M11. */
   uiChoice: 'input/ui-choice.json',
+  /** Màu người dùng đổi ở M11 khi giao diện theo SRS (S2-134). */
+  uiColors: 'input/ui-colors.json',
   /** Mẫu kiến trúc người dùng chọn ở M3 (ghi đè mẫu code chấm cao nhất). */
   archChoice: 'input/arch-choice.json',
   /** Yêu cầu sửa giao diện bằng lời ở M11, mỗi dòng một yêu cầu. */

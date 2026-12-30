@@ -92,6 +92,25 @@ describe('loadTeamInput', () => {
   });
 });
 
+describe('theo giao diện trong SRS (S2-134)', () => {
+  const SRS = '# SRS\n\n## Giao diện\n\n| Thành phần | Giá trị |\n|---|---|\n| Màu nền | #f5f6f8 |\n| Màu chữ | #0c1a33 |\n| Màu thương hiệu | #1550ff |\n';
+
+  it('chỉ đọc khi dự án chọn phong cách đó; màu đã đổi ở M11 đọc từ input/ui-colors.json', async () => {
+    const topic = { name: 'Web', description: 'Web bán tài khoản số', source: { kind: 'docs', files: ['SRS.md'] }, uiStyle: 'ban-hang', autoUi: false } as const;
+    await mkdir(join(store.root, 'input/docs'), { recursive: true });
+    await writeFile(join(store.root, 'input/docs/SRS.md'), SRS);
+    await store.writeJson('input/topic.json', topic);
+    const off = (await loadTeamInput(store, project)).input;
+    expect('srsDesign' in off).toBe(false);
+    expect('uiColors' in off).toBe(false);
+    await store.writeJson('input/topic.json', { ...topic, webStyle: 'srs' });
+    await store.writeJson('input/ui-colors.json', { accent: '#00aa55', bad: 'x' });
+    const on = (await loadTeamInput(store, project)).input;
+    expect(on.srsDesign?.colors.accent).toBe('#1550ff');
+    expect(on.uiColors).toEqual({ accent: '#00aa55' });
+  });
+});
+
 describe('fsScaffoldWriter', () => {
   it('chặn đường dẫn ra ngoài dự án, vào .aipso/ và .git/', () => {
     expect(safeRel('../x.txt')).toBeNull();

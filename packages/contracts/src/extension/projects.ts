@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { WEB_PALETTE_PATTERN, WEB_STYLE_IDS } from './web-style.js';
+import { WEB_PALETTE_PATTERN, WEB_STYLE_CHOICES } from './web-style.js';
 import { ModelPreset } from './models.js';
 import { StepStates } from './steps.js';
 
@@ -77,7 +77,7 @@ export const TopicFile = z.object({
   ]),
   uiStyle: z.enum(['ban-hang', 'doanh-nghiep', 'am-cung', 'toi-gian']),
   /** Phong cách web và bộ màu (S2-131, M1). Không có thì Agent UX/UI chia hướng như trước. */
-  webStyle: z.enum(WEB_STYLE_IDS).optional(),
+  webStyle: z.enum(WEB_STYLE_CHOICES).optional(),
   webPalette: z.string().regex(WEB_PALETTE_PATTERN).optional(),
   /** "Tự dùng giao diện đề xuất": không dừng ở M11. */
   autoUi: z.boolean(),

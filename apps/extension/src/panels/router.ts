@@ -43,6 +43,8 @@ export type RouteDeps = {
   ui: (action: 'choose' | 'request' | 'approve' | 'openBrowser' | 'addPage', value?: string, scope?: 'ui' | 'business') => void | Promise<void>;
   /** M11: đọc ảnh chụp của tab vừa mở rồi gửi lại webview. */
   uiShots: (paths: string[]) => void | Promise<void>;
+  /** M11: đổi màu giao diện theo SRS (S2-134). */
+  uiColors(colors: Record<string, string>): void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   build: (action: 'start' | 'rescaffold' | 'openWebsite', mode?: 'sequential' | 'parallel') => void | Promise<void>;
@@ -177,6 +179,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
       if (!trusted(d)) return;
       if (msg.type === 'ui.request') await d.ui('request', msg.text, msg.scope);
       else await d.ui(msg.type === 'ui.choose' ? 'choose' : 'approve', msg.type === 'ui.choose' ? msg.direction : undefined);
+      return;
+    case 'ui.colors':
+      if (!trusted(d)) return;
+      await d.uiColors(msg.colors);
       return;
     case 'ui.addPage':
       if (!trusted(d)) return;

@@ -15,8 +15,9 @@ import {
   STORE_PATHS,
   TopicFile,
   type ProjectFile,
+  SRS_STYLE,
 } from '@aipco/contracts';
-import { toSource, type ScaffoldWriter, type TeamBudget, type TeamInput } from '@aipco/core/team';
+import { parseSrsDesign, pickColors, toSource, type ScaffoldWriter, type TeamBudget, type TeamInput } from '@aipco/core/team';
 import { z } from 'zod';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 
@@ -85,12 +86,17 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
     }
   }
   const changes = await optional(store, STORE_PATHS.changes, ChangeList);
+  // "Theo giao diện trong SRS" (S2-134): chỉ dự án chọn phong cách đó mới thêm hai khóa này.
+  const srs = topic.webStyle === SRS_STYLE
+    ? { srsDesign: parseSrsDesign(docs), uiColors: pickColors(await optional(store, STORE_PATHS.uiColors, z.record(z.string(), z.unknown()))) }
+    : {};
   const extraPages = (await optional(store, STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })))?.pages ?? [];
   return {
     input: {
       projectId: project.id,
       topic,
       docs,
+      ...srs,
       keepExtracted: topic.source.kind === 'docs' ? await keptExtraction(store, topic.source.files) : null,
       features: await optional(store, STORE_PATHS.features, FeatureList),
       answers: await optional(store, STORE_PATHS.answers, Answers),

@@ -12,6 +12,8 @@ export * from './sources';
 export * from './ux/prompts';
 export * from './ux/ask-html';
 export * from './ux/browser';
+export * from './ux/srs-design';
+export * from './ux/recolor';
 export * from './ux/limit';
 export { realFails } from './agents/ux-gates';
 export * from './runtime/shell';

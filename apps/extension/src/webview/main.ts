@@ -802,6 +802,7 @@ function m11View(): HTMLElement {
       screen('M11');
     }
     else if (b?.dataset.action === 'ui.approve') post({ type: 'ui.approve' });
+    else if (b?.dataset.action === 'ui.colors.reset') post({ type: 'ui.colors', colors: {} });
     else if (b?.dataset.action === 'ui.addPage' && b.dataset.route && !b.disabled) {
       post({ type: 'ui.addPage', route: b.dataset.route });
       b.disabled = true;
@@ -811,6 +812,11 @@ function m11View(): HTMLElement {
   });
   box.addEventListener('submit', (e) => {
     e.preventDefault();
+    const sent = e.target as HTMLFormElement;
+    if (sent.dataset.form === 'ui.colors') {
+      post({ type: 'ui.colors', colors: Object.fromEntries(Array.from(sent.querySelectorAll<HTMLInputElement>('input[name^="srs-"]'), (i) => [i.name.slice(4), i.value])) });
+      return;
+    }
     const text = (new FormData(e.target as HTMLFormElement).get('ui-request') ?? '').toString().trim();
     if (text.length < 3) return;
     const f0 = e.target as HTMLFormElement;
@@ -1181,8 +1187,14 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     onSkillResults(m);
   } else if (m.type === 'm1.state' && 'state' in m) {
     // AI vừa viết xong SRS: chuyển sang đầu vào "Tài liệu", giữ những gì đã gõ.
-    const fresh = m.state as { srsFile?: string };
-    if (fresh.srsFile && fresh.srsFile !== (m1 as { srsFile?: string } | null)?.srsFile && draft) draft = { ...draft, sourceKind: 'docs' };
+    const fresh = m.state as NewProjectState;
+    if (fresh.srsFile && fresh.srsFile !== m1?.srsFile && draft) draft = { ...draft, sourceKind: 'docs' };
+    // Tài liệu vừa chọn (hoặc AI vừa viết) có bảng màu: chọn sẵn "Theo SRS" (S2-134), người dùng vẫn đổi được.
+    const newDocs = JSON.stringify(fresh.docs) !== JSON.stringify(m1?.docs ?? []);
+    if (newDocs && draft) {
+      if (fresh.srsColors?.length) draft = { ...draft, sourceKind: 'docs', webStyle: 'srs' };
+      else if (draft.webStyle === 'srs') draft = { ...draft, webStyle: 'san' };
+    }
     m1 = m.state;
     if (document.body.dataset.screen === 'M1') screen('M1');
   } else if (m.type === 'gh.state' && 'view' in m) {
@@ -1208,6 +1220,8 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     usage = { report: m.report, ai: m.ai, plan: m.plan ?? null };
     if (document.body.dataset.screen === 'M7') screen('M7');
   } else if (m.type === 'project.view' && 'view' in m) {
+    // Đổi màu giao diện: ảnh các tab đã tải theo màu cũ, bỏ để xin lại.
+    if (JSON.stringify(view?.uiSrsColors?.current) !== JSON.stringify(m.view?.uiSrsColors?.current)) m11Shots = {};
     view = m.view;
     if (view?.proposal && m2d?.hash !== view.proposal.hash) m2d = m2Draft(view);
     else if (!view?.proposal) m2d = null;
