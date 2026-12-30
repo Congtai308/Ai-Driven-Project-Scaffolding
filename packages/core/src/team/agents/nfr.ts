@@ -30,6 +30,9 @@ const AUTH_ACTIONS: [RegExp, string][] = [
 
 const ttl = (n: string, unit: string) => `${num(n)}${TTL_UNIT[unit.toLowerCase()]}`;
 
+/** Giới hạn chung (mọi API) mà SRS không nói rõ "mọi API" phải từ mức này trở lên. */
+const MIN_SHARED_PER_MINUTE = 60;
+
 type Rule = (n: Nfr, text: string, c: Config) => { setting: string; value: string } | null;
 
 /** Mỗi quy tắc nhận diện một loại NFR có số đo và ghi giá trị vào cấu hình. Thứ tự quan trọng: quy tắc đầu khớp thì dừng. */
@@ -40,7 +43,10 @@ const RULES: Rule[] = [
     if (!m || !/(giới hạn|tối đa|chống|429|rate)/iu.test(text)) return null;
     const windowSec = windowOf(m[0])!;
     // "cho toàn bộ API" / "mọi API" thì áp chung; có đường dẫn cụ thể thì chỉ áp cho đường dẫn đó.
-    const path = /(toàn bộ|mọi|tất cả)\s*(api|endpoint|yêu cầu)/iu.test(text) ? '' : apiPath(text);
+    const all = /(toàn bộ|mọi|tất cả)\s*(api|endpoint|yêu cầu)/iu.test(text);
+    const path = all ? '' : apiPath(text);
+    // Không biết API nào mà giới hạn thấp: áp cho mọi API là web không dùng được (mỗi trang gọi vài API).
+    if (!path && !all && (num(m[1]!) * 60) / windowSec < MIN_SHARED_PER_MINUTE) return null;
     const rule = { path, max: num(m[1]!), windowSec, nfr: n.id };
     c.rateLimits.push(rule);
     return { setting: 'RATE_LIMIT', value: `${rule.max} yêu cầu / ${windowSec} giây · ${path || 'mọi API'}` };
@@ -92,6 +98,8 @@ const RULES: Rule[] = [
 
 /** NFR không phải cấu hình của khung: ghi rõ vì sao và kiểm ở đâu. */
 function reasonFor(n: Nfr, text: string): string {
+  if (/(\d[\d.,]*)\s*(yêu cầu|request|lần|lượt)/iu.test(text) && /giới hạn|chống|429|rate/iu.test(text))
+    return 'Giới hạn số lần nhưng không ghi đường dẫn API: không áp cho mọi API, Build Agent cài ở đúng API của chức năng';
   if (/https|tls/iu.test(text)) return 'Bật HTTPS ở máy chủ triển khai (reverse proxy); khung chạy HTTP trên máy dev';
   if (n.category === 'performance') return 'Số đo hiệu năng: đo khi build và nghiệm thu, không phải cấu hình';
   if (n.category === 'availability') return 'Thuộc hạ tầng triển khai (giám sát, sao lưu), ngoài phạm vi khung';

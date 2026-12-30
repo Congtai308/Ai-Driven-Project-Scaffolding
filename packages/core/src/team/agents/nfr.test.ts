@@ -40,6 +40,18 @@ describe('ánh xạ yêu cầu phi chức năng thành cấu hình khung (FR-48)
     expect(trace.map((t) => t.setting)).toEqual(['JWT_ACCESS_TTL, JWT_REFRESH_TTL', 'PAGE_SIZE, PAGE_SIZE_MAX', 'CORS_ORIGIN', 'RATE_LIMIT']);
   });
 
+  it('giới hạn thấp không rõ đường dẫn thì không áp cho mọi API (S2-135)', () => {
+    const { config, trace } = mapNfr([
+      n('NFR-10', 'security', 'Giới hạn số lần tra cứu đơn theo địa chỉ IP.', 'Tối đa 10 yêu cầu trong 1 phút.'),
+      n('NFR-11', 'security', 'Giới hạn gửi liên hệ để chống rác.', 'Tối đa 5 lần trong 1 giờ.'),
+    ]);
+    expect(config.rateLimits).toEqual([]);
+    expect(trace.map((t) => t.id)).toEqual(['NFR-10', 'NFR-11']);
+    expect(trace.every((t) => !t.setting && /đường dẫn/.test(t.reason))).toBe(true);
+    // Nói rõ mọi API thì vẫn áp đúng số đã ghi.
+    expect(mapNfr([n('NFR-12', 'security', 'Giới hạn toàn bộ API.', 'Tối đa 30 yêu cầu trong 1 phút.')]).config.rateLimits).toMatchObject([{ path: '', max: 30 }]);
+  });
+
   it('không có NFR thì dùng mặc định của khung (JWT 15 phút / 7 ngày, 20 bản ghi mỗi trang, bcrypt 10)', () => {
     const { config, trace } = mapNfr([]);
     expect(config).toEqual({ rateLimits: [], jwtAccessTtl: '15m', jwtRefreshTtl: '7d', pageSize: 20, pageSizeMax: 100, bcryptRounds: 10, corsOrigins: [], logLevel: 'log' });
