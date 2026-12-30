@@ -26,6 +26,15 @@ export const ADVANCED_RULES = `MỨC HỎI NÂNG CAO (mục tiêu: web hoàn ch�
 const FR = /\bFR-?(\d{1,3})\b/gi;
 const frOf = (s: string) => [...s.matchAll(FR)].map((m) => `FR-${m[1]!.padStart(2, '0')}`);
 
+/**
+ * Chức năng của tài liệu mà một yêu cầu trích thuộc về: đề mục có mã FR ("FR-01 – …"), không có thì mã trong câu trích.
+ * Gửi cho Spec, vì cổng F-SRS đòi đúng những mã này (S2-140: chỉ gửi "file dòng" thì Spec không thấy mã nào).
+ */
+export function frLabel(section = '', quote = ''): string | undefined {
+  const head = section.split(' > ').reverse().find((s) => frOf(s).length);
+  return head ?? ([...new Set(frOf(quote))].join(', ') || undefined);
+}
+
 /** Mọi mã FR tài liệu nhắc tới, theo thứ tự lần đầu xuất hiện. */
 export function srsCodes(x: Extracted | null | undefined): string[] {
   if (!x) return [];

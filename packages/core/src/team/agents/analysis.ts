@@ -30,7 +30,7 @@ import { askStructured, llmTask } from '../llm-task';
 import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import { domainByModule, DOMAIN_MODULES } from './domain-batch';
-import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
+import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel, frLabel } from './asklevel';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
 import { AiUnavailableError, AwaitUserError, OutputTruncatedError, RateLimitError, type AgentContext, type TeamTask } from '../types';
@@ -158,6 +158,7 @@ export function extractedData(x: Extracted & { ghiChu?: string }) {
       viec: i.action,
       ...(i.data.length ? { duLieu: i.data } : {}),
       ...(i.constraints.length ? { rangBuoc: i.constraints } : {}),
+      ...(frLabel(i.source.section, i.quote) ? { chucNang: frLabel(i.source.section, i.quote) } : {}),
       nguon: `${i.source.file} ${i.source.loc}`,
       ...(i.flags.length ? { danhDau: i.flags.map((f) => EXTRACT_FLAG_LABEL[f]), ghiChu: i.note } : {}),
     })),
