@@ -58,7 +58,9 @@ export function affectedParts(prev: Blueprint, next: Blueprint, o: { requirement
   for (const id of diffKeys(prev.endpoints, next.endpoints, (e) => e.id)) mark(epNext.get(id) ?? epPrev.get(id));
   // Bảng đổi: module chính của bảng (bảng đứng đầu danh sách của module, nếu không thì module đầu tiên dùng nó).
   const ownerOf = (name: string) => (next.modules.find((m) => m.entities[0] === name) ?? next.modules.find((m) => m.entities.includes(name)))?.id;
-  const entities = diffKeys(prev.entities, next.entities, (e) => e.name);
+  // Chỉ mục không đổi code của module: bỏ khỏi so sánh, kẻo dự án cũ thêm yêu cầu là build lại mọi module (S2-143).
+  const plain = (list: Blueprint['entities']) => list.map(({ indexes: _i, ...e }) => ({ ...e, fields: e.fields.map(({ index: _f, ...f }) => f) }));
+  const entities = diffKeys(plain(prev.entities), plain(next.entities), (e) => e.name);
   for (const name of entities) mark(ownerOf(name));
   // Trang đổi hoặc được yêu cầu sửa: module chủ trang (null là nền tảng = module đăng nhập).
   const pages = [...new Set([...diffKeys(prev.pages, next.pages, (p) => p.route).filter((r) => next.pages.some((p) => p.route === r)), ...o.uiPages])];

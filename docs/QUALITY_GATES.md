@@ -46,3 +46,4 @@
 - Prettier (`format:check`).
 - Build thật lại một đề để đo token sau tối ưu (7d).
 - Test cho `saveSetting` (M12) và chạy thử M12 trong VS Code thật.
+- Chạy migrate thật với chỉ mục ghép mặc định (S2-143); mới kiểm bằng `prisma validate`.

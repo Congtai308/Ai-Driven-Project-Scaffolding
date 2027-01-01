@@ -80,7 +80,7 @@ const ON_DELETE = { cascade: 'Cascade', restrict: 'Restrict', setNull: 'SetNull'
 
 export function renderPrismaSchema(bp: Blueprint): string {
   const out: string[] = [
-    '// DO AIPSO SINH từ docs/DATABASE.md. Được sửa khi cần (thêm @@index, quan hệ) nhưng KHÔNG đổi tên model/field.',
+    '// DO AIPSO SINH từ docs/DATABASE.md. Khi build bằng AIPSO file này bị khóa; tự làm tay thì được thêm @@index, quan hệ nhưng KHÔNG đổi tên model/field.',
     'generator client {',
     '  provider     = "prisma-client"',
     '  output       = "../src/generated/prisma"',

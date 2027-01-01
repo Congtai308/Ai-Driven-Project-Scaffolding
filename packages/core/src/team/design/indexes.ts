@@ -6,6 +6,7 @@
 import type { DataDesign } from '@aipco/blueprint';
 import type { DomainModel } from '@aipco/contracts';
 import { entityName } from '../agents/convert';
+import { isStatusName } from '../agents/data';
 import type { Source, SourceBlock } from '../sources';
 
 export interface IndexDecl {
@@ -72,4 +73,27 @@ export function applyIndexes<T extends Pick<DataDesign, 'entities'>>(data: T, do
     } else if (!(entity.indexes ?? []).some((i) => i.join() === cols.join())) entity.indexes = [...(entity.indexes ?? []), cols];
   }
   return { data: out, unknown };
+}
+
+/**
+ * Chỉ mục mọi khung đều có, SRS không cần ghi (S2-143): bảng có ngày tạo thì đánh theo cách danh sách thường truy vấn -
+ * của một người, mới nhất trước; lọc trạng thái, mới nhất trước; không có trạng thái thì theo ngày tạo. Khóa ngoại và cột
+ * unique đã có sẵn. Cột đứng đầu chỉ mục ghép thì bỏ chỉ mục đơn của nó.
+ */
+export function withDefaultIndexes<T extends Pick<DataDesign, 'entities'>>(data: T): T {
+  const out = structuredClone(data);
+  const account = out.entities.find((e) => e.fields.some((f) => f.name === 'passwordHash'))?.name;
+  for (const e of out.entities) {
+    if (!e.timestamps) continue;
+    const owners = e.fields.filter((f) => f.type === 'ref' && f.ref?.entity === account && !f.unique);
+    const status = e.fields.filter((f) => f.type === 'enum' && f.enum !== 'Role' && isStatusName(f.name) && !f.unique);
+    const indexes = [...(e.indexes ?? [])];
+    for (const f of [...owners, ...status]) {
+      if (!indexes.some((i) => i.join() === `${f.name},createdAt`)) indexes.push([f.name, 'createdAt']);
+      f.index = false;
+    }
+    if (!status.length && !indexes.some((i) => i.join() === 'createdAt')) indexes.push(['createdAt']);
+    if (indexes.length) e.indexes = indexes;
+  }
+  return out;
 }

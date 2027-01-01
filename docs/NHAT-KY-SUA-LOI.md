@@ -1165,3 +1165,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Thiết kế dữ liệu chỉ đánh chỉ mục cho khóa ngoại; skill postgres-performance bảo Build Agent thêm `@@index` trong khi Build bị cấm sửa schema.prisma.
 - Sửa: đọc mục "Chỉ mục" của SRS bằng code (`design/indexes.ts`), ghi vào thiết kế (một cột và ghép); skill nói rõ schema bị khóa lúc build.
 - Cùng kiểu cần để ý: skill, rules trong khung bảo làm việc mà cổng build cấm; chi tiết SRS mà khung sinh bằng code không có chỗ nhận.
+
+## L-100 – Khung chỉ có chỉ mục khóa ngoại (S2-143, 01/01/2027)
+
+- Danh sách lọc theo trạng thái, sắp theo ngày tạo, xem theo người dùng không có chỉ mục nếu SRS không ghi.
+- Sửa: thiết kế tự thêm chỉ mục mặc định (`withDefaultIndexes`); rules/backend.md thêm luật truy vấn.
+- Cùng kiểu cần để ý: thêm thuộc tính mới vào bảng của Blueprint thì `change/affected.ts` so sánh sẽ coi là đổi, dự án cũ build lại mọi module.
