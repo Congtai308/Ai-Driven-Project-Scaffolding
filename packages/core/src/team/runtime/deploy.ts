@@ -191,6 +191,7 @@ async function up(o: DeployOptions, port: number): Promise<{ url: string; port: 
   const wait = o.wait ?? sleep;
   for (let i = 0; i < 90; i++) {
     if ((await o.shell.httpGet(`http://localhost:${port}/api/health`, 3000))?.status === 200) return { url: `http://localhost:${port}`, port };
+    if (o.signal?.aborted) throw new Error('Đã hủy.');
     await wait(2000);
   }
   const logs = await docker(o, [...composeArgs(o.dir), 'logs', '--no-log-prefix', '--tail', '8', 'backend']);
@@ -211,6 +212,7 @@ export async function publicLink(o: DeployOptions): Promise<string> {
     const full = existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
     const url = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(`${full}\n${logs.tail}`)?.[0];
     if (url) return url;
+    if (o.signal?.aborted) throw new Error('Đã hủy.');
     await wait(1500);
   }
   throw new Error('Chưa lấy được link công khai: kiểm tra mạng rồi bấm lại.');

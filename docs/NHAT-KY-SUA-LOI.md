@@ -1199,3 +1199,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 
 - Link đã tạo nhưng AIPSO báo không có: `Shell.run` chỉ giữ 40 dòng cuối, cloudflared in link ở đầu rồi in bảng "CONNECTIVITY PRE-CHECKS" hơn 20 dòng. Sửa: đọc toàn bộ nhật ký từ file.
 - Cùng kiểu cần để ý: cần tìm gì trong đầu ra lệnh thì đọc file log, không dùng `tail`; bản giả trong test phải cắt 40 dòng như bản thật; công cụ ngoài phải chạy thật một lần trước khi báo xong.
+
+## L-106 – Link deploy chỉ nằm trong thông báo; hai nút chính giống nhau (S2-147, 02/01/2027)
+
+- Thông báo VS Code trôi là mất link. Sửa: lưu `.aipso/deploy/status.json`, M4 hiện link (chỉ khi web còn trả lời). "Mở website" đổi thành "Chạy thử", tách khối với Deploy.
+- Cùng kiểu cần để ý: kết quả người dùng cần giữ (link, tệp) phải nằm trên màn hình; nút Dừng phải còn khi trạng thái không chắc chắn.

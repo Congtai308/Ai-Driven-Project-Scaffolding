@@ -52,3 +52,4 @@
 - Nhiều web cùng lúc (S2-145): bấm "Mở website" hai dự án trong VS Code thật, rồi "Xuất SRS nộp" cho web ở cổng 3001.
 - M4 (S2-145): xem dải chuyển dự án trong VS Code thật sau khi cài vsix mới.
 - Deploy online (S2-146): cài vsix mới, bấm nút trong VS Code, mở link bằng điện thoại dùng 4G.
+- M4 (S2-147): trong VS Code thật bấm Deploy, Deploy online, Sao chép, Mở, Hủy, Dừng; xem cả theme sáng.

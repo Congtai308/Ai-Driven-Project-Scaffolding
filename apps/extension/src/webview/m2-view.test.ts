@@ -461,7 +461,7 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
 
   it('đã build: thanh thao tác không in cứng cổng (web có thể ở 3001), có Mở website, Đẩy GitHub; chưa build: Build đủ chức năng ở cột chính', () => {
     const h = renderResult(built);
-    expect(h).toMatch(/<div class="actbar"><button type="button" class="cta" data-action="build.openWebsite">/);
+    expect(h).toContain('data-action="build.openWebsite"');
     expect(h).not.toContain('localhost:3000');
     expect(h).toContain('data-screen="M5"');
     const fresh = renderResult(view({ scaffold, g3 }));
@@ -469,10 +469,28 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(fresh).not.toContain('build.openWebsite');
   });
 
-  it('đã build: có hàng Deploy (chạy bản thật, link công khai, dừng); đưa lên máy chủ mới là Coming soon (S2-145)', () => {
+  it('đã build: hai khối tách riêng; chưa deploy thì không có link, đưa lên máy chủ là Coming soon (S2-147)', () => {
     const h = renderResult(built);
-    for (const a of ['build.deploy', 'build.deployPublic', 'build.deployStop']) expect(h).toContain(`data-action="${a}"`);
-    expect(h).toMatch(/<button type="button" disabled[^>]*>[^]*?Deploy lên máy chủ[^]*?Coming soon[^]*?<\/button>/);
+    expect(h).toContain('Bản đang làm');
+    expect(h).toContain('Chạy thử');
+    expect(h).toContain('Đưa cho người khác dùng');
+    for (const a of ['build.deploy', 'build.deployPublic']) expect(h).toContain(`data-action="${a}"`);
+    expect(h).not.toContain('build.deployStop');
+    expect(h).toContain('Link web sẽ hiện ở đây');
+    expect(h).toMatch(/<button type="button" class="dp-soon" disabled[^>]*>[^]*?Deploy lên máy chủ[^]*?Coming soon/);
     expect(renderResult(view({ scaffold, g3 }))).not.toContain('build.deploy');
+  });
+
+  it('đang chạy thì có ba link kèm Sao chép, Mở; đang đóng gói thì có Hủy và khóa nút', () => {
+    const on = renderResult({ ...built, deploy: { state: 'on', url: 'http://localhost:8080', lan: 'http://192.168.0.5:8080', public: 'https://a-b.trycloudflare.com' } });
+    for (const u of ['http://localhost:8080', 'http://192.168.0.5:8080', 'https://a-b.trycloudflare.com']) expect(on).toContain(`>${u}</span>`);
+    expect(on.match(/data-action="build\.deployCopy"/g)).toHaveLength(3);
+    expect(on.match(/data-action="build\.deployOpen"/g)).toHaveLength(3);
+    expect(on).toContain('data-action="build.deployStop"');
+    expect(renderResult({ ...built, deploy: { state: 'off', canStop: true } })).toContain('data-action="build.deployStop"');
+    const busy = renderResult({ ...built, deploy: { state: 'busy', step: 'đóng gói <web>' } });
+    expect(busy).toContain('data-action="build.deployCancel"');
+    expect(busy).toContain('đóng gói &lt;web&gt;');
+    expect(busy).toMatch(/data-action="build\.deploy"[^>]*disabled/);
   });
 });

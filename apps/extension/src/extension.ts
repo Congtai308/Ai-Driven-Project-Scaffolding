@@ -4,7 +4,7 @@ import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
-import { lanAddress, runDeployAction } from './projects/deploy-action.js';
+import { cancelDeploy, deployView, lanAddress, runDeployAction } from './projects/deploy-action.js';
 import { findRunning, planWeb } from './projects/web-ports.js';
 import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
@@ -227,6 +227,16 @@ export function activate(context: vscode.ExtensionContext): void {
         if (abs.endsWith('.md')) await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(abs));
         else await vscode.window.showTextDocument(vscode.Uri.file(abs));
       }),
+      deployLink: (action, target) => withActive(async (dir) => {
+        const now = await deployView(dir);
+        const url = target === 'local' ? now.url : target === 'lan' ? now.lan : now.public;
+        if (!url) return void (await postView());
+        if (action === 'open') await vscode.env.openExternal(vscode.Uri.parse(url));
+        else {
+          await vscode.env.clipboard.writeText(url);
+          vscode.window.setStatusBarMessage('AIPSO: đã sao chép link', 3000);
+        }
+      }),
       advise: () => withActive(async (dir) => {
         if (advising) return;
         const ai = await aiConfig();
@@ -303,6 +313,8 @@ export function activate(context: vscode.ExtensionContext): void {
           if (pick !== 'Dựng lại khung') return;
           await confirmRescaffold(dir, new Date());
           await runProject(dir);
+        } else if (action === 'deployCancel') {
+          cancelDeploy(dir);
         } else if (action === 'deploy' || action === 'deployPublic' || action === 'deployStop') {
           const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
           await runDeployAction(action, dir, khung, {
@@ -326,6 +338,7 @@ export function activate(context: vscode.ExtensionContext): void {
             warn: (text) => void vscode.window.showWarningMessage(text),
             error: (text) => void vscode.window.showErrorMessage(text),
             lan: () => lanAddress(networkInterfaces()),
+            changed: () => void postView(),
           });
         } else if (action === 'exportSrs') {
           // Đang build thì web và cổng 3000/4000 đang được đội Agent dùng.

@@ -44,6 +44,7 @@ import { AipsoStore } from '../store/aipso-store.js';
 import { intakeApproved, listChanges } from './changes.js';
 import { khungFiles } from './files.js';
 import { reqsView } from './reqs.js';
+import { deployView } from './deploy-action.js';
 
 async function followupsOf(store: AipsoStore): Promise<FollowUps | null> {
   const r2 = (await art(store, ARTIFACT_PATHS.followups, FollowUps))?.data;
@@ -120,6 +121,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     })()),
     reqs: await reqsView(dir, store),
     advice: await store.readJson(STORE_PATHS.advice, Advice).catch(() => null),
+    deploy: await deployView(dir),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, ...(run.acceptance === false ? { acceptance: false } : {}), ...(run.testLevels ? { testLevels: run.testLevels } : {}), agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,

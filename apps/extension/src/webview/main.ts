@@ -1053,6 +1053,8 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'build.deploy') post({ type: 'build.deploy' });
     else if (b?.dataset.action === 'build.deployPublic') post({ type: 'build.deployPublic' });
     else if (b?.dataset.action === 'build.deployStop') post({ type: 'build.deployStop' });
+    else if (b?.dataset.action === 'build.deployCancel') post({ type: 'build.deployCancel' });
+    else if (b?.dataset.action === 'build.deployOpen' || b?.dataset.action === 'build.deployCopy') post({ type: b.dataset.action, target: b.dataset.target as 'local' | 'lan' | 'online' });
     else if (b?.dataset.action === 'options.save') {
       const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
       post({ type: 'project.options', runMode: f.get('runMode') === 'review' ? 'review' : 'auto', workers: Math.min(6, Math.max(1, Number(f.get('workers')) || 3)), buildAfterScaffold: f.has('buildAfterScaffold'), compareUi: f.has('compareUi'), acceptance: f.has('acceptance'), testLevels: (['edge', 'ui', 'security'] as const).filter((l) => f.has(`test.${l}`)) });
