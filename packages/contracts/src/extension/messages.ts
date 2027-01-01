@@ -10,7 +10,7 @@ import { AiStatus, LlmAgent, ModelPreset } from './models.js';
 import { TestLevel, ProjectSummary } from './projects.js';
 import { UsageLimits, UsageReport } from './usage.js';
 import { Feature, ProjectFile } from './store.js';
-import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, FollowUps, Coverage, Proposal, SkillCandidate, SkillCandidates, QualityReview, ScaffoldReport, G3Report, BuildPartResult, BuildRequest } from './artifacts.js';
+import { ArchReview, ArchitectureDoc, UiDoc, Confirmed, CriticReview, Extracted, FollowUps, Coverage, Proposal, SkillCandidate, SkillCandidates, QualityReview, ScaffoldReport, G3Report, G3Step, BuildPartResult, BuildRequest } from './artifacts.js';
 import { TeamSnapshot } from './team.js';
 import { SettingsPatch, SettingsView } from './settings.js';
 
@@ -106,6 +106,9 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('build.openWebsite') }),
   /** M4 "Xuất SRS nộp" (S2-137): chụp web đã build và ghép vào file Word. */
   z.object({ type: z.literal('build.exportSrs') }),
+  /** Tài liệu bàn giao và kiểm thử lại (S2-150). */
+  z.object({ type: z.literal('handover.make'), kind: z.enum(['guide', 'deploy', 'report']) }),
+  z.object({ type: z.literal('handover.test') }),
   /** M4 "Deploy" (S2-145): chạy bản thật trên máy bằng Docker; mở link công khai tạm; dừng. */
   z.object({ type: z.literal('build.deploy') }),
   z.object({ type: z.literal('build.deployPublic') }),
@@ -238,6 +241,8 @@ export type Advice = z.infer<typeof Advice>;
 
 export const ProjectView = z.object({
   advice: Advice.nullable().optional(),
+  /** Lần "Chạy kiểm thử" gần nhất (S2-150). */
+  testRun: z.object({ at: z.string(), steps: z.array(G3Step) }).optional(),
   /** Bản deploy trên máy (S2-147): link chỉ có khi web còn trả lời. */
   deploy: z.object({ state: z.enum(['off', 'busy', 'on']), step: z.string().optional(), url: z.string().optional(), lan: z.string().optional(), public: z.string().optional(), canStop: z.boolean().optional() }).optional(),
   dir: z.string(),

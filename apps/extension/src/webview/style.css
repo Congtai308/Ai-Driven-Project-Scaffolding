@@ -2858,3 +2858,22 @@ body.vscode-high-contrast .fp-stripes { background-image: none; animation: none;
 .result.r3 .adv-chips button { min-height: 0; padding: 4px 10px; font-size: 12px; border-radius: 99px; border: 1px solid var(--a2, var(--orange)); background: color-mix(in srgb, var(--a2, var(--orange)) 14%, transparent); color: var(--vscode-foreground); cursor: pointer; }
 @media (min-width: 900px) { .result.r3 .m4-one .metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .result.r3 .adv-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Bước tiếp theo, lỗi dễ hiểu, kiểm thử, bàn giao (S2-150) ---------- */
+.nx-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; margin: 0 0 14px; border: 1px solid var(--a2, var(--orange)); border-radius: 12px; background: color-mix(in srgb, var(--a2, var(--orange)) 12%, var(--vscode-editor-background)); }
+.nx-bar div { display: flex; flex-direction: column; min-width: 0; }
+.nx-bar small { color: var(--vscode-descriptionForeground); }
+.ex-card { padding: 14px 16px; margin: 0 0 14px; border: 1px solid var(--neg); border-left-width: 4px; border-radius: 12px; }
+.ex-card dl { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 12px; margin: 0 0 12px; }
+.ex-card dt { color: var(--vscode-descriptionForeground); }
+.ex-card dd { margin: 0; font-weight: 600; }
+.ex-card details { margin-top: 10px; }
+.ex-card pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; font-size: 12px; }
+.tc-list { list-style: none; margin: 0; padding: 0; }
+.tc-row { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.tc-row .chip { justify-self: start; }
+.tc-row > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.hv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.hv-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.hv-item button { margin-top: auto; align-self: flex-start; }
+@media (max-width: 640px) { .tc-row { grid-template-columns: minmax(0, 1fr) auto; } }

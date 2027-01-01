@@ -4,6 +4,8 @@ import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
 import { folderMark } from './projects-view.js';
+import { testCriteria, verdict, VERDICT_TEXT } from './criteria.js';
+import { overviewNext } from './next-step.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
 import { renderChangeBox } from './change-view.js';
 import { esc } from './team-view.js';
@@ -135,6 +137,7 @@ export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview'
   const head = `<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div>${toolbar}</div>
 ${projectTabs(tab)}`;
   if (tab === 'files') return `<div class="result">${head}${renderFiles(v)}</div>`;
+  if (tab === 'test') return `<div class="result r3">${head}${renderTests(v)}</div>`;
   if (tab === 'config') return `<div class="result">${head}${renderConfig(v)}</div>`;
   return `<div class="result r3">${head}${overview(v, built, ok, others)}</div>`;
 }
@@ -216,7 +219,24 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const deploy = built ? renderShare(v) : '';
   const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
   const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
-  return `${switcher(v, others)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}</div>`;
+  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}${built ? renderHandover() : ''}</div>`;
+}
+
+/** Ba file HTML giao cho người dùng (S2-150). */
+function renderHandover(): string {
+  const item = (kind: string, title: string, what: string) => `<div class="hv-item"><b>${title}</b><span class="small muted">${what}</span><button type="button" data-action="handover.make" data-kind="${kind}">${icon('file')}Tạo và mở</button></div>`;
+  return box('Tài liệu bàn giao', 'book', `<div class="hv-list">${item('guide', 'Hướng dẫn sử dụng', 'Từng bước theo vai trò, kèm ảnh giao diện đã duyệt.')}${item('deploy', 'Hướng dẫn deploy', 'Máy chủ, biến môi trường, cơ sở dữ liệu, tên miền, chi phí, xử lý lỗi.')}${item('report', 'Báo cáo kiểm thử', 'Tiêu chí, căn cứ, ngưỡng và kết quả.')}</div>`);
+}
+
+/** Tab Kiểm thử: tiêu chí, dựa vào đâu, ngưỡng, kết quả. */
+export function renderTests(v: ProjectView): string {
+  const list = testCriteria(v);
+  const end = verdict(list);
+  const ready = !v.busy && !!v.build?.parts.some((p) => p.part === '_integration' && p.g4.passed);
+  const chip = (p: boolean | null) => `<span class="chip ${p ? 'pos' : p === false ? 'neg' : ''}">${p ? 'Đạt' : p === false ? 'Không đạt' : 'Chưa chạy'}</span>`;
+  const rows = list.map((c) => `<li class="tc-row"><div><b>${esc(c.name)}</b><span class="small muted">Dựa vào: ${esc(c.basis)}</span></div><div class="small">Ngưỡng: ${esc(c.threshold)}</div><div class="num">${esc(c.result)}</div>${chip(c.pass)}</li>`).join('');
+  return box(`Kết luận: ${VERDICT_TEXT[end]}`, 'shield', `<ul class="tc-list">${rows}</ul><p class="small muted">Mọi phép đo bằng code, AI không tự chấm. Chạy kiểm thử không tốn token.${v.testRun ? ` Lần chạy gần nhất: ${new Date(v.testRun.at).toLocaleString('vi-VN')}.` : ''}</p>
+<div class="actions"><button type="button" class="cta" data-action="handover.test"${ready ? '' : ' disabled'}>${icon('play')}Chạy kiểm thử</button><button type="button" data-action="handover.make" data-kind="report"${ready ? '' : ' disabled title="Build xong mới xuất được"'}>${icon('file')}Xuất báo cáo</button></div>`);
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */

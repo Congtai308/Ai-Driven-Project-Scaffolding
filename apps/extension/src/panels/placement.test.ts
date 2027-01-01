@@ -88,7 +88,7 @@ function deps(trusted = true) {
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
     uiColors: () => {}, uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
-    writeSrs: () => {}, advise: () => { calls.push('advise'); },
+    writeSrs: () => {}, advise: () => { calls.push('advise'); }, handover: async () => {},
   };
   return { d, calls };
 }

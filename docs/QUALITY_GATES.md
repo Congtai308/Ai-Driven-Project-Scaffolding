@@ -54,3 +54,4 @@
 - Deploy online (S2-146): cài vsix mới, bấm nút trong VS Code, mở link bằng điện thoại dùng 4G.
 - M4 (S2-147): trong VS Code thật bấm Deploy, Deploy online, Sao chép, Mở, Hủy, Dừng; xem cả theme sáng.
 - Tổng quan (S2-148): trong VS Code thật bấm ảnh thu nhỏ, Đưa vào yêu cầu, gỡ nhãn, gõ dở rồi Deploy xem chữ còn không.
+- Bàn giao (S2-150): trong VS Code thật bấm Chạy kiểm thử, Tạo và mở ba tài liệu, thanh Bước tiếp theo; làm theo hướng dẫn deploy trên một VPS thật.

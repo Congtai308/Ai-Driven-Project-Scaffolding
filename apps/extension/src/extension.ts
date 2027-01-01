@@ -1,3 +1,4 @@
+import { makeDoc, runTests } from './projects/handover-action.js';
 import { fork, spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
@@ -235,6 +236,24 @@ export function activate(context: vscode.ExtensionContext): void {
         else {
           await vscode.env.clipboard.writeText(url);
           vscode.window.setStatusBarMessage('AIPSO: đã sao chép link', 3000);
+        }
+      }),
+      handover: (kind) => withActive(async (dir) => {
+        // Đội Agent đang ghi vào khung thì không chen commit hay build thử.
+        if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi làm bước này.');
+        if (handingOver) return void vscode.window.showInformationMessage('AIPSO: đang làm, chờ xong.');
+        handingOver = true;
+        try {
+          if (kind === 'test') {
+            const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: đang kiểm thử (lint, typecheck, build, test)' }, () => runTests(dir, nodeShell()));
+            void vscode.window.showInformationMessage(`AIPSO: kiểm thử xong, ${r.ok}/${r.total} bước đạt.`);
+          } else {
+            const file = await makeDoc(dir, kind);
+            void vscode.env.openExternal(vscode.Uri.file(file));
+          }
+        } finally {
+          handingOver = false;
+          await postView();
         }
       }),
       advise: () => withActive(async (dir) => {
@@ -747,6 +766,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
   let exportingSrs = false;
+  let handingOver = false;
   /** Cổng đã chọn cho web đang khởi động, và dự án đang khởi động (S2-145). */
   const heldPorts = new Set<number>();
   const startingWebs = new Set<string>();

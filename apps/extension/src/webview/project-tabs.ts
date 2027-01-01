@@ -1,8 +1,9 @@
 // Thanh tab của một dự án (mockup M4, M5, M6): Tổng quan · Story · GitHub · File · Cấu hình.
-export type ProjectTab = 'overview' | 'story' | 'github' | 'files' | 'config';
+export type ProjectTab = 'overview' | 'test' | 'story' | 'github' | 'files' | 'config';
 
 const TABS: [ProjectTab, string][] = [
   ['overview', 'Tổng quan'],
+  ['test', 'Kiểm thử'],
   ['story', 'Story'],
   ['github', 'GitHub'],
   ['files', 'File'],

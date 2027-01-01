@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { ProjectView as ProjectViewSchema } from '@aipco/contracts';
+import { stat, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pickColors, recolorUi } from '@aipco/core/team';
 import {
@@ -84,6 +85,15 @@ export async function projectUsage(dir: string, parts: BuildPartResult[]): Promi
 }
 
 /** Dữ liệu dự án cho M2, M3 (điểm duyệt) và M4; null khi thư mục không có dự án AIPSO. */
+const TestRun = ProjectViewSchema.shape.testRun.unwrap();
+
+/** Có phần nào build lại sau lần kiểm thử: kết quả cũ không còn nói về mã hiện tại (S2-150). */
+async function builtAfter(root: string, at: string): Promise<boolean> {
+  const parts = await readdir(join(root, 'modules')).catch(() => [] as string[]);
+  const times = await Promise.all(parts.map((p) => stat(join(root, 'modules', p, 'module.json')).then((s) => s.mtimeMs, () => 0)));
+  return times.some((t) => t > Date.parse(at));
+}
+
 export async function readProjectView(dir: string): Promise<ProjectView | null> {
   const store = new AipsoStore(dir);
   const project = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
@@ -122,6 +132,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     reqs: await reqsView(dir, store),
     advice: await store.readJson(STORE_PATHS.advice, Advice).catch(() => null),
     deploy: await deployView(dir),
+    ...(await store.readJson(STORE_PATHS.testRun, TestRun).then(async (testRun) => (testRun && !(await builtAfter(store.root, testRun.at)) ? { testRun } : {})).catch(() => ({}))),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, ...(run.acceptance === false ? { acceptance: false } : {}), ...(run.testLevels ? { testLevels: run.testLevels } : {}), agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,

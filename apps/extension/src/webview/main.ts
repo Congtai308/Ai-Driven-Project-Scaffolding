@@ -1,5 +1,6 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
+import { nextBar } from './next-step.js';
 import { addAdvice, dropAdvice } from './advice-pick.js';
 import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView, SidebarState, SettingsView } from '@aipco/contracts';
 import './style.css';
@@ -737,6 +738,7 @@ function m2View(): HTMLElement {
       screen('M2');
     } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true, ...(view.skillCandidates ? { skills: m2d.skills } : {}) });
   });
+  if (box.querySelector('[data-action="m2.confirm"]')) box.insertAdjacentHTML('afterbegin', nextBar('Đội Agent đang chờ bạn: chọn chức năng rồi xác nhận.', 'Tới nút xác nhận', 'data-goto="[data-action=\'m2.confirm\']"'));
   return box;
 }
 
@@ -770,6 +772,8 @@ function askShots(box: HTMLElement): void {
 function m11View(): HTMLElement {
   const box = el('section', { class: 'm11-box' });
   box.innerHTML = renderM11(shotView(), m11Tab, m11Preview, m11Confirm);
+  // Nút duyệt nằm cuối trang dài: thanh Bước tiếp theo đưa tới nó (S2-150).
+  if (box.querySelector('[data-action="ui.approve"]')) box.insertAdjacentHTML('afterbegin', nextBar('Đội Agent đang chờ bạn duyệt giao diện.', 'Tới nút duyệt', 'data-goto="[data-action=\'ui.approve\']"'));
   askShots(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -1036,6 +1040,24 @@ function syncAdvice(box: HTMLElement): void {
   }
   if (chips.childElementCount) (ta.closest('label') ?? ta).before(chips);
 }
+
+/** Thanh Bước tiếp theo và nút tài liệu bàn giao, dùng ở nhiều màn (S2-150). */
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const go = t.closest<HTMLButtonElement>('button[data-goto]');
+  if (go) {
+    const to = document.querySelector<HTMLElement>(go.dataset.goto!);
+    to?.scrollIntoView({ block: 'center' });
+    to?.focus();
+    return;
+  }
+  const b = t.closest<HTMLButtonElement>('button[data-action^="handover."]');
+  if (!b || b.disabled) return;
+  if (b.dataset.action === 'handover.test') {
+    b.disabled = true;
+    post({ type: 'handover.test' });
+  } else post({ type: 'handover.make', kind: b.dataset.kind });
+});
 
 /* M4 Kết quả */
 function resultView(): HTMLElement {

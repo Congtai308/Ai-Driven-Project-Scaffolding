@@ -48,6 +48,8 @@ export type RouteDeps = {
   openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
   deployLink: (action: 'open' | 'copy', target: 'local' | 'lan' | 'online') => Promise<void>;
+  /** Tài liệu bàn giao, hoặc chạy kiểm thử lại (S2-150). */
+  handover: (kind: 'guide' | 'deploy' | 'report' | 'test') => Promise<void>;
   build: (action: 'start' | 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop' | 'deployCancel', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
   exportStory: () => void | Promise<void>;
@@ -267,6 +269,11 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'build.deployOpen':
     case 'build.deployCopy':
       await d.deployLink(msg.type === 'build.deployOpen' ? 'open' : 'copy', msg.target);
+      return;
+    case 'handover.make':
+    case 'handover.test':
+      if (!trusted(d)) return;
+      await d.handover(msg.type === 'handover.make' ? msg.kind : 'test');
       return;
     case 'result.advice':
       if (!trusted(d)) return;
