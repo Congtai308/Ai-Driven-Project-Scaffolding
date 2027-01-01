@@ -267,12 +267,18 @@ describe('M4: Build đủ chức năng', () => {
     await routeMessage({ type: 'build.rescaffold' }, ok.d);
     await routeMessage({ type: 'build.openWebsite' }, ok.d);
     await routeMessage({ type: 'build.exportSrs' }, ok.d);
-    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs']);
+    await routeMessage({ type: 'build.deploy' }, ok.d);
+    await routeMessage({ type: 'build.deployPublic' }, ok.d);
+    await routeMessage({ type: 'build.deployStop' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs', 'build:deploy', 'build:deployPublic', 'build:deployStop']);
     const no = deps(false);
     await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
     expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
     await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
-    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(5);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(8);
+    const blocked = deps(false);
+    await routeMessage({ type: 'build.deployPublic' }, blocked.d);
+    expect(blocked.calls[0]).toMatch(/^error:.*Workspace Trust/);
   });
 });
 

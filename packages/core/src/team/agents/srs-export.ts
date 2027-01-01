@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 
 import { dirname, extname, join } from 'node:path';
 import { ARTIFACT_PATHS, STORE_PATHS } from '@aipco/contracts';
 import { ZipFile } from 'yazl';
-import { captureSite, type SiteAccount, type SiteBrowser, type SitePage } from '../runtime/site-shots';
+import { captureSite, type SiteAccount, type SiteBrowser, type SitePage, type WebServe } from '../runtime/site-shots';
 import type { Shell } from '../runtime/shell';
 
 export const SRS_EXPORT_PATH = 'docs/SRS-NOP.docx';
@@ -210,10 +210,10 @@ export async function srsDocx(o: { title: string; markdown: string; figures: Srs
  * SRS nộp (S2-137): SRS người dùng đã đưa (hoặc dựng từ dữ liệu đã chốt) kèm ảnh chụp web vừa build, thay cho hình minh
  * họa cũ. Ghi docs/SRS-NOP.docx vào khung. Bằng code, không gọi AI.
  */
-export async function exportSrs(o: { aipsoDir: string; khung: string; shell: Shell; open: () => Promise<SiteBrowser>; progress?: (s: string) => void; pollMs?: number; waitMs?: number }): Promise<{ path: string; screens: number; skipped: { route: string; why: string }[] }> {
+export async function exportSrs(o: { aipsoDir: string; khung: string; shell: Shell; open: () => Promise<SiteBrowser>; progress?: (s: string) => void; pollMs?: number; waitMs?: number; serve?: WebServe }): Promise<{ path: string; screens: number; skipped: { route: string; why: string }[] }> {
   const bp = readJson<Bp>(join(o.khung, 'blueprint.json'));
   if (!bp?.pages?.length) throw new Error('Chưa có khung (blueprint.json). Dựng khung và build xong rồi mới xuất SRS.');
-  const captured = await captureSite({ khung: o.khung, shell: o.shell, outDir: join(o.aipsoDir, 'tmp', 'srs-shots'), pages: bp.pages, accounts: bp.seed?.accounts ?? [], open: o.open, ...(bp.project?.name ? { projectName: bp.project.name } : {}), ...(o.progress ? { progress: o.progress } : {}), ...(o.pollMs ? { pollMs: o.pollMs } : {}), ...(o.waitMs ? { waitMs: o.waitMs } : {}) });
+  const captured = await captureSite({ khung: o.khung, shell: o.shell, outDir: join(o.aipsoDir, 'tmp', 'srs-shots'), pages: bp.pages, accounts: bp.seed?.accounts ?? [], open: o.open, ...(o.serve ? { serve: o.serve } : {}), ...(bp.project?.name ? { projectName: bp.project.name } : {}), ...(o.progress ? { progress: o.progress } : {}), ...(o.pollMs ? { pollMs: o.pollMs } : {}), ...(o.waitMs ? { waitMs: o.waitMs } : {}) });
   if (!captured.shots.length) throw new Error(`Không chụp được trang nào: ${captured.skipped.map((s) => `${s.route} (${s.why})`).join('; ')}`);
   const topic = readJson<{ name?: string; description?: string }>(join(o.aipsoDir, STORE_PATHS.topic));
   const name = topic?.name ?? bp.project?.name ?? 'Dự án';

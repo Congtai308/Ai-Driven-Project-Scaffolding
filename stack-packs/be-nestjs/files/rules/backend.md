@@ -13,7 +13,7 @@
 
 ## Response
 - Trả đúng hình dạng đối tượng trong API.md; map entity → object trả về trong service (không trả thẳng bản ghi Prisma có `passwordHash`).
-- Danh sách có phân trang dùng helper chung `paginate(query, total)` trong `common/`.
+- Danh sách có phân trang: DTO kế thừa `PaginationQueryDto`, lấy `skip`/`take` bằng `pageArgs(query)` (`common/pagination.ts`); hình dạng response theo API.md.
 
 ## Lỗi
 - Dùng `BadRequestException`, `UnauthorizedException`, `ForbiddenException`, `NotFoundException`, `ConflictException` với message nguyên văn.

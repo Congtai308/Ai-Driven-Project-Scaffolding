@@ -459,12 +459,20 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(renderResult(built)).not.toContain('data-pswitch');
   });
 
-  it('đã build: thanh thao tác có địa chỉ, Mở website, Đẩy GitHub; chưa build: Build đủ chức năng ở cột chính', () => {
+  it('đã build: thanh thao tác không in cứng cổng (web có thể ở 3001), có Mở website, Đẩy GitHub; chưa build: Build đủ chức năng ở cột chính', () => {
     const h = renderResult(built);
-    expect(h).toMatch(/<div class="actbar"><span class="url mono">http:\/\/localhost:3000<\/span><button type="button" class="cta" data-action="build.openWebsite">/);
+    expect(h).toMatch(/<div class="actbar"><button type="button" class="cta" data-action="build.openWebsite">/);
+    expect(h).not.toContain('localhost:3000');
     expect(h).toContain('data-screen="M5"');
     const fresh = renderResult(view({ scaffold, g3 }));
     expect(fresh).toContain('data-action="build.start"');
     expect(fresh).not.toContain('build.openWebsite');
+  });
+
+  it('đã build: có hàng Deploy (chạy bản thật, link công khai, dừng); đưa lên máy chủ mới là Coming soon (S2-145)', () => {
+    const h = renderResult(built);
+    for (const a of ['build.deploy', 'build.deployPublic', 'build.deployStop']) expect(h).toContain(`data-action="${a}"`);
+    expect(h).toMatch(/<button type="button" disabled[^>]*>[^]*?Deploy lên máy chủ[^]*?Coming soon[^]*?<\/button>/);
+    expect(renderResult(view({ scaffold, g3 }))).not.toContain('build.deploy');
   });
 });

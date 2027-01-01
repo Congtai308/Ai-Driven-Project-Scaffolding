@@ -290,3 +290,29 @@ describe('phần nền để web chạy thật (S2-144)', () => {
     expect(router.match(/errorElement: <ErrorScreen \/>/g)).toHaveLength(bp.pages.length);
   });
 });
+
+describe('phần khung còn thiếu (S2-145)', () => {
+  const files = generatePackage(bp).files;
+  const file = (p: string) => files.get(p) ?? '';
+
+  it('có sẵn phân trang mà rule và skill nhắc tới; không còn nhắc hàm không tồn tại', () => {
+    const code = file('backend/src/common/pagination.ts');
+    expect(code).toContain('export class PaginationQueryDto');
+    expect(code).toContain('export function pageArgs');
+    expect(code).toContain('appConfig.pageSizeMax');
+    for (const doc of ['rules/backend.md', '.claude/skills/crud-module/SKILL.md']) {
+      expect(file(doc), doc).toContain('pageArgs');
+      expect(file(doc), doc).not.toContain('paginate(');
+    }
+  });
+
+  it('trang đang tải có hiệu ứng, có biểu tượng tab và mô tả trang (thoát ký tự), tin proxy nội bộ', () => {
+    expect(file('frontend/src/main.tsx')).toContain('<Suspense fallback={<PageLoading />}>');
+    expect(file('frontend/src/components/page-loading.tsx')).toContain('role="status"');
+    expect(file('frontend/index.html')).toContain('href="/favicon.svg"');
+    expect(file('frontend/public/favicon.svg')).toMatch(/^<svg [^>]*viewBox/);
+    const quoted = generatePackage({ ...bp, project: { ...bp.project, summary: 'Web "xịn" <b> & rẻ' } }).files.get('frontend/index.html');
+    expect(quoted).toContain('<meta name="description" content="Web &quot;xịn&quot; &lt;b> &amp; rẻ" />');
+    expect(file('backend/src/main.ts')).toContain("app.set('trust proxy', 'loopback, uniquelocal')");
+  });
+});

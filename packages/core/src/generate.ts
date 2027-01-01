@@ -36,7 +36,9 @@ export function generatePackage(bp: Blueprint, opts: { packsDir?: string } = {})
   if (!bp.stack.locked) throw new Error('Stack chưa khóa (R-LOCK-2)');
   const pack = loadComposedPack(bp.stack.packId, opts.packsDir);
   const tasks = buildTasks(bp, pack);
-  const it = { bp, pack, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
+  // Mô tả trang cho thẻ meta của index.html: một dòng, đã thoát ký tự (eta không tự thoát).
+  const metaDescription = bp.project.summary.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\s+/g, ' ').trim();
+  const it = { bp, pack, metaDescription, pageGroups: [...new Set(bp.pages.filter((p) => p.group !== 'core').map((p) => p.group))] };
 
   const files = new Map<string, string>();
 

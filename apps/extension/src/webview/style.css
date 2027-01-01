@@ -2162,10 +2162,10 @@ body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
 .m2.r3 .fadd textarea { display: block; width: 100%; margin-top: 6px; box-sizing: border-box; }
 
 /* M4 R3 (duyệt 12/12/2026): chuyển dự án, thanh thao tác, 12 thông số, 4 cổng, chi tiết gập mở */
-.result.r3 .pswitch { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
-.result.r3 .pp { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); font-size: 12px; color: var(--vscode-descriptionForeground); }
-.result.r3 .pp.on { border-color: var(--a2, var(--orange)); color: var(--vscode-foreground); font-weight: 600; background: color-mix(in srgb, var(--a2, var(--orange)) 12%, var(--cin, var(--vscode-input-background))); }
-.result.r3 .pp .dot { width: 7px; height: 7px; border-radius: 50%; }
+.result.r3 .pswitch { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
+.result.r3 .pjchip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--cin, var(--vscode-input-background)); font-size: 12px; color: var(--vscode-descriptionForeground); }
+.result.r3 .pjchip.on { border-color: var(--a2, var(--orange)); color: var(--vscode-foreground); font-weight: 600; background: color-mix(in srgb, var(--a2, var(--orange)) 12%, var(--cin, var(--vscode-input-background))); }
+.result.r3 .pjchip .dot { width: 7px; height: 7px; border-radius: 50%; }
 .result.r3 .actbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--sheet, var(--card)); }
 .result.r3 .actbar .url { font-weight: 700; color: var(--vscode-textLink-foreground); margin-right: 4px; }
 .result.r3 .actbar .spacer { flex: 1; }
@@ -2577,9 +2577,9 @@ body .inspector .dial b { text-shadow: 0 0 10px rgba(255, 230, 60, .45); }
 .result.r3 .grid-side > .stackv > * { flex: 1 1 auto; }
 .result.r3 .grid-side > .stackv > .box { display: flex; flex-direction: column; }
 .result.r3 .grid-side > .stackv > .box > .bb { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; }
-.result.r3 .pp .fmark { flex: none; }
-.result.r3 .pp.st-warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
-.result.r3 .pp.st-neg { border-color: color-mix(in srgb, var(--neg) 45%, var(--border)); }
+.result.r3 .pjchip .fmark { flex: none; }
+.result.r3 .pjchip.st-warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.result.r3 .pjchip.st-neg { border-color: color-mix(in srgb, var(--neg) 45%, var(--border)); }
 /* Theme sáng: thanh tiến độ V4 (đặt trong khối R3 để thắng quy tắc màu chung); trang Usage thử S2 · Vàng tươi */
 body.vscode-light:not([data-screen='sidebar']):not([data-screen='M1']) {
   & :is(.track, .pbar) :is(.fill, b) { background: linear-gradient(90deg, #FFD36B, #FF9F1C); box-shadow: 0 0 8px rgba(255, 160, 30, .5); }

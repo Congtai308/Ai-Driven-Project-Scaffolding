@@ -19,7 +19,7 @@ export interface Shell {
   /** env: biến môi trường thêm vào môi trường hiện tại (vd. kênh trình duyệt của Playwright). */
   run(cmd: string, args: string[], o: { cwd: string; timeoutMs: number; logFile?: string; signal?: AbortSignal; env?: Record<string, string> }): Promise<RunResult>;
   /** Tiến trình nền (backend để kiểm health); stop() dừng cả cây tiến trình con. */
-  start(cmd: string, args: string[], o: { cwd: string; logFile?: string }): { exited: Promise<number>; stop(): Promise<void>; tail(): string };
+  start(cmd: string, args: string[], o: { cwd: string; logFile?: string; env?: Record<string, string> }): { exited: Promise<number>; stop(): Promise<void>; tail(): string };
   portFree(port: number): Promise<boolean>;
   /** null khi không kết nối được hoặc quá thời gian. */
   httpGet(url: string, timeoutMs: number): Promise<{ status: number; body: string } | null>;
@@ -124,7 +124,7 @@ export function nodeShell(): Shell {
       return { code: timedOut && code === 0 ? 1 : code, tail: tail.text(), ms: Date.now() - t0, timedOut };
     },
     start(cmd, args, o) {
-      const { child, tail, exited } = launch(cmd, args, o.cwd, o.logFile);
+      const { child, tail, exited } = launch(cmd, args, o.cwd, o.logFile, o.env);
       return {
         exited,
         tail: () => tail.text(),

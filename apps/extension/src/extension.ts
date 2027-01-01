@@ -4,9 +4,11 @@ import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
+import { lanAddress, runDeployAction } from './projects/deploy-action.js';
+import { findRunning, planWeb } from './projects/web-ports.js';
 import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
-import { freemem, homedir, tmpdir, totalmem } from 'node:os';
+import { freemem, homedir, networkInterfaces, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
@@ -301,6 +303,30 @@ export function activate(context: vscode.ExtensionContext): void {
           if (pick !== 'Dựng lại khung') return;
           await confirmRescaffold(dir, new Date());
           await runProject(dir);
+        } else if (action === 'deploy' || action === 'deployPublic' || action === 'deployStop') {
+          const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
+          await runDeployAction(action, dir, khung, {
+            shell: nodeShell(),
+            busy: () => runner.running && runner.isFor(dir),
+            confirm: async (text, ok) => (await vscode.window.showWarningMessage(text, { modal: true }, ok)) === ok,
+            progress: (title, run) =>
+              Promise.resolve(
+                vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (p, token) => {
+                  const abort = new AbortController();
+                  token.onCancellationRequested(() => abort.abort());
+                  return run((message) => p.report({ message }), abort.signal);
+                }),
+              ),
+            done: (text, url) => {
+              void vscode.window.showInformationMessage(text, ...(url ? ['Mở', 'Sao chép link'] : [])).then((pick) => {
+                if (pick === 'Mở' && url) void vscode.env.openExternal(vscode.Uri.parse(url));
+                if (pick === 'Sao chép link' && url) void vscode.env.clipboard.writeText(url);
+              });
+            },
+            warn: (text) => void vscode.window.showWarningMessage(text),
+            error: (text) => void vscode.window.showErrorMessage(text),
+            lan: () => lanAddress(networkInterfaces()),
+          });
         } else if (action === 'exportSrs') {
           // Đang build thì web và cổng 3000/4000 đang được đội Agent dùng.
           if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi xuất SRS.');
@@ -309,9 +335,16 @@ export function activate(context: vscode.ExtensionContext): void {
           if (!browser) return void vscode.window.showWarningMessage('AIPSO: cần Edge hoặc Chrome để chụp web.');
           const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
           exportingSrs = true;
+          const held: number[] = [];
           try {
+            // Web của dự án đang chạy thì chụp nó; chưa thì bật ở cổng trống (S2-145).
+            const name = await projectName(khung);
+            const running = await findRunning(name, nodeShell());
+            const plan = running ? null : await planWeb({ dir, khung, shell: nodeShell(), held: heldPorts });
+            if (plan) held.push(plan.fe, plan.be, plan.db);
+            const serve = running ?? plan!;
             const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: xuất SRS nộp' }, (p) =>
-              exportSrs({ aipsoDir: join(dir, '.aipso'), khung, shell: nodeShell(), open: cdpSiteBrowser(context.asAbsolutePath('skills'), browser), progress: (message) => p.report({ message }) }));
+              exportSrs({ aipsoDir: join(dir, '.aipso'), khung, serve, shell: nodeShell(), open: cdpSiteBrowser(context.asAbsolutePath('skills'), browser), progress: (message) => p.report({ message }) }));
             const note = r.skipped.length ? ` Bỏ ${r.skipped.length} trang: ${r.skipped.map((x) => `${x.route} (${x.why})`).join('; ').slice(0, 300)}.` : '';
             const file = join(khung, r.path);
             void vscode.window.showInformationMessage(`AIPSO: đã xuất SRS kèm ảnh ${r.screens} trang: ${r.path}.${note}`, 'Mở file').then((pick) => {
@@ -321,19 +354,32 @@ export function activate(context: vscode.ExtensionContext): void {
             void vscode.window.showErrorMessage(`AIPSO: chưa xuất được SRS. ${(e as Error).message} Kiểm tra Docker đang chạy. Nếu file đang mở trong Word thì đóng lại.`);
           } finally {
             exportingSrs = false;
+            for (const p of held) heldPorts.delete(p);
           }
         } else {
           // Mở website: bật DB và chạy web trong terminal của editor, chờ backend báo health rồi mở trình duyệt.
           const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
-          const term = vscode.window.createTerminal({ name: 'AIPSO: website', cwd: khung });
+          const pages = await readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { pages?: { route: string; auth: string }[] }).pages ?? []).catch(() => []);
+          const health = async (port: number) => (await fetch(`http://localhost:${port}/api/health`, { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null;
+          const show = (port: number) => vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}${homeRoute(pages)}`));
+          const name = await projectName(khung);
+          const on = await findRunning(name, nodeShell());
+          if (on) return void (await show(on.fe));
+          if (startingWebs.has(dir)) return void vscode.window.showInformationMessage('AIPSO: web đang khởi động, chờ một chút.');
+          // Dự án khác đang giữ cổng mặc định thì web này lấy cổng kế (S2-145).
+          const plan = await planWeb({ dir, khung, shell: nodeShell(), held: heldPorts });
+          const term = vscode.window.createTerminal({ name: `AIPSO: website ${basename(dir)} :${plan.fe}`, cwd: khung, env: plan.env });
+          startingWebs.add(dir);
           term.show();
           // Hai dòng riêng (không nối bằng ;): chạy được ở PowerShell lẫn cmd.exe; dòng sau chờ dòng trước xong.
-          term.sendText('npm run db:up');
-          term.sendText('npm run dev:all');
-          const ok = await waitHealthy(async () => (await fetch('http://localhost:4000/api/health', { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null, 180_000);
-          const pages = await readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { pages?: { route: string; auth: string }[] }).pages ?? []).catch(() => []);
-          if (ok) await vscode.env.openExternal(vscode.Uri.parse(`http://localhost:3000${homeRoute(pages)}`));
-          else void vscode.window.showWarningMessage('AIPSO: backend chưa báo health sau 3 phút. Xem terminal "AIPSO: website".');
+          for (const c of plan.commands) term.sendText(c);
+          if (plan.fe !== 3000) void vscode.window.showInformationMessage(`AIPSO: web khác đang chạy ở cổng 3000, web này mở ở http://localhost:${plan.fe}.`);
+          const ok = await waitHealthy(() => health(plan.be), 180_000);
+          // Web đã lên thì cổng tự bận, không cần giữ chỗ nữa.
+          for (const p of [plan.fe, plan.be, plan.db]) heldPorts.delete(p);
+          startingWebs.delete(dir);
+          if (ok) await show(plan.fe);
+          else void vscode.window.showWarningMessage(`AIPSO: backend chưa báo health sau 3 phút. Xem terminal "${term.name}".`);
         }
       }),
     }).catch((e: unknown) => log.appendLine(`Lỗi xử lý thông điệp: ${(e as Error).message}`));
@@ -688,6 +734,10 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
   let exportingSrs = false;
+  /** Cổng đã chọn cho web đang khởi động, và dự án đang khởi động (S2-145). */
+  const heldPorts = new Set<number>();
+  const startingWebs = new Set<string>();
+  const projectName = (khung: string) => readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { project?: { name?: string } }).project?.name ?? '').catch(() => '');
   let advising = false;
   const withActive = async (f: (dir: string) => Promise<void>) => {
     if (!activeDir) return void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của dự án.');

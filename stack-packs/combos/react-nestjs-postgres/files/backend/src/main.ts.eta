@@ -18,6 +18,8 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: loggerLevels(appConfig.logLevel) });
   app.setGlobalPrefix('api');
   app.disable('x-powered-by');
+  // Chạy sau nginx (Deploy): lấy IP thật của người gọi để giới hạn tần suất không gộp mọi người làm một.
+  app.set('trust proxy', 'loopback, uniquelocal');
   app.use(securityHeaders);
   // Nén dữ liệu trả về; luồng sự kiện (text/event-stream) để nguyên, nén sẽ giữ tin lại.
   app.use(compression({ filter: (req, res) => !String(res.getHeader('Content-Type')).startsWith('text/event-stream') && compression.filter(req, res) }));
