@@ -146,7 +146,7 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 function switcher(v: ProjectView, others: ProjectSummary[]): string {
   const rest = others.filter((p) => p.dir !== v.dir && p.status !== 'missing').slice(0, 4);
   if (!rest.length) return '';
-  return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pp on" aria-current="page">${folderMark(v.name, 18)}${esc(v.name)}</span>${rest.map((p) => { const st = p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : ''; return `<button type="button" class="pp${st ? ` st-${st}` : ''}" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}${p.status === 'running' ? ' (đang chạy)' : p.status === 'paused' ? ' (tạm dừng)' : ''}">${folderMark(p.name, 18)}${esc(p.name)}</button>`; }).join('')}</nav>`;
+  return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pjchip on" aria-current="page">${folderMark(v.name, 18)}${esc(v.name)}</span>${rest.map((p) => { const st = p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : ''; return `<button type="button" class="pjchip${st ? ` st-${st}` : ''}" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}${p.status === 'running' ? ' (đang chạy)' : p.status === 'paused' ? ' (tạm dừng)' : ''}">${folderMark(p.name, 18)}${esc(p.name)}</button>`; }).join('')}</nav>`;
 }
 
 function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {
@@ -159,7 +159,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const rounds = sum(parts.map((p) => p.rounds)) + (v.g3?.rounds ?? 0);
   const tasks = new Set(parts.flatMap((p) => p.tasks)).size;
   const dir = khungDir(v.dir, s.outDir);
-  const act = `<div class="actbar">${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-action="build.exportSrs" title="Chụp web đã build và ghép vào SRS thành file Word, không tốn token">${icon('doc')}Xuất SRS nộp</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
+  const act = `<div class="actbar">${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-action="build.exportSrs" title="Chụp web đã build và ghép vào SRS thành file Word, không tốn token">${icon('file')}Xuất SRS nộp</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
 <span class="spacer"></span><code class="path ell" title="${esc(dir)}">${esc(dir)}</code></div>`;
   const tile = (ic: string, val: string, label: string) => `<div>${px(ic, 30)}<div><div class="v num">${val}</div><div class="k">${label}</div></div></div>`;
   const metrics = box('Thông số dự án', 'chart', `<div class="metrics">${[

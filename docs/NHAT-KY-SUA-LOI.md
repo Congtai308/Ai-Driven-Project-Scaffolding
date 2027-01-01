@@ -1188,3 +1188,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - "Mở website" và "Xuất SRS nộp" cố định cổng 3000, 4000, 5432. Web sau bị chiếm cổng; tệ hơn là trình duyệt mở nhầm web của dự án trước.
 - Sửa: `apps/extension/src/projects/web-ports.ts` tìm web đang chạy của đúng dự án theo tên ở thẻ title; chưa chạy thì lấy cổng trống, truyền qua biến môi trường (database đổi cổng bằng file compose phụ trong `.aipso/dev/`).
 - Cùng kiểu cần để ý: G3 và G4 của đội Agent vẫn cần cổng 4000, 5432 trống; tài nguyên dùng chung giữa các dự án phải chọn lúc chạy, kiểm lại sau mỗi lần chờ (tranh chấp).
+
+## L-104 – Dải chuyển dự án ở M4 chữ chồng nhau; nút mất biểu tượng (S2-145, 01/01/2027)
+
+- Chấm màu ở Dự án mới (S2-131) thêm quy tắc chung `.pp { width:14px; height:14px }`, trùng tên class nút chuyển dự án. Thêm quy tắc chung `nav { flex-direction: column }` ép dải thành cột. Nút "Xuất SRS nộp" gọi icon `doc` không có hình.
+- Sửa: đổi class nút thành `.pjchip`, `.pswitch` đặt `flex-direction: row`, dùng icon `file`; test `webview/css-clash.test.ts`.
+- Cùng kiểu cần để ý: class ngắn 2 ký tự phải đặt trong phạm vi màn; ảnh chụp kiểm tra phải có dữ liệu thật đầy đủ (ảnh trước không có "dự án khác" nên không lộ lỗi).

@@ -50,3 +50,4 @@
 - Khung sinh ra: npm audit còn 2 lỗ hổng high từ `prisma` → `mysql2` (có trước S2-144), cần nâng bản Prisma khi có bản vá; xem màn lỗi chung trên trình duyệt.
 - Deploy (S2-145): chạy thật link công khai Cloudflare, mở từ máy khác trong mạng, bấm nút trong VS Code thật.
 - Nhiều web cùng lúc (S2-145): bấm "Mở website" hai dự án trong VS Code thật, rồi "Xuất SRS nộp" cho web ở cổng 3001.
+- M4 (S2-145): xem dải chuyển dự án trong VS Code thật sau khi cài vsix mới.
