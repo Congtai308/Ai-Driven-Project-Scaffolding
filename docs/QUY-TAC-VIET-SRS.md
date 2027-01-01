@@ -92,6 +92,8 @@ Rút ra khi duyệt giao diện đề Source Code Store (24/12/2026, L-52). Ghi 
 
 56. Giới hạn số lần gọi ở yêu cầu phi chức năng ghi đường dẫn API cụ thể (đăng nhập, đăng ký được bỏ). Thiếu đường dẫn thì khung áp giới hạn đó cho mọi API.
 
+57. Cần chỉ mục cơ sở dữ liệu thì ghi ở đề mục chứa chữ "Chỉ mục", mỗi dòng `ENT-… | trường, trường+trường`, tên trường đúng như bảng dữ liệu (S2-142). AIPSO đọc bằng code; viết thành câu văn thì không được tạo.
+
 ## 7. Kiểm trước khi đưa vào AIPSO
 
 - [ ] Tìm từng thông báo lỗi trong tài liệu: cùng trường hợp chỉ có một câu.

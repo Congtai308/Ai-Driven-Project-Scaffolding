@@ -12,6 +12,7 @@ export * from './sources';
 export * from './ux/prompts';
 export * from './ux/ask-html';
 export * from './ux/browser';
+export * from './design/indexes';
 export * from './ux/srs-design';
 export * from './ux/recolor';
 export * from './ux/limit';

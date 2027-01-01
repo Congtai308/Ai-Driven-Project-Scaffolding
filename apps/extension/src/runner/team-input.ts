@@ -17,7 +17,7 @@ import {
   type ProjectFile,
   SRS_STYLE,
 } from '@aipco/contracts';
-import { parseSrsDesign, pickColors, toSource, type ScaffoldWriter, type TeamBudget, type TeamInput } from '@aipco/core/team';
+import { parseSrsDesign, parseSrsIndexes, pickColors, toSource, type ScaffoldWriter, type TeamBudget, type TeamInput } from '@aipco/core/team';
 import { z } from 'zod';
 import { AipsoStore, AipsoStoreError } from '../store/aipso-store.js';
 
@@ -90,6 +90,8 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
   const srs = topic.webStyle === SRS_STYLE
     ? { srsDesign: parseSrsDesign(docs), uiColors: pickColors(await optional(store, STORE_PATHS.uiColors, z.record(z.string(), z.unknown()))) }
     : {};
+  // Chỉ mục CSDL khai trong tài liệu (S2-142): chỉ thêm khóa khi có, mã băm dự án cũ không đổi.
+  const indexes = parseSrsIndexes(docs);
   const sample = await optional(store, STORE_PATHS.mockup, z.object({ entry: z.string() }));
   const extraPages = (await optional(store, STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) })))?.pages ?? [];
   return {
@@ -98,6 +100,7 @@ export async function loadTeamInput(store: AipsoStore, project: ProjectFile): Pr
       topic,
       docs,
       ...srs,
+      ...(indexes.length ? { srsIndexes: indexes } : {}),
       ...(sample ? { mockup: { dir: join(store.root, STORE_PATHS.mockupDir), entry: sample.entry } } : {}),
       keepExtracted: topic.source.kind === 'docs' ? await keptExtraction(store, topic.source.files) : null,
       features: await optional(store, STORE_PATHS.features, FeatureList),

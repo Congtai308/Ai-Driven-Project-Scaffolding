@@ -10,6 +10,8 @@ Rút gọn từ `supabase-postgres-best-practices` v1.1.1 (Supabase, MIT, xem `L
 
 `rules/database.md` và `docs/DATABASE.md` thắng khi khác với skill này.
 
+Khi build bằng AIPSO, `prisma/schema.prisma` bị khóa: chỉ mục đã vào từ thiết kế (mục "Chỉ mục" của SRS). Đừng sửa schema; thấy thiếu chỉ mục thì ghi vào giả định để người dùng bổ sung SRS. Phần truy vấn bên dưới vẫn áp dụng.
+
 ## Khi nào đọc luật nào
 
 | Việc | Đọc | Prisma |

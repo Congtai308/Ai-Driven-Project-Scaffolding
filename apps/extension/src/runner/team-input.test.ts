@@ -147,3 +147,15 @@ describe('fsScaffoldWriter', () => {
     expect(await w.write(new Map([['k/acceptance/api/r01.api.spec.ts', 'a2']]))).toEqual({ written: 1, skipped: [] });
   });
 });
+
+describe('loadTeamInput: chỉ mục khai trong SRS (S2-142)', () => {
+  it('có mục "Chỉ mục" thì thêm srsIndexes; không có thì không thêm khóa', async () => {
+    await store.writeJson(STORE_PATHS.topic, { name: 'Quán cà phê', description: 'Web đặt món cho quán cà phê nhỏ', source: { kind: 'docs', files: ['SRS.md'] }, uiStyle: 'am-cung', autoUi: true });
+    await mkdir(join(store.root, STORE_PATHS.docs), { recursive: true });
+    const doc = join(store.root, STORE_PATHS.docs, 'SRS.md');
+    await writeFile(doc, '# Đặt món\nKhách đặt món tại bàn.');
+    expect('srsIndexes' in (await loadTeamInput(store, project)).input).toBe(false);
+    await writeFile(doc, '## Chỉ mục\n\n| Bảng | Chỉ mục |\n|---|---|\n| ENT-ORDER | status+createdAt |\n');
+    expect((await loadTeamInput(store, project)).input.srsIndexes).toEqual([{ entity: 'ENT-ORDER', fields: ['status', 'createdAt'] }]);
+  });
+});

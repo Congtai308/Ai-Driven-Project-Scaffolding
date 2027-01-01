@@ -105,6 +105,7 @@ export function renderDatabase({ bp, pack }: DocCtx): string {
       f.column ? `${f.name} (cột \`${f.column}\`)` : f.name, fieldType(f), f.nullable ? 'Có' : 'Không', f.type === 'id' ? 'autoincrement' : f.default ?? (f.nullable ? 'null' : '—'), fieldConstraints(f, e),
     ])));
     for (const u of e.uniques) out.push('', `- UNIQUE(${u.join(', ')})`);
+    for (const i of e.indexes ?? []) out.push('', `- INDEX(${i.join(', ')})`);
   }
   out.push('', '## 3. Quan hệ');
   for (const e of bp.entities) {

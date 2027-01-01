@@ -139,6 +139,7 @@ export function renderPrismaSchema(bp: Blueprint): string {
     out.push(...(back.get(e.name) ?? []));
     for (const u of e.uniques) out.push(`  @@unique([${u.join(', ')}])`);
     for (const f of e.fields.filter((x) => x.index && !x.unique)) out.push(`  @@index([${f.name}])`);
+    for (const i of e.indexes ?? []) out.push(`  @@index([${i.join(', ')}])`);
     out.push(`  @@map("${e.table}")`, '}');
   }
   return out.join('\n');
