@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderPrismaSchema } from '../../scaffold/s1';
 import { domainToData } from '../agents/data';
 import { toSource } from '../sources';
-import { applyIndexes, parseSrsIndexes } from './indexes';
+import { applyIndexes, parseSrsIndexes, withDefaultIndexes } from './indexes';
 
 const f = (name: string, type: string, extra: object = {}) => ({ name, label: name, type, required: true, unique: false, rule: '', ...extra });
 const domain = {
@@ -66,3 +66,27 @@ describe('chỉ mục khai trong SRS', () => {
     expect(out.data).toEqual(data);
   });
 });
+
+describe('chỉ mục mặc định (S2-143)', () => {
+  const f = (name: string, type: string, more: object = {}) => ({ name, type, nullable: false, unique: false, index: false, ...more });
+  const ref = (name: string, entity: string, more: object = {}) => f(name, 'ref', { index: true, ref: { entity, onDelete: 'restrict' }, ...more });
+  const table = (name: string, fields: object[], more: object = {}) => ({ name, table: name.toLowerCase(), timestamps: true, fields: [f('id', 'id'), ...fields], uniques: [], ...more });
+  const run = (...entities: object[]) => withDefaultIndexes({ entities: [table('User', [f('passwordHash', 'string')]), ...entities] as never }).entities as { indexes?: string[][]; fields: { name: string; index: boolean }[] }[];
+
+  it('trạng thái + ngày tạo, người dùng + ngày tạo; bỏ chỉ mục đơn đã nằm trong chỉ mục ghép', () => {
+    const [user, order] = run(table('Order', [ref('userId', 'User'), f('status', 'enum', { enum: 'OrderStatus' }), ref('couponId', 'Coupon')]));
+    expect(user!.indexes).toEqual([['createdAt']]);
+    expect(order!.indexes).toEqual([['userId', 'createdAt'], ['status', 'createdAt']]);
+    expect(order!.fields.map((x) => [x.name, x.index])).toEqual([['id', false], ['userId', false], ['status', false], ['couponId', true]]);
+  });
+
+  it('không trùng chỉ mục đã khai trong SRS, cột unique và bảng không có ngày tạo để yên', () => {
+    const [, cart, log] = run(
+      table('Cart', [ref('userId', 'User', { unique: true, index: false })], { indexes: [['createdAt']] }),
+      table('Log', [f('status', 'enum', { enum: 'LogStatus' })], { timestamps: false }),
+    );
+    expect(cart!.indexes).toEqual([['createdAt']]);
+    expect(log!.indexes).toBeUndefined();
+  });
+});
+

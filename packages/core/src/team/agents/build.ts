@@ -18,7 +18,7 @@ import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementA
 import { z } from 'zod';
 import { coreHash, designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
 import { semanticChanges } from '../design/impact';
-import { applyIndexes } from '../design/indexes';
+import { applyIndexes, withDefaultIndexes } from '../design/indexes';
 import { legacyParts } from '../design/legacy';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
@@ -178,7 +178,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       // Chỉ mục ghi vào sau khi thiết kế API, trang: AI không cần thấy, khai thêm không phải thiết kế lại.
       const indexed = applyIndexes(data, i.domain, input.srsIndexes ?? []);
       if (indexed.unknown.length) ctx.progress(`bỏ qua chỉ mục không khớp bảng hoặc cột: ${indexed.unknown.join(', ')}`);
-      return DesignBundle.parse({ analysis, data: indexed.data, iface, parts: memo.parts });
+      return DesignBundle.parse({ analysis, data: withDefaultIndexes(indexed.data), iface, parts: memo.parts });
     },
   };
 }

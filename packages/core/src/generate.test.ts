@@ -264,3 +264,29 @@ describe('đề từ 100 requirement (L-48)', () => {
     expect(grepTag(['R10', 'R11'])).toBe('@R10|@R11');
   });
 });
+
+describe('phần nền để web chạy thật (S2-144)', () => {
+  const files = generatePackage(bp).files;
+  const file = (p: string) => files.get(p) ?? '';
+
+  it('API nén dữ liệu trả về và gắn header bảo mật, thư viện nén có bản chốt', () => {
+    const main = file('backend/src/main.ts');
+    expect(main).toContain('app.use(compression(');
+    expect(main).toContain('app.use(securityHeaders)');
+    expect(main).toContain("app.disable('x-powered-by')");
+    expect(file('backend/src/common/security-headers.ts')).toContain('X-Content-Type-Options');
+    const pkg = JSON.parse(file('backend/package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+    expect(pkg.dependencies.compression).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(pkg.devDependencies['@types/compression']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(file('frontend/vite.config.ts')).toContain('X-Frame-Options');
+  });
+
+  it('giao diện nhớ dữ liệu ngắn hạn, đổi tài khoản thì xóa; trang lỗi không làm trắng màn hình', () => {
+    expect(file('frontend/src/lib/query.ts')).toContain('staleTime: 15_000');
+    expect(file('rules/frontend.md')).toContain('queryClient.clear()');
+    expect(file('frontend/src/components/error-screen.tsx')).toContain('data-testid="error-screen"');
+    const router = file('frontend/src/router.tsx');
+    expect(router).toContain("import { ErrorScreen } from './components/error-screen';");
+    expect(router.match(/errorElement: <ErrorScreen \/>/g)).toHaveLength(bp.pages.length);
+  });
+});

@@ -54,3 +54,10 @@ describe('affectedParts', () => {
     expect(affectedParts(bp, pin, { requirements: [], uiPages: [] })).toEqual({ modules: [], newModules: [], pages: [], sharedFiles: false });
   });
 });
+
+describe('chỉ mục không làm module phải build lại (S2-143)', () => {
+  it('bảng chỉ khác chỉ mục thì coi như không đổi', () => {
+    const next = { ...bp, entities: bp.entities.map((e) => ({ ...e, indexes: [['createdAt']], fields: e.fields.map((x) => ({ ...x, index: !x.index })) })) };
+    expect(affectedParts(bp, next, { requirements: [], uiPages: [] })).toEqual({ modules: [], newModules: [], pages: [], sharedFiles: false });
+  });
+});

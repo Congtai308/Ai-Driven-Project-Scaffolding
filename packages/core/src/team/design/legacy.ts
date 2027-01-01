@@ -22,10 +22,7 @@ export const isAuthPath = (e: { path: string }) => e.path.startsWith('/auth/');
 
 /** Phần đầu vào riêng của một module. */
 function slice(analysis: Analysis, data: Data, m: Mod): string {
-  // Chỉ mục không đổi thiết kế API, trang (S2-142): bỏ khỏi so sánh để khai thêm chỉ mục không phải gọi AI lại.
-  const tables = data.entities
-    .filter((e) => (m.entities ?? []).includes(e.name))
-    .map(({ indexes: _i, ...t }) => ({ ...t, fields: t.fields.map(({ index: _f, ...f }) => f) }));
+  const tables = data.entities.filter((e) => (m.entities ?? []).includes(e.name));
   const used = JSON.stringify(tables);
   return stableJson({
     name: m.name,
@@ -37,8 +34,25 @@ function slice(analysis: Analysis, data: Data, m: Mod): string {
   });
 }
 
+/**
+ * Bản thiết kế đã lưu có thêm chỉ mục ghi sau khi thiết kế (SRS S2-142, mặc định S2-143), còn dữ liệu đem so thì chưa:
+ * trả chỉ mục của bản cũ về như bản mới, kẻo mọi bảng bị coi là đã đổi và gọi AI lại.
+ */
+function sameIndexes(old: Data, next: Data): Data {
+  const now = new Map(next.entities.map((e) => [e.name, e]));
+  const entities = old.entities.map((e) => {
+    const n = now.get(e.name);
+    if (!n) return e;
+    const flags = new Map(n.fields.map((f) => [f.name, f.index]));
+    const { indexes: _i, ...rest } = e;
+    return { ...rest, ...(n.indexes ? { indexes: n.indexes } : {}), fields: e.fields.map((f) => ({ ...f, index: flags.get(f.name) ?? f.index })) };
+  });
+  return { ...old, entities };
+}
+
 /** `changed`: module có quy tắc, trạng thái, requirement đổi (không nằm trong bản thiết kế cũ nên phải truyền vào). */
-export function legacyParts(old: OldDesign, next: { analysis: Analysis; data: Data }, changed: Set<string>): DesignParts {
+export function legacyParts(saved: OldDesign, next: { analysis: Analysis; data: Data }, changed: Set<string>): DesignParts {
+  const old = { ...saved, data: sameIndexes(saved.data, next.data) };
   const mods = next.analysis.modules.filter((m) => !m.internal);
   const before = new Map(old.analysis.modules.filter((m) => !m.internal).map((m) => [m.id, m]));
   const out: DesignParts = {};

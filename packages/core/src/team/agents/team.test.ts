@@ -409,16 +409,20 @@ describe('chỉ mục khai trong SRS (S2-142)', () => {
     const store = new MemoryStore();
     const first = setup('auto');
     expect((await go(first, store)).res.status).toBe('done');
-    const domain = JSON.parse(store.files.get('spec/domain.json')!).data as { entities: { code: string; fields: { name: string }[] }[] };
+    const domain = JSON.parse(store.files.get('spec/domain.json')!).data as { entities: { code: string; fields: { name: string; type: string; unique: boolean }[] }[] };
+    const isPlainText = (f: { name: string; type: string; unique: boolean }) => f.type === 'text' && !f.unique && !/email|password/i.test(f.name);
     const plain = JSON.parse(store.files.get('design/modules.json')!).data.data.entities as { indexes?: unknown }[];
-    expect(plain.some((e) => 'indexes' in e)).toBe(false);
-    const target = domain.entities[0]!;
+    // Không khai trong SRS vẫn có chỉ mục mặc định (S2-143).
+    expect(plain.some((e) => 'indexes' in e)).toBe(true);
+    // Một cột mặc định không đánh chỉ mục: trường chữ thường của bảng không phải tài khoản.
+    const target = domain.entities.find((e) => e.code !== 'ENT-USER' && e.fields.some(isPlainText))!;
+    const column = target.fields.find(isPlainText)!.name;
 
     const s = setup('auto');
-    const input = { ...s.input, srsIndexes: [{ entity: target.code, fields: ['createdAt'] }] };
+    const input = { ...s.input, srsIndexes: [{ entity: target.code, fields: [column] }] };
     s.tasks = aipsoTasks({ input, approvals: {}, writer: { write: async (files) => { for (const [k, v] of files) s.written.set(k, v); return { written: files.size, skipped: [] }; } } });
     expect((await go(s, store)).res.status).toBe('done');
     expect(s.calls.filter((c) => Object.values(DESIGN_PROMPTS).some((p) => c.startsWith(p)))).toEqual([]);
-    expect([...s.written.entries()].find(([k]) => k.endsWith('schema.prisma'))![1]).toContain('@@index([createdAt])');
+    expect([...s.written.entries()].find(([k]) => k.endsWith('schema.prisma'))![1]).toContain(`@@index([${column}])`);
   });
 });

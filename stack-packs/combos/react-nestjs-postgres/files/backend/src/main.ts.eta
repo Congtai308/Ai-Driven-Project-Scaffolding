@@ -5,15 +5,22 @@ config({ path: resolve(__dirname, '../../.env'), quiet: true });
 
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import compression from 'compression';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { rateLimit } from './common/rate-limit.middleware';
+import { securityHeaders } from './common/security-headers';
 import { validationPipe } from './common/validation';
 import { appConfig, loggerLevels } from './config/app-config';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { logger: loggerLevels(appConfig.logLevel) });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: loggerLevels(appConfig.logLevel) });
   app.setGlobalPrefix('api');
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  // Nén dữ liệu trả về; luồng sự kiện (text/event-stream) để nguyên, nén sẽ giữ tin lại.
+  app.use(compression({ filter: (req, res) => !String(res.getHeader('Content-Type')).startsWith('text/event-stream') && compression.filter(req, res) }));
   // CORS chỉ cho đúng origin trong CORS_ORIGIN (phân tách bằng dấu phẩy) – không dùng '*'
   app.enableCors({ origin: appConfig.corsOrigins });
   // Giới hạn tần suất theo yêu cầu phi chức năng (src/config/app-config.ts)

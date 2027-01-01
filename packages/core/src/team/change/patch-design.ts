@@ -5,7 +5,7 @@ import { changeData, type TeamInput } from '../agents/analysis';
 import { DesignBundle, designInputs } from '../agents/build';
 import { answerMap, projectInput, toAnalysis } from '../agents/convert';
 import { actorsFrom, domainToData } from '../agents/data';
-import { applyIndexes } from '../design/indexes';
+import { applyIndexes, withDefaultIndexes } from '../design/indexes';
 import { designByModule } from '../design/by-module';
 import { semanticChanges } from '../design/impact';
 import { loadComposedPack } from '../../packs';
@@ -42,6 +42,6 @@ export function patchDesignRun(o: { prev: DesignBundle; prevSpec: SpecDoc; prevD
       ? await designByModule(ctx, { project: projectInput(o.input.topic, i.confirmed), analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra, reuse: { iface: o.prev.iface, keep }, changes })
       : { ...o.prev.iface };
     iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
-    return DesignBundle.parse({ analysis, data: applyIndexes(data, i.domain, o.input.srsIndexes ?? []).data, iface, layoutPin: pinOf(o.prevBp) });
+    return DesignBundle.parse({ analysis, data: withDefaultIndexes(applyIndexes(data, i.domain, o.input.srsIndexes ?? []).data), iface, layoutPin: pinOf(o.prevBp) });
   };
 }

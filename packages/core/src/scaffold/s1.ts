@@ -18,9 +18,9 @@ const FE_RUNTIME = [
 ];
 const BE_RUNTIME = [
   '@nestjs/common', '@nestjs/core', '@nestjs/platform-express', '@nestjs/jwt', 'class-validator', 'class-transformer',
-  'bcryptjs', 'reflect-metadata', 'rxjs', '@prisma/client', '@prisma/adapter-pg', 'pg', 'dotenv',
+  'bcryptjs', 'reflect-metadata', 'rxjs', '@prisma/client', '@prisma/adapter-pg', 'pg', 'dotenv', 'compression',
 ];
-const BE_DEV = ['@nestjs/cli', '@nestjs/testing', 'typescript', 'jest', 'ts-jest', '@types/jest', '@types/node', 'prisma', 'tsx', 'eslint', '@eslint/js', 'typescript-eslint', 'globals'];
+const BE_DEV = ['@nestjs/cli', '@nestjs/testing', 'typescript', 'jest', 'ts-jest', '@types/jest', '@types/node', 'prisma', 'tsx', 'eslint', '@eslint/js', 'typescript-eslint', 'globals', '@types/compression'];
 
 function pick(all: Record<string, string>, names: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -80,7 +80,7 @@ const ON_DELETE = { cascade: 'Cascade', restrict: 'Restrict', setNull: 'SetNull'
 
 export function renderPrismaSchema(bp: Blueprint): string {
   const out: string[] = [
-    '// DO AIPSO SINH từ docs/DATABASE.md. Được sửa khi cần (thêm @@index, quan hệ) nhưng KHÔNG đổi tên model/field.',
+    '// DO AIPSO SINH từ docs/DATABASE.md. Khi build bằng AIPSO file này bị khóa; tự làm tay thì được thêm @@index, quan hệ nhưng KHÔNG đổi tên model/field.',
     'generator client {',
     '  provider     = "prisma-client"',
     '  output       = "../src/generated/prisma"',
@@ -161,13 +161,14 @@ export function renderSeedData(bp: Blueprint): string {
 function renderRouter(bp: Blueprint): string {
   const pages = [...bp.pages].sort((a, b) => (a.route === '*' ? 1 : b.route === '*' ? -1 : 0));
   const imports = pages.map((p) => `const ${pageComponent(p.route)} = lazy(() => import('./features/${p.group}/${pageComponent(p.route)}'));`);
-  const route = (p: Page) => `  { path: ${JSON.stringify(p.route)}, element: <Guard auth="${p.auth}" layout="${p.layout}"><${pageComponent(p.route)} /></Guard> },`;
+  const route = (p: Page) => `  { path: ${JSON.stringify(p.route)}, element: <Guard auth="${p.auth}" layout="${p.layout}"><${pageComponent(p.route)} /></Guard>, errorElement: <ErrorScreen /> },`;
   return [
     "// Khung router DO AIPSO SINH: đủ route theo docs/FRONTEND.md, mỗi trang lazy() để tách bundle.",
-    "// Agent được sửa file này (bọc layout, Suspense, errorElement) nhưng giữ nguyên danh sách route.",
+    "// Agent được sửa file này (bọc layout, Suspense) nhưng giữ nguyên danh sách route và errorElement.",
     "import { lazy } from 'react';",
     "import { createBrowserRouter } from 'react-router';",
     "import { Guard } from './auth/Guard';",
+    "import { ErrorScreen } from './components/error-screen';",
     '',
     ...imports,
     '',

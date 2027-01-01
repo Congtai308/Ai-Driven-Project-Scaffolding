@@ -70,7 +70,7 @@ function enumLabels(rule: string): string[] {
 const defaultLabel = (rule: string) => rule.match(/mặc định\s*:?\s*([^;.,]+)/iu)?.[1]?.trim();
 
 /** Trường trạng thái: chỉ trường này (hoặc trường không tự ghi giá trị) mới được lấy giá trị từ vòng đời ST-. */
-const isStatusName = (name: string) => /status|state|trang_?thai|tinh_?trang/i.test(name);
+export const isStatusName = (name: string) => /status|state|trang_?thai|tinh_?trang/i.test(name);
 
 /** Vòng đời áp cho một trường enum. Trường tự liệt kê giá trị khác (loại, cách giao…) không lấy nhầm vòng đời (L-57). */
 function lifecycleFor(domain: DomainModel, code: string, f: DomainField) {

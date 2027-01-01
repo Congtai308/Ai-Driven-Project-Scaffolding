@@ -24,6 +24,12 @@
 - Route theo role dùng `@Roles('ADMIN')` + `RolesGuard`.
 - Lấy người dùng hiện tại bằng `@CurrentUser()`; truy vấn tài nguyên của khách **luôn lọc theo `userId`** (không tin id từ client).
 
+## Truy vấn
+- Chỉ lấy cột và quan hệ cần trả về (`select`); không kéo cả bản ghi rồi lọc trong code.
+- Không truy vấn trong vòng lặp (N+1): lấy một lần bằng `include`/`select` lồng nhau hoặc `where: { id: { in: ids } }`.
+- Lọc, sắp xếp, phân trang, đếm, cộng tổng làm trong cơ sở dữ liệu (`where`, `orderBy`, `skip`/`take`, `count`, `groupBy`).
+- Danh sách sắp mới nhất trước thì `orderBy: { createdAt: 'desc' }` (cột đã có chỉ mục).
+
 ## Transaction
 - Thao tác thay đổi nhiều bảng dùng `prisma.$transaction(async (tx) => { ... })`: đặt hàng, hủy đơn, đổi trạng thái kèm thanh toán.
 - Kiểm tồn kho và trừ kho trong cùng transaction (`update ... where stock >= qty`), không đọc rồi ghi tách rời.
