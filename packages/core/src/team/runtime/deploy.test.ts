@@ -101,3 +101,14 @@ describe('Deploy: thư mục dự án có dấu tiếng Việt (S2-145)', () => 
     expect(realpathSync(context)).toBe(realpathSync(p.khung));
   });
 });
+
+describe('Deploy nhiều dự án (S2-145)', () => {
+  it('trùng tên thư mục vẫn là hai bản riêng; deploy cùng lúc không chọn trùng cổng', async () => {
+    const a = project('web');
+    const b = project('web');
+    const [x, y] = await Promise.all([deployWeb({ ...a, dir: a.khung, shell: fake().shell, wait }), deployWeb({ ...b, dir: b.khung, shell: fake().shell, wait })]);
+    expect([x.port, y.port].sort()).toEqual([8080, 8081]);
+    const name = (d: string) => /^name: (.+)$/m.exec(readFileSync(join(d, '.aipso', 'deploy', 'docker-compose.yml'), 'utf8'))![1];
+    expect(name(a.khung)).not.toBe(name(b.khung));
+  });
+});

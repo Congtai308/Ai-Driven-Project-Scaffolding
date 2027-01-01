@@ -28,7 +28,7 @@ export function lanAddress(nets: ReturnType<typeof networkInterfaces>): string |
 }
 
 const PUBLIC_WARNING =
-  'Mở link công khai? Ai có link đều vào được web, đăng nhập được bằng tài khoản quản trị mẫu và có thể giả đăng nhập bằng khóa mẫu. Đừng để dữ liệu thật, xem xong bấm "Dừng deploy". Lần đầu Docker tải thêm cloudflare/cloudflared (vài chục MB).';
+  'Deploy online (mở link công khai)? Ai có link đều vào được web, đăng nhập được bằng tài khoản quản trị mẫu và có thể giả đăng nhập bằng khóa mẫu. Đừng để dữ liệu thật, xem xong bấm "Dừng deploy". Lần đầu Docker tải thêm cloudflare/cloudflared (vài chục MB).';
 
 /** Một lần một việc: hai lệnh docker compose cùng lúc trên một dự án giẫm nhau. */
 const running = new Set<string>();
@@ -38,7 +38,7 @@ export async function runDeployAction(action: DeployAction, dir: string, khung: 
   if (action !== 'deployStop' && ui.busy()) return ui.warn('AIPSO: đội Agent đang chạy. Chờ xong rồi Deploy.');
   running.add(dir);
   try {
-    if (action === 'deployPublic' && !(await ui.confirm(PUBLIC_WARNING, 'Mở link công khai'))) return;
+    if (action === 'deployPublic' && !(await ui.confirm(PUBLIC_WARNING, 'Deploy online'))) return;
     if (action === 'deployStop') {
       const stopped = await ui.progress('AIPSO: dừng deploy', (_, signal) => stopDeploy({ dir, khung, shell: ui.shell, signal }));
       return ui.done(stopped ? 'AIPSO: đã dừng bản deploy (dữ liệu vẫn giữ).' : 'AIPSO: Chưa có bản deploy nào đang chạy.');

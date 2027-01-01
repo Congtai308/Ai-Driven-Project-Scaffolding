@@ -28,6 +28,8 @@ const deployDir = (dir: string) => join(dir, '.aipso', 'deploy');
 const composeFile = (dir: string) => join(deployDir(dir), 'docker-compose.yml');
 const slugOf = (dir: string) =>
   basename(dir).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'web';
+/** Hai dự án trùng tên thư mục vẫn là hai bản deploy riêng, không đè dữ liệu của nhau. */
+const hashOf = (dir: string) => createHash('sha256').update(dir).digest('hex').slice(0, 6);
 const posix = (p: string) => p.replace(/\\/g, '/') || '.';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -86,7 +88,7 @@ function buildContext(o: DeployOptions): string {
   if (!/[^\x20-\x7e]/.test(basename(o.khung))) return posix(relative(deployDir(o.dir), o.khung));
   const root = join(tmpdir(), 'aipso-deploy');
   mkdirSync(root, { recursive: true });
-  const link = join(root, `${slugOf(o.khung)}-${createHash('sha256').update(o.khung).digest('hex').slice(0, 8)}`);
+  const link = join(root, `${slugOf(o.khung)}-${hashOf(o.khung)}`);
   if (lstatSync(link, { throwIfNoEntry: false })) unlinkSync(link);
   symlinkSync(o.khung, link, 'junction');
   return posix(link);
@@ -104,7 +106,7 @@ function compose(o: DeployOptions, port: number): string {
       dockerfile: ${q(dockerfile)}
       target: ${target}`;
   return `# Do AIPSO sinh khi bấm Deploy. Dừng: docker compose -f .aipso/deploy/docker-compose.yml down
-name: ${q(`aipso-${slugOf(o.dir)}`)}
+name: ${q(`aipso-${slugOf(o.dir)}-${hashOf(o.dir)}`)}
 services:
   db:
     image: postgres:16.4
@@ -159,8 +161,21 @@ export async function deployWeb(o: DeployOptions): Promise<{ url: string; port: 
   if ((await docker(o, ['info', '--format', '{{.ServerVersion}}'])).code !== 0) throw new Error('Chưa chạy được Docker. Mở Docker Desktop, chờ nó sẵn sàng rồi bấm Deploy lại.');
   let port = await runningPort(o);
   if (!port) {
-    for (port = FIRST_PORT; port < FIRST_PORT + 20 && !(await o.shell.portFree(port)); ) port++;
+    // claimed: dự án khác đang đóng gói đã chọn cổng nhưng chưa bật.
+    // Kiểm claimed sau khi chờ portFree: lần deploy khác có thể vừa nhận cổng này trong lúc chờ.
+    for (port = FIRST_PORT; port < FIRST_PORT + 20 && (!(await o.shell.portFree(port)) || claimed.has(port)); ) port++;
   }
+  claimed.add(port);
+  try {
+    return await up(o, port);
+  } finally {
+    claimed.delete(port);
+  }
+}
+
+const claimed = new Set<number>();
+
+async function up(o: DeployOptions, port: number): Promise<{ url: string; port: number }> {
   mkdirSync(deployDir(o.dir), { recursive: true });
   const write = (name: string, text: string) => writeFileSync(join(deployDir(o.dir), name), text, 'utf8');
   write('Dockerfile', DOCKERFILE);
@@ -169,8 +184,8 @@ export async function deployWeb(o: DeployOptions): Promise<{ url: string; port: 
   write('docker-compose.yml', compose(o, port));
 
   o.progress?.('đóng gói và bật web (lần đầu mất vài phút để tải và cài)');
-  const up = await docker(o, [...composeArgs(o.dir), 'up', '-d', '--build'], BUILD_TIMEOUT);
-  if (up.code !== 0) throw new Error(`Đóng gói lỗi. ${up.tail.split('\n').filter(Boolean).slice(-6).join(' ').slice(0, 600)}`);
+  const built = await docker(o, [...composeArgs(o.dir), 'up', '-d', '--build'], BUILD_TIMEOUT);
+  if (built.code !== 0) throw new Error(`Đóng gói lỗi. ${built.tail.split('\n').filter(Boolean).slice(-6).join(' ').slice(0, 600)}`);
 
   o.progress?.('chờ web trả lời');
   const wait = o.wait ?? sleep;

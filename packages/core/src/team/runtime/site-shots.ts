@@ -45,6 +45,13 @@ export interface SiteCapture {
 
 const WEB = 'http://localhost:3000';
 const API = 'http://localhost:4000/api';
+/** Web chạy ở cổng khác mặc định (S2-145): cổng, biến môi trường và lệnh bật. */
+export interface WebServe {
+  fe: number;
+  be: number;
+  env?: Record<string, string>;
+  dev?: [string, string[]];
+}
 /** Số trang khu khách chụp thêm ở cỡ điện thoại (SRS nộp). */
 const MOBILE_PAGES = 3;
 
@@ -64,22 +71,26 @@ const routeRe = (route: string) => new RegExp(`^${route.replace(/[.*+?^${}()|[\]
  * chụp xong tắt. Trang cần đăng nhập dùng tài khoản mẫu trong seed. Route có tham số lấy liên kết thật gặp ở trang đã mở.
  * Trang bị chuyển hướng thì bỏ và ghi lý do, không đưa ảnh sai vào tài liệu. Không gọi AI.
  */
-export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void; fold?: boolean; mobileAll?: boolean; projectName?: string }): Promise<SiteCapture> {
+export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void; fold?: boolean; mobileAll?: boolean; projectName?: string; serve?: WebServe }): Promise<SiteCapture> {
   mkdirSync(o.outDir, { recursive: true });
+  const base = o.serve ? `http://localhost:${o.serve.fe}` : WEB;
+  const api = o.serve ? `http://localhost:${o.serve.be}/api` : API;
+  const env = o.serve?.env ? { env: o.serve.env } : {};
+  const [cmd, args] = o.serve?.dev ?? ['npm', ['run', 'dev:all']];
   const up = async (url: string) => {
     const r = await o.shell.httpGet(url, 3000);
     return !!r && r.status < 500;
   };
   let web: ReturnType<Shell['start']> | null = null;
-  const reused = await up(`${API}/health`);
+  const reused = await up(`${api}/health`);
   if (!reused) {
     o.progress?.('Đang bật cơ sở dữ liệu và web…');
-    await o.shell.run('npm', ['run', 'db:up'], { cwd: o.khung, timeoutMs: 3 * 60_000 });
-    web = o.shell.start('npm', ['run', 'dev:all'], { cwd: o.khung, logFile: join(o.outDir, 'web.log') });
+    await o.shell.run('npm', ['run', 'db:up'], { cwd: o.khung, timeoutMs: 3 * 60_000, ...env });
+    web = o.shell.start(cmd, args, { cwd: o.khung, logFile: join(o.outDir, 'web.log'), ...env });
   }
   try {
     const until = Date.now() + (o.waitMs ?? 180_000);
-    while (!((await up(`${API}/health`)) && (await up(`${WEB}/`)))) {
+    while (!((await up(`${api}/health`)) && (await up(`${base}/`)))) {
       if (Date.now() >= until) throw new Error(`Web chưa chạy sau ${Math.round((o.waitMs ?? 180_000) / 60_000)} phút (xem ${join(o.outDir, 'web.log')}).`);
       await new Promise((res) => setTimeout(res, o.pollMs ?? 2000));
     }
@@ -93,9 +104,9 @@ export async function captureSite(o: { khung: string; shell: Shell; outDir: stri
     try {
       // Web có sẵn có thể là của dự án khác (cùng cổng 3000): đối chiếu tên trước khi chụp.
       if (reused && o.projectName) {
-        await browser.goto(`${WEB}/`);
+        await browser.goto(`${base}/`);
         const title = await browser.title();
-        if (!title.toLowerCase().includes(o.projectName.toLowerCase())) throw new Error(`Cổng 3000 đang chạy web khác ("${title}"), không phải "${o.projectName}". Tắt web đó rồi thử lại.`);
+        if (!title.toLowerCase().includes(o.projectName.toLowerCase())) throw new Error(`Cổng ${o.serve?.fe ?? 3000} đang chạy web khác ("${title}"), không phải "${o.projectName}". Tắt web đó rồi thử lại.`);
       }
       let who: string | null | undefined;
       let mobileLeft = o.mobileAll ? Infinity : MOBILE_PAGES;
@@ -109,11 +120,11 @@ export async function captureSite(o: { khung: string; shell: Shell; outDir: stri
         o.progress?.(`Đang chụp ${p.name} (${i + 1}/${order.length})`);
         try {
           if (who !== (account?.email ?? null)) {
-            await browser.goto(`${WEB}/`);
-            if (!(await browser.login(API, account))) throw new Error(`không đăng nhập được bằng ${account?.email}`);
+            await browser.goto(`${base}/`);
+            if (!(await browser.login(api, account))) throw new Error(`không đăng nhập được bằng ${account?.email}`);
             who = account?.email ?? null;
           }
-          await browser.goto(`${WEB}${url}`);
+          await browser.goto(`${base}${url}`);
           const at = await browser.path();
           if (!routeRe(p.route).test(at)) {
             skipped.push({ route: p.route, why: `bị chuyển sang ${at}` });
