@@ -208,16 +208,15 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     acc('acc-val', 'doc', 'Ghi chú của Validator', String(s.validator.issues.length), issues, s.validator.errors > 0),
     acc('acc-skill', 'book', 'Skill thêm từ skills.sh', String(s.skills?.length ?? 0), skills),
   ].join('') || '<p class="muted">Chưa có chi tiết.</p>', { body: 'flush acc-list' });
-  const side = [
-    renderUi(v),
-    built || parts.length ? renderBuild(v) : '',
-    renderDocs(v),
-    box('Cách chạy', 'gear', `<div class="kv small"><span>Kiểu chạy</span><b>${v.options?.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</b></div><div class="kv small"><span>Số worker</span><b>${v.options?.workers ?? 3}</b></div><div class="kv small"><span>Xong khung thì build luôn</span><b>${v.options?.buildAfterScaffold ? 'Bật' : 'Tắt'}</b></div>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="config">Sửa</button>' }),
-    others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '',
-  ].filter(Boolean).join('');
-  const buildBlock = built || parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : renderBuild(v);
+  // Một cột rộng (S2-148). Build xong thì không còn ô "Build đủ chức năng".
+  const done = parts.some((p) => p.part === '_integration' && p.g4.passed);
+  const docs = renderDocs(v);
+  const run = box('Cách chạy', 'gear', `<div class="kv small"><span>Kiểu chạy</span><b>${v.options?.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</b></div><div class="kv small"><span>Số worker</span><b>${v.options?.workers ?? 3}</b></div><div class="kv small"><span>Xong khung thì build luôn</span><b>${v.options?.buildAfterScaffold ? 'Bật' : 'Tắt'}</b></div>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="config">Sửa</button>' });
+  const rest = others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '';
   const deploy = built ? renderShare(v) : '';
-  return `${switcher(v, others)}${act}${deploy}<div class="grid-side"><div class="stackv">${renderChangeBox(v, !!v.busy)}${metrics}${gates}${renderAdvice(v)}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
+  const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
+  const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
+  return `${switcher(v, others)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}</div>`;
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */
@@ -292,7 +291,7 @@ function renderParts(v: ProjectView): string {
     )
     .join('');
   return box('Build từng phần', 'branch', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div>
-<details class="bb-pad"><summary>Dựng lại khung</summary><p class="muted">Đề hoặc thiết kế đổi thì khung phải dựng lại; việc này ghi đè code đã build (vẫn còn trong lịch sử git).</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>`, { cls: 'parts mb', body: 'flush', right: '<span class="small muted">G4 + commit mỗi phần</span>' });
+<details class="bb-pad"><summary>Dựng lại khung</summary><p class="muted">Đổi đề hoặc thiết kế: dựng lại khung, rồi build lại. Code cũ vẫn còn trong git.</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>`, { cls: 'parts mb', body: 'flush', right: '<span class="small muted">G4 + commit mỗi phần</span>' });
 }
 
 /** Khối "Build đủ chức năng" trên M4 (UC-19): chọn Lần lượt/Song song rồi bấm build; viền cam như mockup. */
@@ -309,11 +308,10 @@ function buildButton(v: ProjectView, started: boolean): string {
 /** Hướng nâng cấp và điểm cần chú ý, do Agent tư vấn độc lập đưa ra khi người dùng bấm (S2-121). */
 export function renderAdvice(v: ProjectView): string {
   const a = v.advice;
-  // Ô yêu cầu bổ sung chỉ mở khi dự án đã xong 4 bước; trước đó không hiện nút đưa vào.
-  const use = (i: { title: string; detail: string; request?: string }) => (v.done4 ? `<button type="button" class="link" data-advice="${esc(i.request || `${i.title}: ${i.detail}`)}">+ Đưa vào yêu cầu bổ sung</button>` : '');
-  // Mỗi gợi ý một dòng, bấm mới mở chi tiết (S2-147).
-  const list = (title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<div><h4>${title} <span>${items.length}</span></h4>${items.map((i) => `<details class="adv"><summary>${esc(i.title)}</summary><p>${esc(i.detail)}</p>${use(i)}</details>`).join('')}</div>` : '');
-  const body = a ? `<div class="adv-cols">${list('Hướng nâng cấp', a.upgrades)}${list('Cần chú ý', a.watch)}</div><p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
+  // Hai cột tách màu, mỗi gợi ý một thẻ hiện sẵn giải thích (S2-148).
+  const use2 = (i: { title: string; detail: string; request?: string }) => (v.done4 ? `<button type="button" class="adv-add" data-advice="${esc(i.request || `${i.title}: ${i.detail}`)}" data-title="${esc(i.title)}">+ Đưa vào yêu cầu</button>` : '');
+  const list = (cls: string, title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<div class="adv-col ${cls}"><h4>${title}<span>${items.length} mục</span></h4><ol>${items.map((i, n) => `<li><b class="no">${cls === 'up' ? n + 1 : '!'}</b><div><h5>${esc(i.title)}</h5><p>${esc(i.detail)}</p>${use2(i)}</div></li>`).join('')}</ol></div>` : '');
+  const body = a ? `<div class="adv-cols">${list('up', 'Hướng nâng cấp', a.upgrades)}${list('watch', 'Cần chú ý cải thiện', a.watch)}</div><p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
   const doc = a ? `<button type="button" data-action="result.adviceDoc">${icon('file')}Mở bản chữ</button>` : '';
   return box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`);
 }
@@ -340,10 +338,20 @@ ${buildButton(v, b.parts.length > 0)}
 export function renderUi(v: ProjectView): string {
   const ui = v.ui;
   if (!ui?.chosen) return '';
-  const first = ui.pages.find((p) => p.direction === ui.chosen && p.id !== GUIDE_ID) ?? ui.pages.find((p) => p.direction === ui.chosen);
-  const path = first?.check.shots.find((x) => x.w === 1440)?.path;
-  const src = path ? v.uiShots?.[path] : undefined;
+  const all = ui.pages.filter((p) => p.direction === ui.chosen);
+  // Trang web thật trước; chỉ có bộ nhận diện thì hiện nó.
+  const pages = all.some((p) => p.id !== GUIDE_ID) ? all.filter((p) => p.id !== GUIDE_ID) : all;
+  const shot = (p: (typeof all)[number]) => {
+    const path = p.check.shots.find((x) => x.w === 1440)?.path;
+    return { path, src: path ? v.uiShots?.[path] : undefined };
+  };
+  const first = pages[0] ? shot(pages[0]) : undefined;
   const name = ui.directions.find((d) => d.id === ui.chosen)?.name ?? ui.chosen;
-  return box(`${v.uiApproved ? 'Giao diện đã duyệt' : 'Giao diện chờ duyệt'}: ${esc(name)}`, 'eye', `${src ? `<img src="${esc(src)}" alt="Trang ${esc(first!.id)} ở 1440 px">` : ''}
-<p class="muted small">${ui.pages.filter((p) => p.direction === ui.chosen).length} trang mockup.</p>`, { cls: 'ui-block', right: '<button type="button" class="link small" data-screen="M11">Xem bản lớn</button>' });
+  const thumbs = pages.map((p, n) => {
+    const { path, src } = shot(p);
+    if (!path) return '';
+    return `<button type="button" class="pv-thumb${n ? '' : ' on'}" data-uishot${src ? '' : ` data-need-shot="${esc(path)}"`}>${src ? `<img src="${esc(src)}" alt="">` : '<i></i>'}<span>${esc(p.name || p.id)}</span></button>`;
+  }).join('');
+  return box(`${v.uiApproved ? 'Giao diện đã duyệt' : 'Giao diện chờ duyệt'}: ${esc(name)}`, 'eye', `${first?.src ? `<div class="pv-main"><img src="${esc(first.src)}" alt="Trang ${esc(pages[0]!.id)} ở 1440 px"></div>` : ''}
+<div class="pv-thumbs">${thumbs}</div><p class="muted small">${all.length} trang mockup.</p>`, { cls: 'ui-block', right: '<button type="button" class="link small" data-screen="M11">Xem bản lớn</button>' });
 }
