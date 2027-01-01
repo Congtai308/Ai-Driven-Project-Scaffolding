@@ -370,7 +370,8 @@ describe('M4: Build đủ chức năng', () => {
     expect(html).toContain('G4 trượt');
     expect(html).toContain('mod/&lt;x&gt;');
     // Tích hợp đạt G4: build xong, không còn nút Build tiếp.
-    expect(html).toContain('Đã build xong');
+    // S2-148: build xong thì bỏ hẳn ô Build đủ chức năng.
+    expect(html).not.toContain('Build đủ chức năng');
     expect(html).not.toContain('data-action="build.start"');
     expect(html).toContain('data-action="build.openWebsite"');
     // S2-137: build xong thì xuất được SRS nộp kèm ảnh web thật.
@@ -492,5 +493,49 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(busy).toContain('data-action="build.deployCancel"');
     expect(busy).toContain('đóng gói &lt;web&gt;');
     expect(busy).toMatch(/data-action="build\.deploy"[^>]*disabled/);
+  });
+});
+
+describe('M4 một cột: ảnh giao diện lớn, gợi ý rồi tới yêu cầu (S2-148)', () => {
+  const scaffold = { slug: 's', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 's' };
+  const g3 = { status: 'passed' as const, rounds: 0, patchesApplied: [], designIssue: null, fixes: [], steps: [] };
+  const part = (p: string, passed = true) => ({ part: p, tasks: ['T01'], commit: 'abcdef1234567890', rounds: 1, g4: { passed, steps: [], hdsdMissing: [] }, mode: 'sequential' as const, branch: null, reverted: [], assumptions: [], tokensIn: 1, tokensOut: 1 });
+  const page = (id: string) => ({ id, direction: 'd1', rounds: 0, notes: [], check: { fails: [], shots: [{ w: 1440, path: `${id}.png` }] } });
+  const ui = { chosen: 'd1', directions: [{ id: 'd1', name: 'Hai nửa' }], pages: ['bo-nhan-dien', 'trang-chu', 'login', 'lich'].map(page) };
+  const advice = { upgrades: [{ title: 'Hủy lịch', detail: 'Giải phóng giờ', request: 'Thêm hủy lịch' }], watch: [{ title: 'Chống dò mật khẩu', detail: 'Giới hạn đăng nhập' }], tokens: 10 };
+  const full = { scaffold, g3, done4: true, ui, uiApproved: true, uiShots: { 'trang-chu.png': 'data:a', 'login.png': 'data:b' }, advice, build: { request: null, parts: [part('_foundation'), part('_integration')], workers: 3 } };
+
+  it('thứ tự: deploy, giao diện, gợi ý, yêu cầu bổ sung, thông số; không còn cột hẹp', () => {
+    const h = renderResult(view(full as never));
+    const at = ['Đưa cho người khác dùng', 'class="pv-main"', 'Gợi ý nâng cấp', 'data-change="text"', 'Thông số dự án'].map((t) => h.indexOf(t));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(h).not.toContain('grid-side');
+  });
+
+  it('ảnh lớn là trang đầu; ảnh thu nhỏ đủ mọi trang, trang chưa có ảnh thì xin thêm', () => {
+    const h = renderResult(view(full as never));
+    expect(h).toMatch(/<div class="pv-main"><img src="data:a"/);
+    expect(h.match(/class="pv-thumb[ "]/g)).toHaveLength(3);
+    expect(h).toContain('data-need-shot="lich.png"');
+    expect(h).not.toContain('data-need-shot="login.png"');
+  });
+
+  it('gợi ý hiện sẵn giải thích, hai cột tách nhau, đưa vào yêu cầu được', () => {
+    const h = renderResult(view(full as never));
+    expect(h).toContain('<p>Giải phóng giờ</p>');
+    expect(h).not.toContain('<details class="adv">');
+    expect(h).toContain('class="adv-col up"');
+    expect(h).toContain('class="adv-col watch"');
+    expect(h).toContain('data-advice="Thêm hủy lịch" data-title="Hủy lịch"');
+  });
+
+  it('build xong thì bỏ ô Build đủ chức năng; chưa xong thì còn nút; câu dựng lại khung gọn', () => {
+    const done = renderResult(view(full as never));
+    expect(done).not.toContain('Build đủ chức năng');
+    expect(done).toContain('Đổi đề hoặc thiết kế: dựng lại khung, rồi build lại.');
+    const half = renderResult(view({ ...full, build: { request: null, parts: [part('_foundation'), part('_integration', false)], workers: 3 } } as never));
+    expect(half).toContain('Build đủ chức năng');
+    expect(renderResult(view({ scaffold, g3 }))).toContain('data-action="build.start"');
   });
 });

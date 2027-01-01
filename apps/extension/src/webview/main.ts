@@ -1,5 +1,6 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
+import { addAdvice, dropAdvice } from './advice-pick.js';
 import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView, SidebarState, SettingsView } from '@aipco/contracts';
 import './style.css';
 import { setMediaBase } from './art.js';
@@ -749,21 +750,27 @@ let m11Confirm: M11Confirm | null = null;
 let m11Shots: Record<string, string> = {};
 let m11ShotsKey = '';
 const m11Asked = new Set<string>();
-function m11View(): HTMLElement {
-  const box = el('section', { class: 'm11-box' });
+/** View kèm ảnh mockup đã xin thêm (M11 và M4); bộ trang đổi thì xin lại. */
+function shotView(): typeof view {
   const key = JSON.stringify(view?.ui?.pages.map((p) => [p.id, p.direction, p.rounds, p.notes.length, p.score ?? null]) ?? []);
   if (key !== m11ShotsKey) {
     m11ShotsKey = key;
     m11Shots = {};
     m11Asked.clear();
   }
-  const v = view ? { ...view, uiShots: { ...m11Shots, ...view.uiShots } } : view;
-  box.innerHTML = renderM11(v, m11Tab, m11Preview, m11Confirm);
+  return view ? { ...view, uiShots: { ...m11Shots, ...view.uiShots } } : view;
+}
+function askShots(box: HTMLElement): void {
   const need = Array.from(box.querySelectorAll<HTMLElement>('[data-need-shot]')).map((n) => n.dataset.needShot!).filter((p) => !m11Asked.has(p));
   if (need.length) {
     need.forEach((p) => m11Asked.add(p));
     post({ type: 'ui.shots', paths: need.slice(0, 8) });
   }
+}
+function m11View(): HTMLElement {
+  const box = el('section', { class: 'm11-box' });
+  box.innerHTML = renderM11(shotView(), m11Tab, m11Preview, m11Confirm);
+  askShots(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tab = t.closest<HTMLButtonElement>('button[data-tab]');
@@ -1009,14 +1016,61 @@ function kbView(): HTMLElement {
   return box;
 }
 
+/** Chữ đang gõ ở ô Yêu cầu bổ sung, theo dự án: M4 vẽ lại liên tục khi đang deploy, không được làm mất. */
+const changeDrafts = new Map<string, string>();
+/** Đánh dấu gợi ý đã đưa xuống và hiện nhãn gỡ được phía trên ô nhập. */
+function syncAdvice(box: HTMLElement): void {
+  const ta = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
+  box.querySelector('.adv-chips')?.remove();
+  if (!ta) return;
+  const chips = el('div', { class: 'adv-chips' });
+  for (const b of Array.from(box.querySelectorAll<HTMLButtonElement>('button[data-advice]'))) {
+    const picked = ta.value.includes(b.dataset.advice!);
+    b.textContent = picked ? '✓ Đã đưa xuống' : '+ Đưa vào yêu cầu';
+    b.closest('li')?.classList.toggle('picked', picked);
+    if (!picked) continue;
+    const chip = el('button', { type: 'button', title: 'Bỏ khỏi yêu cầu' });
+    chip.textContent = `Từ gợi ý: ${b.dataset.title} ✕`;
+    chip.dataset.unadvice = b.dataset.advice!;
+    chips.append(chip);
+  }
+  if (chips.childElementCount) (ta.closest('label') ?? ta).before(chips);
+}
+
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
-  box.innerHTML = renderResult(view, m4Tab, projects ?? []);
+  box.innerHTML = renderResult(shotView(), m4Tab, projects ?? []);
+  askShots(box);
+  const draft = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
+  if (draft) draft.value = changeDrafts.get(view?.dir ?? '') ?? '';
+  syncAdvice(box);
+  box.addEventListener('input', (e) => {
+    const ta = (e.target as HTMLElement).closest<HTMLTextAreaElement>('textarea[data-change="text"]');
+    if (!ta) return;
+    changeDrafts.set(view?.dir ?? '', ta.value);
+    syncAdvice(box);
+  });
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    // Ảnh thu nhỏ đổi ảnh lớn.
+    const th = t.closest<HTMLButtonElement>('button[data-uishot]');
+    if (th) {
+      const src = th.querySelector('img')?.src;
+      const main = box.querySelector<HTMLImageElement>('.pv-main img');
+      if (!src || !main) return;
+      main.src = src;
+      for (const x of Array.from(box.querySelectorAll('.pv-thumb'))) x.classList.toggle('on', x === th);
+      return;
+    }
+    const drop = t.closest<HTMLButtonElement>('button[data-unadvice]');
+    const textArea = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
+    if (drop && textArea) {
+      textArea.value = dropAdvice(textArea.value, drop.dataset.unadvice!);
+      return void textArea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     // Dải chuyển dự án và danh sách Dự án khác: mở Tổng quan của dự án đó.
     const sw = t.closest<HTMLButtonElement>('button[data-pswitch]');
     if (sw) return post({ type: 'projects.action', id: sw.dataset.pswitch, action: 'build' });
@@ -1032,11 +1086,9 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'result.report') post({ type: 'result.open', target: 'report' });
     else if (b?.dataset.advice) {
       const ta = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
-      if (!ta || ta.value.includes(b.dataset.advice)) return;
-      ta.value = [ta.value.trim(), b.dataset.advice].filter(Boolean).join('\n');
+      if (!ta) return;
+      ta.value = addAdvice(ta.value, b.dataset.advice);
       ta.dispatchEvent(new Event('input', { bubbles: true }));
-      ta.scrollIntoView({ block: 'center' });
-      (b as HTMLButtonElement).textContent = '✓ Đã đưa vào ô yêu cầu';
     } else if (b?.dataset.action === 'result.adviceDoc') post({ type: 'result.open', target: 'advice' });
     else if (b?.dataset.action === 'result.advice') {
       (b as HTMLButtonElement).disabled = true;
