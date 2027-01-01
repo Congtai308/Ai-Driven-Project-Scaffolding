@@ -3,7 +3,7 @@
  * nằm ở .aipso/deploy/, không đụng mã và git của web, nên dự án đã build trước đây cũng dùng được. Bằng code, không gọi AI.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import type { Shell } from './shell';
@@ -204,9 +204,12 @@ export async function publicLink(o: DeployOptions): Promise<string> {
   const up = await docker(o, [...args, 'up', '-d', '--force-recreate', 'tunnel'], 10 * 60_000);
   if (up.code !== 0) throw new Error(`Chưa mở được link công khai. ${up.tail.slice(-300)}`);
   const wait = o.wait ?? sleep;
+  // Bộ chạy lệnh chỉ trả 40 dòng cuối, còn cloudflared in link ở đầu rồi in thêm bảng kiểm tra dài: đọc cả file.
+  const logFile = join(o.dir, '.aipso', 'tmp', 'tunnel.log');
   for (let i = 0; i < 40; i++) {
-    const logs = await docker(o, [...args, 'logs', '--no-log-prefix', 'tunnel']);
-    const url = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(logs.tail)?.[0];
+    const logs = await o.shell.run('docker', [...args, 'logs', '--no-log-prefix', 'tunnel'], { cwd: o.khung, timeoutMs: 60_000, logFile, ...(o.signal ? { signal: o.signal } : {}) });
+    const full = existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
+    const url = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(`${full}\n${logs.tail}`)?.[0];
     if (url) return url;
     await wait(1500);
   }

@@ -1194,3 +1194,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Chấm màu ở Dự án mới (S2-131) thêm quy tắc chung `.pp { width:14px; height:14px }`, trùng tên class nút chuyển dự án. Thêm quy tắc chung `nav { flex-direction: column }` ép dải thành cột. Nút "Xuất SRS nộp" gọi icon `doc` không có hình.
 - Sửa: đổi class nút thành `.pjchip`, `.pswitch` đặt `flex-direction: row`, dùng icon `file`; test `webview/css-clash.test.ts`.
 - Cùng kiểu cần để ý: class ngắn 2 ký tự phải đặt trong phạm vi màn; ảnh chụp kiểm tra phải có dữ liệu thật đầy đủ (ảnh trước không có "dự án khác" nên không lộ lỗi).
+
+## L-105 – Deploy online không trả link (S2-146, 02/01/2027)
+
+- Link đã tạo nhưng AIPSO báo không có: `Shell.run` chỉ giữ 40 dòng cuối, cloudflared in link ở đầu rồi in bảng "CONNECTIVITY PRE-CHECKS" hơn 20 dòng. Sửa: đọc toàn bộ nhật ký từ file.
+- Cùng kiểu cần để ý: cần tìm gì trong đầu ra lệnh thì đọc file log, không dùng `tail`; bản giả trong test phải cắt 40 dòng như bản thật; công cụ ngoài phải chạy thật một lần trước khi báo xong.
