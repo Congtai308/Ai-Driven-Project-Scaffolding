@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { deployWeb, publicLink, stopDeploy } from './deploy';
 import type { Shell } from './shell';
@@ -81,6 +81,24 @@ describe('Deploy bản chạy thật trên máy (S2-145)', () => {
     const down = s.calls.find((c) => c.endsWith(' down'))!;
     expect(down).toContain('--profile public');
     expect(down).not.toContain('-v');
+  });
+
+  it('link nằm đầu nhật ký dài (cloudflared in thêm bảng kiểm tra sau đó) vẫn lấy được', async () => {
+    const p = project();
+    const full = ['INF |  https://early-link-1.trycloudflare.com  |', ...Array.from({ length: 80 }, (_, i) => `INF precheck ${i}`)].join('\n');
+    const s = fake();
+    // Như bộ chạy thật: ghi đủ ra file nhật ký, chỉ trả về 40 dòng cuối.
+    const shell: Shell = {
+      ...s.shell,
+      run: async (cmd, args, o) => {
+        if (!args.includes('logs')) return s.shell.run(cmd, args, o);
+        mkdirSync(dirname(o.logFile!), { recursive: true });
+        writeFileSync(o.logFile!, full);
+        return { code: 0, tail: full.split('\n').slice(-40).join('\n'), ms: 1, timedOut: false };
+      },
+    };
+    await deployWeb({ ...p, shell, wait });
+    expect(await publicLink({ ...p, shell, wait })).toBe('https://early-link-1.trycloudflare.com');
   });
 
   it('không có link sau thời gian chờ thì báo lỗi', async () => {

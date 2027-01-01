@@ -84,6 +84,7 @@ function deps(trusted = true) {
     ghConfig: (c) => { calls.push(`ghcfg:${c.repoName ?? '-'}:${c.topics.join(',')}:${c.branch ?? '-'}`); },
     settings: (p) => { calls.push(`set:${p.key}:${'value' in p ? String(p.value) : ''}`); },
     openSettingsJson: () => { calls.push('settingsJson'); },
+    deployLink: async (action: string, target: string) => void calls.push(`link:${action}:${target}`),
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
     uiColors: () => {}, uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
@@ -270,12 +271,15 @@ describe('M4: Build đủ chức năng', () => {
     await routeMessage({ type: 'build.deploy' }, ok.d);
     await routeMessage({ type: 'build.deployPublic' }, ok.d);
     await routeMessage({ type: 'build.deployStop' }, ok.d);
-    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs', 'build:deploy', 'build:deployPublic', 'build:deployStop']);
+    await routeMessage({ type: 'build.deployCancel' }, ok.d);
+    await routeMessage({ type: 'build.deployOpen', target: 'online' }, ok.d);
+    await routeMessage({ type: 'build.deployCopy', target: 'lan' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs', 'build:deploy', 'build:deployPublic', 'build:deployStop', 'build:deployCancel', 'link:open:online', 'link:copy:lan']);
     const no = deps(false);
     await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
     expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
     await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
-    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(8);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(9);
     const blocked = deps(false);
     await routeMessage({ type: 'build.deployPublic' }, blocked.d);
     expect(blocked.calls[0]).toMatch(/^error:.*Workspace Trust/);

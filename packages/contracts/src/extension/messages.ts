@@ -110,6 +110,10 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('build.deploy') }),
   z.object({ type: z.literal('build.deployPublic') }),
   z.object({ type: z.literal('build.deployStop') }),
+  z.object({ type: z.literal('build.deployCancel') }),
+  /** Mở hoặc sao chép link đang hiện ở M4 (S2-147); địa chỉ lấy ở extension, không nhận từ webview. */
+  z.object({ type: z.literal('build.deployOpen'), target: z.enum(['local', 'lan', 'online']) }),
+  z.object({ type: z.literal('build.deployCopy'), target: z.enum(['local', 'lan', 'online']) }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report', 'advice']) }),
   /** M4: hỏi Agent tư vấn độc lập (một lời gọi AI, chỉ khi bấm). */
@@ -234,6 +238,8 @@ export type Advice = z.infer<typeof Advice>;
 
 export const ProjectView = z.object({
   advice: Advice.nullable().optional(),
+  /** Bản deploy trên máy (S2-147): link chỉ có khi web còn trả lời. */
+  deploy: z.object({ state: z.enum(['off', 'busy', 'on']), step: z.string().optional(), url: z.string().optional(), lan: z.string().optional(), public: z.string().optional(), canStop: z.boolean().optional() }).optional(),
   dir: z.string(),
   name: z.string(),
   runMode: z.enum(['auto', 'review']),

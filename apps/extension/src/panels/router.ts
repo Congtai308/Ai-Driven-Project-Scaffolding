@@ -47,7 +47,8 @@ export type RouteDeps = {
   uiColors(colors: Record<string, string>): void | Promise<void>;
   openResult: (target: 'folder' | 'prompt' | 'report' | 'advice') => void | Promise<void>;
   /** M4 Build Agent: bắt đầu build (ghi input/build.json rồi chạy), xác nhận dựng lại khung, mở website. Đều cần Workspace Trust. */
-  build: (action: 'start' | 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop', mode?: 'sequential' | 'parallel') => void | Promise<void>;
+  deployLink: (action: 'open' | 'copy', target: 'local' | 'lan' | 'online') => Promise<void>;
+  build: (action: 'start' | 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop' | 'deployCancel', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
   exportStory: () => void | Promise<void>;
   /** M8: xem Dashboard của một dự án (null = tất cả); chỉ đọc, không cần Workspace Trust. */
@@ -258,9 +259,14 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'build.deploy':
     case 'build.deployPublic':
     case 'build.deployStop':
+    case 'build.deployCancel':
       if (!trusted(d)) return;
       if (msg.type === 'build.start') await d.build('start', msg.mode);
-      else await d.build(msg.type.slice('build.'.length) as 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop');
+      else await d.build(msg.type.slice('build.'.length) as 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop' | 'deployCancel');
+      return;
+    case 'build.deployOpen':
+    case 'build.deployCopy':
+      await d.deployLink(msg.type === 'build.deployOpen' ? 'open' : 'copy', msg.target);
       return;
     case 'result.advice':
       if (!trusted(d)) return;

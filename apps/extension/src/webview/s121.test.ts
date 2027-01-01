@@ -25,6 +25,18 @@ describe('gợi ý nâng cấp (S2-121)', () => {
   });
 });
 
+describe('gợi ý nâng cấp gọn (S2-147)', () => {
+  const item = (title: string) => ({ title, detail: `Chi tiết ${title}` });
+  it('mỗi gợi ý một dòng gập, hai cột; vẫn xin lại và mở bản chữ được', () => {
+    const h = renderAdvice({ advice: { upgrades: [item('A'), item('B')], watch: [item('C')], tokens: 10 }, done4: true } as unknown as ProjectView);
+    expect(h.match(/<details class="adv">/g)).toHaveLength(3);
+    expect(h).not.toContain('<details class="adv" open');
+    expect(h).toContain('<div class="adv-cols">');
+    expect(h).toContain('data-action="result.advice"');
+    expect(h).toContain('data-action="result.adviceDoc"');
+  });
+});
+
 describe('CSS độ bao phủ (S2-121)', () => {
   it('nút trong ô khía cạnh xếp dọc như ô thường', () => {
     expect(readFileSync(new URL('./style.css', import.meta.url), 'utf8')).toContain('.asp > a, .asp > button.link, .asp { display: flex; flex-direction: column;');

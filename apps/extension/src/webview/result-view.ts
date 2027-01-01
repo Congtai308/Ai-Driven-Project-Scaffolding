@@ -149,6 +149,24 @@ function switcher(v: ProjectView, others: ProjectSummary[]): string {
   return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pjchip on" aria-current="page">${folderMark(v.name, 18)}${esc(v.name)}</span>${rest.map((p) => { const st = p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : ''; return `<button type="button" class="pjchip${st ? ` st-${st}` : ''}" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}${p.status === 'running' ? ' (đang chạy)' : p.status === 'paused' ? ' (tạm dừng)' : ''}">${folderMark(p.name, 18)}${esc(p.name)}</button>`; }).join('')}</nav>`;
 }
 
+/** M4 (S2-147): khối đưa web cho người khác, kèm link ngay trên màn hình. */
+function renderShare(v: ProjectView): string {
+  const d = v.deploy ?? { state: 'off' as const };
+  const busy = d.state === 'busy';
+  const on = d.state === 'on';
+  const off = busy ? ' disabled' : '';
+  const state = busy ? `<span class="dp-state busy">${esc(d.step ?? 'Đang deploy')}…</span>` : on ? '<span class="dp-state on">Đang chạy</span>' : '<span class="dp-state">Chưa deploy</span>';
+  const row = (target: string, label: string, hint: string, url: string | undefined) =>
+    url ? `<li class="${target}"><i></i><span class="lb">${label}<small>${hint}</small></span><span class="lk">${esc(url)}</span><button type="button" data-action="build.deployCopy" data-target="${target}">${icon('copy')}Sao chép</button><button type="button" data-action="build.deployOpen" data-target="${target}">${icon('ext')}Mở</button></li>` : '';
+  const links = on
+    ? `<ul class="dp-links">${row('local', 'Máy này', 'chỉ bạn', d.url)}${row('lan', 'Cùng Wi-Fi', 'người ngồi cạnh', d.lan)}${row('online', 'Online', 'ai có link cũng vào được', d.public)}</ul>`
+    : busy ? '<div class="dp-bar"><i></i></div>' : '<p class="dp-empty">Link web sẽ hiện ở đây sau khi deploy xong.</p>';
+  const extra = busy
+    ? '<button type="button" class="dp-stop" data-action="build.deployCancel">Hủy</button>'
+    : `${on || d.canStop ? `<button type="button" class="dp-stop" data-action="build.deployStop" title="Tắt bản deploy và link online, giữ dữ liệu">${icon('stop')}Dừng deploy</button>` : ''}<button type="button" class="dp-soon" disabled title="Đưa lên máy chủ thật: đang phát triển">${icon('cloud')}Deploy lên máy chủ <span>Coming soon</span></button>`;
+  return `<section class="dp-card${on ? ' live' : ''}"><header><div><h3>Đưa cho người khác dùng</h3><p>Đóng gói bản thật bằng Docker, dữ liệu mẫu.</p></div>${state}</header><div class="dp-row"><button type="button" class="dp-go" data-action="build.deploy" title="Chạy bản thật ở localhost:8080, không tốn token"${off}>${icon('rocket')}${on ? 'Deploy lại' : 'Deploy'}</button><button type="button" class="dp-online" data-action="build.deployPublic" title="Thêm link tạm để người ở xa vào được, chỉ sống khi máy đang bật"${off}>${icon('globe')}${d.public ? 'Đổi link online' : 'Deploy online'}</button>${extra}</div>${links}</section>`;
+}
+
 function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {
   const s = v.scaffold!;
   const parts = v.build?.parts ?? [];
@@ -159,8 +177,8 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const rounds = sum(parts.map((p) => p.rounds)) + (v.g3?.rounds ?? 0);
   const tasks = new Set(parts.flatMap((p) => p.tasks)).size;
   const dir = khungDir(v.dir, s.outDir);
-  const act = `<div class="actbar">${built ? `<button type="button" class="cta" data-action="build.openWebsite">${icon('rocket')}Mở website</button><button type="button" data-action="build.exportSrs" title="Chụp web đã build và ghép vào SRS thành file Word, không tốn token">${icon('file')}Xuất SRS nộp</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
-<span class="spacer"></span><code class="path ell" title="${esc(dir)}">${esc(dir)}</code></div>`;
+  const act = `${built ? `<section class="dp-card"><header><div><h3>Bản đang làm</h3><p>Chạy từ mã nguồn, sửa code thấy ngay. Chỉ máy này.</p></div></header>` : ''}<div class="${built ? 'dp-row' : 'actbar'}">${built ? `<button type="button" class="dp-test" data-action="build.openWebsite">${icon('play')}Chạy thử</button><button type="button" data-action="build.exportSrs" title="Chụp web đã build và ghép vào SRS thành file Word, không tốn token">${icon('file')}Xuất SRS nộp</button><button type="button" data-screen="M5">${icon('upload')}Đẩy GitHub</button>` : ''}
+<span class="spacer"></span><code class="path ell" title="${esc(dir)}">${esc(dir)}</code></div>${built ? '</section>' : ''}`;
   const tile = (ic: string, val: string, label: string) => `<div>${px(ic, 30)}<div><div class="v num">${val}</div><div class="k">${label}</div></div></div>`;
   const metrics = box('Thông số dự án', 'chart', `<div class="metrics">${[
     tile('doc', num(s.counts.requirements), 'Requirement'), tile('puzzle', num(s.counts.modules), 'Module'), tile('db', num(s.counts.entities), 'Bảng dữ liệu'),
@@ -198,7 +216,7 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '',
   ].filter(Boolean).join('');
   const buildBlock = built || parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : renderBuild(v);
-  const deploy = built ? `<div class="actbar"><b>Deploy trên máy</b><button type="button" class="cta" data-action="build.deploy" title="Đóng gói và chạy bản thật bằng Docker ở localhost:8080, không tốn token">${icon('rocket')}Deploy</button><button type="button" data-action="build.deployPublic" title="Thêm link tạm để người ở xa vào được, chỉ sống khi máy đang bật">${icon('upload')}Deploy online</button><button type="button" data-action="build.deployStop" title="Tắt bản deploy và link công khai, giữ dữ liệu">Dừng deploy</button><button type="button" disabled title="Đưa lên máy chủ thật: đang phát triển">Deploy lên máy chủ <span class="chip">Coming soon</span></button></div>` : '';
+  const deploy = built ? renderShare(v) : '';
   return `${switcher(v, others)}${act}${deploy}<div class="grid-side"><div class="stackv">${renderChangeBox(v, !!v.busy)}${metrics}${gates}${renderAdvice(v)}${buildBlock}${details}</div><div class="stackv">${side}</div></div>`;
 }
 
@@ -293,8 +311,9 @@ export function renderAdvice(v: ProjectView): string {
   const a = v.advice;
   // Ô yêu cầu bổ sung chỉ mở khi dự án đã xong 4 bước; trước đó không hiện nút đưa vào.
   const use = (i: { title: string; detail: string; request?: string }) => (v.done4 ? `<button type="button" class="link" data-advice="${esc(i.request || `${i.title}: ${i.detail}`)}">+ Đưa vào yêu cầu bổ sung</button>` : '');
-  const list = (title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<h3>${title} <span class="muted small">${items.length}</span></h3><ol class="advice">${items.map((i) => `<li><b>${esc(i.title)}</b><p>${esc(i.detail)}</p>${use(i)}</li>`).join('')}</ol>` : '');
-  const body = a ? list('Hướng nâng cấp', a.upgrades) + list('Cần chú ý cải thiện', a.watch) + `<p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
+  // Mỗi gợi ý một dòng, bấm mới mở chi tiết (S2-147).
+  const list = (title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<div><h4>${title} <span>${items.length}</span></h4>${items.map((i) => `<details class="adv"><summary>${esc(i.title)}</summary><p>${esc(i.detail)}</p>${use(i)}</details>`).join('')}</div>` : '');
+  const body = a ? `<div class="adv-cols">${list('Hướng nâng cấp', a.upgrades)}${list('Cần chú ý', a.watch)}</div><p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
   const doc = a ? `<button type="button" data-action="result.adviceDoc">${icon('file')}Mở bản chữ</button>` : '';
   return box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`);
 }
