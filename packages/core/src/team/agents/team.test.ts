@@ -403,3 +403,22 @@ describe('sửa lỗ hổng còn lại của lần chạy trước (L-49)', () =
     expect(two.calls.filter((c) => /^domain-(core|module)/.test(c))).toEqual([]);
   });
 });
+
+describe('chỉ mục khai trong SRS (S2-142)', () => {
+  it('vào thiết kế và schema.prisma; dự án đã thiết kế khai thêm chỉ mục thì không gọi AI lại', async () => {
+    const store = new MemoryStore();
+    const first = setup('auto');
+    expect((await go(first, store)).res.status).toBe('done');
+    const domain = JSON.parse(store.files.get('spec/domain.json')!).data as { entities: { code: string; fields: { name: string }[] }[] };
+    const plain = JSON.parse(store.files.get('design/modules.json')!).data.data.entities as { indexes?: unknown }[];
+    expect(plain.some((e) => 'indexes' in e)).toBe(false);
+    const target = domain.entities[0]!;
+
+    const s = setup('auto');
+    const input = { ...s.input, srsIndexes: [{ entity: target.code, fields: ['createdAt'] }] };
+    s.tasks = aipsoTasks({ input, approvals: {}, writer: { write: async (files) => { for (const [k, v] of files) s.written.set(k, v); return { written: files.size, skipped: [] }; } } });
+    expect((await go(s, store)).res.status).toBe('done');
+    expect(s.calls.filter((c) => Object.values(DESIGN_PROMPTS).some((p) => c.startsWith(p)))).toEqual([]);
+    expect([...s.written.entries()].find(([k]) => k.endsWith('schema.prisma'))![1]).toContain('@@index([createdAt])');
+  });
+});

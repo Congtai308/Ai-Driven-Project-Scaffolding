@@ -22,7 +22,10 @@ export const isAuthPath = (e: { path: string }) => e.path.startsWith('/auth/');
 
 /** Phần đầu vào riêng của một module. */
 function slice(analysis: Analysis, data: Data, m: Mod): string {
-  const tables = data.entities.filter((e) => (m.entities ?? []).includes(e.name));
+  // Chỉ mục không đổi thiết kế API, trang (S2-142): bỏ khỏi so sánh để khai thêm chỉ mục không phải gọi AI lại.
+  const tables = data.entities
+    .filter((e) => (m.entities ?? []).includes(e.name))
+    .map(({ indexes: _i, ...t }) => ({ ...t, fields: t.fields.map(({ index: _f, ...f }) => f) }));
   const used = JSON.stringify(tables);
   return stableJson({
     name: m.name,

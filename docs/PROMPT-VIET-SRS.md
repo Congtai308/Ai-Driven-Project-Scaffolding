@@ -30,7 +30,7 @@ Bạn là chuyên viên phân tích yêu cầu. Hãy viết SRS tiếng Việt �
 2. Vai trò và tài khoản (mã ROLE-..; phân biệt khách chưa đăng nhập ROLE-GUEST và người đã đăng nhập)
 3. Danh sách chức năng (bảng: FR-xx, tên, module, vai trò, ưu tiên, đường dẫn màn hình; mỗi chức năng đặt ở đúng một màn chính)
 4. Đặc tả từng chức năng (FR-xx): ai làm, ở màn nào, dữ liệu nhập và giới hạn, các bước, kết quả, mọi trường hợp lỗi kèm thông báo nguyên văn và mã HTTP, tiêu chí chấp nhận Given/When/Then (thuận, lỗi, biên)
-5. Dữ liệu (mỗi bảng ENT-..: trường tên tiếng Anh camelCase, nghĩa, kiểu, bắt buộc, giới hạn, mặc định)
+5. Dữ liệu (mỗi bảng ENT-..: trường tên tiếng Anh camelCase, nghĩa, kiểu, bắt buộc, giới hạn, mặc định). Cuối mục 5 có mục con đề mục "### Chỉ mục cơ sở dữ liệu": bảng hai cột Bảng | Chỉ mục, mỗi dòng một mã ENT- và các trường hay lọc, sắp xếp; cách nhau dấu phẩy, chỉ mục ghép nối bằng dấu + theo thứ tự lọc trước, sắp xếp sau (ví dụ `ENT-ORDER | status+createdAt, expiresAt`). Tên trường đúng như bảng dữ liệu; khóa ngoại và trường không trùng đã có chỉ mục nên không ghi
 6. Trạng thái (một bảng cho mỗi vòng đời: từ, sang, ai làm, ở màn hay API nào; đủ MỌI chuyển, kể cả do hệ thống, tác vụ nền, webhook, giả lập, quản trị làm tay)
 7. Quy tắc nghiệp vụ (BR-xx)
 8. Màn hình và điều hướng (đường dẫn, vai trò vào được, đi đâu sau đăng nhập; liệt kê cả trang Đăng nhập, Đăng ký, 404)

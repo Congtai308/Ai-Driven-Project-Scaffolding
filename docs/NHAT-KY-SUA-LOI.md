@@ -1159,3 +1159,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - L-94 mới bắt lỗi của phiên sửa; trình duyệt hỏng hoặc AI trả sai định dạng vẫn dừng cả lần chạy.
 - Sửa: bọc cả việc build-visual; chỉ hết hạn mức, mất AI, người dùng dừng là tạm dừng, còn lại ghi lý do rồi đi tiếp.
 - Lượt sửa giao diện bị dừng giữa chừng mà lần so lại đạt: trước đây bỏ file sửa dở lơ lửng; giờ làm nốt qua G4 và commit.
+
+## L-99 – SRS đòi chỉ mục mà web không có (S2-142, 01/01/2027)
+
+- Thiết kế dữ liệu chỉ đánh chỉ mục cho khóa ngoại; skill postgres-performance bảo Build Agent thêm `@@index` trong khi Build bị cấm sửa schema.prisma.
+- Sửa: đọc mục "Chỉ mục" của SRS bằng code (`design/indexes.ts`), ghi vào thiết kế (một cột và ghép); skill nói rõ schema bị khóa lúc build.
+- Cùng kiểu cần để ý: skill, rules trong khung bảo làm việc mà cổng build cấm; chi tiết SRS mà khung sinh bằng code không có chỗ nhận.

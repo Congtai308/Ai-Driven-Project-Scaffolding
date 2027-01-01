@@ -18,6 +18,7 @@ import { assembleBlueprint, findCombo, DataDesign, InterfaceDesign, RequirementA
 import { z } from 'zod';
 import { coreHash, designByModule, DESIGN_PROMPTS, newDesignMemo, type DesignMemo } from '../design/by-module';
 import { semanticChanges } from '../design/impact';
+import { applyIndexes } from '../design/indexes';
 import { legacyParts } from '../design/legacy';
 import { generatePackage } from '../../generate';
 import { loadComposedPack } from '../../packs';
@@ -126,7 +127,7 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
     id: 'design',
     agent: 'design',
     step: 'design',
-    userInput: withChanges({ ...topicKey(input.topic), uiStyle: input.topic.uiStyle }, input.changes),
+    userInput: withChanges({ ...topicKey(input.topic), uiStyle: input.topic.uiStyle, ...(input.srsIndexes?.length ? { indexes: input.srsIndexes } : {}) }, input.changes),
     // Thiết kế theo từng module (S2-78). Dự án cũ đã dựng khung: đổi phiên bản mà thiết kế đã được dùng thì giữ (L-15).
     version: [DESIGN_PROMPTS.core, DESIGN_PROMPTS.api, DESIGN_PROMPTS.ui].join('+'),
     inputs: ['proposal', 'confirmed', 'spec', 'domain', 'architecture'],
@@ -174,7 +175,10 @@ export function designTask(input: TeamInput, packsDir?: string): TeamTask<Design
       const iface = await designByModule(ctx, { project: pi, analysis, data, answers: answerMap(i.confirmed), ports: pack.urls, extra, changes, ...(before ? { before } : {}), ...(legacy ? { legacy } : {}) }, memo);
       // Tài khoản bộ test lấy đúng seed theo loại vai trò, không để AI đoán.
       iface.auth = { ...iface.auth, actors: actorsFrom(data.seed.accounts, i.domain.roles) };
-      return DesignBundle.parse({ analysis, data, iface, parts: memo.parts });
+      // Chỉ mục ghi vào sau khi thiết kế API, trang: AI không cần thấy, khai thêm không phải thiết kế lại.
+      const indexed = applyIndexes(data, i.domain, input.srsIndexes ?? []);
+      if (indexed.unknown.length) ctx.progress(`bỏ qua chỉ mục không khớp bảng hoặc cột: ${indexed.unknown.join(', ')}`);
+      return DesignBundle.parse({ analysis, data: indexed.data, iface, parts: memo.parts });
     },
   };
 }

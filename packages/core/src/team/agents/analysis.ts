@@ -31,6 +31,7 @@ import { askSplit } from '../split';
 import { mapLimit } from '../ux/limit';
 import { domainByModule, DOMAIN_MODULES } from './domain-batch';
 import { ADVANCED_RULES, BASIC_RULES, coverageTask, frGate, mergeSplitFr, shapeProposal, type AskLevel } from './asklevel';
+import type { IndexDecl } from '../design/indexes';
 import type { Source } from '../sources';
 import { VAGUE_WORDS } from './vague';
 import { AiUnavailableError, AwaitUserError, OutputTruncatedError, RateLimitError, type AgentContext, type TeamTask } from '../types';
@@ -58,6 +59,8 @@ export interface TeamInput {
   /** Mục Giao diện đọc từ tài liệu (chỉ khi chọn "Theo giao diện trong SRS") và màu đổi ở M11 (S2-134). */
   srsDesign?: SrsDesign | null;
   uiColors?: Partial<SrsColors>;
+  /** Chỉ mục CSDL khai trong tài liệu (S2-142); không khai thì không có khóa này. */
+  srsIndexes?: IndexDecl[];
   /** Mockup mẫu người dùng đưa ở M1 (S2-139). */
   mockup?: { dir: string; entry: string };
   /** Mẫu kiến trúc người dùng chọn ở M3 (null: dùng mẫu code chấm cao nhất). */

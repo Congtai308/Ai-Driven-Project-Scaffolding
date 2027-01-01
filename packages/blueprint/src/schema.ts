@@ -88,6 +88,8 @@ export const Entity = z.object({
   timestamps: z.boolean().default(true),
   fields: z.array(EntityField).min(1),
   uniques: z.array(z.array(z.string())).default([]),
+  /** Chỉ mục ghép hoặc theo createdAt/updatedAt khai trong SRS (S2-142); một cột thì dùng `index` của cột. Không khai thì không có khóa này. */
+  indexes: z.array(z.array(z.string())).optional(),
 });
 
 export const EnumDef = z.object({
