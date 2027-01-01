@@ -281,7 +281,7 @@ const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integr
 const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
 
 /** Bảng kết quả build từng phần (G4, vòng sửa, commit, token) và dựng lại khung. */
-function renderParts(v: ProjectView): string {
+export function renderParts(v: ProjectView): string {
   const parts = v.build?.parts ?? [];
   if (!parts.length) return '';
   const rows = parts
@@ -290,7 +290,9 @@ function renderParts(v: ProjectView): string {
         `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span>${p.g4.acceptance ? ` <span class="small muted" title="Test nghiệm thu đạt">test ${p.g4.acceptance.passed}/${p.g4.acceptance.total}</span>` : ''}</td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num" title="${esc(`Tổng ${num(p.tokensIn + p.tokensOut)} token, trong đó ${num(p.cacheReadTokens ?? 0)} đọc lại từ cache`)}">${num(p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut)}${p.freshSessions ? ` <span class="small muted">${p.freshSessions} phiên mới</span>` : ''}</td></tr>`,
     )
     .join('');
-  return box('Build từng phần', 'branch', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const passed = parts.filter((p) => p.g4.passed).length;
+  const total = sum(parts.map((p) => p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut));
+  return box('Build từng phần', 'branch', `<details class="parts-all"${passed < parts.length ? ' open' : ''}><summary>${parts.length} phần · ${passed} đạt G4 · ${num(total)} token mới</summary><div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 <details class="bb-pad"><summary>Dựng lại khung</summary><p class="muted">Đổi đề hoặc thiết kế: dựng lại khung, rồi build lại. Code cũ vẫn còn trong git.</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>`, { cls: 'parts mb', body: 'flush', right: '<span class="small muted">G4 + commit mỗi phần</span>' });
 }
 

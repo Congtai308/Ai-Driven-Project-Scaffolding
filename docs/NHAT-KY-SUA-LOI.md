@@ -1204,3 +1204,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 
 - Thông báo VS Code trôi là mất link. Sửa: lưu `.aipso/deploy/status.json`, M4 hiện link (chỉ khi web còn trả lời). "Mở website" đổi thành "Chạy thử", tách khối với Deploy.
 - Cùng kiểu cần để ý: kết quả người dùng cần giữ (link, tệp) phải nằm trên màn hình; nút Dừng phải còn khi trạng thái không chắc chắn.
+
+## L-107 – Tổng quan chỉ hiện ảnh trang đầu, các ảnh khác trống (S2-149, 02/01/2027)
+
+- M4 xin ảnh từng trang nhưng khi ảnh về chỉ vẽ lại M11. Sửa: vẽ lại màn đang mở (M4 hoặc M11).
+- Cùng kiểu cần để ý: dùng lại thông điệp của màn khác thì phải sửa cả chỗ nhận; ảnh chụp kiểm tra bơm sẵn dữ liệu nên không lộ lỗi xin dữ liệu.

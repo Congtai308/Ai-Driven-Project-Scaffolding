@@ -1078,7 +1078,8 @@ function resultView(): HTMLElement {
     const go2 = t.closest<HTMLAnchorElement>('a.go[href^="#"]');
     if (go2) {
       const d = box.querySelector<HTMLElement>(go2.getAttribute('href')!);
-      if (d instanceof HTMLDetailsElement) d.open = true;
+      const target = d instanceof HTMLDetailsElement ? d : d?.querySelector('details');
+      if (target) target.open = true;
     }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
@@ -1289,7 +1290,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     if (cur === 'M2' || cur === 'M3' || cur === 'M4' || cur === 'M11') screen(cur);
   } else if (m.type === 'ui.shots' && 'shots' in m) {
     m11Shots = { ...m11Shots, ...m.shots };
-    if (document.body.dataset.screen === 'M11') screen('M11');
+    // M4 cũng hiện ảnh từng trang (S2-149): chỉ vẽ lại M11 thì ảnh thu nhỏ ở Tổng quan mãi trống.
+    const at = document.body.dataset.screen;
+    if (at === 'M4' || at === 'M11') screen(at);
   } else if (m.type === 'ui.confirmBusiness' && 'term' in m) {
     // Extension thấy yêu cầu ở M11 giống đổi nghiệp vụ: chưa ghi gì, hỏi lại người dùng.
     m11Confirm = { text: m.text, term: m.term };
