@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
+import { PageLoading } from './components/page-loading';
 import { queryClient } from './lib/query';
 import { router } from './router';
 import './styles/fonts';
@@ -13,7 +14,7 @@ const Toaster = lazy(() => import('./components/ui/toaster').then((m) => ({ defa
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageLoading />}>
         <RouterProvider router={router} />
       </Suspense>
       <Suspense fallback={null}>

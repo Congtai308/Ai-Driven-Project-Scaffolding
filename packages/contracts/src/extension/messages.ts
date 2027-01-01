@@ -106,6 +106,10 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('build.openWebsite') }),
   /** M4 "Xuất SRS nộp" (S2-137): chụp web đã build và ghép vào file Word. */
   z.object({ type: z.literal('build.exportSrs') }),
+  /** M4 "Deploy" (S2-145): chạy bản thật trên máy bằng Docker; mở link công khai tạm; dừng. */
+  z.object({ type: z.literal('build.deploy') }),
+  z.object({ type: z.literal('build.deployPublic') }),
+  z.object({ type: z.literal('build.deployStop') }),
   /** M4: mở thư mục dự án hoặc PROMPT.md của khung. */
   z.object({ type: z.literal('result.open'), target: z.enum(['folder', 'prompt', 'report', 'advice']) }),
   /** M4: hỏi Agent tư vấn độc lập (một lời gọi AI, chỉ khi bấm). */

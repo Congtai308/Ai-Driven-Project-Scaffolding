@@ -467,4 +467,11 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(fresh).toContain('data-action="build.start"');
     expect(fresh).not.toContain('build.openWebsite');
   });
+
+  it('đã build: có hàng Deploy (chạy bản thật, link công khai, dừng); đưa lên máy chủ mới là Coming soon (S2-145)', () => {
+    const h = renderResult(built);
+    for (const a of ['build.deploy', 'build.deployPublic', 'build.deployStop']) expect(h).toContain(`data-action="${a}"`);
+    expect(h).toMatch(/<button type="button" disabled[^>]*>[^]*?Deploy lên máy chủ[^]*?Coming soon[^]*?<\/button>/);
+    expect(renderResult(view({ scaffold, g3 }))).not.toContain('build.deploy');
+  });
 });

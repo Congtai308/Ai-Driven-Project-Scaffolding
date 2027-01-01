@@ -4,9 +4,10 @@ import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
+import { lanAddress, runDeployAction } from './projects/deploy-action.js';
 import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
-import { freemem, homedir, tmpdir, totalmem } from 'node:os';
+import { freemem, homedir, networkInterfaces, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
@@ -301,6 +302,30 @@ export function activate(context: vscode.ExtensionContext): void {
           if (pick !== 'Dựng lại khung') return;
           await confirmRescaffold(dir, new Date());
           await runProject(dir);
+        } else if (action === 'deploy' || action === 'deployPublic' || action === 'deployStop') {
+          const khung = join(dir, (await readProjectView(dir))?.scaffold?.outDir ?? '.');
+          await runDeployAction(action, dir, khung, {
+            shell: nodeShell(),
+            busy: () => runner.running && runner.isFor(dir),
+            confirm: async (text, ok) => (await vscode.window.showWarningMessage(text, { modal: true }, ok)) === ok,
+            progress: (title, run) =>
+              Promise.resolve(
+                vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (p, token) => {
+                  const abort = new AbortController();
+                  token.onCancellationRequested(() => abort.abort());
+                  return run((message) => p.report({ message }), abort.signal);
+                }),
+              ),
+            done: (text, url) => {
+              void vscode.window.showInformationMessage(text, ...(url ? ['Mở', 'Sao chép link'] : [])).then((pick) => {
+                if (pick === 'Mở' && url) void vscode.env.openExternal(vscode.Uri.parse(url));
+                if (pick === 'Sao chép link' && url) void vscode.env.clipboard.writeText(url);
+              });
+            },
+            warn: (text) => void vscode.window.showWarningMessage(text),
+            error: (text) => void vscode.window.showErrorMessage(text),
+            lan: () => lanAddress(networkInterfaces()),
+          });
         } else if (action === 'exportSrs') {
           // Đang build thì web và cổng 3000/4000 đang được đội Agent dùng.
           if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi xuất SRS.');

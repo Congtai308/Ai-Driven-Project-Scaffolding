@@ -11,10 +11,10 @@ description: Tạo hoặc mở rộng một module NestJS theo contract trong do
 
 ## Các bước
 1. **Lập bảng endpoint** từ API.md: method · path · quyền · DTO vào · hình dạng ra · lỗi.
-2. **DTO** trong `dto/`: `create-<x>.dto.ts`, `update-<x>.dto.ts` (`PartialType`), `query-<x>.dto.ts` (kế thừa `PaginationQueryDto` của `common/`). Message lỗi field nguyên văn API.md.
+2. **DTO** trong `dto/`: `create-<x>.dto.ts`, `update-<x>.dto.ts` (`PartialType`), `query-<x>.dto.ts` (kế thừa `PaginationQueryDto` của `common/pagination.ts`). Message lỗi field nguyên văn API.md.
 3. **Service**
    - Hàm mapper `toResponse(entity)` trả đúng hình dạng API.md (bỏ trường nội bộ).
-   - Danh sách: `findMany({ where, orderBy, skip, take })` + `count` → `paginate()`.
+   - Danh sách: `pageArgs(query)` → `findMany({ where, orderBy, skip, take })` + `count` → trả đúng dạng trong API.md.
    - Không tìm thấy → `NotFoundException('<nguyên văn>')`; trùng unique → bắt lỗi Prisma `P2002` → `ConflictException('<nguyên văn>')`; vi phạm FK Restrict `P2003` → `ConflictException` theo API.md.
    - Thao tác nhiều bảng → `$transaction`.
 4. **Controller**: decorator `@Public()` / `@Roles()` đúng cột quyền; path param kiểu mã (`:code`) hoặc số (`ParseIntPipe` cho `:id`).

@@ -1176,3 +1176,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 
 - Không nén dữ liệu trả về, không header bảo mật, mỗi lần chuyển trang gọi lại API, trang lỗi làm trắng màn hình.
 - Sửa: thêm vào khung. Dự án cũ: G3 chạy lại khi khung đổi và cài theo mã băm package.json.
+
+## L-102 – Deploy lỗi khi thư mục có dấu; rule nhắc hàm không tồn tại (S2-145, 01/01/2027)
+
+- `docker compose build` lỗi "x-docker-expose-session-sharedkey ... non-printable ASCII" khi tên thư mục đóng gói có dấu; `docker build` thường thì không lỗi. Sửa: đóng gói qua junction tên không dấu.
+- rules/backend.md và skill crud-module bảo dùng `paginate()`, `PaginationQueryDto` trong `common/` mà khung không có. Sửa: thêm `common/pagination.ts`.
+- Cùng kiểu cần để ý: chạy công cụ ngoài phải thử với đường dẫn có dấu tiếng Việt; rule và skill nhắc tên hàm nào thì khung phải có.

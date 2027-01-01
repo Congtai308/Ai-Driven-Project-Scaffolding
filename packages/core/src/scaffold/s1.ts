@@ -313,6 +313,11 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
   const be = { ...(pack.versions.Backend ?? {}), ...(pack.versions.Database ?? {}) };
   const font = fontPackage(pack, fontFamilyOf(themeTokens(bp).font));
 
+  // Biểu tượng tab: chữ cái đầu của tên dự án trên màu chính.
+  const primary = themeTokens(bp).colors.find(([n]) => n === '--color-primary')?.[1] ?? '#2563eb';
+  const initial = (bp.project.name.trim()[0] ?? 'W').toUpperCase().replace(/[<&>]/g, 'W');
+  files.set('frontend/public/favicon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${primary}"/><text x="32" y="44" font-family="system-ui, sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#fff">${initial}</text></svg>`);
+
   files.set('frontend/package.json', stableJson({
     name: 'frontend', private: true, version: '0.1.0', type: 'module',
     scripts: {

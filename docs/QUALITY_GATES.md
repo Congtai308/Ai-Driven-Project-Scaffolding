@@ -48,3 +48,4 @@
 - Test cho `saveSetting` (M12) và chạy thử M12 trong VS Code thật.
 - Chạy migrate thật với chỉ mục ghép mặc định (S2-143); mới kiểm bằng `prisma validate`.
 - Khung sinh ra: npm audit còn 2 lỗ hổng high từ `prisma` → `mysql2` (có trước S2-144), cần nâng bản Prisma khi có bản vá; xem màn lỗi chung trên trình duyệt.
+- Deploy (S2-145): chạy thật link công khai Cloudflare, mở từ máy khác trong mạng, bấm nút trong VS Code thật.
