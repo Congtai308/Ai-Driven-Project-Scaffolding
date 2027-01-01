@@ -14,6 +14,7 @@
 - Dữ liệu server dùng TanStack Query; query key: `['products', params]`, `['product', code]`, `['cart']`, `['orders', params]`, `['order', id]`, `['admin', 'products', params]`, `['admin', 'orders', params]`.
 - Sau mutation: `invalidateQueries` đúng key (thêm giỏ → `['cart']`; đặt hàng → `['cart']`, `['orders']`).
 - Không lưu dữ liệu server vào state cục bộ để đồng bộ tay.
+- Dữ liệu được nhớ 15 giây (`lib/query.ts`): đăng nhập, đăng xuất hoặc đổi tài khoản thì gọi `queryClient.clear()` để không hiện dữ liệu của người trước.
 
 ## Form
 - react-hook-form + zod; thông báo zod trùng nguyên văn FRONTEND.md.

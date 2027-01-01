@@ -1171,3 +1171,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Danh sách lọc theo trạng thái, sắp theo ngày tạo, xem theo người dùng không có chỉ mục nếu SRS không ghi.
 - Sửa: thiết kế tự thêm chỉ mục mặc định (`withDefaultIndexes`); rules/backend.md thêm luật truy vấn.
 - Cùng kiểu cần để ý: thêm thuộc tính mới vào bảng của Blueprint thì `change/affected.ts` so sánh sẽ coi là đổi, dự án cũ build lại mọi module.
+
+## L-101 – Khung thiếu phần nền để chạy thật (S2-144, 01/01/2027)
+
+- Không nén dữ liệu trả về, không header bảo mật, mỗi lần chuyển trang gọi lại API, trang lỗi làm trắng màn hình.
+- Sửa: thêm vào khung. Dự án cũ: G3 chạy lại khi khung đổi và cài theo mã băm package.json.

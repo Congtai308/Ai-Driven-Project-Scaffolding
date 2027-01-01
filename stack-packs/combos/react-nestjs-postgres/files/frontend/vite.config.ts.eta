@@ -2,6 +2,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+/** Header bảo mật cơ bản khi Vite phục vụ trang. */
+const SECURITY_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin' };
+
 // DO AIPSO SINH. dedupe: tránh 2 bản React trong monorepo (Prisma kéo react khác bản lên node_modules gốc).
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -22,5 +25,6 @@ export default defineConfig({
       },
     },
   },
-  server: { port: <%= it.pack.ports.frontend %>, strictPort: true },
+  server: { port: <%= it.pack.ports.frontend %>, strictPort: true, headers: SECURITY_HEADERS },
+  preview: { headers: SECURITY_HEADERS },
 });

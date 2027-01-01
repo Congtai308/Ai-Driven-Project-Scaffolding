@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  // Dữ liệu còn mới 15 giây: chuyển qua lại giữa các trang không gọi lại API. Sau khi ghi thì invalidateQueries.
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } },
 });
