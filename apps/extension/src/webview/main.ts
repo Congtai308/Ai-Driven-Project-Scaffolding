@@ -13,7 +13,8 @@ import { ORBIT, renderProjects, type ProjectFilter, type ProjectsLayout, type Pr
 import { renderDashboard } from './dashboard-view.js';
 import { renderSidebar } from './sidebar-view.js';
 import type { ProjectTab } from './project-tabs.js';
-import { renderStory, type StoryFilter } from './story-view.js';
+import { renderStory } from './story-view.js';
+import { renderHelp } from './help-view.js';
 import { renderUsage, type UsagePlan, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { featureRows, fpUi, renderFpBody } from './feature-progress.js';
@@ -51,7 +52,7 @@ setMediaBase(document.body.dataset.media ?? null);
 
 const TITLE: Record<string, string> = {
   M0: 'Dự án', M1: 'Dự án mới', M2: 'Chức năng & hỏi lại', M3: 'Đội Agent', M4: 'Kết quả', M5: 'GitHub', M6: 'Story',
-  M7: 'Usage & hạn mức', M8: 'Dashboard', M9: 'Kiểm tra môi trường', M10: 'Bộ tri thức', M11: 'Duyệt giao diện', M12: 'Cài đặt',
+  M7: 'Usage & hạn mức', M8: 'Dashboard', M9: 'Kiểm tra môi trường', M10: 'Bộ tri thức', M11: 'Duyệt giao diện', M12: 'Cài đặt', M13: 'Trợ giúp',
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) => {
@@ -98,8 +99,6 @@ let draft: NewProjectDraft | null = null;
 let usage: { report: UsageReport; ai: Pick<AiStatus, 'mode' | 'apiKeySet'>; plan: UsagePlan | null } | null = null;
 let dash: DashboardView | null = null;
 let story: { view: StoryView | null } | null = null;
-let storyFilter: StoryFilter = 'all';
-let storyQuery = '';
 /** M10: bộ tri thức và bản đang sửa (chỉ trong webview cho tới khi bấm Lưu). */
 let kb: KbViewState | null = null;
 /** M5: dữ liệu GitHub của dự án đang làm (extension gửi). */
@@ -419,58 +418,33 @@ function newProjectView(): HTMLElement {
 
 /* M6 Story */
 function storyView(): HTMLElement {
-  if (!story) return loading('Đang dựng dòng thời gian…');
+  if (!story) return loading('Đang dựng thành phố…');
   const box = el('section', { class: 'm6-box' });
-  box.innerHTML = renderStory(story.view, storyFilter, storyQuery);
-  applySizes(box);
+  box.innerHTML = renderStory(story.view);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
-    const f = t.closest<HTMLButtonElement>('button[data-filter]');
-    if (f) {
-      storyFilter = f.dataset.filter as StoryFilter;
-      screen('M6');
-      return;
-    }
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
-    if (t.closest('button[data-action="story.export"]')) return post({ type: 'story.export' });
-    // "+n xem tất cả" / "Thu gọn": bật tắt mọi giả định tại chỗ (không vẽ lại màn).
-    const more = t.closest<HTMLButtonElement>('button[data-action="story.decisions"]');
+    // "+N story" / "Thu gọn": bật tắt ngay trong tòa nhà đó.
+    const more = t.closest<HTMLButtonElement>('button[data-action="story.more"]');
     if (more) {
-      const all = !!more.closest('.dchips')?.classList.toggle('all');
-      more.textContent = all ? 'Thu gọn' : (more.dataset.more ?? 'Xem tất cả');
+      const all = !!more.closest('.sc-tw')?.classList.toggle('all');
+      more.textContent = all ? 'Thu gọn' : more.dataset.more!;
       more.setAttribute('aria-expanded', String(all));
       return;
     }
-    // Phát lại: làm nổi lần lượt từng khoảnh khắc của 4 chương; giảm chuyển động thì chỉ cuộn tới chương đầu.
-    if (t.closest('button[data-action="story.replay"]')) {
-      const items = Array.from(box.querySelectorAll<HTMLElement>('.chp .mo'));
-      box.querySelector('.ch4')?.scrollIntoView({ block: 'nearest' });
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      items.forEach((m) => m.classList.remove('lit'));
-      // Đầu phát chạy dọc thanh tua cùng nhịp với các khoảnh khắc.
-      const pl = box.querySelector<HTMLElement>('.player');
-      if (pl) {
-        pl.style.setProperty('--dur', `${Math.max(2, items.length * 1.2)}s`);
-        pl.classList.remove('playing');
-        void pl.offsetWidth;
-        pl.classList.add('playing');
-        setTimeout(() => pl.classList.remove('playing'), items.length * 1200 + 800);
-      }
-      items.forEach((m, i) => setTimeout(() => { items.forEach((x) => x.classList.remove('lit')); m.classList.add('lit'); }, i * 1200));
-      setTimeout(() => items.forEach((x) => x.classList.remove('lit')), items.length * 1200 + 800);
-    }
+    if (t.closest('button[data-action="story.open"]')) post({ type: 'build.openWebsite' });
   });
-  // Gõ tìm: vẽ lại danh sách, giữ con trỏ trong ô.
-  box.addEventListener('input', (e) => {
-    const i = e.target as HTMLInputElement;
-    if (!i.matches('[data-story-search]')) return;
-    storyQuery = i.value;
-    const pos = i.selectionStart ?? i.value.length;
-    screen('M6');
-    const again = app.querySelector<HTMLInputElement>('[data-story-search]');
-    again?.focus();
-    again?.setSelectionRange(pos, pos);
+  return box;
+}
+
+/* M13 Trợ giúp: nội dung tĩnh, chỉ có nút chuyển màn. */
+function helpView(): HTMLElement {
+  const box = el('section', { class: 'm13-box' });
+  box.innerHTML = renderHelp();
+  box.addEventListener('click', (e) => {
+    const s = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-screen]');
+    if (s) go(s.dataset.screen!);
   });
   return box;
 }
@@ -1183,7 +1157,7 @@ function tickClocks(): void {
 setInterval(tickClocks, 1000);
 
 /** Icon pixel art lớn trước tiêu đề từng màn (giao diện R3). M1 có tiêu đề riêng. */
-const TITLE_PX: Record<string, string> = { M0: 'folder', M2: 'questions', M3: 'team', M4: 'rocket', M5: 'git', M6: 'film', M7: 'budget', M8: 'chart', M9: 'monitor', M10: 'book', M11: 'webstyle', M12: 'gear' };
+const TITLE_PX: Record<string, string> = { M0: 'folder', M2: 'questions', M3: 'team', M4: 'rocket', M5: 'git', M6: 'film', M7: 'budget', M8: 'chart', M9: 'monitor', M10: 'book', M11: 'webstyle', M12: 'gear', M13: 'questions' };
 /** Gắn icon và bọc chữ tiêu đề (chữ chuyển màu lửa) cho h1 đầu tiên của màn; chip trong h1 giữ nguyên. */
 export function decorateTitle(root: HTMLElement, id: string): void {
   const h = root.querySelector('h1');
@@ -1248,6 +1222,10 @@ function screenBody(id: string): void {
   }
   if (id === 'M6') {
     app.replaceChildren(storyView());
+    return;
+  }
+  if (id === 'M13') {
+    app.replaceChildren(helpView());
     return;
   }
   if (id === 'M8') {

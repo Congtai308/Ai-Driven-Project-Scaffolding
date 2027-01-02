@@ -1,9 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, ProjectFile, RunFile, ScaffoldReport, STEP_LABEL, StepRecord, STORE_PATHS, type StoryEvent, type StoryRun, type StoryView } from '@aipco/contracts';
+import { ARTIFACT_PATHS, artifactOf, BuildPartResult, buildPartPath, ProjectFile, RunFile, ScaffoldReport, STEP_LABEL, StepRecord, STORE_PATHS, type PipelineStep, type StoryEvent, type StoryGroup, type StoryRun, type StoryView } from '@aipco/contracts';
+import { z } from 'zod';
 import { listChanges } from './changes.js';
 import { AipsoStore } from '../store/aipso-store.js';
 import { readDashboard } from './dashboard.js';
+import { reqsView, type ReqRow } from './reqs.js';
 
 /** Số mốc tối đa trên Story. */
 export const STORY_MAX = 60;
@@ -32,6 +34,72 @@ export function assumptionsOf(md: string): string[] {
   return out;
 }
 
+const NamesLite = z.object({ modules: z.array(z.object({ id: z.string(), name: z.string() }).passthrough()).default([]) }).passthrough();
+const STEP_DOES: Record<PipelineStep, string> = { analyze: 'đọc yêu cầu', design: 'thiết kế', scaffold: 'dựng khung', build: 'làm chức năng' };
+
+type Span = [number, number];
+type RunLog = { spans: Span[]; tasks: string[]; steps: PipelineStep[] };
+
+/** Nhật ký một lần chạy: khoảng thời gian các việc đã xong, việc và bước đã bắt đầu; null khi không còn events.jsonl. */
+async function runLog(file: string): Promise<RunLog | null> {
+  const text = await readFile(file, 'utf8').catch(() => null);
+  if (text === null) return null;
+  const log: RunLog = { spans: [], tasks: [], steps: [] };
+  for (const line of text.split('\n')) {
+    let e: { kind?: unknown; at?: unknown; taskId?: unknown; step?: unknown; durationMs?: unknown };
+    try {
+      e = JSON.parse(line) as typeof e;
+    } catch {
+      continue;
+    }
+    if (typeof e?.taskId !== 'string') continue;
+    if (e.kind === 'task.start') {
+      log.tasks.push(e.taskId);
+      if (typeof e.step === 'string' && Object.hasOwn(STEP_DOES, e.step)) log.steps.push(e.step as PipelineStep);
+    } else if (e.kind === 'task.done' && typeof e.durationMs === 'number' && e.durationMs > 0) {
+      const end = Date.parse(String(e.at));
+      if (Number.isFinite(end)) log.spans.push([end - e.durationMs, end]);
+      log.tasks.push(e.taskId);
+    }
+  }
+  return log;
+}
+
+/** Phút của các khoảng thời gian gộp lại: việc làm cùng lúc chỉ tính một lần, khoảng trống (chờ) không tính. */
+function minutesOf(spans: Span[]): number {
+  let total = 0;
+  let until = 0;
+  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
+    total += Math.max(0, to - Math.max(from, until));
+    until = Math.max(until, to);
+  }
+  return Math.round((total / 60_000) * 10) / 10;
+}
+
+/** Thư mục modules/<...> của một phần build từ mã việc (build-module:x → x). */
+const partDir = (task: string) => (task === 'build-foundation' ? '_foundation' : task === 'build-integration' ? '_integration' : task.replace(/^build-module:/, ''));
+
+/** Tên nhóm story: theo tên module trong Kiến trúc; phần ghép chung và nền tảng có tên riêng. */
+function groupName(key: string, rows: ReqRow[], names: Map<string, string>): string {
+  if (key === 'build-integration') return 'Phần ghép chung';
+  const mods = [...new Set(rows.flatMap((r) => (r.module ? [names.get(r.module) ?? r.module] : [])))];
+  return mods.join(' · ') || (key === 'build-foundation' ? 'Nền tảng' : 'Chức năng');
+}
+
+/** Lần chạy này làm gì, bằng lời thường. */
+function runLabel(log: RunLog | null, groups: Map<string, string>, from: PipelineStep): string {
+  const parts = [...new Set((log?.tasks ?? []).filter((t) => t.startsWith('build-')))];
+  const built = parts.filter((t) => t.startsWith('build-module:')).map((t) => groups.get(t) ?? partDir(t));
+  const words = [
+    ...(parts.includes('build-foundation') ? ['dựng nền tảng'] : []),
+    // Nhiều nhóm thì ghi số lượng cho gọn.
+    ...(built.length > 2 ? [`làm ${built.length} nhóm chức năng`] : built.length ? [`làm nhóm ${built.join(', ')}`] : []),
+    ...(parts.includes('build-integration') ? ['tích hợp'] : []),
+  ];
+  const text = (words.length ? words : [...new Set(log?.steps ?? [])].map((s) => STEP_DOES[s])).join(', ') || `từ bước ${STEP_LABEL[from]}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Story (M6) của một dự án: mốc thật đọc từ .aipso/ (run.json, steps.jsonl, kết quả build); null khi không có dự án. */
 export async function readStory(dir: string): Promise<StoryView | null> {
   const store = new AipsoStore(dir);
@@ -42,12 +110,15 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   const ev = (e: Omit<StoryEvent, 'runId' | 'needsYou' | 'step'> & Partial<Pick<StoryEvent, 'runId' | 'needsYou' | 'step'>>) => events.push({ runId: null, needsYou: false, step: null, ...e });
   /** Phút từng bước: lần chạy mới nhất có bước đó thắng (chạy lại không cộng dồn). */
   const stepMs: Partial<Record<StepRecord['step'], { at: string; ms: number }>> = {};
+  const logs = new Map<string, { log: RunLog | null; from: PipelineStep; cr: string | null }>();
   const crs = new Map((await listChanges(dir)).map((c) => [c.id, c]));
   for (const id of await subdirs(join(store.root, 'runs'))) {
     const r = await store.readJson(STORE_PATHS.run(id), RunFile).catch(() => null);
     if (!r) continue;
+    const log = await runLog(join(store.root, STORE_PATHS.events(id)));
+    logs.set(r.id, { log, from: r.fromStep, cr: r.cr ?? null });
     const minutes = r.finishedAt ? Math.max(0, (Date.parse(r.finishedAt) - Date.parse(r.startedAt)) / 60_000) : null;
-    runs.push({ id: r.id, n: 0, startedAt: r.startedAt, finishedAt: r.finishedAt ?? null, status: r.status, pauseReason: r.pauseReason ?? null, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut });
+    runs.push({ id: r.id, n: 0, startedAt: r.startedAt, finishedAt: r.finishedAt ?? null, status: r.status, pauseReason: r.pauseReason ?? null, minutes: minutes === null ? null : Math.round(minutes * 10) / 10, tokens: r.tokensIn + r.tokensOut, label: '', activeMinutes: log ? minutesOf(log.spans) : null });
     // Lần chạy của yêu cầu bổ sung (S2-77): mốc ghi mã CR, nội dung và phần chênh.
     const cr = r.cr ? crs.get(r.cr) : undefined;
     const delta = cr?.summary ? [cr.summary.added.length ? `thêm ${cr.summary.added.join(', ')}` : '', cr.summary.modified.length ? `sửa ${cr.summary.modified.join(', ')}` : '', cr.summary.modules.length ? `module ${cr.summary.modules.join(', ')}` : ''].filter(Boolean).join(' · ') : '';
@@ -99,43 +170,33 @@ export async function readStory(dir: string): Promise<StoryView | null> {
   const sc = await store.readJson(ARTIFACT_PATHS.scaffold, artifactOf(ScaffoldReport)).catch(() => null);
   const decisions = sc ? await readFile(join(dir, sc.data.outDir, 'DECISIONS.md'), 'utf8').catch(() => '') : '';
   const dash = await readDashboard([{ id: project.id, name: project.name, dir }], null);
+  // Nhóm story = phần build phụ trách (chưa có kế hoạch build thì theo module), đúng thứ tự build.
+  const arch = await store.readJson(ARTIFACT_PATHS.architecture, artifactOf(NamesLite)).catch(() => null);
+  const names = new Map((arch?.data.modules ?? []).map((m) => [m.id, m.name]));
+  const byKey = new Map<string, ReqRow[]>();
+  for (const q of [...(await reqsView(dir, store))].sort((x, y) => x.order - y.order)) {
+    const key = q.part ?? (q.module ? `build-module:${q.module}` : 'build-integration');
+    byKey.set(key, [...(byKey.get(key) ?? []), q]);
+  }
+  const built = project.steps.build === 'done';
+  const latest = runs.at(-1);
+  const groups: StoryGroup[] = [];
+  const groupNames = new Map<string, string>();
+  for (const [key, rows] of byKey) {
+    const a = await store.readJson(buildPartPath(partDir(key)), artifactOf(BuildPartResult)).catch(() => null);
+    // progress.json chỉ còn khi phần đang làm dở (xong thì bị xóa), kể cả khi làm lại theo yêu cầu bổ sung.
+    const live = latest?.status === 'running' && (await readFile(join(store.root, STORE_PATHS.buildProgress(partDir(key))), 'utf8').then(() => true, () => false));
+    const done = !live && (built || !!a?.data.g4.passed);
+    const name = groupName(key, rows, names);
+    groupNames.set(key, name);
+    groups.push({ name, state: done ? 'done' : live ? 'live' : 'todo', doneAt: done ? (a?.meta.producedAt ?? null) : null, stories: rows.map((r) => r.title) });
+  }
+  for (const r of runs) {
+    const x = logs.get(r.id)!;
+    r.label = x.cr ? `Yêu cầu bổ sung ${x.cr}` : runLabel(x.log, groupNames, x.from);
+  }
+  const known = [...logs.values()].flatMap((x) => (x.log ? [x.log] : []));
+  const activeMinutes = known.length ? minutesOf(known.flatMap((l) => l.spans)) : null;
   const stepMinutes = Object.fromEntries(Object.entries(stepMs).map(([st, v]) => [st, Math.round((v!.ms / 60_000) * 10) / 10]));
-  return { project: project.name, summary: dash.kpi, events: events.slice(0, STORY_MAX), assumptions: assumptionsOf(decisions), runs: runs.reverse(), stepMinutes };
-}
-
-const STEP_NAME: Record<string, string> = { analyze: 'Hiểu đề (Phân tích)', design: 'Chọn kiến trúc', scaffold: 'Dựng khung', build: 'Build và chạy web' };
-const p2 = (n: number) => String(n).padStart(2, '0');
-const at = (iso: string) => {
-  const d = new Date(iso);
-  return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
-};
-/** Ô bảng Markdown: thoát dấu "|", gộp xuống dòng thành dấu cách. */
-const cell = (t: string) => t.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-
-/** M6 "Xuất báo cáo": Story thành Markdown (số liệu, thời gian từng bước, các lần chạy, mốc theo thời gian, giả định của Agent). */
-export function storyReport(v: StoryView): string {
-  const k = v.summary;
-  const runs = [...(v.runs ?? [])].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  const lines = [
-    `# Story · ${v.project}`,
-    '',
-    '## Số liệu',
-    '',
-    `- Thời gian chạy: ${k.minutes === null ? 'chưa có' : `${num(k.minutes)} phút`}`,
-    `- Task xong: ${k.tasksDone}/${k.tasksTotal}${k.g4Total ? ` · ${k.g4Passed}/${k.g4Total} phần đạt G4` : ''}`,
-    `- Lần chạy: ${runs.length} · lần làm lại: ${k.retries} · can thiệp: ${k.interventions}`,
-    `- Token: ${num(k.tokens)}`,
-  ];
-  const sm = Object.entries(v.stepMinutes ?? {}).filter(([, m]) => (m ?? 0) > 0);
-  if (sm.length) lines.push('', '## Thời gian từng bước', '', ...sm.map(([st, m]) => `- ${STEP_NAME[st] ?? st}: ${m} phút`));
-  if (runs.length) {
-    lines.push('', '## Các lần chạy', '', '| Lần | Bắt đầu | Trạng thái | Phút | Token |', '|---|---|---|---|---|');
-    for (const r of runs) lines.push(`| ${r.n} | ${at(r.startedAt)} | ${r.status} | ${r.minutes === null ? '–' : num(r.minutes)} | ${num(r.tokens)} |`);
-  }
-  if (v.events.length) {
-    lines.push('', '## Mốc theo thời gian', '', '| Lúc | Mốc | Chi tiết | Cần bạn |', '|---|---|---|---|');
-    for (const e of [...v.events].sort((a, b) => a.at.localeCompare(b.at))) lines.push(`| ${at(e.at)} | ${cell(e.title)} | ${cell(e.detail)} | ${e.needsYou ? 'có' : ''} |`);
-  }
-  if (v.assumptions.length) lines.push('', '## Agent tự quyết (DECISIONS.md)', '', ...v.assumptions.map((a) => `- ${a}`));
-  return `${lines.join('\n')}\n`;
+  return { project: project.name, summary: dash.kpi, events: events.slice(0, STORY_MAX), assumptions: assumptionsOf(decisions), runs: runs.reverse(), groups, activeMinutes, built, stepMinutes };
 }

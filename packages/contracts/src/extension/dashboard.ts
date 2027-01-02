@@ -152,10 +152,23 @@ export const StoryRun = z.object({
   pauseReason: z.string().nullable(),
   minutes: z.number().nonnegative().nullable(),
   tokens: Int,
+  /** Lần chạy này làm gì, bằng lời thường. */
+  label: z.string().default(''),
+  /** Phút AI làm trong lần chạy (không tính lúc chờ); null khi không còn nhật ký. */
+  activeMinutes: z.number().nonnegative().nullable().default(null),
 });
 export type StoryRun = z.infer<typeof StoryRun>;
 
 /** Story (M6): dòng thời gian thật của một dự án, mới nhất trước, kèm tóm tắt và giả định Agent tự quyết. */
+/** Một nhóm story trên Story (một phần build): tòa nhà trên thành phố. */
+export const StoryGroup = z.object({
+  name: z.string(),
+  state: z.enum(['done', 'live', 'todo']),
+  doneAt: z.string().nullable(),
+  stories: z.array(z.string()),
+});
+export type StoryGroup = z.infer<typeof StoryGroup>;
+
 export const StoryView = z.object({
   project: z.string(),
   summary: DashboardView.shape.kpi,
@@ -164,6 +177,12 @@ export const StoryView = z.object({
   assumptions: z.array(z.string()),
   /** Các lần chạy, mới nhất trước; mốc gắn vào lần chạy qua runId. */
   runs: z.array(StoryRun).default([]),
+  /** Các nhóm story theo thứ tự build. */
+  groups: z.array(StoryGroup).default([]),
+  /** Phút AI thật sự làm (gộp các việc đã xong, bỏ lúc chờ); null khi không còn nhật ký. */
+  activeMinutes: z.number().nonnegative().nullable().default(null),
+  /** Đã làm đủ chức năng. */
+  built: z.boolean().default(false),
   /** Phút của từng bước (cộng durationMs của lần chạy mới nhất có bước đó); vẽ thanh thời gian tỉ lệ. */
   stepMinutes: z.partialRecord(PipelineStep, z.number().nonnegative()).optional(),
 });

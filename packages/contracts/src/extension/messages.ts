@@ -18,7 +18,7 @@ import { SettingsPatch, SettingsView } from './settings.js';
 export const NavFilter = z.enum(['all', 'web', 'running', 'waiting', 'paused', 'done', 'missing']);
 export type NavFilter = z.infer<typeof NavFilter>;
 
-export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12']);
+export const ScreenId = z.enum(['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'M12', 'M13']);
 export type ScreenId = z.infer<typeof ScreenId>;
 
 /** Màn mở tab riêng để đặt cạnh code; các màn còn lại dùng chung một tab chính. */
@@ -38,6 +38,7 @@ export const SCREEN_TITLE: Record<ScreenId, string> = {
   M10: 'Bộ tri thức',
   M11: 'Duyệt giao diện',
   M12: 'Cài đặt',
+  M13: 'Trợ giúp',
 };
 
 /** Chỉ mở bằng trình duyệt các địa chỉ trên máy (website do AIPSO chạy). */
@@ -150,8 +151,6 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('kb.export') }),
   z.object({ type: z.literal('kb.srsCopy') }),
   z.object({ type: z.literal('kb.srsOpen') }),
-  /** M6 Story: xuất báo cáo Markdown của dự án đang xem (hỏi chỗ lưu). */
-  z.object({ type: z.literal('story.export') }),
   /** M5 GitHub: đọc lại, khởi tạo git cho khung, đẩy lên repo private, mở repo, chép lệnh clone. */
   z.object({ type: z.literal('gh.refresh') }),
   z.object({ type: z.literal('gh.init') }),
