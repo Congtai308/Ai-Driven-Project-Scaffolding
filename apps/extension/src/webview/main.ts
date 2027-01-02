@@ -1103,7 +1103,7 @@ function resultView(): HTMLElement {
       textArea.value = dropAdvice(textArea.value, drop.dataset.unadvice!);
       return void textArea.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    // Dải chuyển dự án và danh sách Dự án khác: mở Tổng quan của dự án đó.
+    // Dải chuyển dự án: mở Tổng quan của dự án đó.
     const sw = t.closest<HTMLButtonElement>('button[data-pswitch]');
     if (sw) return post({ type: 'projects.action', id: sw.dataset.pswitch, action: 'build' });
     // "Xem ›" ở ô cổng: mở mục chi tiết tương ứng.

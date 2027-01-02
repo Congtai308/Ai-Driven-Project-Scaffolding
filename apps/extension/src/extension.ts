@@ -801,7 +801,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const list = terms[shot.page.route] ?? [];
         images[shot.page.route] = { src: `data:image/jpeg;base64,${(await readFile(shot.file)).toString('base64')}`, marks: Object.fromEntries(list.map((t, i) => [t.join('|'), shot.marks?.[i] ?? null])) };
       }
-      return images;
+      return { images, failed: r.skipped };
     } finally {
       if (plan) for (const p of [plan.fe, plan.be, plan.db]) heldPorts.delete(p);
     }
