@@ -623,7 +623,6 @@ function teamView(): HTMLElement {
   box.addEventListener('toggle', (e) => {
     const d = e.target as HTMLDetailsElement;
     if (d.matches('[data-fp-box]')) fpUi.box = d.open;
-    else if (d.matches('[data-q-box]')) fpUi.quality = d.open;
   }, true);
   box.addEventListener('input', (e) => {
     const q = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-fp-q]');
@@ -1075,6 +1074,12 @@ document.addEventListener('click', (e) => {
     post({ type: 'handover.test' });
   } else post({ type: b.dataset.action === 'handover.open' ? 'handover.open' : 'handover.make', kind: b.dataset.kind });
 });
+
+// Khung gập (S2-159): nhớ lựa chọn khi người dùng bấm, giữ qua các lần vẽ lại.
+document.addEventListener('click', (e) => {
+  const d = (e.target as HTMLElement).closest('summary')?.parentElement;
+  if (d instanceof HTMLDetailsElement && d.dataset.fold) fpUi.fold[d.dataset.fold] = !d.open;
+}, true);
 
 /* M4 Kết quả */
 const openGates = new Map<string, GateId | null>();

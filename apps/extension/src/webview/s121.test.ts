@@ -25,6 +25,14 @@ describe('gợi ý nâng cấp (S2-121)', () => {
   });
 });
 
+describe('gợi ý nâng cấp gập được (S2-159)', () => {
+  it('đóng sẵn, tiêu đề ghi số mục', () => {
+    const one = { title: 'A', detail: 'B' };
+    const h = renderAdvice({ advice: { upgrades: [one, one], watch: [one], tokens: 1 }, done4: true } as unknown as ProjectView);
+    expect(h).toContain('<details class="qfold" data-fold="advice"><summary><b>Gợi ý nâng cấp</b><span class="chip">3 gợi ý</span></summary>');
+  });
+});
+
 describe('gợi ý nâng cấp rõ thành phần (S2-148)', () => {
   const item = (title: string) => ({ title, detail: `Chi tiết ${title}` });
   it('hai cột, mỗi gợi ý một thẻ hiện sẵn giải thích; vẫn xin lại và mở bản chữ được', () => {

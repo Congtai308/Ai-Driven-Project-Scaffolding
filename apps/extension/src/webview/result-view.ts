@@ -1,6 +1,7 @@
 // Màn M4 (Kết quả, UC-08) và khối duyệt thiết kế trên M3. Chỉ import kiểu để webview không phải gộp zod.
 import { defaultBuildMode, type ProjectSummary, type ProjectView } from '@aipco/contracts';
 import { avatar, icon } from './art.js';
+import { fold } from './feature-progress.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
 import { folderMark } from './projects-view.js';
@@ -334,7 +335,8 @@ export function renderAdvice(v: ProjectView): string {
   const list = (cls: string, title: string, items: NonNullable<ProjectView['advice']>['upgrades']) => (items.length ? `<div class="adv-col ${cls}"><h4>${title}<span>${items.length} mục</span></h4><ol>${items.map((i, n) => `<li><b class="no">${cls === 'up' ? n + 1 : '!'}</b><div><h5>${esc(i.title)}</h5><p>${esc(i.detail)}</p>${use2(i)}</div></li>`).join('')}</ol></div>` : '');
   const body = a ? `<div class="adv-cols">${list('up', 'Hướng nâng cấp', a.upgrades)}${list('watch', 'Cần chú ý cải thiện', a.watch)}</div><p class="small muted">Lần hỏi này dùng khoảng ${num(a.tokens)} token.</p>` : '<p class="muted">Một Agent đứng ngoài đội đọc danh sách chức năng và gợi ý ngắn. Tốn một lời gọi AI.</p>';
   const doc = a ? `<button type="button" data-action="result.adviceDoc">${icon('file')}Mở bản chữ</button>` : '';
-  return box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`);
+  const count = a ? `<span class="chip">${a.upgrades.length + a.watch.length} gợi ý</span>` : '';
+  return fold('advice', 'Gợi ý nâng cấp', count, box('Gợi ý nâng cấp', 'rocket', `${body}<div class="acts"><button type="button" data-action="result.advice">${icon('play')}${a ? 'Hỏi lại' : 'Xin gợi ý'}</button>${doc}</div>`));
 }
 
 export function renderBuild(v: ProjectView): string {
