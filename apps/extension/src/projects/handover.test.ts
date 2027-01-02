@@ -14,27 +14,40 @@ const bp = {
 };
 
 describe('tài liệu bàn giao (S2-150)', () => {
-  it('hướng dẫn sử dụng: ô vai trò tự co giãn, bấm chức năng rồi bấm bước, hình khoanh đúng chỗ', () => {
-    const hdsd = parseHdsd('## Tài khoản dùng thử\n| Vai trò | Email | Mật khẩu |\n|---|---|---|\n| Lễ tân | staff@example.com | Demo@123 |\n\n## Chức năng\n### Xác nhận lịch </script>\n1. Bấm **xác nhận**.\n\nDòng chuyển xanh.\n');
-    const h = userGuide(bp, hdsd, guideFeatures(bp, hdsd.features), { '/staff/appointments': { src: 'data:image/jpeg;base64,AA', marks: { 'xác nhận': [1, 2, 3, 4] } } });
-    for (const t of ['Nha &lt;Khoa&gt;', 'repeat(auto-fit,minmax(180px,1fr))', 'class="roles"', 'class="chips"', 'id="ring"', '<b>Xong:</b>', 'data:image/jpeg;base64,AA', '[1,2,3,4]', 'staff@example.com']) expect(h).toContain(t);
+  const hdsd = parseHdsd('## Tài khoản dùng thử\n| Vai trò | Email | Mật khẩu |\n|---|---|---|\n| Lễ tân | staff@example.com | Mk / <1> |\n\n## Chức năng\n### Xác nhận lịch </script>\n1. Bấm **xác nhận**.\n\nDòng chuyển xanh.\n');
+  const images = { '/staff/appointments': { src: 'data:image/jpeg;base64,AA', marks: { 'xác nhận': [1, 2, 3, 4] } } };
+  const guide = () => userGuide(bp, hdsd, guideFeatures(bp, hdsd.features), images);
+
+  it('hướng dẫn sử dụng toàn màn hình: vai trò và việc ở cột trái, ảnh có kính lúp và hai mũi tên, các bước nằm dưới ảnh', () => {
+    const h = guide();
+    for (const t of ['Nha &lt;Khoa&gt;', 'class="side"', 'id="prev"', 'id="next"', 'id="Z"', 'id="ring"', '<b>Xong:</b>', 'data:image/jpeg;base64,AA', '[1,2,3,4]']) expect(h).toContain(t);
+    expect(h.indexOf('id="W"')).toBeLessThan(h.indexOf('id="S"'));
     // Chữ lấy từ tài liệu nằm trong khối dữ liệu của script, không được đóng thẻ script sớm.
     expect(h.match(/<\/script>/g)).toHaveLength(1);
+    expect(() => new Function(h.split('<script>')[1]!.split('</script>')[0]!)).not.toThrow();
   });
-  it('hướng dẫn deploy cho người không rành: 3 bước, hai file soạn sẵn, một nút trong AIPSO, không lệnh kỹ thuật', () => {
+
+  it('tài khoản dùng thử: tài khoản và mật khẩu tách riêng, mật khẩu ẩn sẵn, mỗi dòng có nút Chép', () => {
+    const h = guide();
+    expect(h).toContain('{"u":"staff@example.com","p":"Mk / \\u003c1>"}');
+    for (const t of ['••••••••', 'Hiện hoặc ẩn mật khẩu', 'Chép tài khoản', 'Chép mật khẩu']) expect(h).toContain(t);
+  });
+
+  it('hướng dẫn deploy cho người không rành: 3 hình, việc cần làm từng bước, hai file soạn sẵn, không lệnh kỹ thuật', () => {
     const h = deployGuide(bp, 'D:\\NhaKhoa');
-    expect(h.match(/<button type="button" class="big( on)?"/g)).toHaveLength(3);
+    expect(h.match(/<button type="button" class="tile( on)?" data-e=/g)).toHaveLength(3);
+    expect(h.match(/<ol class="do" data-p=/g)).toHaveLength(3);
     expect(h.match(/<svg viewBox="0 0 160 110"/g)).toHaveLength(3);
-    expect(h).toContain('D:\\NhaKhoa\\dua-len-mang\\');
-    for (const t of ['Thuê VPS', 'Mua tên miền', 'Deploy lên VPS', 'cau-hinh.env', 'cai-dat.sh', 'dua-len-mang', 'Không vào được web?']) expect(h).toContain(t);
+    for (const t of ['Thuê VPS', 'Mua tên miền', 'Deploy lên VPS', 'D:\\NhaKhoa\\dua-len-mang\\', 'cau-hinh.env', 'cai-dat.sh', 'Không vào được web?']) expect(h).toContain(t);
     for (const t of ['npm ', 'pm2', 'Demo@123', '.bat']) expect(h).not.toContain(t);
   });
-  it('báo cáo kiểm thử: câu hỏi dễ hiểu bấm mới mở, thuật ngữ ở dòng cho hội đồng, nói rõ phần chưa kiểm', () => {
-    const h = testReport('<Nha Khoa>', '2027-01-02T03:00:00.000Z', [{ id: 'g3', name: 'G3', basis: 'mã thoát lệnh', threshold: '100%', result: '6/6', pass: true }]);
-    for (const t of ['Web đạt 1/1 việc', 'Web có bật lên được không?', 'Kiểm gì', 'Đạt khi nào', 'Dành cho hội đồng', 'Chưa kiểm', '&lt;Nha Khoa&gt;']) expect(h).toContain(t);
-    expect(h).toContain('<details class="q" name="q">');
-    expect(h).toContain('class="dot ok"');
-    expect(h).not.toContain('<table');
+
+  it('báo cáo kiểm thử: vòng điểm, mỗi câu một thẻ hiện sẵn kết quả và tiêu chí, nói rõ phần chưa thử', () => {
+    const c = (id: string, pass: boolean | null, result: string) => ({ id, name: id, basis: 'b', threshold: 't', result, pass });
+    const h = testReport('<Nha Khoa>', '2027-01-02T03:00:00.000Z', [c('g3', true, '6/6'), c('now', null, 'chưa chạy'), c('ui', false, 'chưa duyệt')]);
+    for (const t of ['<b>1/3</b>', '--p:33', 'Có việc chưa đạt', 'Chạy kiểm thử', 'Kiểm gì', 'Đạt khi nào', 'Dành cho hội đồng', 'Chưa kiểm', '&lt;Nha Khoa&gt;']) expect(h).toContain(t);
+    expect(h.match(/<article class="qc( na| bad)?">/g)).toEqual(['<article class="qc">', '<article class="qc na">', '<article class="qc bad">']);
+    expect(testReport('x', '2027-01-02T03:00:00.000Z', [c('g3', true, '6/6')])).toContain('Web dùng được');
   });
 });
 
