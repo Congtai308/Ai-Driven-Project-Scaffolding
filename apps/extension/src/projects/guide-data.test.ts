@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guideFeatures, parseHdsd, stepHtml, stepTerms } from './guide-data.js';
+import { capturePages, guideFeatures, missingNote, parseHdsd, stepHtml, stepTerms } from './guide-data.js';
 
 const md = `# Hướng dẫn sử dụng
 
@@ -54,6 +54,19 @@ describe('hướng dẫn sử dụng từ docs/HDSD.md (S2-151)', () => {
     expect(h.features[3]!.done).toBe('Đã xác nhận là trạng thái cuối.');
   });
 
+  it('chức năng viết bằng gạch đầu dòng hoặc đoạn văn cũng lên hướng dẫn, không chỉ bước đánh số', () => {
+    const h = parseHdsd('## Chức năng\n\nĐi thử theo thứ tự.\n\n### Hồ sơ\n- **Đăng ký** (`/register`): họ tên,\n  mật khẩu.\n- Đăng nhập (`/login`).\n\n### Kho key\n`/admin/inventory`: chọn gói, dán key.\n\n```bash\nnpm run x\n```\n\n### Trống\n');
+    expect(h.features.map((f) => f.title)).toEqual(['Hồ sơ', 'Kho key']);
+    expect(h.features[0]!.steps).toEqual(['**Đăng ký** (`/register`): họ tên, mật khẩu.', 'Đăng nhập (`/login`).']);
+    expect(h.features[1]).toEqual({ title: 'Kho key', steps: ['`/admin/inventory`: chọn gói, dán key.'], done: '' });
+  });
+
+  it('trang chỉ một vai trò vào được thì thắng tên vai trò nằm trong tiêu đề', () => {
+    const roles = [{ id: 'GUEST', name: 'Khách', kind: 'guest' }, { id: 'CUSTOMER', name: 'Khách hàng', kind: 'customer' }, { id: 'ADMIN', name: 'Quản trị', kind: 'admin' }];
+    const pages = [{ name: 'Quản lý khách hàng', route: '/admin/customers', auth: 'ADMIN' }];
+    expect(guideFeatures({ roles, pages }, [{ title: 'Khách hàng', steps: ['`/admin/customers`: xem.'], done: '' }])[0]!.role).toBe('Quản trị');
+  });
+
   it('xếp từng chức năng vào đúng vai trò và trang', () => {
     const f = guideFeatures(bp, parseHdsd(md).features);
     expect(f.map((x) => x.role)).toEqual(['Khách', 'Khách', 'Lễ tân', 'Lễ tân']);
@@ -72,5 +85,24 @@ describe('hướng dẫn sử dụng từ docs/HDSD.md (S2-151)', () => {
 
   it('chữ trong bước được thoát ký tự, giữ in đậm và mã', () => {
     expect(stepHtml('Bấm **<Lưu>** ở `/a`')).toBe('Bấm <b>&lt;Lưu&gt;</b> ở <code>/a</code>');
+  });
+});
+
+describe('chụp ảnh cho hướng dẫn (S2-151)', () => {
+  const pages = ['/', '/products', '/products/:slug', '/orders', '/orders/:code/payment', '/cart'].map((route) => ({ name: `T ${route}`, route }));
+
+  it('trang có tham số thì chụp thêm trang danh sách và trang chủ để lấy liên kết thật', () => {
+    expect(capturePages(pages, ['/orders/:code/payment']).map((p) => p.route)).toEqual(['/', '/orders', '/orders/:code/payment']);
+    expect(capturePages(pages, ['/cart']).map((p) => p.route)).toEqual(['/cart']);
+  });
+
+  it('thiếu ảnh trang nào thì nói tên trang, lý do và cách xử lý; đủ thì im', () => {
+    const images = { '/': {} };
+    expect(missingNote(pages, ['/'], images, [])).toBeNull();
+    const note = missingNote(pages, ['/', '/cart'], images, [{ route: '/cart', why: 'không đăng nhập được bằng a@b.c' }])!;
+    expect(note).toContain('1/2');
+    expect(note).toContain('T /cart: không đăng nhập được bằng a@b.c');
+    expect(note).toContain('Chạy thử');
+    expect(missingNote(pages, ['/cart'], {}, [{ route: '/cart', why: 'bị chuyển sang /' }])).not.toContain('Chạy thử');
   });
 });

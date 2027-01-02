@@ -215,13 +215,11 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   ].join('') || '<p class="muted">Chưa có chi tiết.</p>', { body: 'flush acc-list' });
   // Một cột rộng (S2-148). Build xong thì không còn ô "Build đủ chức năng".
   const done = parts.some((p) => p.part === '_integration' && p.g4.passed);
-  const docs = renderDocs(v);
   const run = box('Cách chạy', 'gear', `<div class="kv small"><span>Kiểu chạy</span><b>${v.options?.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</b></div><div class="kv small"><span>Số worker</span><b>${v.options?.workers ?? 3}</b></div><div class="kv small"><span>Xong khung thì build luôn</span><b>${v.options?.buildAfterScaffold ? 'Bật' : 'Tắt'}</b></div>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="config">Sửa</button>' });
-  const rest = others.filter((p) => p.dir !== v.dir).length ? box('Dự án khác', 'folder', others.filter((p) => p.dir !== v.dir).slice(0, 5).map((p) => `<button type="button" class="kv small orow2" data-pswitch="${esc(p.id)}"><span class="ell">${esc(p.name)}</span><span class="chip soft ${p.status === 'done' ? 'pos' : p.status === 'running' ? 'warn' : ''}">${p.status === 'done' ? 'Xong khung' : p.status === 'running' ? 'Đang chạy' : p.status === 'paused' ? 'Tạm dừng' : p.status === 'new' ? 'Chưa chạy' : '–'}</span></button>`).join(''), { body: 'tight' }) : '';
   const deploy = built ? renderShare(v) : '';
   const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
   const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
-  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}${built ? renderHandover() : ''}</div>`;
+  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${run}${built ? renderHandover() : ''}</div>`;
 }
 
 /** Ba file HTML giao cho người dùng (S2-150). */
@@ -290,14 +288,6 @@ function renderModules(v: ProjectView): string {
     .join('');
   return box('Module', 'layers', `${rows}<p class="small muted">Nền tảng T01–T03 làm trước, Tích hợp + HDSD làm sau cùng.</p>`, { body: 'tight', right: '<span class="small muted">theo thứ tự phụ thuộc</span>' });
 }
-
-/** Thẻ "Tài liệu khung": vài file chính, bấm mở; đủ danh sách ở tab File. */
-function renderDocs(v: ProjectView): string {
-  const files = (v.files ?? []).filter((f) => ['docs/BAO-CAO-DU-AN.md', 'PROMPT-DAY-DU.md', 'PROMPT.md', 'docs/TASKS.md', 'BAO-CAO-KHUNG.md', 'README.md', 'DECISIONS.md', 'docs/HDSD.md'].includes(f)).slice(0, 6);
-  if (!files.length) return '';
-  return box('Tài liệu khung', 'files', `<ul class="file-list compact">${files.map((f) => `<li><button type="button" class="file" data-file="${esc(f)}">${icon('file')}<code>${esc(f)}</code></button></li>`).join('')}</ul>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="files">Tab File</button>' });
-}
-
 
 const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integration: 'Tích hợp' };
 const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
