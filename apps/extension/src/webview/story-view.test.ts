@@ -64,11 +64,13 @@ describe('renderStory (M6, S2-160)', () => {
     expect(h + renderStory(v)).not.toMatch(/story\.export|Xuất báo cáo/);
   });
 
-  it('tòa nhiều story chỉ hiện 6, còn lại gập; dự án nhiều ngày thì ghi cả ngày', () => {
+  it('tòa nào cũng hiện 5 story, còn lại bấm +N; dự án nhiều ngày thì ghi cả ngày', () => {
     const many: StoryView = { ...v, groups: [{ ...v.groups[0]!, stories: Array.from({ length: 9 }, (_, i) => `S${i + 1}`) }] };
     const h = renderStory(many);
-    expect(h).toMatch(/<li>S6<\/li><\/ul><details class="sc-more"><summary>\+3 story<\/summary><ul><li>S7<\/li>/);
-    expect(renderStory(v)).not.toContain('sc-more');
+    expect(h.match(/<li title=/g)).toHaveLength(9);
+    expect(h.match(/<li title="S\d" class="x">/g)).toHaveLength(4);
+    expect(h).toContain('data-action="story.more" aria-expanded="false" data-more="+4 story">+4 story</button>');
+    expect(renderStory(v)).not.toContain('story.more');
     const days: StoryView = { ...v, runs: [v.runs[2]!, { ...v.runs[0]!, startedAt: '2026-12-09T03:00:00.000Z' }] };
     expect(renderStory(days)).toMatch(/<time>\d\d\/12 \d\d:\d\d<\/time>/);
     expect(renderStory(v)).toMatch(/<time>\d\d:\d\d<\/time>/);

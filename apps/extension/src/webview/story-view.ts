@@ -12,15 +12,16 @@ const p2 = (n: number) => String(n).padStart(2, '0');
 const hm = (iso: string) => { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const day = (iso: string) => { const d = new Date(iso); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`; };
 /** Số story hiện sẵn trên mỗi tòa nhà; còn lại gập (dự án lớn không kéo quá dài). */
-const SHOWN = 6;
+const SHOWN = 5;
 /** Phút để hiện: chưa đo là "–", có làm nhưng dưới 1 phút là "<1". */
 const mins = (m: number | null) => (m === null ? '–' : m > 0 && m < 1 ? '&lt;1' : String(Math.round(m)));
 
-const items = (stories: string[]) => stories.map((s) => `<li>${esc(s)}</li>`).join('');
+/** Mỗi story một ô cao bằng nhau (tối đa 2 dòng, đủ chữ ở title); quá SHOWN thì ẩn tới khi bấm +N. */
+const items = (stories: string[]) => stories.map((s, i) => `<li title="${esc(s)}"${i >= SHOWN ? ' class="x"' : ''}><span>${esc(s)}</span></li>`).join('');
 
 function tower(g: StoryGroup, at: (iso: string) => string): string {
   const when = g.state === 'done' ? (g.doneAt ? at(g.doneAt) : 'XONG') : g.state === 'live' ? 'ĐANG LÀM' : 'CHƯA';
-  return `<article class="sc-tw ${g.state}"><span class="sc-when">${when}</span><span class="sc-mast" aria-hidden="true"></span><div class="sc-body"><ul>${items(g.stories.slice(0, SHOWN))}</ul>${g.stories.length > SHOWN ? `<details class="sc-more"><summary>+${g.stories.length - SHOWN} story</summary><ul>${items(g.stories.slice(SHOWN))}</ul></details>` : ''}</div><h3>${esc(g.name)}</h3></article>`;
+  return `<article class="sc-tw ${g.state}"><span class="sc-when">${when}</span><span class="sc-mast" aria-hidden="true"></span><div class="sc-body"><ul>${items(g.stories)}</ul>${g.stories.length > SHOWN ? `<button type="button" class="sc-more" data-action="story.more" aria-expanded="false" data-more="+${g.stories.length - SHOWN} story">+${g.stories.length - SHOWN} story</button>` : ''}</div><h3>${esc(g.name)}</h3></article>`;
 }
 
 function runRow(r: StoryRun, at: (iso: string) => string): string {

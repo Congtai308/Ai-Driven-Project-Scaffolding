@@ -425,6 +425,14 @@ function storyView(): HTMLElement {
     const t = e.target as HTMLElement;
     const s = t.closest<HTMLButtonElement>('button[data-screen]');
     if (s) return go(s.dataset.screen!);
+    // "+N story" / "Thu gọn": bật tắt ngay trong tòa nhà đó.
+    const more = t.closest<HTMLButtonElement>('button[data-action="story.more"]');
+    if (more) {
+      const all = !!more.closest('.sc-tw')?.classList.toggle('all');
+      more.textContent = all ? 'Thu gọn' : more.dataset.more!;
+      more.setAttribute('aria-expanded', String(all));
+      return;
+    }
     if (t.closest('button[data-action="story.open"]')) post({ type: 'build.openWebsite' });
   });
   return box;

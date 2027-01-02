@@ -11,6 +11,11 @@ describe('Trợ giúp (M13, S2-160)', () => {
     expect(h).toContain('data-screen="M1"');
     expect(h).toContain('Install from VSIX');
   });
+  it('yêu cầu máy là năm thẻ có hình', () => {
+    const need = h.slice(h.indexOf('<ul class="hp-need">'), h.indexOf('<ol class="hp-steps">'));
+    expect(need.match(/<li>/g)).toHaveLength(5);
+    expect(need.match(/class="px/g)).toHaveLength(5);
+  });
   it('phần sau khi cài gập sẵn; không style inline, không tải gì ngoài mạng', () => {
     expect(h.match(/<details class="sc-fold">/g)).toHaveLength(3);
     expect(h).not.toMatch(/style=|<script|src="http/);
