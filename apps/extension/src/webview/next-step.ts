@@ -14,5 +14,6 @@ export function overviewNext(v: ProjectView): string {
   if (verdict(testCriteria(v)) === 'fail') return nextBar('Có tiêu chí kiểm thử chưa đạt.', 'Xem tiêu chí', 'data-ptab="test"');
   if (v.deploy?.state === 'busy') return '';
   if (v.deploy?.state !== 'on') return nextBar('Kiểm thử không có lỗi. Đóng gói để người khác dùng được.', 'Deploy', 'data-action="build.deploy"');
-  return nextBar('Web đang chạy. Giao kèm tài liệu cho người dùng.', 'Xuất hướng dẫn sử dụng', 'data-action="handover.make" data-kind="guide"');
+  const made = v.docs?.guide && !v.docs.guide.stale;
+  return nextBar('Web đang chạy. Giao kèm tài liệu cho người dùng.', made ? 'Mở hướng dẫn sử dụng' : 'Xuất hướng dẫn sử dụng', `data-action="handover.${made ? 'open' : 'make'}" data-kind="guide"`);
 }

@@ -42,6 +42,7 @@ import { projectCost, realFails, ticketsFromReview } from '@aipco/core/team';
 import { z } from 'zod';
 import { readCalls } from '../usage/usage.js';
 import { AipsoStore } from '../store/aipso-store.js';
+import { builtAfter, docsState } from './doc-files';
 import { seoCheck } from './seo-check';
 import { intakeApproved, listChanges } from './changes.js';
 import { khungFiles } from './files.js';
@@ -89,11 +90,6 @@ export async function projectUsage(dir: string, parts: BuildPartResult[]): Promi
 const TestRun = ProjectViewSchema.shape.testRun.unwrap();
 
 /** Có phần nào build lại sau lần kiểm thử: kết quả cũ không còn nói về mã hiện tại (S2-150). */
-async function builtAfter(root: string, at: string): Promise<boolean> {
-  const parts = await readdir(join(root, 'modules')).catch(() => [] as string[]);
-  const times = await Promise.all(parts.map((p) => stat(join(root, 'modules', p, 'module.json')).then((s) => s.mtimeMs, () => 0)));
-  return times.some((t) => t > Date.parse(at));
-}
 
 export async function readProjectView(dir: string): Promise<ProjectView | null> {
   const store = new AipsoStore(dir);
@@ -134,9 +130,10 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     reqs: await reqsView(dir, store),
     advice: await store.readJson(STORE_PATHS.advice, Advice).catch(() => null),
     deploy: await deployView(dir),
-    ...(await store.readJson(STORE_PATHS.testRun, TestRun).then(async (testRun) => (testRun && !(await builtAfter(store.root, testRun.at)) ? { testRun } : {})).catch(() => ({}))),
+    ...(await store.readJson(STORE_PATHS.testRun, TestRun).then(async (testRun) => (testRun && !(await builtAfter(store.root, Date.parse(testRun.at))) ? { testRun } : {})).catch(() => ({}))),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
     ...(scaffold ? { seo: await seoCheck(join(dir, scaffold.outDir)) } : {}),
+    ...(scaffold ? { docs: await docsState(join(dir, scaffold.outDir), store.root, await store.readJson(STORE_PATHS.testRun, TestRun).then((t) => t.at, () => undefined)) } : {}),
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, ...(run.acceptance === false ? { acceptance: false } : {}), ...(run.testLevels ? { testLevels: run.testLevels } : {}), agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
     businessTerms: await art(store, ARTIFACT_PATHS.domain, DomainModel).then((d) => (d ? businessTermsOf(d.data) : [])),

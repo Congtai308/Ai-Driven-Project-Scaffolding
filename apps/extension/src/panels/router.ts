@@ -50,7 +50,7 @@ export type RouteDeps = {
   deployLink: (action: 'open' | 'copy', target: 'local' | 'lan' | 'online') => Promise<void>;
   vpsOpen: (target: 'folder' | 'env' | 'script') => Promise<void>;
   /** Tài liệu bàn giao, hoặc chạy kiểm thử lại (S2-150). */
-  handover: (kind: 'guide' | 'deploy' | 'report' | 'test') => Promise<void>;
+  handover: (kind: 'guide' | 'deploy' | 'report' | 'test', open?: boolean) => Promise<void>;
   build: (action: 'start' | 'rescaffold' | 'openWebsite' | 'exportSrs' | 'deploy' | 'deployPublic' | 'deployStop' | 'deployCancel' | 'deployVps', mode?: 'sequential' | 'parallel') => void | Promise<void>;
   /** M6: xuất Story ra file Markdown (hỏi chỗ lưu). */
   exportStory: () => void | Promise<void>;
@@ -280,6 +280,10 @@ export async function routeMessage(raw: unknown, d: RouteDeps): Promise<void> {
     case 'handover.test':
       if (!trusted(d)) return;
       await d.handover(msg.type === 'handover.make' ? msg.kind : 'test');
+      return;
+    case 'handover.open':
+      if (!trusted(d)) return;
+      await d.handover(msg.kind, true);
       return;
     case 'result.advice':
       if (!trusted(d)) return;

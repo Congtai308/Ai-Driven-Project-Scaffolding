@@ -1,4 +1,4 @@
-import { makeDoc, runTests, type CaptureGuide } from './projects/handover-action.js';
+import { DOC_FILES, makeDoc, runTests, type CaptureGuide } from './projects/handover-action.js';
 import type { GuideImages } from './projects/handover.js';
 import { fork, spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -245,7 +245,12 @@ export function activate(context: vscode.ExtensionContext): void {
         if (target === 'folder') await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(files.env));
         else await vscode.window.showTextDocument(vscode.Uri.file(target === 'env' ? files.env : files.script));
       }),
-      handover: (kind) => withActive(async (dir) => {
+      handover: (kind, open) => withActive(async (dir) => {
+        if (open && kind !== 'test') {
+          const khung = (await readProjectView(dir))?.scaffold?.outDir;
+          const file = khung ? join(dir, khung, DOC_FILES[kind]) : '';
+          if (file && existsSync(file)) return void vscode.env.openExternal(vscode.Uri.file(file));
+        }
         // Đội Agent đang ghi vào khung thì không chen commit hay build thử.
         if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi làm bước này.');
         if (handingOver) return void vscode.window.showInformationMessage('AIPSO: đang làm, chờ xong.');
