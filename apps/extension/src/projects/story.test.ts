@@ -1,8 +1,9 @@
+import { TeamEvent } from '@aipco/contracts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readStory, storyReport } from './story.js';
+import { readStory } from './story.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -68,37 +69,43 @@ describe('Story (M6): dòng thời gian thật của dự án', () => {
     expect(titles.some((t) => t.startsWith('Yêu cầu bổ sung CR-01 xong') && t.includes('1.200 token') && t.includes('thêm R42'))).toBe(true);
   });
 
+  it('nhóm story theo phần build; phút làm chỉ tính việc đã xong (bỏ lúc chờ), việc làm cùng lúc tính một lần', async () => {
+    const a = join(dir, '.aipso');
+    await put(join(a, 'project.json'), { schemaVersion: 1, id: '11111111-1111-4111-8111-111111111111', name: 'Nha khoa', description: 'Web đặt lịch nha khoa', aipsoVersion: '0.1.0', createdAt: '2026-12-06T00:00:00.000Z', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'running' } });
+    await put(join(a, 'spec', 'spec.json'), art({ requirements: [{ id: 'R01', title: 'Đăng nhập' }, { id: 'R02', title: 'Đặt lịch' }] }, '2026-12-06T01:00:00.000Z'));
+    await put(join(a, 'design', 'architecture.json'), art({ modules: [{ id: 'auth', name: 'Tài khoản', requirements: ['R01'] }, { id: 'booking', name: 'Lịch hẹn', requirements: ['R02'] }] }, '2026-12-06T01:00:00.000Z'));
+    const done = (at: string, durationMs: number, taskId: string) => JSON.stringify({ kind: 'task.done', seq: 1, at, runId: 'r1', taskId, durationMs, hash: 'a'.repeat(64) });
+    await put(join(a, 'runs', 'r1', 'run.json'), { id: 'r1', startedAt: '2026-12-06T01:00:00.000Z', finishedAt: '2026-12-06T03:00:00.000Z', status: 'paused', fromStep: 'analyze', tokensIn: 1, tokensOut: 1, pauseReason: 'review' });
+    const start = (taskId: string, step: string) => JSON.stringify({ kind: 'task.start', seq: 1, at: '2026-12-06T01:00:00.000Z', runId: 'r1', taskId, agent: 'spec', step, attempt: 1, level: 'normal' });
+    // Dòng mẫu phải đúng định dạng thật của events.jsonl.
+    expect(TeamEvent.safeParse(JSON.parse(done('2026-12-06T01:10:00.000Z', 1, 'spec'))).success).toBe(true);
+    expect(TeamEvent.safeParse(JSON.parse(start('spec', 'analyze'))).success).toBe(true);
+    // 10 phút + 5 phút chồng trong đó + 4 phút tách riêng = 14 phút, dù lần chạy kéo dài 2 giờ.
+    await put(join(a, 'runs', 'r1', 'events.jsonl'), [start('spec', 'analyze'), start('architecture', 'design'), done('2026-12-06T01:10:00.000Z', 600_000, 'spec'), done('2026-12-06T01:08:00.000Z', 300_000, 'domain'), '{hỏng', done('2026-12-06T02:04:00.000Z', 240_000, 'architecture')].join('\n'));
+    await put(join(a, 'runs', 'r2', 'run.json'), { id: 'r2', startedAt: '2026-12-06T04:00:00.000Z', finishedAt: null, status: 'running', fromStep: 'build', tokensIn: 1, tokensOut: 1 });
+    await put(join(a, 'runs', 'r2', 'events.jsonl'), done('2026-12-06T04:06:00.000Z', 360_000, 'build-module:auth'));
+    await put(join(a, 'modules', 'auth', 'module.json'), art({ part: 'auth', tasks: ['T04'], commit: 'abcdef123', rounds: 0, g4: { passed: true, steps: [], hdsdMissing: [] }, mode: 'sequential', branch: null, reverted: [], assumptions: [], tokensIn: 1, tokensOut: 1 }, '2026-12-06T04:06:00.000Z'));
+    await put(join(a, 'modules', 'booking', 'progress.json'), { sessionId: null, base: 'abc', round: 0, worktree: null, branch: null, stash: null });
+
+    const v = (await readStory(dir))!;
+    expect(v.groups).toEqual([
+      { name: 'Tài khoản', state: 'done', doneAt: '2026-12-06T04:06:00.000Z', stories: ['Đăng nhập'] },
+      { name: 'Lịch hẹn', state: 'live', doneAt: null, stories: ['Đặt lịch'] },
+    ]);
+    expect(v.activeMinutes).toBe(20);
+    expect(v.runs.map((r) => [r.activeMinutes, r.label])).toEqual([[6, 'Làm nhóm Tài khoản'], [14, 'Đọc yêu cầu, thiết kế']]);
+    expect(v.built).toBe(false);
+  });
+
+  it('không còn nhật ký sự kiện (bản clone): phút làm để trống, không lấy giờ tường', async () => {
+    const a = join(dir, '.aipso');
+    await put(join(a, 'project.json'), { schemaVersion: 1, id: '11111111-1111-4111-8111-111111111111', name: 'Cũ', description: 'Dự án đã clone về', aipsoVersion: '0.1.0', createdAt: '2026-12-06T00:00:00.000Z', steps: { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' } });
+    await put(join(a, 'runs', 'r1', 'run.json'), { id: 'r1', startedAt: '2026-12-06T01:00:00.000Z', finishedAt: '2026-12-06T03:00:00.000Z', status: 'done', fromStep: 'analyze', tokensIn: 1, tokensOut: 1 });
+    const v = (await readStory(dir))!;
+    expect([v.activeMinutes, v.runs[0]!.activeMinutes, v.built]).toEqual([null, null, true]);
+  });
+
   it('thư mục không có dự án AIPSO: null', async () => {
     expect(await readStory(dir)).toBeNull();
-  });
-});
-
-describe('storyReport (M6 Xuất báo cáo)', () => {
-  it('Markdown có số liệu, thời gian từng bước đã đo, lần chạy theo thứ tự, mốc (thoát dấu |), giả định; kết thúc bằng LF', () => {
-    const md = storyReport({
-      project: 'Cà Phê Mộc',
-      summary: { tasksDone: 6, tasksTotal: 6, g4Passed: 4, g4Total: 4, minutes: 16, tokens: 4_118_785, usd: null, valueUsd: 0, freshTokens: 0, retries: 1, interventions: 0 },
-      events: [
-        { at: '2026-12-06T07:00:00.000Z', kind: 'build', title: 'Tích hợp đạt G4', detail: 'a | b\nc', tone: 'pos', runId: 'r2', needsYou: false },
-        { at: '2026-12-06T06:40:00.000Z', kind: 'pause', title: 'Tạm dừng: chờ bạn duyệt', detail: '', tone: 'warn', runId: 'r1', needsYou: true },
-      ],
-      assumptions: ['Giá: hiển thị 35.000 đ'],
-      runs: [
-        { id: 'r2', n: 2, startedAt: '2026-12-06T06:45:00.000Z', finishedAt: null, status: 'done', pauseReason: null, minutes: 16, tokens: 4_000_000 },
-        { id: 'r1', n: 1, startedAt: '2026-12-06T06:38:00.000Z', finishedAt: null, status: 'paused', pauseReason: 'review', minutes: null, tokens: 100_000 },
-      ],
-      stepMinutes: { analyze: 0, build: 14 },
-    });
-    expect(md.startsWith('# Story · Cà Phê Mộc\n')).toBe(true);
-    expect(md).toContain('- Task xong: 6/6 · 4/4 phần đạt G4');
-    expect(md).toContain('- Token: 4.118.785');
-    expect(md).toContain('- Build và chạy web: 14 phút');
-    expect(md).not.toContain('Hiểu đề (Phân tích): 0');
-    expect(md.indexOf('| 1 |')).toBeLessThan(md.indexOf('| 2 |'));
-    expect(md).toContain('| a \\| b c |');
-    expect(md).toContain('Tạm dừng: chờ bạn duyệt |  | có |');
-    expect(md).toContain('- Giá: hiển thị 35.000 đ');
-    expect(md.endsWith('\n')).toBe(true);
-    expect(md).not.toContain('\r');
   });
 });

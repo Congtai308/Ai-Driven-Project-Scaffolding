@@ -163,3 +163,4 @@
 | 02/01/2027 | S2-158 Tổng quan: chi tiết từng cổng ẩn sẵn, bấm Xem mới hiện (bỏ khung Build từng phần và Chi tiết): test webview, ảnh 1280/390 không tràn ngang, bấm thử bằng webview đã đóng gói | PASS – chưa bấm trong VS Code thật |
 | 02/01/2027 | S2-159 gọn thêm: các làn Agent gập khi xong, thẻ Build bỏ thanh; bỏ lỗi và phiếu đã sửa; Gợi ý nâng cấp gập: test webview, bấm thử bằng webview đã đóng gói | PASS – chưa bấm trong VS Code thật |
 | 02/01/2027 | S2-158 Đội Agent: thẻ việc còn một dòng, mỗi cột hiện 6 việc + Xem thêm; Chất lượng requirement gập được: test webview, bấm thử bằng webview đã đóng gói, 390px không tràn ngang | PASS – chưa bấm trong VS Code thật |
+| 02/01/2027 | S2-160 Story thành phố sáng đèn (phút AI làm, không tính lúc chờ; bỏ Xuất báo cáo) và màn Trợ giúp cài đặt: test, golden, vsix; đọc thử dự án Tin tức thật; bấm thử webview đã đóng gói tối/sáng/390px | PASS – chưa bấm trong VS Code thật |

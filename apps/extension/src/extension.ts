@@ -2,14 +2,14 @@ import { DOC_FILES, makeDoc, runTests, type CaptureGuide } from './projects/hand
 import type { GuideImages } from './projects/handover.js';
 import { fork, spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { readdir, readFile, rm, statfs, writeFile, stat } from 'node:fs/promises';
+import { readdir, readFile, rm, statfs, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
 import { cancelDeploy, deployView, lanAddress, runDeployAction } from './projects/deploy-action.js';
 import { findRunning, planWeb, signInBroken } from './projects/web-ports.js';
 import { resolveInside } from './projects/files.js';
-import { readStory, storyReport } from './projects/story.js';
+import { readStory } from './projects/story.js';
 import { freemem, homedir, networkInterfaces, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
 import { captureSite, cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, prepareVps, queryOf, rankFor, toSource } from '@aipco/core/team';
@@ -200,7 +200,6 @@ export function activate(context: vscode.ExtensionContext): void {
         await afterChoice(dir, { stay: true, stopUx: action !== 'approve' });
       }),
       kb: (action, id, system) => kbAction(action, id, system),
-      exportStory: () => exportStory(),
       github: (action) => githubAction(action),
       openResult: (target) => withActive(async (dir) => {
         // Khung nằm trong thư mục con mang tên dự án (design/scaffold.json: outDir).
@@ -331,7 +330,7 @@ export function activate(context: vscode.ExtensionContext): void {
           open('M12');
           await screenData('M12');
         }
-        else await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'README.md'));
+        else open('M13');
       },
       dashboard: async (id) => {
         dashSelected = id;
@@ -688,19 +687,6 @@ export function activate(context: vscode.ExtensionContext): void {
       if (e instanceof KnowledgeError) await kbState(id ?? null, e.message);
       else throw e;
     }
-  };
-  /** M6 Xuất báo cáo: Story của dự án đang xem thành file Markdown, người dùng chọn chỗ lưu (mặc định thư mục dự án). */
-  const exportStory = async () => {
-    const dir = activeDir;
-    const v = dir ? await readStory(dir) : null;
-    if (!dir || !v) {
-      void vscode.window.showWarningMessage('AIPSO: chưa chọn dự án nào để xuất Story.');
-      return;
-    }
-    const f = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(join(dir, 'STORY.md')), filters: { Markdown: ['md'] }, saveLabel: 'Xuất báo cáo' });
-    if (!f) return;
-    await writeFile(f.fsPath, storyReport(v), 'utf8');
-    void vscode.window.showInformationMessage(`AIPSO: đã xuất Story ra ${f.fsPath}.`);
   };
   /** Dự án thật đang làm việc (M2, M3, M4, Chạy tiếp). */
   let activeDir: string | null = null;
