@@ -23,15 +23,34 @@ function databaseUrl(khung: string): string {
   return (file && /^DATABASE_URL=(.+)$/m.exec(readFileSync(file, 'utf8'))?.[1]?.trim().replace(/^"|"$/g, '')) || DEFAULT_URL;
 }
 
-/** Web của đúng dự án này đang chạy sẵn (kể cả sau khi mở lại VS Code): so tên ở thẻ title. */
-export async function findRunning(name: string, shell: Shell): Promise<{ fe: number; be: number } | null> {
+type Post = (url: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Web đang chạy nhưng đăng nhập tài khoản mẫu trả lỗi máy chủ: database của nó không còn đúng
+ * (cổng bị dự án khác lấy mất) dù /health vẫn "ok".
+ */
+export function signInBroken(khung: string, post: Post = fetch): (be: number) => Promise<boolean> {
+  return async (be) => {
+    try {
+      const a = (JSON.parse(readFileSync(join(khung, 'blueprint.json'), 'utf8')) as { seed?: { accounts?: { email: string; password: string }[] } }).seed?.accounts?.[0];
+      if (!a) return false;
+      const r = await post(`http://localhost:${be}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: a.email, password: a.password }), signal: AbortSignal.timeout(5000) });
+      return r.status >= 500;
+    } catch {
+      return false;
+    }
+  };
+}
+
+/** Web của đúng dự án này đang chạy sẵn (kể cả sau khi mở lại VS Code): so tên ở thẻ title, bỏ web đã hỏng. */
+export async function findRunning(name: string, shell: Shell, broken?: (be: number) => Promise<boolean>): Promise<{ fe: number; be: number } | null> {
   if (!name) return null;
   for (let n = 0; n < 20; n++) {
     const fe = 3000 + n;
     const be = 4000 + n;
     if (await shell.portFree(fe)) continue;
     const title = /<title>([^<]*)<\/title>/.exec((await shell.httpGet(`http://localhost:${fe}/`, 3000))?.body ?? '')?.[1];
-    if (title?.trim() === name && (await shell.httpGet(`http://localhost:${be}/api/health`, 3000))?.status === 200) return { fe, be };
+    if (title?.trim() === name && (await shell.httpGet(`http://localhost:${be}/api/health`, 3000))?.status === 200 && !(await broken?.(be))) return { fe, be };
   }
   return null;
 }

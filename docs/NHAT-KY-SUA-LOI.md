@@ -1221,3 +1221,8 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Chỉ nhận bước đánh số, trong khi `HDSD.md` do Agent viết phần lớn là gạch đầu dòng và đoạn văn. Sửa: nhận cả ba dạng.
 - Web đang chạy nối nhầm database (cổng 5432 đã thuộc dự án khác) nên đăng nhập lỗi 500; trang không chụp được chỉ nằm trong `skipped`, không ai đọc. Sửa: báo tên trang, lý do, cách xử lý; thiếu ảnh trang nào thì dùng ảnh giao diện đã duyệt; chụp thêm trang danh sách để route có tham số có liên kết.
 - Cùng kiểu cần để ý: đọc tài liệu do AI viết thì thử trên file thật của vài dự án, không chỉ mẫu tự soạn; kết quả "bỏ qua" phải hiện cho người dùng.
+
+## L-110 – Web đang chạy nối nhầm database vẫn được dùng lại nên hướng dẫn không chụp được ảnh (S2-153, 02/01/2027)
+
+- `findRunning` chỉ xét title và `/api/health`; health vẫn "ok" khi backend nối vào Postgres của dự án khác. Sửa: đăng nhập thử tài khoản mẫu, lỗi 5xx thì bỏ web đó và bật web mới ở cổng trống, database cổng trống. Áp cho Chạy thử, Xuất SRS nộp và hướng dẫn sử dụng.
+- Cùng kiểu cần để ý: "đang chạy" khác "dùng được"; kiểm đúng thao tác mình sắp làm. Lỗi môi trường mà tool tự vượt được thì tự vượt, đừng bắt người dùng tắt tay.
