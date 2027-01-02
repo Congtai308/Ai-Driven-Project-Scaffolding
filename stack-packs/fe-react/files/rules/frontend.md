@@ -38,3 +38,9 @@
 - Tiền và ngày chỉ hiển thị qua `formatVND`, `formatDate`.
 - Responsive theo breakpoint DESIGN.md; kiểm tra ở 360px không tràn ngang.
 - SEO: mỗi trang có đúng một `<h1>`; mọi `<img>` có `alt` mô tả (ảnh trang trí để `alt=""`). Tiêu đề, mô tả trang do `src/lib/seo.ts` đặt, không tự đặt `document.title`.
+
+## Dễ dùng cho mọi người
+- Mỗi ô nhập có `Label` gắn đúng ô; lỗi hiện dưới ô và được trình đọc màn hình đọc (`Field` lo sẵn).
+- Bấm được thì là `<button>` hoặc `<a>`, không gắn `onClick` lên `div`; nút chỉ có icon phải có `aria-label`.
+- Dùng được bằng bàn phím: thấy rõ viền focus, hộp thoại đóng bằng Esc (`Dialog` lo sẵn).
+- Không chỉ dùng màu để báo trạng thái: kèm chữ hoặc icon.

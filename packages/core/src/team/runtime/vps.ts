@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { DOCKERFILE, DOCKERIGNORE, NGINX } from './deploy';
+import { DOCKERFILE, DOCKERIGNORE, LOG_LIMIT, NGINX } from './deploy';
 
 export interface VpsFiles {
   /** Thư mục người dùng mở xem: dua-len-mang, nằm ngoài mã web để không bị đẩy lên GitHub. */
@@ -37,8 +37,9 @@ echo "Xong. Chờ một phút rồi mở https://$(grep '^TEN_MIEN=' cau-hinh.en
 
 const compose = (dir: string) => `# Do AIPSO sinh. Trên máy chủ: docker compose --env-file cau-hinh.env up -d --build
 name: aipso-${slugOf(dir)}
-services:
+${LOG_LIMIT}services:
   db:
+    logging: *log
     image: postgres:16.4
     environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: "\${DB_PASSWORD}", POSTGRES_DB: app }
     healthcheck:
@@ -49,6 +50,7 @@ services:
     volumes: [dbdata:/var/lib/postgresql/data]
     restart: unless-stopped
   backend:
+    logging: *log
     build: { context: ./ma-nguon, dockerfile: ../Dockerfile, target: backend }
     env_file: [app.env, cau-hinh.env]
     environment:
@@ -61,9 +63,21 @@ services:
     volumes: [uploads:/app/backend/uploads]
     restart: unless-stopped
   web:
+    logging: *log
     build: { context: ./ma-nguon, dockerfile: ../Dockerfile, target: web }
     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     depends_on: [backend]
+    restart: unless-stopped
+  # Sao lưu cơ sở dữ liệu mỗi ngày vào /root/aipso/sao-luu, giữ 7 ngày. Khôi phục: pg_restore -c -d app <file>.
+  backup:
+    logging: *log
+    image: postgres:16.4
+    environment: { PGPASSWORD: "\${DB_PASSWORD}" }
+    volumes: ["./sao-luu:/sao-luu"]
+    entrypoint: ["sh", "-c"]
+    command: ['while true; do sleep 60; pg_dump -h db -U app -d app -Fc -f /sao-luu/$$(date +%F).dump && find /sao-luu -name "*.dump" -mtime +7 -delete; sleep 86340; done']
+    depends_on:
+      db: { condition: service_healthy }
     restart: unless-stopped
   https:
     image: caddy:2.10-alpine

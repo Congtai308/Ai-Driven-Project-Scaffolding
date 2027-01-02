@@ -11,3 +11,7 @@
 9. Lỗi 500 không lộ stack trace, câu SQL, đường dẫn file.
 10. Không commit `.env`; chỉ `.env.example` với giá trị dev giả.
 11. Input hiển thị lại trên UI để React tự escape; không dùng `dangerouslySetInnerHTML`.
+12. Giá, tổng tiền, trạng thái, vai trò do server tính; không tin giá trị client gửi lên.
+13. Nhận file: dùng `FileInterceptor` với `uploadLimits(loại, dungLượngMB)` ở `common/upload.ts`; đặt tên file mới do server sinh, không ghép tên người dùng gửi vào đường dẫn; file riêng tư chỉ tải qua API có kiểm quyền.
+14. Webhook và thanh toán: kiểm khóa hoặc chữ ký, ghi mã giao dịch duy nhất để gọi lại không cộng tiền hai lần.
+15. Chuyển hướng theo tham số (vd. sau đăng nhập) chỉ nhận đường dẫn nội bộ bắt đầu bằng một dấu `/`.

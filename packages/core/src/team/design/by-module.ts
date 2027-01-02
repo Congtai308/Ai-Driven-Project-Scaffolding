@@ -70,6 +70,28 @@ export interface ByModuleInput {
   changes?: SemanticChange[];
 }
 
+/**
+ * Quy tắc chất lượng (S2-157), nối vào prompt lúc gọi AI. Cố ý KHÔNG vào mã băm (hashOf): dự án đã thiết kế giữ nguyên,
+ * không tốn token làm lại; module được thiết kế từ nay mới theo.
+ */
+export const DESIGN_QUALITY: Record<string, string> = {
+  [DESIGN_PROMPTS.api]: `
+Quy tắc chất lượng, áp cho mọi endpoint phù hợp:
+- Mọi endpoint ghi dữ liệu có auth đúng vai trò; chỉ để public khi requirement cho người chưa đăng nhập làm. Dữ liệu riêng của người dùng kiểm quyền sở hữu: của người khác trả 404.
+- Endpoint trả danh sách có phân trang và nêu thứ tự sắp xếp.
+- Trường chữ người dùng nhập có độ dài tối đa, trường số có khoảng hợp lệ; mỗi ràng buộc có một lỗi 400.
+- Giá, tổng tiền, trạng thái, vai trò do server tính hoặc quyết định, không nhận từ client.
+- Endpoint nhận file nêu loại được nhận và dung lượng tối đa. Webhook, thanh toán gọi lại nhiều lần vẫn ra một kết quả.
+- Không trả mật khẩu, khóa bí mật hay dữ liệu của người khác trong response.`,
+  [DESIGN_PROMPTS.ui]: `
+Quy tắc chất lượng, áp cho mọi trang phù hợp:
+- Trang đọc dữ liệu nêu đủ trạng thái đang tải, trống, lỗi (kèm nút thử lại).
+- Thao tác xóa, hủy, hoàn tiền phải xác nhận trước khi xóa hay đổi; nút gửi bị khóa trong lúc đang gửi.
+- Ô nhập có nhãn đọc được, lỗi hiện ngay dưới ô; thao tác chính làm được bằng bàn phím.
+- Chữ trên màn hình là tiếng Việt đời thường, không hiện mã lỗi, tên trường hay id kỹ thuật.
+- Trang dùng được trên điện thoại: bảng nhiều cột chuyển thành thẻ hoặc cuộn trong khung riêng.`,
+};
+
 const RULES_API = `- endpoints: id dạng "<module>.<action>" với <module> đúng id module đang thiết kế; path bắt đầu "/" (không gồm /api); auth là public, auth (mọi người đã đăng nhập) hoặc id vai trò có trong roles, nhiều vai trò nối bằng dấu phẩy; requirements là mã R của module; errors liệt kê MỌI lỗi với status + message nguyên văn (field khi là lỗi validate).
 - Chỉ thiết kế endpoint mà requirement của module cần; không trùng id hay method+path với "endpointCo".
 - objects: object trả về dùng lại nhiều lần mà "quyUoc.objects" chưa có (tên PascalCase).`;
@@ -190,7 +212,7 @@ export async function designByModule(ctx: AgentContext, o: ByModuleInput, memo: 
     return r.success ? { out: r.data, deps: p.deps } : null;
   };
   const ask = <T>(k: string, promptVersion: string, system: string, schema: z.ZodType<T>, data: unknown, maxTokens = 32_000) =>
-    askStructured(quiet(ctx, fb.get(k) ?? []), { promptVersion, system, schema, data, maxTokens });
+    askStructured(quiet(ctx, fb.get(k) ?? []), { promptVersion, system: system + (DESIGN_QUALITY[promptVersion] ?? ''), schema, data, maxTokens });
 
   // 1. Lượt nền.
   let core: CoreOut;

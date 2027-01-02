@@ -15,6 +15,15 @@ function project(khungDir = 'web') {
 const read = (f: string) => readFileSync(f, 'utf8');
 
 describe('Deploy lên VPS: soạn sẵn file (S2-151)', () => {
+  it('tự sao lưu cơ sở dữ liệu hằng ngày, giữ 7 ngày; log không phình mãi (S2-157)', () => {
+    const c = read(join(prepareVps(project()).bundle, 'docker-compose.yml'));
+    expect(c).toContain('./sao-luu:/sao-luu');
+    expect(c).toContain('pg_dump');
+    expect(c).toContain('-mtime +7 -delete');
+    expect(c.match(/logging: \*log/g)).toHaveLength(4);
+    expect(c).toContain('max-size: "10m"');
+  });
+
   it('thư mục dua-len-mang chỉ có hai file người dùng cần, tự bỏ khỏi git, nằm ngoài mã web', () => {
     const p = project();
     const r = prepareVps(p);
