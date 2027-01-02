@@ -36,20 +36,26 @@ describe('renderProjects', () => {
     expect(found[0]).toContain('Đặt lịch phòng khám');
   });
 
-  it('dạng bảng, một dòng: tên, thư mục, chip trạng thái, 4 đoạn tiến độ, thời gian tương đối, nút việc tiếp và Mở thư mục', () => {
-    const html = renderProjects([p({ status: 'paused', next: 'Chạy tiếp', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' }, lastRun: { id: 'r', status: 'paused', at: '2026-12-04T01:00:00.000Z', tokens: 26800 } })], { filter: 'all', query: '', layout: 'table' }, now);
+  it('thẻ một dự án: tên, thư mục, chip trạng thái, 4 bước, thời gian tương đối, nút việc tiếp và Mở thư mục', () => {
+    const html = renderProjects([p({ status: 'paused', next: 'Chạy tiếp', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' }, lastRun: { id: 'r', status: 'paused', at: '2026-12-04T01:00:00.000Z', tokens: 26800 } })], { filter: 'all', query: '' }, now);
     expect(html).toContain('D:\\projects\\quan-ca-phe');
     expect(html).toContain('Tạm dừng');
-    expect(html.match(/class="seg /g)).toHaveLength(4);
+    expect(html).toContain('<ol class="pstep big"');
     expect(html).toContain('10 phút trước');
-    expect(html).toContain('26.800 token');
     expect(html).toMatch(/data-action="resume"[^>]*>(<svg[\s\S]*?<\/svg>)?Chạy tiếp/);
     expect(html).toMatch(/data-action="open"[^>]*>Mở thư mục/);
   });
 
   it('dừng vì còn lỗi Build chưa sửa được: nút việc tiếp là "Sửa lỗi"', () => {
-    const html = renderProjects([p({ status: 'paused', pauseReason: 'fix' })], { filter: 'all', query: '', layout: 'table' }, now);
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'fix' })], { filter: 'all', query: '' }, now);
     expect(html).toMatch(/data-action="resume"[^>]*>(<svg[\s\S]*?<\/svg>)?Sửa lỗi/);
+  });
+
+  it('chỉ còn hai kiểu xem Quỹ đạo và Thẻ (bỏ dạng Bảng)', () => {
+    const html = renderProjects([p({})], { filter: 'all', query: '' }, now);
+    expect(html).toContain('data-layout="orbit"');
+    expect(html).toContain('data-layout="cards"');
+    expect(html).not.toContain('data-layout="table"');
   });
 
   it('thư mục mất: có bản sao → Khôi phục; luôn có Tìm lại và Gỡ khỏi danh sách', () => {
@@ -71,23 +77,19 @@ describe('renderProjects', () => {
   });
 
   it('chờ bạn duyệt (M2/M3/M11): chip xanh đúng màn, liên kết mở màn duyệt (không chạy), đếm vào "Chờ bạn"', () => {
-    const html = renderProjects([p({ status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '', layout: 'table' }, now);
+    const html = renderProjects([p({ status: 'paused', pauseReason: 'review', pauseScreen: 'M3', steps: { analyze: 'done', design: 'paused', scaffold: 'pending', build: 'pending' } })], { filter: 'all', query: '' }, now);
     expect(html).toContain('Chờ bạn duyệt kiến trúc');
     expect(html).toMatch(/data-action="review"[^>]*data-review="M3"[^>]*>Duyệt kiến trúc/);
     expect(html).toMatch(/data-filter="waiting"[^>]*>Chờ bạn <b>1<\/b>/);
-    expect(html).toContain('Bước 2 · Kiến trúc');
   });
 
-  it('khung giống mockup: tiêu đề, nút Dự án mới, cột Model và 4 nút bàn giao tắt kèm lý do, dòng quy mô, tên mở thư mục', () => {
-    const html = renderProjects([p({ detail: '6 module · 18 requirement' })], { filter: 'all', query: '', layout: 'table' }, now);
+  it('khung giống mockup: tiêu đề, nút Dự án mới, 4 nút bàn giao tắt kèm lý do, dòng quy mô, tên mở thư mục', () => {
+    const html = renderProjects([p({ detail: '6 module · 18 requirement' })], { filter: 'all', query: '' }, now);
     expect(html).toContain('<h1>Tất cả dự án</h1>');
     expect(html).toContain('data-action="new"');
-    // Tiêu đề bàn giao và 4 nút dùng chung lưới 4 ô: chữ nằm thẳng trên icon.
-    expect(html).toContain('<span class="ho-grid ho-head"><span>Web</span><span>GitHub</span><span>ZIP</span><span>HDSD</span></span>');
-    expect(html).toContain('Việc tiếp theo');
     expect((html.match(/<button type="button" class="ic sm" disabled title="Chưa có/g) ?? []).length).toBe(4);
     expect(html).toContain('6 module · 18 requirement');
-    expect(html).toMatch(/class="name" data-action="open"/);
+    expect(html).toMatch(/class="name ell" data-action="open"/);
     expect(html).toMatch(/data-filter="web"[^>]*disabled/);
     expect(html).not.toContain('style=');
   });

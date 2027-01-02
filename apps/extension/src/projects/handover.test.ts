@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { guideFeatures, parseHdsd } from './guide-data.js';
 import { deployGuide, testReport, userGuide } from './handover.js';
 
 const bp = {
@@ -13,37 +14,27 @@ const bp = {
 };
 
 describe('tài liệu bàn giao (S2-150)', () => {
-  it('hướng dẫn sử dụng: khách trước, nhân viên sau, có nút chuyển trang, ảnh và thao tác', () => {
-    const h = userGuide(bp, { 'Trang chủ': 'data:image/png;base64,AA' });
-    expect(h).toContain('Nha &lt;Khoa&gt;');
-    expect(h.indexOf('Trang chủ')).toBeLessThan(h.indexOf('Bảng lịch'));
-    expect(h).toContain('Nhập họ tên');
-    expect(h).toContain('Bấm nút xác nhận');
-    expect(h).toContain('Giờ này đã kín');
-    expect(h).toContain('src="data:image/png;base64,AA"');
-    expect(h).toContain('id="prev"');
-    expect(h).toContain('id="next"');
-    expect(h).not.toContain('Không tìm thấy');
-    expect(h).toContain('staff@example.com');
+  it('hướng dẫn sử dụng: ô vai trò tự co giãn, bấm chức năng rồi bấm bước, hình khoanh đúng chỗ', () => {
+    const hdsd = parseHdsd('## Tài khoản dùng thử\n| Vai trò | Email | Mật khẩu |\n|---|---|---|\n| Lễ tân | staff@example.com | Demo@123 |\n\n## Chức năng\n### Xác nhận lịch </script>\n1. Bấm **xác nhận**.\n\nDòng chuyển xanh.\n');
+    const h = userGuide(bp, hdsd, guideFeatures(bp, hdsd.features), { '/staff/appointments': { src: 'data:image/jpeg;base64,AA', marks: { 'xác nhận': [1, 2, 3, 4] } } });
+    for (const t of ['Nha &lt;Khoa&gt;', 'repeat(auto-fit,minmax(180px,1fr))', 'class="roles"', 'class="chips"', 'id="ring"', '<b>Xong:</b>', 'data:image/jpeg;base64,AA', '[1,2,3,4]', 'staff@example.com']) expect(h).toContain(t);
+    // Chữ lấy từ tài liệu nằm trong khối dữ liệu của script, không được đóng thẻ script sớm.
+    expect(h.match(/<\/script>/g)).toHaveLength(1);
   });
-  it('hướng dẫn deploy: giải thích từng biến môi trường, đủ các mục', () => {
-    const h = deployGuide(bp, ['DATABASE_URL', 'JWT_SECRET', 'LA_BIEN']);
-    for (const t of ['Máy chủ', 'DATABASE_URL', 'LA_BIEN', 'Cơ sở dữ liệu', 'Tên miền', 'Chi phí', 'Khi gặp lỗi']) expect(h).toContain(t);
-    expect(h).not.toContain('Demo@123');
+  it('hướng dẫn deploy cho người không rành: 3 bước, hai file soạn sẵn, một nút trong AIPSO, không lệnh kỹ thuật', () => {
+    const h = deployGuide(bp);
+    for (const t of ['Thuê VPS', 'Mua tên miền', 'Deploy lên VPS', 'cau-hinh.env', 'cai-dat.sh', 'dua-len-mang', 'Không vào được web?']) expect(h).toContain(t);
+    for (const t of ['npm ', 'pm2', 'Demo@123', '.bat']) expect(h).not.toContain(t);
   });
-  it('báo cáo kiểm thử: kết luận, căn cứ, ngưỡng, kết quả', () => {
-    const h = testReport('Nha Khoa', '2027-01-02T03:00:00.000Z', [{ id: 'a', name: 'G3', basis: 'mã thoát lệnh', threshold: '100%', result: '6/6', pass: true }]);
-    expect(h).toContain('ĐẠT');
-    expect(h).toContain('mã thoát lệnh');
-    expect(h).toContain('6/6');
+  it('báo cáo kiểm thử: câu hỏi dễ hiểu bấm mới mở, thuật ngữ ở dòng cho hội đồng, nói rõ phần chưa kiểm', () => {
+    const h = testReport('<Nha Khoa>', '2027-01-02T03:00:00.000Z', [{ id: 'g3', name: 'G3', basis: 'mã thoát lệnh', threshold: '100%', result: '6/6', pass: true }]);
+    for (const t of ['Web đạt 1/1 việc', 'Web có bật lên được không?', 'Kiểm gì', 'Đạt khi nào', 'Dành cho hội đồng', 'Chưa kiểm', '&lt;Nha Khoa&gt;']) expect(h).toContain(t);
+    expect(h).toContain('<details class="q">');
+    expect(h).not.toContain('<table');
   });
 });
 
-describe('hướng dẫn deploy chạy được thật và ngày báo cáo đúng giờ máy (S2-150)', () => {
-  it('đủ lệnh cài, build, chạy nền và cấu hình cổng vào; chặn CSDL ra Internet', () => {
-    const h = deployGuide(bp, ['PORT']);
-    for (const t of ['npm ci', 'npm run db:migrate', 'npm run build', 'pm2 start', 'reverse_proxy', '127.0.0.1:5432:5432']) expect(h).toContain(t);
-  });
+describe('ngày báo cáo đúng giờ máy (S2-150)', () => {
   it('ngày lập theo giờ máy, không theo UTC', () => {
     const at = new Date(2027, 0, 2, 1, 30).toISOString();
     expect(testReport('x', at, [])).toContain('2/1/2027');

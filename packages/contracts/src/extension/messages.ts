@@ -81,7 +81,7 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Điểm duyệt sau Thiết kế ở chế độ "Có điểm duyệt" (FR-42). */
   z.object({ type: z.literal('design.approve') }),
   /** M3: gửi mọi lỗ hổng Phản biện còn ghi nhận cho Agent sở hữu sửa rồi chạy tiếp (L-49). */
-  z.object({ type: z.literal('critic.fix') }),
+  z.object({ type: z.literal('critic.fix'), index: z.number().int().nonnegative().optional() }),
   /** M3: chọn mẫu kiến trúc khác mẫu code chấm cao nhất; Agent Kiến trúc và Thiết kế làm lại theo mẫu đó. */
   z.object({ type: z.literal('design.choosePattern'), pattern: z.string().regex(/^[a-z][a-z-]{1,40}$/) }),
   /** Yêu cầu bổ sung sau khi xong 4 bước (S2-75): gửi, duyệt phần AIPSO hiểu (M2), hủy. */
@@ -114,6 +114,9 @@ export const ToExtension = z.discriminatedUnion('type', [
   z.object({ type: z.literal('build.deployPublic') }),
   z.object({ type: z.literal('build.deployStop') }),
   z.object({ type: z.literal('build.deployCancel') }),
+  /** M4 "Deploy lên VPS" và các nút mở file soạn sẵn (S2-151). */
+  z.object({ type: z.literal('build.deployVps') }),
+  z.object({ type: z.literal('vps.open'), target: z.enum(['folder', 'env', 'script']) }),
   /** Mở hoặc sao chép link đang hiện ở M4 (S2-147); địa chỉ lấy ở extension, không nhận từ webview. */
   z.object({ type: z.literal('build.deployOpen'), target: z.enum(['local', 'lan', 'online']) }),
   z.object({ type: z.literal('build.deployCopy'), target: z.enum(['local', 'lan', 'online']) }),
@@ -263,6 +266,8 @@ export const ProjectView = z.object({
   review: QualityReview.nullable(),
   /** Lỗ hổng của Agent Phản biện (tick thêm); không bật hoặc dữ liệu cũ thì không có. */
   criticReview: CriticReview.nullable().optional(),
+  /** Lỗ hổng Agent đã sửa xong (lấy từ phiếu đã đóng), để hiện tiến độ sửa (S2-151). */
+  fixedIssues: z.array(z.object({ target: z.string(), message: z.string() })).optional(),
   /** Giờ (ISO) extension hẹn tự chạy tiếp sau khi hết hạn mức gói Claude; không hẹn thì không có. */
   autoResumeAt: z.string().nullable().optional(),
   architecture: ArchitectureDoc.nullable(),

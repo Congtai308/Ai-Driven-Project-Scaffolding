@@ -1,11 +1,11 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Answers, Approvals, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION } from '@aipco/contracts';
+import { Answers, Approvals, ARTIFACT_PATHS, STORE_PATHS, STORE_SCHEMA_VERSION, Ticket } from '@aipco/contracts';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AipsoStore } from '../store/aipso-store.js';
-import { addUiPage, approveDesign, approveUi, chooseUi, readProjectView, readUiShots, requestUi, saveM2 } from './view.js';
+import { addUiPage, approveDesign, approveUi, chooseUi, readProjectView, readUiShots, requestCriticFix, requestUi, saveM2 } from './view.js';
 
 let dir: string;
 let store: AipsoStore;
@@ -170,5 +170,22 @@ describe('M11 vẽ thêm trang (C3)', () => {
     await addUiPage(dir, '/don-hang');
     expect(await store.readJson(STORE_PATHS.uiExtraPages, z.object({ pages: z.array(z.string()) }))).toEqual({ pages: ['/don-hang'] });
     expect((await readProjectView(dir))?.uiMorePages).toEqual([]);
+  });
+});
+
+describe('sửa từng lỗi và đếm lỗi đã sửa (S2-151)', () => {
+  const issue = (target: string, message: string) => ({ target, kind: 'missing', severity: 'critical', owner: 'spec', message, suggestion: '' });
+  const put = (issues: unknown[]) => store.writeJson(ARTIFACT_PATHS.criticReview, { meta: meta('criticReview', H('a')), data: { issues, ticketsOpened: 0 } });
+
+  it('"Sửa lỗi này" mở phiếu đúng một lỗi; phiếu đóng xong và lỗi hết thì tính là đã sửa', async () => {
+    await put([issue('R01', 'thiếu giá'), issue('R02', 'thiếu giờ')]);
+    expect(await requestCriticFix(dir, now, 1)).toBe(1);
+    const ticket = await store.readJson('issues/T-001.json', Ticket);
+    expect(ticket.detail).toContain('thiếu giờ');
+    expect(ticket.detail).not.toContain('thiếu giá');
+    expect(ticket.only).toBe(true);
+    await store.writeJson('issues/T-001.json', { ...ticket, status: 'closed', resolution: 'fixed', closedAt: now.toISOString() });
+    await put([issue('R01', 'thiếu giá')]);
+    expect((await readProjectView(dir))!.fixedIssues).toEqual([{ target: 'R02', message: 'thiếu giờ' }]);
   });
 });

@@ -133,8 +133,8 @@ export const CRITIC_BATCH = 15;
 
 /** Phiên bản prompt Agent Phản biện (đổi prompt thì tăng). */
 export const CRITIC_PROMPTS = {
-  review: 'critic-review.v5',
-  verify: 'critic-verify.v1',
+  review: 'critic-review.v6',
+  verify: 'critic-verify.v2',
   stress: 'critic-stress.v1',
 } as const;
 
@@ -158,6 +158,7 @@ Quy tắc:
 - target là ĐÚNG MỘT mã có trong dữ liệu: R.., F.., ROLE-.., ENT-.., BR-.., ST-.., AC-R..-n. Không bịa mã.
 - owner là Agent sở hữu phần cần sửa: "spec" (requirement, chức năng, NFR), "domain" (vai trò, quyền, entity, BR, ST), "acceptance" (kịch bản AC, luồng màn hình).
 - message nói rõ lỗ hổng bằng tiếng Việt, có trích mã liên quan; suggestion nói cách sửa cụ thể (con số, trạng thái, thông báo nguyên văn).
+- title và impact dành cho người không rành kỹ thuật: mỗi trường một câu dưới 15 từ, không có mã, không có thuật ngữ. title nói cái gì sai; impact nói người dùng web sẽ gặp gì nếu không sửa.
 - KHÔNG ghi phần khung project tự sinh sẵn: mật khẩu băm, trường đăng nhập và vai trò của tài khoản, id, thời điểm tạo/sửa, phiên đăng nhập, đăng xuất, phân trang, kiểm tra kiểu dữ liệu cơ bản (để trống, sai kiểu) đã có trong khung.
 - KHÔNG đề xuất chức năng mới ngoài bộ chức năng đã chốt (chucNang); thiếu chức năng thì chỉ ghi khi requirement đã chốt không làm được nếu thiếu nó.
 - Mỗi lỗ hổng một mục; không lặp lỗi code đã ghi trong daGhiNhan. Ghi HẾT lỗi nặng thấy được trong lượt này (tối đa 15 mục, nặng trước), không để dành cho lượt sau; mục major, minor chỉ ghi khi người làm thật sự không code được nếu không biết.
@@ -385,7 +386,7 @@ export function criticTask(withDocs = false): TeamTask<CriticReview> {
       // Dữ liệu cũ không ghi số vòng: coi như đã hết vòng, chỉ ghi lại.
       const reopened = !!scope && !scope.prev.ticketsOpened && ctx.previous!.changed.some((k) => k !== '@version' && k !== 'review');
       const used = reopened ? CRITIC_TICKET_ROUNDS - 1 : scope ? (scope.prev.round ?? CRITIC_TICKET_ROUNDS) : ctx.pass > 0 ? CRITIC_TICKET_ROUNDS : 0;
-      const ticketsOpened = used >= CRITIC_TICKET_ROUNDS ? 0 : ticketPerOwner(
+      const ticketsOpened = used >= CRITIC_TICKET_ROUNDS || ctx.onlyPicked ? 0 : ticketPerOwner(
         ctx,
         issues.filter((x) => x.severity === 'critical').map((x) => ({ owner: x.owner, text: issueLine(x) })),
         (n) => `Phản biện tìm ra ${n} lỗi nặng cần sửa`,

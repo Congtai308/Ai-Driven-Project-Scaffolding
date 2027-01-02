@@ -146,7 +146,8 @@ export class ProjectRegistry {
       status,
       steps: s,
       lastRun: last ? { id: last.id, status: last.status, at: last.finishedAt ?? last.startedAt, tokens: last.tokensIn + last.tokensOut } : null,
-      next: NEXT[status],
+      // steps.scaffold xong là "done"; web đã build rồi thì không mời build nữa.
+      next: status === 'done' && s.build === 'done' ? 'Xem kết quả' : NEXT[status],
       updatedAt: last ? (last.finishedAt ?? last.startedAt) : e.lastOpenedAt,
       hasBackup,
       detail: await detailOf(store),

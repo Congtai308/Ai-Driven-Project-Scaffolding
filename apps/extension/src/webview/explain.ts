@@ -28,12 +28,11 @@ export function explainError(raw: string, reason = ''): Explained {
   return RULES.find(([re]) => re.test(raw))?.[1] ?? BY_REASON[reason] ?? { what: 'Đội Agent dừng giữa chừng.', impact: KEPT, fix: resume() };
 }
 
+/** Một thanh gọn (S2-151). "Dừng" chỉ cất thanh đi: đội Agent đã dừng sẵn, nút ở đầu trang hiện lại. */
 export function renderError(raw: string, reason = '', extra = ''): string {
   const e = explainError(raw, reason);
-  // Chạy tiếp đã có nút ở đầu trang: chỉ gọi tên nút đó, không vẽ nút thứ hai giống hệt.
-  const how = e.fix.screen
-    ? `<button type="button" class="cta" data-screen="${e.fix.screen}">${icon('play')}${e.fix.label}</button>, rồi bấm Chạy tiếp`
-    : `Bấm nút <b>${e.fix.label}</b> ở đầu trang`;
-  return `<section class="ex-card" role="alert"><dl><dt>Lỗi gì</dt><dd>${e.what}</dd><dt>Ảnh hưởng</dt><dd>${e.impact}${extra}</dd><dt>Cách sửa</dt><dd>${how}</dd></dl>
-<details><summary>Chi tiết kỹ thuật</summary><pre>${esc(raw)}</pre></details></section>`;
+  const fix = e.fix.screen ? `data-screen="${e.fix.screen}"` : `data-action="${e.fix.action}"`;
+  return `<section class="ex-bar" role="alert" data-key="${esc(raw)}">${icon('alert', 'ex-ic')}<div class="t"><b>${e.what}</b><span>${e.impact}${extra}</span></div>
+<button type="button" class="cta" ${fix}>${icon('play')}${e.fix.label}</button><button type="button" data-action="error.close">${icon('x')}Dừng</button>
+<details><summary>Chi tiết</summary><pre>${esc(raw)}</pre></details></section>`;
 }

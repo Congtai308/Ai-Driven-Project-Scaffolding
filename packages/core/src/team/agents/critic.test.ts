@@ -247,6 +247,18 @@ describe('criticTask (FR-52: AI chỉ bắt lỗi nặng, tối đa 2 vòng)', (
     expect(await criticTask().run(same.ctx)).toMatchObject({ ticketsOpened: 0 });
   });
 
+  it('người dùng chỉ bấm sửa một lỗi: lỗi còn lại không tự gửi phiếu, để người dùng bấm tiếp (S2-151)', async () => {
+    const f = fixedOnce();
+    f.previous.data.ticketsOpened = 0;
+    const c = fakeCtx(f.inputs, () => ({ issues: [issue({ target: 'R20', kind: 'contradiction', severity: 'critical', message: 'R20 vẫn lệch BR-01' })] }));
+    c.ctx.previous = f.previous;
+    c.ctx.onlyPicked = true;
+    const r = await criticTask().run(c.ctx);
+    expect(r).toMatchObject({ ticketsOpened: 0 });
+    expect(r.issues.map((x) => x.target)).toContain('R20');
+    expect(c.tickets).toHaveLength(0);
+  });
+
   it('phiếu ghi đủ mọi lỗi nặng, không rơi lỗi thứ 21 trở đi (L-49)', async () => {
     const s = sample();
     const base = s.spec.requirements[1]!;

@@ -87,6 +87,8 @@ let team: TeamSnapshot | null = null;
 /** Token cộng dồn của lần chạy theo thời gian (tối đa 31 mốc) để vẽ đồ thị ở dock M3; đổi lần chạy thì làm lại. */
 let tokMarks: number[] = [];
 let tokRun: string | null = null;
+/** Lỗi người dùng đã bấm Dừng để cất đi; lỗi khác thì hiện lại. */
+let closedError: string | null = null;
 const tokSeries = () => tokMarks.slice(1).map((v, i) => Math.max(0, v - tokMarks[i]!));
 let ai: AiStatus | null = null;
 let projects: ProjectSummary[] | null = null;
@@ -612,6 +614,8 @@ function teamView(): HTMLElement {
   // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
   const draw = () => {
     box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
+    const bar = box.querySelector<HTMLElement>('.ex-bar');
+    if (bar && bar.dataset.key === closedError) bar.hidden = true;
     applySizes(box);
   };
   draw();
@@ -645,6 +649,12 @@ function teamView(): HTMLElement {
     else if (b.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else if (b.dataset.action?.startsWith('change.')) return;
+    else if (b.dataset.action === 'error.close') {
+      const bar = b.closest<HTMLElement>('.ex-bar')!;
+      closedError = bar.dataset.key ?? null;
+      bar.hidden = true;
+    }
+    else if (b.dataset.action === 'critic.fix') post({ type: 'critic.fix', ...(b.dataset.index ? { index: Number(b.dataset.index) } : {}) });
     else vscode.postMessage({ type: b.dataset.action });
     // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
     if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.stop' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'critic.fix' || b.dataset.action === 'design.choosePattern') {
@@ -1129,6 +1139,8 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'build.deployPublic') post({ type: 'build.deployPublic' });
     else if (b?.dataset.action === 'build.deployStop') post({ type: 'build.deployStop' });
     else if (b?.dataset.action === 'build.deployCancel') post({ type: 'build.deployCancel' });
+    else if (b?.dataset.action === 'build.deployVps') post({ type: 'build.deployVps' });
+    else if (b?.dataset.action === 'vps.open') post({ type: 'vps.open', target: b.dataset.target as 'folder' | 'env' | 'script' });
     else if (b?.dataset.action === 'build.deployOpen' || b?.dataset.action === 'build.deployCopy') post({ type: b.dataset.action, target: b.dataset.target as 'local' | 'lan' | 'online' });
     else if (b?.dataset.action === 'options.save') {
       const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);

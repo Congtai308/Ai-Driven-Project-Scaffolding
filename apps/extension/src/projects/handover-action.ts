@@ -3,9 +3,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { STORE_PATHS, type ProjectView } from '@aipco/contracts';
-import { gitAt, runG3Checks, type Shell } from '@aipco/core/team';
+import { gitAt, runG3Checks, type Shell, type SitePage } from '@aipco/core/team';
 import { testCriteria } from '../webview/criteria.js';
-import { deployGuide, testReport, userGuide, type HandoverBp } from './handover.js';
+import { guideFeatures, parseHdsd } from './guide-data.js';
+import { deployGuide, testReport, userGuide, type GuideImages, type HandoverBp } from './handover.js';
 import { readProjectView, readUiShots } from './view.js';
 
 export const DOC_FILES = { guide: 'docs/HUONG-DAN-SU-DUNG.html', deploy: 'docs/HUONG-DAN-DEPLOY.html', report: 'docs/BAO-CAO-KIEM-THU.html' } as const;
@@ -39,15 +40,38 @@ async function shotsByPage(dir: string, view: Awaited<ReturnType<typeof project>
   return out;
 }
 
-export async function makeDoc(dir: string, kind: DocKind, now = new Date()): Promise<string> {
+/** Chụp web đang chạy và đo chỗ khoanh; `terms`: trang nào cần tìm những chữ gì. */
+export type CaptureGuide = (o: { khung: string; pages: SitePage[]; accounts: { email: string; password: string; role: string }[]; terms: Record<string, string[][]> }) => Promise<GuideImages>;
+
+async function guide(dir: string, view: Awaited<ReturnType<typeof project>>['view'], khung: string, bp: HandoverBp, o: { capture?: CaptureGuide; note?: (text: string) => void }): Promise<string> {
+  const hdsd = parseHdsd(await readFile(join(khung, 'docs/HDSD.md'), 'utf8').catch(() => ''));
+  const features = guideFeatures(bp, hdsd.features);
+  if (!features.length) throw new Error('Web chưa có mục "## Chức năng" trong docs/HDSD.md nên chưa viết được hướng dẫn.');
+  const terms: Record<string, string[][]> = {};
+  for (const s of features.flatMap((f) => f.steps)) {
+    const list = (terms[s.route] ??= []);
+    if (s.terms.length && !list.some((t) => t.join('|') === s.terms.join('|'))) list.push(s.terms);
+  }
+  let images: GuideImages = {};
+  try {
+    if (!o.capture) throw new Error('không có trình duyệt Edge hoặc Chrome');
+    const pages = (bp.pages ?? []).filter((p) => p.route in terms) as unknown as SitePage[];
+    images = await o.capture({ khung, pages, accounts: bp.seed?.accounts ?? [], terms });
+  } catch (e) {
+    o.note?.(`Chưa chụp được web đang chạy (${(e as Error).message}) nên hướng dẫn dùng ảnh giao diện đã duyệt, không khoanh chỗ bấm.`);
+    const shots = await shotsByPage(dir, view);
+    for (const p of bp.pages ?? []) if (shots[p.name]) images[p.route] = { src: shots[p.name]!, marks: {} };
+  }
+  return userGuide(bp, hdsd, features, images);
+}
+
+export async function makeDoc(dir: string, kind: DocKind, now = new Date(), o: { capture?: CaptureGuide; note?: (text: string) => void } = {}): Promise<string> {
   const { view, khung } = await project(dir);
   const bp = JSON.parse(await readFile(join(khung, 'blueprint.json'), 'utf8')) as HandoverBp;
   let html: string;
-  if (kind === 'guide') html = userGuide(bp, await shotsByPage(dir, view));
-  else if (kind === 'deploy') {
-    const env = await readFile(join(khung, '.env.example'), 'utf8').catch(() => '');
-    html = deployGuide(bp, [...env.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!));
-  } else html = testReport(view.name, now.toISOString(), testCriteria(view));
+  if (kind === 'guide') html = await guide(dir, view, khung, bp, o);
+  else if (kind === 'deploy') html = deployGuide(bp);
+  else html = testReport(view.name, now.toISOString(), testCriteria(view));
   const rel = DOC_FILES[kind];
   await mkdir(join(khung, 'docs'), { recursive: true });
   await writeFile(join(khung, rel), html, 'utf8');

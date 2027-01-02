@@ -154,6 +154,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
   let ticketNo = Math.max(0, ...tickets.map((t) => Number(t.id.slice(2))));
   const openFor = (kind: string) => tickets.filter((t) => t.status === 'open' && t.artifact === kind);
   const handled = new Set<string>();
+  const onlyPicked = tickets.some((t) => t.only && t.status === 'open');
   let ticketsBlocked = false;
   const leftover = o.leftoverTickets ?? 'pause';
 
@@ -381,6 +382,7 @@ export async function runTeam(o: TeamOptions): Promise<TeamResult> {
     const lots = await openLots(store, t.id);
     const ctx: AgentContext = {
       lots,
+      ...(onlyPicked ? { onlyPicked } : {}),
       runId,
       taskId: t.id,
       attempt: r.attempt,

@@ -278,6 +278,9 @@ export const CriticIssue = z.object({
   owner: z.enum(REVIEW_OWNERS),
   message: Text,
   suggestion: z.string().default(''),
+  /** Lời thường cho người không rành kỹ thuật (S2-151): lỗi gì và ảnh hưởng gì; dữ liệu cũ không có. */
+  title: z.string().optional(),
+  impact: z.string().optional(),
 });
 export type CriticIssue = z.infer<typeof CriticIssue>;
 

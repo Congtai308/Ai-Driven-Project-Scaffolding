@@ -116,6 +116,8 @@ export interface AgentContext {
   /** Hủy khi người dùng bấm Tạm dừng (việc chạy lệnh dài truyền xuống tiến trình con). */
   signal?: AbortSignal;
   feedback: string[];
+  /** Lần chạy này người dùng chỉ chọn sửa một lỗ hổng: không tự mở phiếu cho phần còn lại. */
+  onlyPicked?: boolean;
   /** Đã trượt đúng các lỗi này từ hai lần liền: prompt sẽ y hệt lần trước nên phải gọi AI thật, không lấy cache (L-36). */
   stuck?: boolean;
   /** Báo tiến độ trong việc dài (M3 hiện ở dòng việc): nhánh, vòng sửa, đang ghép. */

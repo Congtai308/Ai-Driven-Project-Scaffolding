@@ -61,7 +61,7 @@ function deps(trusted = true) {
     pauseRun: () => { calls.push('pauseRun'); },
     stopRun: () => { calls.push('stopRun'); },
     resumeRun: () => { calls.push('resumeRun'); },
-    fixCritic: () => { calls.push('fixCritic'); },
+    fixCritic: (index?: number) => { calls.push(index === undefined ? 'fixCritic' : `fixCritic:${index}`); },
     cancelAutoResume: () => { calls.push('cancelAutoResume'); },
     testAi: () => { calls.push('testAi'); },
     setKey: () => { calls.push('setKey'); },
@@ -85,6 +85,7 @@ function deps(trusted = true) {
     settings: (p) => { calls.push(`set:${p.key}:${'value' in p ? String(p.value) : ''}`); },
     openSettingsJson: () => { calls.push('settingsJson'); },
     deployLink: async (action: string, target: string) => void calls.push(`link:${action}:${target}`),
+    vpsOpen: async (target: string) => void calls.push(`vps:${target}`),
     build: (a, mode) => { calls.push(`build:${a}${mode ? `:${mode}` : ''}`); },
     ui: (a, v) => { calls.push(`ui:${a}${v ? `:${v}` : ''}`); },
     uiColors: () => {}, uiShots: (paths) => { calls.push(`uiShots:${paths.join(',')}`); },
@@ -149,7 +150,8 @@ describe('routeMessage', () => {
   it('critic.fix (nút Sửa lỗ hổng ở M3): cần Workspace Trust', async () => {
     const a = deps(true);
     await routeMessage({ type: 'critic.fix' }, a.d);
-    expect(a.calls).toEqual(['fixCritic']);
+    await routeMessage({ type: 'critic.fix', index: 2 }, a.d);
+    expect(a.calls).toEqual(['fixCritic', 'fixCritic:2']);
     const b = deps(false);
     await routeMessage({ type: 'critic.fix' }, b.d);
     expect(b.calls[0]).toMatch(/^error:.*Workspace Trust/);
@@ -274,12 +276,14 @@ describe('M4: Build đủ chức năng', () => {
     await routeMessage({ type: 'build.deployCancel' }, ok.d);
     await routeMessage({ type: 'build.deployOpen', target: 'online' }, ok.d);
     await routeMessage({ type: 'build.deployCopy', target: 'lan' }, ok.d);
-    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs', 'build:deploy', 'build:deployPublic', 'build:deployStop', 'build:deployCancel', 'link:open:online', 'link:copy:lan']);
+    await routeMessage({ type: 'build.deployVps' }, ok.d);
+    await routeMessage({ type: 'vps.open', target: 'env' }, ok.d);
+    expect(ok.calls).toEqual(['build:start:parallel', 'build:start:sequential', 'build:rescaffold', 'build:openWebsite', 'build:exportSrs', 'build:deploy', 'build:deployPublic', 'build:deployStop', 'build:deployCancel', 'link:open:online', 'link:copy:lan', 'build:deployVps', 'vps:env']);
     const no = deps(false);
     await routeMessage({ type: 'build.start', mode: 'parallel' }, no.d);
     expect(no.calls[0]).toMatch(/^error:.*Workspace Trust/);
     await routeMessage({ type: 'build.start', mode: 'nhanh' }, ok.d);
-    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(9);
+    expect(ok.calls.filter((c) => c.startsWith('build:'))).toHaveLength(10);
     const blocked = deps(false);
     await routeMessage({ type: 'build.deployPublic' }, blocked.d);
     expect(blocked.calls[0]).toMatch(/^error:.*Workspace Trust/);

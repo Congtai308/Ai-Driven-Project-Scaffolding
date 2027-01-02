@@ -7,7 +7,7 @@ import { esc } from './team-view.js';
 
 export type ProjectFilter = 'all' | 'web' | 'running' | 'waiting' | 'paused' | 'done' | 'missing';
 /** Quỹ đạo (mặc định trên màn thật, giao diện R3), thẻ hoặc bảng. */
-export type ProjectsLayout = 'orbit' | 'cards' | 'table';
+export type ProjectsLayout = 'orbit' | 'cards';
 export type ProjectsSort = 'updated' | 'name' | 'status';
 export interface ProjectsViewState {
   filter: ProjectFilter;
@@ -89,18 +89,8 @@ function ago(iso: string, now: Date): string {
 
 const seg = (st: StepState | undefined) => `<span class="seg ${st ?? 'pending'}"></span>`;
 
-function progress(p: ProjectSummary): string {
-  if (!p.steps) return '<span class="muted">–</span>';
-  const done = STEPS.filter((s) => p.steps![s] === 'done').length;
-  const label = done === 4 ? 'Xong cả 4 bước' : done === 0 && p.status === 'new' ? 'Chưa bắt đầu' : `Bước ${stepNo(p)} · ${STEP_SHORT[STEPS[stepNo(p) - 1]!]}`;
-  return `<div class="segs" role="img" aria-label="Xong ${done}/4 bước">${STEPS.map((s) => seg(p.steps![s])).join('')}</div><span class="small muted">${label}</span>`;
-}
-
 const btn = (action: string, id: string, text: string, cls = '', extra = '') => `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}"${extra}>${text}</button>`;
 
-/** Bốn cột bàn giao: tiêu đề và nút dùng chung lưới 4 ô nên icon thẳng hàng với chữ. */
-const HANDOVER: [string, string][] = [['rocket', 'Web'], ['cloud', 'GitHub'], ['down', 'ZIP'], ['file', 'HDSD']];
-const handoverHead = () => `<span class="ho-grid ho-head">${HANDOVER.map(([, l]) => `<span>${l}</span>`).join('')}</span>`;
 
 /** Bốn nút bàn giao theo mockup; chưa có thì tắt kèm lý do (Web, ZIP, HDSD có ở bước Build; GitHub ở màn GitHub). */
 function handover(p?: ProjectSummary): string {
@@ -302,21 +292,6 @@ function orbitList(shown: ProjectSummary[], sel: ProjectSummary | undefined): st
   return box('Tất cả dự án', 'list', rows || '<p class="muted">Không có dự án khớp bộ lọc.</p>', { body: 'flush olist', right: `<span class="small muted">${shown.length} dự án</span>` });
 }
 
-function tableView(shown: ProjectSummary[], now: Date): string {
-  const rows = shown
-    .map((p) => {
-      const [tone, label] = statusChip(p);
-      const name = p.status === 'missing' ? `<b>${esc(p.name)}</b>` : `<button type="button" class="name" data-action="open" data-id="${esc(p.id)}" title="Mở thư mục ${esc(p.dir)}">${esc(p.name)}</button>`;
-      const run = p.lastRun ? `<span class="small muted block">${num(p.lastRun.tokens)} token</span>` : '';
-      return `<tr><th scope="row"><div class="proj"><span class="proj-ic">${folderMark(p.name, 34)}</span><div class="proj-t">${name}<div class="small muted">${esc(p.detail ?? 'Chưa phân tích')}</div><div class="small muted path">${esc(p.dir)}</div></div></div></th>
-<td><span class="chip soft ${tone}"><i class="dot"></i>${esc(label)}</span></td><td>${progress(p)}</td>
-<td class="small">${ago(p.updatedAt, now)}${run}</td><td class="ho-cell">${handover(p)}</td><td class="next-cell"><div class="row-actions">${nextAction(p)}${more(p)}</div></td></tr>`;
-    })
-    .join('');
-  return `<div class="table-wrap"><table class="mt projects-t"><thead><tr><th scope="col">Dự án</th><th scope="col">Trạng thái</th><th scope="col">Tiến độ 4 bước</th><th scope="col">Cập nhật</th><th scope="col" class="ho-cell" aria-label="Bàn giao: Web, GitHub, ZIP, HDSD">${handoverHead()}</th><th scope="col" class="next-cell">Việc tiếp theo</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="6" class="muted">Không có dự án khớp bộ lọc.</td></tr>'}</tbody></table></div>`;
-}
-
 export function renderProjects(list: ProjectSummary[], v: ProjectsViewState, now: Date): string {
   const head = (sub: string, extra = '') => `<div class="hd"><div><h1>Tất cả dự án</h1><p class="sub">${sub}</p></div><div class="acts">${extra}<button type="button" class="cta" data-action="new">${icon('plus')}Dự án mới</button></div></div>`;
   if (!list.length) {
@@ -351,12 +326,10 @@ export function renderProjects(list: ProjectSummary[], v: ProjectsViewState, now
     .filter((p) => pass(groups.get(p.id)!) && (!q || fold(p.name).includes(q) || fold(p.dir).includes(q) || fold(p.detail ?? '').includes(q)))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'vi') : sort === 'status' ? ORDER[groups.get(a.id)!] - ORDER[groups.get(b.id)!] || b.updatedAt.localeCompare(a.updatedAt) : b.updatedAt.localeCompare(a.updatedAt)));
   const sortSel = `<label class="psort"><span class="sr-only">Sắp xếp</span><select data-psort>${([['updated', 'Mới cập nhật'], ['status', 'Cần bạn trước'], ['name', 'Tên A–Z']] as const).map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  const layoutSeg = `<span class="seg2" role="group" aria-label="Kiểu xem"><button type="button" data-layout="orbit" aria-pressed="${layout === 'orbit'}"${layout === 'orbit' ? ' class="on"' : ''}>${icon('target')}Quỹ đạo</button><button type="button" data-layout="cards" aria-pressed="${layout === 'cards'}"${layout === 'cards' ? ' class="on"' : ''}>${icon('layers')}Thẻ</button><button type="button" data-layout="table" aria-pressed="${layout === 'table'}"${layout === 'table' ? ' class="on"' : ''}>${icon('list')}Bảng</button></span>`;
+  const layoutSeg = `<span class="seg2" role="group" aria-label="Kiểu xem"><button type="button" data-layout="orbit" aria-pressed="${layout === 'orbit'}"${layout === 'orbit' ? ' class="on"' : ''}>${icon('target')}Quỹ đạo</button><button type="button" data-layout="cards" aria-pressed="${layout === 'cards'}"${layout === 'cards' ? ' class="on"' : ''}>${icon('layers')}Thẻ</button></span>`;
   const sel = shown.find((p) => p.id === v.selected) ?? shown.find((p) => groups.get(p.id) === 'waiting') ?? shown[0];
   const main = layout === 'orbit'
     ? `<section class="orbit-glass">${orbitSvg(shown, sel)}${orbitDetail(sel, now)}</section>${orbitList(shown, sel)}`
-    : layout === 'table'
-    ? box('Danh sách dự án', 'folder', tableView(shown, now), { body: 'flush', right: `<span class="small muted">${shown.length} / ${list.length} dự án</span>` })
     : shown.length ? `<div class="pcards">${shown.map((p) => card(p, now)).join('')}</div>` : box('Danh sách dự án', 'folder', '<p class="muted">Không có dự án khớp bộ lọc.</p>');
   // Cột phải: việc cần bạn, hoạt động gần đây, dự án đang ở bước nào.
   const need = list.filter((p) => ['waiting', 'paused', 'missing'].includes(groups.get(p.id)!)).sort((a, b) => ORDER[groups.get(a.id)!] - ORDER[groups.get(b.id)!]);

@@ -34,4 +34,31 @@ export function verdict(list: Criterion[]): 'pass' | 'fail' | 'missing' {
   if (list.some((c) => c.pass === false)) return 'fail';
   return list.some((c) => !c.optional && c.pass === null) ? 'missing' : 'pass';
 }
+export const VERDICT_PASS = { pass: true, fail: false, missing: null } as const;
 export const VERDICT_TEXT = { pass: 'ĐẠT', fail: 'KHÔNG ĐẠT', missing: 'CHƯA ĐỦ DỮ LIỆU' } as const;
+
+export interface TestQuestion { q: string; res: string; pass: boolean | null; check: string; when: string; tech: string }
+
+/** Gộp tiêu chí thành câu hỏi cho người không rành kỹ thuật (S2-151); mỗi tiêu chí thuộc đúng một câu nên không câu nào che lỗi. */
+export function testQuestions(list: Criterion[]): TestQuestion[] {
+  const by = new Map(list.map((c) => [c.id, c]));
+  const word = (c: Criterion, ok: string) => (c.pass === null ? 'Chưa thử' : c.pass ? ok : c.result);
+  const parts = (c: Criterion) => (c.pass === null ? 'Chưa làm' : `${c.pass ? 'Đủ' : 'Mới đạt'} ${c.result}`);
+  const groups: [string, string[], (c: Criterion) => string, string, string, string][] = [
+    ['Yêu cầu có rõ ràng không?', ['g1', 'spec'], (c) => (c.pass === null ? 'Chưa chấm' : `${c.result} điểm`), 'Từng yêu cầu viết có đủ ý, không hiểu được hai kiểu, và thử được.', `Được từ ${G1} điểm trở lên và bản thiết kế không có lỗi.`, 'ISO/IEC/IEEE 29148 và Validator, chấm bằng code.'],
+    ['Web có bật lên được không?', ['g3'], (c) => word(c, 'Bật được'), 'Máy tự cài và mở web như người dùng thật.', 'Các bước đều không báo lỗi.', 'G3: cài đặt, lint, typecheck, build, test, health.'],
+    ['Đã làm đủ chức năng chưa?', ['g4', 'hdsd'], parts, 'Từng phần của web được làm và kiểm riêng, có tài liệu hướng dẫn.', 'Không phần nào còn lỗi.', 'G4: lint, typecheck, build, test từng phần; docs/HDSD.md.'],
+    ['Hôm nay chạy lại còn tốt không?', ['now'], (c) => (c.pass === null ? 'Chưa thử' : `${c.result} lượt đạt`), 'Kiểm lại trên bản web mới nhất.', 'Cả 4 lượt đều đạt.', 'lint, typecheck, build, test.'],
+    ['Người dùng thử thao tác có đúng không?', ['acceptance'], (c) => `${c.result} ca đúng`, 'Máy đóng vai người dùng, bấm từng chức năng.', 'Mọi ca đều đúng.', 'Playwright, sinh từ tiêu chí Given-When-Then trước khi có code.'],
+    ['Giao diện đã được duyệt chưa?', ['ui'], (c) => (c.pass ? 'Đã duyệt' : 'Chưa duyệt'), 'Bạn đã xem hình các trang trước khi làm.', 'Bạn đã bấm duyệt.', 'Người chấm, không phải máy.'],
+  ];
+  return groups.flatMap(([q, ids, res, check, when, tech]) => {
+    const items = ids.map((id) => by.get(id)).filter((c): c is Criterion => !!c);
+    // Test nghiệm thu không bật thì không hỏi.
+    if (!items.length || (ids[0] === 'acceptance' && items[0]!.pass === null)) return [];
+    const bad = items.find((c) => c.pass === false);
+    const pass = bad ? false : items.some((c) => c.pass === null) ? null : true;
+    const first = items[0]!;
+    return [{ q, check, when, tech, pass, res: bad && bad !== first ? bad.result : res(first) }];
+  });
+}

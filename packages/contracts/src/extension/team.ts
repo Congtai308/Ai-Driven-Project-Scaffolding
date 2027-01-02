@@ -52,6 +52,8 @@ export const Ticket = z.object({
   maxRounds: z.number().int().positive().optional(),
   /** Người dùng bấm sửa: luôn được làm, không tính hết vòng. */
   byUser: z.boolean().optional(),
+  /** Người dùng chọn đúng một lỗ hổng (S2-151): lượt này không tự gửi phiếu cho lỗ hổng còn lại. */
+  only: z.boolean().optional(),
   round: Int,
   createdAt: IsoDate,
   closedAt: IsoDate.nullable(),

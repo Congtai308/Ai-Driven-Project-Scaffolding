@@ -73,6 +73,17 @@ describe('chụp web đã build cho SRS (S2-137)', () => {
     expect(down.calls).toEqual(['npm run db:up', 'start npm run dev:all']);
   });
 
+  it('hướng dẫn sử dụng cần chỗ khoanh: đo trên đúng trang vừa chụp (S2-151)', async () => {
+    const out = await temp();
+    const b = fakeBrowser();
+    const asked: string[] = [];
+    const open = async () => ({ ...(await b.open()), marks: async (terms: string[][]) => (asked.push(terms.flat().join()), terms.map(() => [1, 2, 3, 4])) });
+    const r = await captureSite({ khung: out, shell: running(), outDir: out, pages: [pages[0]!, pages[2]!], accounts, open, marks: (route) => (route === '/' ? [['Đặt lịch']] : []) });
+    expect(asked).toEqual(['Đặt lịch']);
+    expect(r.shots[0]!.marks).toEqual([[1, 2, 3, 4]]);
+    expect(r.shots[1]!.marks).toBeUndefined();
+  });
+
   it('trang bị chuyển hướng thì ghi lý do, không đưa ảnh sai vào tài liệu', async () => {
     const out = await temp();
     const r = await captureSite({ khung: out, shell: running(), outDir: out, pages: [pages[1]!], accounts, open: fakeBrowser().open });

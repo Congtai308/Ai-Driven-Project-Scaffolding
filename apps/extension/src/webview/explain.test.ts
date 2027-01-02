@@ -17,16 +17,16 @@ describe('lỗi dễ hiểu (S2-150)', () => {
     expect(e.impact.length).toBeGreaterThan(10);
     expect(JSON.stringify(e.fix)).toContain(action);
   });
-  it('ba ý và một nút; log gốc thu gọn, được thoát ký tự', () => {
+  it('một thanh gọn: lỗi gì, ảnh hưởng, nút sửa, nút Dừng, log thu gọn đã thoát ký tự (S2-151)', () => {
     const h = renderError('<b>Docker daemon</b>');
-    expect(h).toContain('Lỗi gì');
-    expect(h).toContain('Ảnh hưởng');
-    expect(h).toContain('Cách sửa');
-    expect(h.match(/class="cta"/g)).toHaveLength(1);
-    expect(renderError('usage limit')).toContain('Bấm nút <b>Chạy tiếp</b>');
-    expect(renderError('usage limit')).not.toContain('<button');
-    expect(h).toContain('<details');
+    expect(h).toMatch(/<section class="ex-bar" role="alert"/);
+    expect(h).toContain('<b>Docker chưa chạy.</b>');
+    expect(h).toMatch(/data-screen="M9"/);
+    expect(h).toContain('data-action="error.close"');
+    expect(h).toContain('<details><summary>Chi tiết</summary>');
     expect(h).not.toContain('<b>Docker daemon</b>');
+    expect(renderError('usage limit')).toMatch(/class="cta" data-action="run.resume">[^]*?Chạy tiếp/);
+    expect(renderError('build lỗi', 'fix')).toMatch(/data-action="run.resume">[^]*?Sửa lỗi/);
   });
 });
 

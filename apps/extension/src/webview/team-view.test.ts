@@ -85,7 +85,7 @@ describe('nút Chạy/Tạm dừng đúng trạng thái', () => {
 
   it('đã bấm Tạm dừng, đang chờ việc dở xong: có Chạy tiếp để hẹn; hẹn rồi thì có Tạm dừng để bỏ hẹn', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'running', stopping: true, tasks: { spec: task } }, view());
-    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
+    expect(acts(html)).toMatch(/class="cta hdrun" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
     expect(acts(html)).not.toContain('disabled');
     expect(has(html, 'run.pause')).toBe(false);
     expect(html).toContain('Đang dừng</span>');
@@ -101,13 +101,13 @@ describe('nút Chạy/Tạm dừng đúng trạng thái', () => {
 
   it('tạm dừng: nút Chạy tiếp màu nhấn thay chỗ Tạm dừng', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'user', tasks: { spec: task } }, view());
-    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
+    expect(acts(html)).toMatch(/class="cta hdrun" data-action="run.resume"[^>]*>[\s\S]*?Chạy tiếp/);
     expect(has(html, 'run.pause')).toBe(false);
   });
 
   it('dừng vì còn lỗi Build chưa sửa được (vd. test đúng mà code sai): hiện lỗi, nút "Sửa lỗi"', () => {
     const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'fix', pauseDetail: 'còn 1/2 test nghiệm thu trượt (AT-R05-01)', tasks: { spec: task } }, view());
-    expect(acts(html)).toMatch(/class="cta" data-action="run.resume"[^>]*>[\s\S]*?Sửa lỗi/);
+    expect(acts(html)).toMatch(/class="cta hdrun" data-action="run.resume"[^>]*>[\s\S]*?Sửa lỗi/);
     expect(html).toContain('AT-R05-01');
   });
 

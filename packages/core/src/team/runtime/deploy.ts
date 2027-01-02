@@ -33,7 +33,7 @@ const hashOf = (dir: string) => createHash('sha256').update(dir).digest('hex').s
 const posix = (p: string) => p.replace(/\\/g, '/') || '.';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-const DOCKERFILE = `# Do AIPSO sinh khi bấm Deploy. Ghi đè mỗi lần deploy.
+export const DOCKERFILE = `# Do AIPSO sinh khi bấm Deploy. Ghi đè mỗi lần deploy.
 FROM node:22-alpine AS build
 RUN apk add --no-cache openssl
 WORKDIR /app
@@ -52,9 +52,9 @@ FROM nginx:1.28-alpine AS web
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 `;
 
-const DOCKERIGNORE = ['**/node_modules', '**/dist', '**/.cache', '**/uploads', '**/tmp-uploads', 'backend/src/generated', '.env', '.git', '.aipso', '.metrics', 'acceptance-report', 'test-results'].join('\n') + '\n';
+export const DOCKERIGNORE = ['**/node_modules', '**/dist', '**/.cache', '**/uploads', '**/tmp-uploads', 'backend/src/generated', '.env', '.git', '.aipso', '.metrics', 'acceptance-report', 'test-results'].join('\n') + '\n';
 
-const NGINX = `# Do AIPSO sinh khi bấm Deploy.
+export const NGINX = `# Do AIPSO sinh khi bấm Deploy.
 server {
   listen 80;
   root /usr/share/nginx/html;
