@@ -117,7 +117,7 @@ export function renderG3(v: ProjectView): string {
 <ul class="g3-steps">${steps}</ul>${patches}${design}${fixes}`, { cls: 'g3', right: `<span class="chip ${ok ? 'ok' : 'missing'}">G3 chạy thật ${ok ? 'đạt' : 'chưa đạt'}</span>` });
 }
 
-export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview', others: ProjectSummary[] = []): string {
+export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview', others: ProjectSummary[] = [], gateOpen?: GateId | null): string {
   if (!v) return '<p class="muted">Chưa chọn dự án. Mở "Dự án" và bấm việc cần làm tiếp của một dự án.</p>';
   const s = v.scaffold;
   if (!s) {
@@ -140,7 +140,7 @@ ${projectTabs(tab, verdict(testCriteria(v)))}`;
   if (tab === 'files') return `<div class="result">${head}${renderFiles(v)}</div>`;
   if (tab === 'test') return `<div class="result r3">${head}${renderTests(v)}</div>`;
   if (tab === 'config') return `<div class="result">${head}${renderConfig(v)}</div>`;
-  return `<div class="result r3">${head}${overview(v, built, ok, others)}</div>`;
+  return `<div class="result r3">${head}${overview(v, built, ok, others, gateOpen)}</div>`;
 }
 
 /* ===== M4 Tổng quan R3 (duyệt 12/12/2026): quản lý dự án và thông số ===== */
@@ -152,6 +152,9 @@ function switcher(v: ProjectView, others: ProjectSummary[]): string {
   if (!rest.length) return '';
   return `<nav class="pswitch" aria-label="Chuyển dự án"><span class="pjchip on" aria-current="page">${folderMark(v.name, 18)}${esc(v.name)}</span>${rest.map((p) => { const st = p.status === 'running' ? 'warn' : p.status === 'paused' ? 'neg' : ''; return `<button type="button" class="pjchip${st ? ` st-${st}` : ''}" data-pswitch="${esc(p.id)}" title="Mở Tổng quan của ${esc(p.name)}${p.status === 'running' ? ' (đang chạy)' : p.status === 'paused' ? ' (tạm dừng)' : ''}">${folderMark(p.name, 18)}${esc(p.name)}</button>`; }).join('')}</nav>`;
 }
+
+/** Cổng có khung chi tiết ở Tổng quan (S2-158). */
+export type GateId = 'g1' | 'g2' | 'g3' | 'g4';
 
 /** M4 (S2-147): khối đưa web cho người khác, kèm link ngay trên màn hình. */
 function renderShare(v: ProjectView): string {
@@ -172,7 +175,7 @@ function renderShare(v: ProjectView): string {
   return `<section class="dp-card${on ? ' live' : ''}"><header><div><h3>Đưa cho người khác dùng</h3><p>Đóng gói bản thật bằng Docker, dữ liệu mẫu.</p></div>${state}</header><div class="dp-row"><button type="button" class="dp-go" data-action="build.deploy" title="Chạy bản thật ở localhost:8080, không tốn token"${off}>${icon('rocket')}${on ? 'Redeploy' : 'Deploy'}</button><button type="button" class="dp-online" data-action="build.deployPublic" title="Thêm link tạm để người ở xa vào được, chỉ sống khi máy đang bật"${off}>${icon('globe')}${d.public ? 'Đổi link online' : 'Deploy online'}</button>${vps}<span class="spacer"></span>${stop}</div>${links}${renderVps(v.dir, !!v.busy)}</section>`;
 }
 
-function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {
+function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[], gateOpen?: GateId | null): string {
   const s = v.scaffold!;
   const parts = v.build?.parts ?? [];
   const passed = parts.filter((p) => p.g4.passed).length;
@@ -191,35 +194,34 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
     tile('budget', parts.length ? num(tokens) : '–', 'Token mới (build)'), tile('list', tasks ? String(tasks) : '–', 'Task đã build'), tile('shield', parts.length ? `${passed}/${parts.length}` : '–', 'Đạt G4'),
     tile('gear', String(rounds), 'Vòng sửa'), tile('test', `${s.validator.errors} · ${s.validator.warnings}`, 'Validator lỗi · cảnh báo'), tile('book', String(s.skills?.length ?? 0), 'Skill thêm'),
   ].join('')}</div>`, { body: 'flush' });
-  const gate = (g: string, label: string, state: boolean | null, val: string, sub: string, target: string) =>
-    `<div class="gtile"><div class="top"><span class="chip ${state ? 'pos' : state === false ? 'neg' : ''}">${state ? icon('check') : ''}${g} ${state ? 'đạt' : state === false ? 'chưa đạt' : 'chưa'}</span><span class="small muted">${label}</span></div><b>${val}</b><span class="small muted">${sub}</span><a class="go small" href="#${target}">Xem ›</a></div>`;
   const r = v.review;
   const a = v.architecture;
   const g3 = v.g3;
+  const issues = s.validator.issues.length ? `<h4>Ghi chú của Validator</h4><ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+  const skills = s.skills?.length ? `<h4>Skill thêm từ skills.sh</h4><ul>${s.skills.map((x) => `<li><code>${esc(x.id)}</code> · ${x.ok ? `đã cài ${x.files} file` : `không cài: ${esc(x.problem ?? '')}`}</li>`).join('')}</ul>` : '';
+  // Chi tiết theo cổng (S2-158): ẩn sẵn, bấm Xem mới hiện.
+  const detail: Record<GateId, string> = {
+    g1: renderQuality(v),
+    g2: renderArchitecture(v) + renderModules(v),
+    g3: renderG3(v) + (issues || skills ? `<div class="gnote">${issues}${skills}</div>` : ''),
+    g4: renderParts(v, true),
+  };
+  // Chưa bấm gì (undefined) thì mở sẵn cổng khung chạy khi có lỗi; đã đóng (null) thì giữ đóng.
+  const open = gateOpen === undefined ? ((g3 && g3.status !== 'passed') || s.validator.errors > 0 ? 'g3' : null) : gateOpen;
+  const gate = (g: GateId, label: string, state: boolean | null, val: string, sub: string) =>
+    `<div class="gtile"><div class="top"><span class="chip ${state ? 'pos' : state === false ? 'neg' : ''}">${state ? icon('check') : ''}${g.toUpperCase()} ${state ? 'đạt' : state === false ? 'chưa đạt' : 'chưa'}</span><span class="small muted">${label}</span></div><b>${val}</b><span class="small muted">${sub}</span>${detail[g] ? `<button type="button" class="go small" data-gate="${g}" aria-expanded="${open === g}" aria-controls="gate-${g}">Xem ›</button>` : ''}</div>`;
+  const panels = (Object.keys(detail) as GateId[]).filter((g) => detail[g]).map((g) => `<section class="gpanel" id="gate-${g}"${open === g ? '' : ' hidden'}>${detail[g]}</section>`).join('');
   const gates = box('Bốn cổng', 'shield', `<div class="gtiles">${[
-    gate('G1', 'Yêu cầu', r ? r.score >= G1 : null, r ? `${score(r.score)}/100` : '–', `ngưỡng ${G1}`, 'acc-quality'),
-    gate('G2', 'Thiết kế', a ? true : null, a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '–', a ? `${a.modules.length} module` : '', 'acc-arch'),
-    gate('G3', 'Khung chạy', ok, g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} bước` : `Validator ${s.validator.errors} lỗi`, g3 ? `${g3.rounds} vòng sửa` : 'chưa chạy thật', 'acc-g3'),
-    gate('G4', 'Build', parts.length ? parts.every((p) => p.g4.passed) && built : null, parts.length ? `${passed}/${parts.length} phần` : 'chưa build', parts.length ? `${sum(parts.map((p) => p.rounds))} vòng sửa${at ? ` · test ${at.passed}/${at.total}` : ''}` : '', 'acc-parts'),
-  ].join('')}</div>`);
-  const acc = (id: string, ic: string, title: string, val: string, body: string, open = false) => body ? `<details class="acc" id="${id}"${open ? ' open' : ''}><summary>${px(ic, 26)}<b>${title}</b><span class="small muted">${val}</span></summary><div class="in">${body}</div></details>` : '';
-  const issues = s.validator.issues.length ? `<ul>${s.validator.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
-  const skills = s.skills?.length ? `<ul>${s.skills.map((x) => `<li><code>${esc(x.id)}</code> · ${x.ok ? `đã cài ${x.files} file` : `không cài: ${esc(x.problem ?? '')}`}</li>`).join('')}</ul>` : '';
-  const details = box('Chi tiết', 'list', [
-    acc('acc-quality', 'shield', 'Chất lượng requirement', r ? `${score(r.score)}/100` : '', renderQuality(v)),
-    acc('acc-arch', 'puzzle', 'Kiến trúc', a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '', renderArchitecture(v)),
-    acc('acc-g3', 'test', 'Chạy thử khung (G3)', g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} · ${g3.rounds} vòng sửa` : '', renderG3(v), !!g3 && g3.status !== 'passed'),
-    acc('acc-mod', 'list', 'Module', a ? a.modules.map((m) => esc(m.id)).join(' · ') : '', renderModules(v)),
-    acc('acc-val', 'doc', 'Ghi chú của Validator', String(s.validator.issues.length), issues, s.validator.errors > 0),
-    acc('acc-skill', 'book', 'Skill thêm từ skills.sh', String(s.skills?.length ?? 0), skills),
-  ].join('') || '<p class="muted">Chưa có chi tiết.</p>', { body: 'flush acc-list' });
+    gate('g1', 'Yêu cầu', r ? r.score >= G1 : null, r ? `${score(r.score)}/100` : '–', `ngưỡng ${G1}`),
+    gate('g2', 'Thiết kế', a ? true : null, a ? esc(ARCH_NAMES[a.pattern] ?? a.pattern) : '–', a ? `${a.modules.length} module` : ''),
+    gate('g3', 'Khung chạy', ok, g3 ? `${g3.steps.filter((x) => x.ok).length}/${g3.steps.length} bước` : `Validator ${s.validator.errors} lỗi`, g3 ? `${g3.rounds} vòng sửa` : 'chưa chạy thật'),
+    gate('g4', 'Build', parts.length ? parts.every((p) => p.g4.passed) && built : null, parts.length ? `${passed}/${parts.length} phần` : 'chưa build', parts.length ? `${sum(parts.map((p) => p.rounds))} vòng sửa${at ? ` · test ${at.passed}/${at.total}` : ''}` : ''),
+  ].join('')}</div>${panels}`);
   // Một cột rộng (S2-148). Build xong thì không còn ô "Build đủ chức năng".
   const done = parts.some((p) => p.part === '_integration' && p.g4.passed);
   const run = box('Cách chạy', 'gear', `<div class="kv small"><span>Kiểu chạy</span><b>${v.options?.runMode === 'review' ? 'Có điểm duyệt' : 'Agent tự quyết'}</b></div><div class="kv small"><span>Số worker</span><b>${v.options?.workers ?? 3}</b></div><div class="kv small"><span>Xong khung thì build luôn</span><b>${v.options?.buildAfterScaffold ? 'Bật' : 'Tắt'}</b></div>`, { body: 'tight', right: '<button type="button" class="link small" data-ptab="config">Sửa</button>' });
   const deploy = built ? renderShare(v) : '';
-  const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
-  const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
-  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${run}${built ? renderHandover(v) : ''}</div>`;
+  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${run}${built ? renderHandover(v) : ''}</div>`;
 }
 
 /** Ba file HTML giao cho người dùng (S2-150). Tạo rồi thì nút chính là Mở (S2-156). */
@@ -298,7 +300,7 @@ const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integr
 const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
 
 /** Bảng kết quả build từng phần (G4, vòng sửa, commit, token) và dựng lại khung. */
-export function renderParts(v: ProjectView): string {
+export function renderParts(v: ProjectView, open = false): string {
   const parts = v.build?.parts ?? [];
   if (!parts.length) return '';
   const rows = parts
@@ -309,7 +311,7 @@ export function renderParts(v: ProjectView): string {
     .join('');
   const passed = parts.filter((p) => p.g4.passed).length;
   const total = sum(parts.map((p) => p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut));
-  return box('Build từng phần', 'branch', `<details class="parts-all"${passed < parts.length ? ' open' : ''}><summary>${parts.length} phần · ${passed} đạt G4 · ${num(total)} token mới</summary><div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+  return box('Build từng phần', 'branch', `<details class="parts-all"${open || passed < parts.length ? ' open' : ''}><summary>${parts.length} phần · ${passed} đạt G4 · ${num(total)} token mới</summary><div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 <details class="bb-pad"><summary>Dựng lại khung</summary><p class="muted">Đổi đề hoặc thiết kế: dựng lại khung, rồi build lại. Code cũ vẫn còn trong git.</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>`, { cls: 'parts mb', body: 'flush', right: '<span class="small muted">G4 + commit mỗi phần</span>' });
 }
 
@@ -343,7 +345,7 @@ export function renderBuild(v: ProjectView): string {
   // Đã có phần Tích hợp đạt G4 là build xong: không hiện "Build tiếp" (bấm cũng không còn phần nào để làm).
   if (b.parts.some((p) => p.part === '_integration' && p.g4.passed)) {
     return box('Build đủ chức năng', 'rocket', `<p><span class="chip ok">Đã build xong</span> ${b.parts.length} phần đạt G4.</p>
-<p class="small muted">Đổi đề hoặc thiết kế thì dựng lại khung ở mục "Build từng phần" rồi build lại.</p>`, { cls: 'build-card2', right: avatar('build', 24) });
+<p class="small muted">Đổi đề hoặc thiết kế thì bấm "Xem" ở cổng G4 để dựng lại khung rồi build lại.</p>`, { cls: 'build-card2', right: avatar('build', 24) });
   }
   const mode = b.request?.mode ?? defaultBuildMode(v.scaffold?.counts.modules ?? 0);
   const radio = (value: string, label: string, hint: string) =>

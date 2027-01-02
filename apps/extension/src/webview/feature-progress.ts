@@ -185,8 +185,12 @@ export interface FpUi {
   open: Set<string>;
   /** Khung Tiến độ chức năng đang mở. */
   box: boolean;
+  /** Cột đang xem hết (mặc định mỗi cột chỉ hiện vài việc). */
+  more: Set<string>;
+  /** Khung Chất lượng requirement: undefined là chưa bấm, theo mặc định của màn. */
+  quality?: boolean;
 }
-export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true };
+export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true, more: new Set() };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function dur(ms: number): string {
@@ -223,9 +227,9 @@ function card(r: FpRow, idx: number): string {
     ['Commit', r.commit ? r.commit.slice(0, 7) : '–'],
   ];
   const detail = open
-    ? `<div class="fp-detail">${r.desc ? `<p class="fp-desc">${esc(r.desc)}</p>` : ''}<dl class="fp-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${steps(r)}${r.note ? `<div class="fp-log">› ${esc(r.note)}</div>` : ''}</div>`
+    ? `<div class="fp-detail"><p class="fp-sub">${esc(r.sub)} · ${esc(r.module ?? 'tích hợp')}</p>${r.desc ? `<p class="fp-desc">${esc(r.desc)}</p>` : ''}<dl class="fp-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${steps(r)}${r.note ? `<div class="fp-log">› ${esc(r.note)}</div>` : ''}</div>`
     : '';
-  return `<li class="fp-card ${r.state}"><button type="button" class="fp-head" data-fp-open="${esc(r.id)}" aria-expanded="${open}"><span class="fp-r1"><span class="fp-id">${esc(r.id)}</span><b class="fp-name">${esc(r.title)}</b><span class="fp-right">${right}</span></span>${tag}<span class="fp-sub">${esc(r.sub)}</span>${bar ? `<span class="fp-r3">${bar}</span>` : ''}<span class="fp-r4"><span class="fp-mod">${esc(r.module ?? 'tích hợp')}</span><span class="fp-foot">${r.state === 'done' ? '✓ Đạt G4' : r.state === 'wait' ? STATE_WORD.wait : open ? 'Thu gọn ▴' : 'Xem chi tiết ▾'}</span></span></button>${detail}</li>`;
+  return `<li class="fp-card ${r.state}"><button type="button" class="fp-head" data-fp-open="${esc(r.id)}" aria-expanded="${open}"><span class="fp-r1"><span class="fp-id">${esc(r.id)}</span><b class="fp-name">${esc(r.title)}</b><span class="fp-right">${right}</span></span>${tag}${bar ? `<span class="fp-r3">${bar}</span>` : ''}</button>${detail}</li>`;
 }
 
 const ICON: Record<'wait' | 'live' | 'done', string> = {
@@ -238,8 +242,14 @@ const ICON: Record<'wait' | 'live' | 'done', string> = {
 const kpi = (label: string, v: string, unit: string, segs: [string, string, boolean][], sub: string, cls = '') =>
   `<div class="fp-kpi ${cls}"><span class="k">${label}</span><span class="v"><b>${v}</b>${unit}</span><span class="fp-meter">${segs.map(([w, c, st]) => `<i class="${c}${st ? ' fp-stripes' : ''}" data-w="${w}"></i>`).join('')}</span><span class="s">${esc(sub)}</span></div>`;
 
-const colBox = (k: 'wait' | 'live' | 'done', title: string, hint: string, cards: string[]) =>
-  `<section class="fp-col ${k}" aria-label="${title}"><h3 class="fp-ch">${ICON[k]}<span>${title}</span><span class="fp-cnt">${cards.length}</span><span class="fp-hint">${esc(hint)}</span></h3><ul>${cards.length ? cards.join('') : '<li class="fp-empty">Không có việc nào.</li>'}</ul></section>`;
+/** Số việc hiện sẵn mỗi cột (S2-158): phần còn lại sau nút Xem thêm, cột không kéo dài cả màn. */
+const FP_SHOWN = 6;
+
+const colBox = (k: 'wait' | 'live' | 'done', title: string, hint: string, cards: string[]) => {
+  const all = fpUi.more.has(k);
+  const more = cards.length > FP_SHOWN ? `<li><button type="button" class="fp-more" data-fp-more="${k}" aria-expanded="${all}">${all ? 'Thu gọn' : `Xem thêm ${cards.length - FP_SHOWN} việc`}</button></li>` : '';
+  return `<section class="fp-col ${k}" aria-label="${title}"><h3 class="fp-ch">${ICON[k]}<span>${title}</span><span class="fp-cnt">${cards.length}</span><span class="fp-hint">${esc(hint)}</span></h3><ul>${cards.length ? (all ? cards : cards.slice(0, FP_SHOWN)).join('') + more : '<li class="fp-empty">Không có việc nào.</li>'}</ul></section>`;
+};
 
 /** Tiền của một phần chi phí theo chế độ AI: "33.000 đ gói" hoặc "442.000 đ". */
 function partMoney(p: CostPart, view: ProjectView): string {

@@ -18,7 +18,7 @@ import { renderUsage, type UsagePlan, type UsageRange } from './usage-view.js';
 import { renderTeam } from './team-view.js';
 import { featureRows, fpUi, renderFpBody } from './feature-progress.js';
 import { AGENT_DECIDES, MULTI_SEP, allQuestions, m2Draft, questionOrder, m2Features, renderM2, type M2Draft } from './m2-view.js';
-import { renderResult } from './result-view.js';
+import { renderResult, type GateId } from './result-view.js';
 import { renderM11, type M11Confirm } from './m11-view.js';
 import { renderKnowledge, type KbViewState } from './knowledge-view.js';
 import { type GhFilter, renderGithub, renderGithubHome, scanKey } from './github-view.js';
@@ -623,6 +623,7 @@ function teamView(): HTMLElement {
   box.addEventListener('toggle', (e) => {
     const d = e.target as HTMLDetailsElement;
     if (d.matches('[data-fp-box]')) fpUi.box = d.open;
+    else if (d.matches('[data-q-box]')) fpUi.quality = d.open;
   }, true);
   box.addEventListener('input', (e) => {
     const q = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-fp-q]');
@@ -637,6 +638,12 @@ function teamView(): HTMLElement {
     if (fo) {
       const id = fo.dataset.fpOpen!;
       if (fpUi.open.has(id)) fpUi.open.delete(id); else fpUi.open.add(id);
+      return draw();
+    }
+    const more = t.closest<HTMLButtonElement>('button[data-fp-more]');
+    if (more) {
+      const col = more.dataset.fpMore!;
+      if (fpUi.more.has(col)) fpUi.more.delete(col); else fpUi.more.add(col);
       return draw();
     }
     const fm = t.closest<HTMLButtonElement>('button[data-fp-mod]');
@@ -1070,9 +1077,10 @@ document.addEventListener('click', (e) => {
 });
 
 /* M4 Kết quả */
+const openGates = new Map<string, GateId | null>();
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
-  box.innerHTML = renderResult(shotView(), m4Tab, projects ?? []);
+  box.innerHTML = renderResult(shotView(), m4Tab, projects ?? [], openGates.get(view?.dir ?? ''));
   askShots(box);
   const draft = box.querySelector<HTMLTextAreaElement>('textarea[data-change="text"]');
   if (draft) draft.value = changeDrafts.get(view?.dir ?? '') ?? '';
@@ -1106,12 +1114,15 @@ function resultView(): HTMLElement {
     // Dải chuyển dự án: mở Tổng quan của dự án đó.
     const sw = t.closest<HTMLButtonElement>('button[data-pswitch]');
     if (sw) return post({ type: 'projects.action', id: sw.dataset.pswitch, action: 'build' });
-    // "Xem ›" ở ô cổng: mở mục chi tiết tương ứng.
-    const go2 = t.closest<HTMLAnchorElement>('a.go[href^="#"]');
-    if (go2) {
-      const d = box.querySelector<HTMLElement>(go2.getAttribute('href')!);
-      const target = d instanceof HTMLDetailsElement ? d : d?.querySelector('details');
-      if (target) target.open = true;
+    // "Xem ›" ở ô cổng: hiện chi tiết cổng đó, bấm lại thì đóng; nhớ theo dự án qua các lần vẽ lại.
+    const gv = t.closest<HTMLButtonElement>('button[data-gate]');
+    if (gv) {
+      const id = gv.getAttribute('aria-expanded') === 'true' ? null : (gv.dataset.gate as GateId);
+      openGates.set(view?.dir ?? '', id);
+      for (const x of Array.from(box.querySelectorAll('button[data-gate]'))) x.setAttribute('aria-expanded', String((x as HTMLElement).dataset.gate === id));
+      for (const p of Array.from(box.querySelectorAll<HTMLElement>('.gpanel'))) p.hidden = p.id !== `gate-${id}`;
+      if (id) box.querySelector(`#gate-${id}`)?.scrollIntoView({ block: 'nearest' });
+      return;
     }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });

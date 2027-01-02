@@ -84,6 +84,20 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(q).not.toContain('R06');
   });
 
+  it('thẻ thu gọn còn một dòng; cột dài hiện 6 việc, bấm Xem thêm mới hiện hết (S2-158)', () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ ...featureRows(snap({ ...ANALYSIS }), view())[0]!, id: `R${20 + i}`, order: i, state: 'done' as const }));
+    const html = renderFpBody(many);
+    expect(html.match(/<li class="fp-card done">/g)).toHaveLength(6);
+    expect(html).not.toContain('fp-sub');
+    expect(html).not.toContain('Đạt G4</span>');
+    expect(html).toContain('<button type="button" class="fp-more" data-fp-more="done" aria-expanded="false">Xem thêm 3 việc</button>');
+    fpUi.more.add('done');
+    const all = renderFpBody(many);
+    expect(all.match(/<li class="fp-card done">/g)).toHaveLength(9);
+    expect(all).toContain('data-fp-more="done" aria-expanded="true">Thu gọn</button>');
+    fpUi.more.clear();
+  });
+
   it('bấm thẻ mở chi tiết: mô tả, thông tin, 7 bước, log; không dùng style nội dòng (CSP webview)', () => {
     const s = snap({ ...ANALYSIS, 'build-module:order': t('build', 'build', 'running', { note: 'npm run typecheck … đạt' }) });
     fpUi.open.add('R06');
@@ -91,6 +105,7 @@ describe('Tiến độ chức năng (S2-86)', () => {
     expect(html).toContain('Tiến độ chức năng');
     expect(html).toContain('Đặt món tại bàn');
     expect(html).toContain('class="fp-steps"');
+    expect(html).toContain('class="fp-sub"');
     expect(html).toContain('› npm run typecheck … đạt');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('còn khoảng 3:00');

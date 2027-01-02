@@ -6,7 +6,7 @@ import { box } from './frame.js';
 import { renderError } from './explain.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
-import { renderProgress } from './feature-progress.js';
+import { renderProgress, fpUi } from './feature-progress.js';
 import { fxRun, progressBar } from './fx.js';
 
 /** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
@@ -400,7 +400,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   const team = `<section class="flowlanes">${tasks.length ? '' : `<div class="fl-h"><h2>${icon('users')}Đội Agent</h2><span class="r"><span class="small muted">12 Agent · sẵn sàng · chưa chạy lần nào</span></span></div>`}${lanes(s, view?.usage ?? null, results)}</section>`;
   // Bảng soi như bản vẽ; điểm chất lượng và phiếu chỉ hiện khi có.
   const side = `<div class="stackv">${inspector(s, results, parallel)}
-${view?.review ? renderQuality(view, s.status !== 'running' && !view.scaffold) : ''}
+${view?.review ? qualityFold(view, s.status !== 'running' && !view.scaffold) : ''}
 ${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', right: `<span class="chip">${s.tickets.length}</span>` }) : ''}</div>`;
   // Tiến độ chức năng trải hết chiều ngang dưới đội Agent (đủ chỗ cho ba cột Chờ / Đang làm / Xong).
   const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}</div>${side}</div>${table}`;
@@ -430,4 +430,11 @@ ${elsewhere ? `<p class="note" role="status">Đội Agent đang chạy dự án 
 ${body}
 ${dock(s, series)}
 </div>`;
+}
+
+/** Chất lượng requirement ở cột bên: gập được (S2-158); chỉ mở sẵn khi còn lỗi bạn sửa được ngay tại đây. */
+function qualityFold(view: ProjectView, canFix: boolean): string {
+  const r = view.review!;
+  const open = fpUi.quality ?? (canFix && !!view.criticReview?.issues.length);
+  return `<details class="qfold" data-q-box${open ? ' open' : ''}><summary><b>Chất lượng requirement</b><span class="chip ${r.score >= 85 ? 'ok' : 'missing'}">${String(r.score).replace('.', ',')}/100</span></summary>${renderQuality(view, canFix)}</details>`;
 }
