@@ -290,6 +290,8 @@ export const ProjectView = z.object({
   scaffold: ScaffoldReport.nullable(),
   /** G3 chạy thật trên khung (design/g3.json); chưa chạy thì không có. */
   g3: G3Report.nullable().optional(),
+  /** Kiểm SEO bằng code (S2-155); chưa có khung thì không có. */
+  seo: z.object({ ready: z.boolean(), noAlt: z.array(z.string()) }).optional(),
   /** Token cả dự án (mọi lần chạy): lời gọi AI (runs/<id>/calls.jsonl) và Build (token mới, không tính đọc cache). */
   usage: z
     .object({

@@ -55,6 +55,7 @@ services:
       DATABASE_URL: "postgresql://app:\${DB_PASSWORD}@db:5432/app?schema=public" # secret-scan:allow (biến của docker compose, không phải mật khẩu)
       PORT: "4000"
       CORS_ORIGIN: "https://\${TEN_MIEN}"
+      SITE_URL: "https://\${TEN_MIEN}"
     depends_on:
       db: { condition: service_healthy }
     volumes: [uploads:/app/backend/uploads]

@@ -73,8 +73,25 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
   }
+  location ~ ^/(robots\\.txt|sitemap\\.xml)$ {
+    rewrite ^/(.*)$ /api/seo/$1 break;
+    proxy_pass http://backend:4000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
   location / {
-    try_files $uri /index.html;
+    try_files $uri @page;
+  }
+  # Trang web: xin HTML đã gắn tiêu đề, ảnh (SEO). Web cũ chưa có, hoặc backend bận, thì trả index.html như thường.
+  location @page {
+    rewrite ^ /api/seo/page break;
+    proxy_pass http://backend:4000;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Page-Path $request_uri;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_intercept_errors on;
+    error_page 404 429 500 502 503 504 = /index.html;
   }
 }
 `;
