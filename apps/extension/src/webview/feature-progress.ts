@@ -187,10 +187,15 @@ export interface FpUi {
   box: boolean;
   /** Cột đang xem hết (mặc định mỗi cột chỉ hiện vài việc). */
   more: Set<string>;
-  /** Khung Chất lượng requirement: undefined là chưa bấm, theo mặc định của màn. */
-  quality?: boolean;
+  /** Khung gập đã bấm (S2-159): khóa theo data-fold; chưa bấm thì theo mặc định của khung. */
+  fold: Record<string, boolean>;
 }
-export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true, more: new Set() };
+export const fpUi: FpUi = { mod: 'all', q: '', open: new Set(), box: true, more: new Set(), fold: {} };
+
+/** Khung gập: dòng tiêu đề kèm nhãn, bấm mới hiện nội dung. */
+export function fold(key: string, title: string, badge: string, body: string, openDefault = false): string {
+  return `<details class="qfold" data-fold="${key}"${(fpUi.fold[key] ?? openDefault) ? ' open' : ''}><summary><b>${title}</b>${badge}</summary>${body}</details>`;
+}
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function dur(ms: number): string {

@@ -6,7 +6,7 @@ import { box } from './frame.js';
 import { renderError } from './explain.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
-import { renderProgress, fpUi } from './feature-progress.js';
+import { renderProgress, fold } from './feature-progress.js';
 import { fxRun, progressBar } from './fx.js';
 
 /** Giống STEP_LABEL trong @aipco/contracts (test kiểm). */
@@ -160,10 +160,10 @@ function recentText(r: RecentItem): string {
   return `Cổng ${esc(r.detail)}`;
 }
 
-function ticketList(s: TeamSnapshot): string {
-  if (!s.tickets.length) return '<p class="muted small">Chưa có phiếu.</p>';
-  return `<ul class="tickets">${s.tickets
-    .map((t) => `<li>${avatar(t.fromAgent, 24)}<div><div>${esc(t.title)}</div><div class="small muted">gửi ${esc(AGENT_NAME[t.toAgent] ?? t.toAgent)}</div></div><span class="chip soft ${t.status === 'closed' ? 'pos' : 'warn'}">${t.status === 'closed' ? 'Đã sửa' : 'Đang mở'}</span></li>`)
+/** Chỉ phiếu đang mở (S2-159): phiếu đã sửa không cần xem lại. */
+function ticketList(tickets: TeamSnapshot['tickets']): string {
+  return `<ul class="tickets">${tickets
+    .map((t) => `<li>${avatar(t.fromAgent, 24)}<div><div>${esc(t.title)}</div><div class="small muted">gửi ${esc(AGENT_NAME[t.toAgent] ?? t.toAgent)}</div></div><span class="chip soft warn">Đang mở</span></li>`)
     .join('')}</ul>`;
 }
 
@@ -246,7 +246,7 @@ function buildParts(tasks: [string, TaskView][], animate: boolean, usage: Projec
     const fx = live && animate;
     const face = fx ? `<span class="ring fx-ring">${avatar(x.agent, 24, 'work')}</span>` : avatar(x.agent, 24, cls === 'done' ? 'done' : cls === 'wait' ? 'off' : '');
     const state = live ? since(x.startedAt) || 'đang làm' : cls === 'done' ? (x.durationMs ? `xong · ${dur(x.durationMs)}` : 'xong') : cls === 'fail' ? 'lỗi' : 'chờ';
-    const bar = cls === 'done' ? '<span class="fxbar ok"><i data-w="100"></i></span>' : live ? `<span class="fxbar indet" role="img" aria-label="Đang làm"><i data-w="100"${fx ? ' class="fx-shim"' : ''}></i></span>` : '';
+    const bar = live ? `<span class="fxbar indet" role="img" aria-label="Đang làm"><i data-w="100"${fx ? ' class="fx-shim"' : ''}></i></span>` : '';
     const foot = cls === 'done' && res ? `<span class="f small ell ok">${res.g4.passed ? '✓ G4 đạt' : 'G4 trượt'} · ${esc(res.commit.slice(0, 7))}</span>` : x.note ? `<span class="f small ell" title="${esc(x.note)}">✎ ${esc(x.note)}</span>` : '';
     return `<li class="part ${cls}${fxRun(fx, 'breath', 'sweep')}" data-part="${esc(id)}"><span class="r1">${face}<b class="ell" title="${esc(id)}">${esc(partName(id))}</b><span class="small muted mono">${code ? esc(code) : state}</span></span>${bar}${foot}</li>`;
   }).join('');
@@ -270,7 +270,10 @@ function lanes(s: TeamSnapshot, usage: ProjectUsage | null = null, results: Buil
     const count = st === 'build' ? (live ? `<span class="bl">${live} đang chạy</span>` : `${entries.length} phần`) : `${rows.length}`;
     return `<section class="lane ${s.steps[st]}" aria-label="${esc(STEP_NAMES[st])}"><h3 class="lh"><span>${st === 'build' ? 'Build · module' : LANE_NAME[st]}</span><span class="small muted">${count}</span></h3><ul class="agents">${body || '<li class="small muted empty">Chưa tới bước này</li>'}</ul></section>`;
   }).join('');
-  return `<div class="lanes">${cols}</div>`;
+  const all = Object.values(s.tasks);
+  const finished = all.every(isDone);
+  const chip = finished ? `<span class="chip ok">xong ${all.length} việc</span>` : `<span class="chip">${all.filter(isDone).length}/${all.length} việc</span>`;
+  return fold('lanes', 'Đội Agent', chip, `<div class="lanes">${cols}</div>`, !finished);
 }
 
 /** Bảng soi: việc đang chạy (không có thì việc xong gần nhất): vòng %, 3 số, terminal sống. */
@@ -399,9 +402,10 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   // Chưa chạy lần nào: tiêu đề nhỏ cho danh sách Agent sẵn sàng; đang/đã chạy thì làn đứng ngay dưới ruy băng như bản vẽ.
   const team = `<section class="flowlanes">${tasks.length ? '' : `<div class="fl-h"><h2>${icon('users')}Đội Agent</h2><span class="r"><span class="small muted">12 Agent · sẵn sàng · chưa chạy lần nào</span></span></div>`}${lanes(s, view?.usage ?? null, results)}</section>`;
   // Bảng soi như bản vẽ; điểm chất lượng và phiếu chỉ hiện khi có.
+  const open = s.tickets.filter((t) => t.status !== 'closed');
   const side = `<div class="stackv">${inspector(s, results, parallel)}
 ${view?.review ? qualityFold(view, s.status !== 'running' && !view.scaffold) : ''}
-${s.tickets.length ? box('Phiếu', 'list', ticketList(s), { body: 'tight', right: `<span class="chip">${s.tickets.length}</span>` }) : ''}</div>`;
+${open.length ? box('Phiếu', 'list', ticketList(open), { body: 'tight', right: `<span class="chip">${open.length}</span>` }) : ''}</div>`;
   // Tiến độ chức năng trải hết chiều ngang dưới đội Agent (đủ chỗ cho ba cột Chờ / Đang làm / Xong).
   const body = waitDesign && view ? `${designWait(view)}<div class="stackv">${team}${table}</div>` : `<div class="grid-side"><div class="stackv">${team}</div>${side}</div>${table}`;
   const retries = tasks.reduce((a, x) => a + Math.max(0, x.attempt - 1), 0);
@@ -435,6 +439,6 @@ ${dock(s, series)}
 /** Chất lượng requirement ở cột bên: gập được (S2-158); chỉ mở sẵn khi còn lỗi bạn sửa được ngay tại đây. */
 function qualityFold(view: ProjectView, canFix: boolean): string {
   const r = view.review!;
-  const open = fpUi.quality ?? (canFix && !!view.criticReview?.issues.length);
-  return `<details class="qfold" data-q-box${open ? ' open' : ''}><summary><b>Chất lượng requirement</b><span class="chip ${r.score >= 85 ? 'ok' : 'missing'}">${String(r.score).replace('.', ',')}/100</span></summary>${renderQuality(view, canFix)}</details>`;
+  const chip = `<span class="chip ${r.score >= 85 ? 'ok' : 'missing'}">${String(r.score).replace('.', ',')}/100</span>`;
+  return fold('quality', 'Chất lượng requirement', chip, renderQuality(view, canFix), canFix && !!view.criticReview?.issues.length);
 }

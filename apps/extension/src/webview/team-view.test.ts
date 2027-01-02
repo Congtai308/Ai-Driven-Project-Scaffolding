@@ -17,6 +17,15 @@ describe('renderTeam', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;x&quot;');
     expect(html).toContain('Đang mở');
   });
+  it('các làn Agent gập khi mọi việc đã xong, đang chạy thì mở; thẻ Build đã xong còn hai dòng (S2-159)', () => {
+    const task = (state: 'done' | 'running', agent: 'build') => ({ agent, step: 'build' as const, state, attempt: 1, level: 'normal' as const, durationMs: 60000, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 });
+    const done = renderTeam({ ...emptySnapshot(), status: 'done', tasks: { 'build-module:booking': task('done', 'build') } });
+    expect(done).toContain('<details class="qfold" data-fold="lanes"><summary><b>Đội Agent</b><span class="chip ok">xong 1 việc</span></summary>');
+    expect(done).toContain('<li class="part done" data-part="build-module:booking">');
+    expect(done).not.toContain('fxbar ok');
+    const live = renderTeam({ ...emptySnapshot(), status: 'running', tasks: { 'build-module:booking': task('running', 'build') } });
+    expect(live).toContain('<details class="qfold" data-fold="lanes" open>');
+  });
   it('việc đang làm lại hiện ở làn như Agent đang làm; không còn bảng việc cũ', () => {
     const s: TeamSnapshot = { ...emptySnapshot(), status: 'running', tasks: { 'design-menu': { agent: 'design', step: 'design', state: 'retrying', attempt: 2, level: 'fix-from-log', durationMs: 0, tokensIn: 0, tokensOut: 0, calls: 0, cacheHits: 0 } } };
     const html = renderTeam(s);
@@ -24,13 +33,14 @@ describe('renderTeam', () => {
     expect(html).not.toContain('data-task="design-menu"');
     expect(html).toMatch(/class="agent live[^"]*" data-agent="design"/);
   });
-  it('G1 đạt hiện "G1 đạt"; tạm dừng vì phiếu hiện câu lý do; phiếu đóng hiện "Đã sửa"', () => {
-    const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'tickets', gates: { G1: true, G2: false }, tickets: [ticket('R07', 'closed')] });
+  it('G1 đạt hiện "G1 đạt"; tạm dừng vì phiếu hiện câu lý do; phiếu đóng không còn hiện (S2-159)', () => {
+    const html = renderTeam({ ...emptySnapshot(), status: 'paused', pauseReason: 'tickets', gates: { G1: true, G2: false }, tickets: [ticket('Phiếu đã đóng', 'closed')] });
     expect(html).toContain('G1 đạt');
     expect(html).toContain('G2 trượt');
     expect(html).toContain('G3 chưa');
     expect(html).toContain('Còn phiếu nghiêm trọng sau khi hết vòng sửa, cần bạn quyết');
-    expect(html).toContain('Đã sửa');
+    expect(html).not.toContain('Phiếu đã đóng');
+    expect(html).not.toContain('>Phiếu<');
   });
   it('hết hạn mức có hẹn tự chạy tiếp: hiện giờ (giờ máy) và nút Hủy tự chạy; không hẹn thì không có', () => {
     const at = '2026-12-05T06:40:00.000Z';

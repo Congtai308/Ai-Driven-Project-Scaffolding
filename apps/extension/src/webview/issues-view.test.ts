@@ -23,11 +23,14 @@ describe('Lỗi AI tìm ra (S2-151)', () => {
     expect(h).toContain('data-action="critic.fix" data-index="1"');
     expect(h).toContain('Sửa tất cả');
   });
-  it('lỗi đã sửa hiện xanh và tính vào thanh tiến độ', () => {
+  it('lỗi đã sửa chỉ còn trong số đếm, không nằm trong bảng (S2-159)', () => {
     const h = renderIssues(v({ fixedIssues: [{ target: 'AC-R02-9', message: 'đã lệch giá' }] }), [issue({})] as never, true);
     expect(h).toContain('Đã sửa 1/2');
     expect(h).toContain('max="2" value="1"');
-    expect(h).toContain('Đã sửa</span>');
+    expect(h).not.toContain('đã lệch giá');
+    const all = renderIssues(v({ fixedIssues: [{ target: 'AC-R02-9', message: 'đã lệch giá' }] }), [] as never, true);
+    expect(all).toContain('Đã sửa hết lỗi');
+    expect(all).not.toContain('is-table');
   });
   it('khung đã dựng: không còn nút sửa, chỉ cách gửi yêu cầu bổ sung', () => {
     const h = renderIssues(v({}), [issue({})] as never, false);
