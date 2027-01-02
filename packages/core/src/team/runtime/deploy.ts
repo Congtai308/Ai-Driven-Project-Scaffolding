@@ -54,6 +54,12 @@ COPY --from=build /app/frontend/dist /usr/share/nginx/html
 
 export const DOCKERIGNORE = ['**/node_modules', '**/dist', '**/.cache', '**/uploads', '**/tmp-uploads', 'backend/src/generated', '.env', '.git', '.aipso', '.metrics', 'acceptance-report', 'test-results'].join('\n') + '\n';
 
+/** Docker giữ log không giới hạn: chạy lâu là đầy ổ. Mỗi dịch vụ giữ tối đa 3 file 10 MB. */
+export const LOG_LIMIT = `x-logging: &log
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+`;
+
 export const NGINX = `# Do AIPSO sinh khi bấm Deploy.
 server {
   listen 80;
@@ -72,6 +78,12 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
+  }
+  # File giao diện có mã băm trong tên: đổi nội dung là đổi tên, nên trình duyệt được nhớ lâu.
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header X-Content-Type-Options nosniff always;
+    try_files $uri =404;
   }
   location ~ ^/(robots\\.txt|sitemap\\.xml)$ {
     rewrite ^/(.*)$ /api/seo/$1 break;
@@ -124,8 +136,9 @@ function compose(o: DeployOptions, port: number): string {
       target: ${target}`;
   return `# Do AIPSO sinh khi bấm Deploy. Dừng: docker compose -f .aipso/deploy/docker-compose.yml down
 name: ${q(`aipso-${slugOf(o.dir)}-${hashOf(o.dir)}`)}
-services:
+${LOG_LIMIT}services:
   db:
+    logging: *log
     image: postgres:16.4
     environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
     healthcheck:
@@ -135,6 +148,7 @@ services:
       retries: 40
     volumes: [dbdata:/var/lib/postgresql/data]
   backend:
+    logging: *log
 ${build('backend')}
     env_file: ${q(env)}
     environment:
@@ -146,6 +160,7 @@ ${build('backend')}
     volumes: [uploads:/app/backend/uploads]
     restart: on-failure:3
   web:
+    logging: *log
 ${build('web')}
     ports: ["${port}:80"]
     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
