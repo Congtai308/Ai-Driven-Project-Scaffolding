@@ -1,5 +1,5 @@
 import { ProjectView as ProjectViewSchema } from '@aipco/contracts';
-import { stat, readdir, readFile, rm } from 'node:fs/promises';
+import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pickColors, recolorUi } from '@aipco/core/team';
 import {
