@@ -1215,3 +1215,9 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 - Nhãn bước tiếp theo lấy theo trạng thái khung, không xét đã build. Sửa: build xong thì ghi "Xem kết quả".
 - Hai luật CSS rộng quá: `nav { flex-direction: column }` trúng thanh tab mới; `.acc-list summary` trúng mọi `details` lồng bên trong.
 - Cùng kiểu cần để ý: luật theo thẻ hoặc con cháu phải giới hạn bằng `>` hay class; thêm thẻ `nav`, `details` mới thì chụp màn hình trong đúng khung chứa nó.
+
+## L-109 – Hướng dẫn sử dụng chỉ có 2 chức năng, không có ảnh, không báo gì (S2-151, 02/01/2027)
+
+- Chỉ nhận bước đánh số, trong khi `HDSD.md` do Agent viết phần lớn là gạch đầu dòng và đoạn văn. Sửa: nhận cả ba dạng.
+- Web đang chạy nối nhầm database (cổng 5432 đã thuộc dự án khác) nên đăng nhập lỗi 500; trang không chụp được chỉ nằm trong `skipped`, không ai đọc. Sửa: báo tên trang, lý do, cách xử lý; thiếu ảnh trang nào thì dùng ảnh giao diện đã duyệt; chụp thêm trang danh sách để route có tham số có liên kết.
+- Cùng kiểu cần để ý: đọc tài liệu do AI viết thì thử trên file thật của vài dự án, không chỉ mẫu tự soạn; kết quả "bỏ qua" phải hiện cho người dùng.

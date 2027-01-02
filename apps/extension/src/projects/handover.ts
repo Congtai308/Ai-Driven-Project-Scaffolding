@@ -40,7 +40,7 @@ export function userGuide(bp: HandoverBp, hdsd: Hdsd, features: GuideFeature[], 
   };
   return doc(`Hướng dẫn sử dụng · ${esc(nameOf(bp))}`, esc(bp.project?.summary ?? ''), `<style>
 .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}.roles button{text-align:left;padding:12px 16px;min-width:0;overflow-wrap:anywhere}.roles small{display:block;color:#8a7d72}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button.on{background:#d9480f;border-color:#d9480f;color:#fff}button.on small{color:#ffe0cf}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button.on{background:#d9480f;border-color:#d9480f;color:#fff}button.on small{color:#ffe0cf}button.on code{color:#2a2320}
 .how{display:grid;grid-template-columns:280px 1fr;gap:14px;align-items:start}.how ol{list-style:none;margin:0;padding:0}.how li button{display:flex;gap:10px;width:100%;text-align:left;margin-bottom:6px}
 .wrap{max-height:75vh;overflow:auto;border:1px solid #ddd2c7;border-radius:12px;background:#fff}.pic{position:relative;overflow:hidden}.pic img{display:block;width:100%;border:0;border-radius:0}
 #ring{position:absolute;border:3px solid #d9480f;border-radius:10px;box-shadow:0 0 0 3000px #0007}.good{background:#e7f6ec;border:1px solid #b6dfc3;border-radius:10px;padding:8px 14px;margin-top:10px}
@@ -62,22 +62,52 @@ $('#title').textContent=f.t;$('#done').textContent=f.done;$('#good').hidden=!f.d
 show(0);</script>`);
 }
 
-export function deployGuide(bp: HandoverBp): string {
-  const step = (title: string, price: string, text: string) => `<div class="card"><h2>${title}</h2><p class="tech">${price}</p><p>${text}</p></div>`;
-  return doc(`Đưa web lên mạng · ${esc(nameOf(bp))}`, 'Ba bước, không cần biết lập trình', `
-${step('1. Thuê VPS', 'VPS 5–12 USD/tháng', 'Chọn loại <b>Ubuntu, 2 GB</b>. Nhà cung cấp gửi bạn <b>địa chỉ IP</b> và <b>mật khẩu</b>.')}
-${step('2. Mua tên miền', 'khoảng 450.000đ/năm', 'Trong trang tên miền, dán địa chỉ IP vào ô <b>bản ghi A</b>.')}
-${step('3. Bấm nút Deploy', 'chờ 10 phút', 'Mở AIPSO, vào Tổng quan của dự án, bấm <b>Deploy lên VPS</b>. Một cửa sổ đen hỏi IP, tên miền, mật khẩu máy chủ (mật khẩu hỏi 2 lần, gõ không hiện chữ là bình thường).')}
-<h2>File AIPSO soạn sẵn</h2><div class="card">Nằm trong thư mục <b>dua-len-mang</b> của dự án:<ul><li><b>cau-hinh.env</b>: file lưu cấu hình: IP, tên miền, mật khẩu cơ sở dữ liệu đã tạo sẵn. Giữ kỹ, không gửi cho ai.</li><li><b>cai-dat.sh</b>: AIPSO tự chép lên máy chủ để cài, tự bật ổ khóa HTTPS.</li></ul>Web có sẵn tài khoản mẫu: đổi mật khẩu trước khi cho người khác dùng.</div>
-<h2>Không vào được web?</h2><div class="card">Chờ 30 phút rồi bấm Deploy lên VPS lần nữa. Vẫn lỗi thì chụp màn hình gửi người hỗ trợ.</div>`);
+/* Hình vẽ của bản thiết kế đã duyệt (mục E). */
+const ART = [
+  '<svg viewBox="0 0 160 110" class="art"><rect x="34" y="12" width="92" height="26" rx="6" fill="#1d2a5a"/><rect x="34" y="43" width="92" height="26" rx="6" fill="#26367a"/><rect x="34" y="74" width="92" height="26" rx="6" fill="#1d2a5a"/><g fill="#5fe08a"><circle cx="48" cy="25" r="4"/><circle cx="48" cy="56" r="4"/><circle cx="48" cy="87" r="4"/></g><g stroke="#8fa0d8" stroke-width="4" stroke-linecap="round"><path d="M70 25h42M70 56h42M70 87h42"/></g></svg>',
+  '<svg viewBox="0 0 160 110" class="art"><rect x="12" y="14" width="136" height="84" rx="9" fill="#fff" stroke="#d9cdc0" stroke-width="2"/><path d="M12 38h136" stroke="#d9cdc0" stroke-width="2"/><rect x="40" y="20" width="98" height="13" rx="6" fill="#ffe2b0"/><text x="47" y="30" font-size="10" font-weight="700" fill="#7a3d00">tenmien.vn</text><g fill="#d9cdc0"><circle cx="22" cy="26" r="3"/><circle cx="31" cy="26" r="3"/></g><circle cx="80" cy="68" r="19" fill="none" stroke="#d9480f" stroke-width="3"/><path d="M61 68h38M80 49c11 12 11 26 0 38M80 49c-11 12-11 26 0 38" fill="none" stroke="#d9480f" stroke-width="2"/></svg>',
+  '<svg viewBox="0 0 160 110" class="art"><path d="M52 8h40l20 20v74H52z" fill="#fff" stroke="#d9cdc0" stroke-width="2"/><path d="M92 8v20h20" fill="none" stroke="#d9cdc0" stroke-width="2"/><rect x="40" y="48" width="70" height="26" rx="6" fill="#d9480f"/><text x="75" y="66" font-size="14" font-weight="800" fill="#fff" text-anchor="middle">DEPLOY</text><path d="M104 70l28 20-13 2 8 13-8 4-7-14-9 9z" fill="#1d1612" stroke="#fff" stroke-width="2"/></svg>',
+];
+const ICON = [
+  '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+  '<svg class="i" viewBox="0 0 24 24"><path d="M14 6a4 4 0 005 5l-9 9a2.8 2.8 0 01-4-4l9-9zM14 6a4 4 0 015-3l-2 3 2 2 3-2"/></svg>',
+];
+
+/** Ba hình bấm vào mới đọc, hai file soạn sẵn. `khung`: thư mục web, để chỉ đúng chỗ lưu file. */
+export function deployGuide(bp: HandoverBp, khung: string): string {
+  const steps = [
+    ['1. Thuê VPS', 'VPS 5–12 USD/tháng', 'Chọn loại <b>Ubuntu, 2 GB</b>. Nhà cung cấp gửi bạn <b>địa chỉ IP</b> và <b>mật khẩu</b>.'],
+    ['2. Mua tên miền', 'khoảng 450.000đ/năm', 'Trong trang tên miền, dán địa chỉ IP vào ô <b>bản ghi A</b>.'],
+    ['3. Bấm nút Deploy', 'chờ 10 phút', 'Bấm nút <b>Deploy lên VPS</b> trong AIPSO, gõ IP, tên miền, mật khẩu rồi chờ.'],
+  ] as const;
+  const file = (i: number, name: string, what: string) => `<div class="fr">${ICON[i]}<div><b>${name}</b><span>${what}</span></div></div>`;
+  return doc(`Đưa web lên mạng · ${esc(nameOf(bp))}`, 'Ba bước, không cần biết lập trình', `<style>
+.flow{display:grid;grid-template-columns:1fr 24px 1fr 24px 1fr;align-items:center;gap:6px}.flow>i{font-style:normal;font-size:24px;color:#d9480f;text-align:center}
+button.big{padding:12px;border-radius:14px;width:100%;height:100%;font-size:16px;font-weight:400;text-align:center}.art{width:100%;max-width:190px;height:auto}.big b{display:block;font-size:16px}.big span{color:#756a61;font-size:13px}button.big.on{background:#fff7f1;border:2px solid #d9480f;font-weight:400}
+.how{margin-top:10px}.how h3{display:none;margin:0}.how p{display:none;margin:0}.how [data-on]{display:block}
+.files{background:#fff;border:1px solid #e4dbd2;border-radius:12px;padding:14px 16px;margin-top:10px}.where{margin:4px 0;color:#756a61;font-size:13.5px}.where code{overflow-wrap:anywhere}
+.fr{display:flex;gap:12px;align-items:center;border:1px dashed #d9cdc0;border-radius:10px;padding:8px 12px;margin-top:8px;background:#fffaf4}.fr span{color:#756a61;font-size:13.5px;margin-left:10px}.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;flex:none}
+.go{border:2px solid #d9480f;background:#fff7f1;border-radius:12px;padding:12px 16px;margin-top:12px}.go b{color:#b53a08}
+@media(max-width:720px){.flow{grid-template-columns:1fr}.flow>i{display:none}}@media print{.how h3,.how p{display:block}}</style>
+<div class="flow">${steps.map(([t, price], i) => `<button type="button" class="big${i ? '' : ' on'}" data-e="${i}">${ART[i]}<b>${t}</b><span>${price}</span></button>`).join('<i>➜</i>')}</div>
+<div class="card how">${steps.map(([, , text], i) => `<p data-p="${i}"${i ? '' : ' data-on'}>${text}</p>`).join('')}</div>
+<div class="files"><b>File AIPSO soạn sẵn cho bạn</b>
+<p class="where">Thư mục: <code>${esc(khung)}\\dua-len-mang\\</code> (có sau khi bấm Deploy lên VPS lần đầu)</p>
+${file(0, 'cau-hinh.env', 'file lưu cấu hình: IP, tên miền, mật khẩu cơ sở dữ liệu đã tạo sẵn. Giữ kỹ, không gửi cho ai')}
+${file(1, 'cai-dat.sh', 'AIPSO tự chép lên máy chủ để cài, tự bật ổ khóa HTTPS')}
+<div class="go"><b>Nút bấm ở đâu?</b> Mở AIPSO → dự án này → Tổng quan → <b>Deploy lên VPS</b>. Một cửa sổ đen mở ra hỏi IP, tên miền, mật khẩu máy chủ (mật khẩu hỏi 2 lần, gõ không hiện chữ là bình thường). Web có sẵn tài khoản mẫu: đổi mật khẩu trước khi cho người khác dùng.</div></div>
+<details class="q"><summary><b>Không vào được web?</b></summary>Chờ 30 phút rồi bấm Deploy lên VPS lần nữa. Vẫn lỗi thì chụp màn hình gửi người hỗ trợ.</details>
+<script>document.querySelectorAll('[data-e]').forEach(function(b){b.onclick=function(){document.querySelectorAll('[data-e]').forEach(function(x){x.classList.toggle('on',x===b)});document.querySelectorAll('[data-p]').forEach(function(p){p.toggleAttribute('data-on',p.dataset.p===b.dataset.e)})}})</script>`);
 }
 
 export function testReport(name: string, at: string, list: Criterion[]): string {
   const questions = testQuestions(list);
   const ok = questions.filter((x) => x.pass).length;
   const cls = (p: boolean | null) => (p ? 'ok' : p === false ? 'bad' : 'na');
-  return doc(`Báo cáo kiểm thử · ${esc(name)}`, `Lập ngày ${esc(new Date(at).toLocaleDateString('vi-VN'))}`, `
-<div class="card"><div class="big ${cls(VERDICT_PASS[verdict(list)])}">Web đạt ${ok}/${questions.length} việc</div><p>Máy tự đo, AI không tự chấm. Bấm từng câu để xem kiểm gì.</p></div>
-${questions.map((x) => `<details class="q"><summary><b>${esc(x.q)}</b><span class="${cls(x.pass)}">${esc(x.res)}</span></summary><dl><dt>Kiểm gì</dt><dd>${esc(x.check)}</dd><dt>Đạt khi nào</dt><dd>${esc(x.when)}</dd><dt class="tech">Dành cho hội đồng</dt><dd class="tech">${esc(x.tech)}</dd></dl></details>`).join('')}
-<p class="tech">Chưa kiểm: chịu được bao nhiêu người cùng lúc, và độ an toàn.</p>`);
+  return doc(`Báo cáo kiểm thử · ${esc(name)}`, `Lập ngày ${esc(new Date(at).toLocaleDateString('vi-VN'))}`, `<style>
+.big{text-align:center;margin-bottom:8px}.q summary{flex-wrap:nowrap;align-items:center;justify-content:flex-start;list-style:none}.q summary::-webkit-details-marker{display:none}.q summary::after{content:"▾";color:#8a7d72}.q[open] summary::after{content:"▴"}
+.res{margin-left:auto;text-align:right}.dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;background:#efe9e3}.dot.ok{background:#e7f6ec}.dot.bad{background:#fdecea}dl{margin-left:40px}@media(max-width:600px){dl{margin-left:0}}</style>
+<div class="big ${cls(VERDICT_PASS[verdict(list)])}">Web đạt ${ok}/${questions.length} việc</div>
+${questions.map((x) => `<details class="q" name="q"><summary><span class="dot ${cls(x.pass)}">${x.pass ? '✓' : x.pass === false ? '✕' : '–'}</span><b>${esc(x.q)}</b><span class="res ${cls(x.pass)}">${esc(x.res)}</span></summary><dl><dt>Kiểm gì</dt><dd>${esc(x.check)}</dd><dt>Đạt khi nào</dt><dd>${esc(x.when)}</dd><dt class="tech">Dành cho hội đồng</dt><dd class="tech">${esc(x.tech)}</dd></dl></details>`).join('')}
+<p class="tech">Máy tự đo, AI không tự chấm. Chưa kiểm: chịu được bao nhiêu người cùng lúc, và độ an toàn.</p>`);
 }

@@ -22,14 +22,18 @@ describe('tài liệu bàn giao (S2-150)', () => {
     expect(h.match(/<\/script>/g)).toHaveLength(1);
   });
   it('hướng dẫn deploy cho người không rành: 3 bước, hai file soạn sẵn, một nút trong AIPSO, không lệnh kỹ thuật', () => {
-    const h = deployGuide(bp);
+    const h = deployGuide(bp, 'D:\\NhaKhoa');
+    expect(h.match(/<button type="button" class="big( on)?"/g)).toHaveLength(3);
+    expect(h.match(/<svg viewBox="0 0 160 110"/g)).toHaveLength(3);
+    expect(h).toContain('D:\\NhaKhoa\\dua-len-mang\\');
     for (const t of ['Thuê VPS', 'Mua tên miền', 'Deploy lên VPS', 'cau-hinh.env', 'cai-dat.sh', 'dua-len-mang', 'Không vào được web?']) expect(h).toContain(t);
     for (const t of ['npm ', 'pm2', 'Demo@123', '.bat']) expect(h).not.toContain(t);
   });
   it('báo cáo kiểm thử: câu hỏi dễ hiểu bấm mới mở, thuật ngữ ở dòng cho hội đồng, nói rõ phần chưa kiểm', () => {
     const h = testReport('<Nha Khoa>', '2027-01-02T03:00:00.000Z', [{ id: 'g3', name: 'G3', basis: 'mã thoát lệnh', threshold: '100%', result: '6/6', pass: true }]);
     for (const t of ['Web đạt 1/1 việc', 'Web có bật lên được không?', 'Kiểm gì', 'Đạt khi nào', 'Dành cho hội đồng', 'Chưa kiểm', '&lt;Nha Khoa&gt;']) expect(h).toContain(t);
-    expect(h).toContain('<details class="q">');
+    expect(h).toContain('<details class="q" name="q">');
+    expect(h).toContain('class="dot ok"');
     expect(h).not.toContain('<table');
   });
 });

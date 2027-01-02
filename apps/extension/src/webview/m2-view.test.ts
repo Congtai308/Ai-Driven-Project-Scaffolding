@@ -467,10 +467,11 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(h).not.toContain('style=');
   });
 
-  it('dải chuyển dự án và danh sách Dự án khác bấm được (thoát HTML); không có dự án khác thì không hiện', () => {
+  it('dải chuyển dự án bấm được (thoát HTML), không lặp thêm thẻ Dự án khác và Tài liệu khung (đã có tab File)', () => {
     const h = renderResult(built, 'overview', [other]);
     expect(h).toContain('data-pswitch="7f1c0c0e-3f5b-4f0a-9a43-1d2f3c4b5a61"');
     expect(h).toContain('Thư viện &lt;sách&gt;');
+    for (const t of ['Dự án khác', 'Tài liệu khung']) expect(h).not.toContain(t);
     expect(renderResult(built)).not.toContain('data-pswitch');
   });
 
