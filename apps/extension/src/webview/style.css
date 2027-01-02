@@ -2834,7 +2834,8 @@ body.vscode-high-contrast .fp-stripes { background-image: none; animation: none;
 .tq dd { margin: 0; }
 .hv-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .hv-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
-.hv-item button { margin-top: auto; align-self: flex-start; }
+.hv-act { display: flex; gap: 12px; align-items: center; margin-top: auto; }
+.hv-old { color: var(--st-error, var(--vscode-editorWarning-foreground)); }
 @media (max-width: 640px) { .tq dl { grid-template-columns: minmax(0, 1fr); } }
 
 /* Thanh tab dự án dạng viên (S2-151); Kiểm thử là nút riêng bên phải. */

@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { STORE_PATHS, type ProjectView } from '@aipco/contracts';
 import { gitAt, runG3Checks, type Shell, type SitePage } from '@aipco/core/team';
 import { testCriteria } from '../webview/criteria.js';
+import { DOC_FILES, type DocKind } from './doc-files.js';
 import { capturePages, guideFeatures, missingNote, parseHdsd } from './guide-data.js';
 import { deployGuide, testReport, userGuide, type GuideImages, type HandoverBp } from './handover.js';
 import { readProjectView, readUiShots } from './view.js';
 
-export const DOC_FILES = { guide: 'docs/HUONG-DAN-SU-DUNG.html', deploy: 'docs/HUONG-DAN-DEPLOY.html', report: 'docs/BAO-CAO-KIEM-THU.html' } as const;
-export type DocKind = keyof typeof DOC_FILES;
+export { DOC_FILES, type DocKind };
 
 /** Lý do chưa được làm; null là làm được. `dirty`: git status của khung, trừ docs/. */
 export function notReady(view: ProjectView, dirty: string): string | null {

@@ -219,13 +219,18 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const deploy = built ? renderShare(v) : '';
   const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
   const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
-  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${run}${built ? renderHandover() : ''}</div>`;
+  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${run}${built ? renderHandover(v) : ''}</div>`;
 }
 
-/** Ba file HTML giao cho người dùng (S2-150). */
-function renderHandover(): string {
-  const item = (kind: string, title: string, what: string) => `<div class="hv-item"><b>${title}</b><span class="small muted">${what}</span><button type="button" data-action="handover.make" data-kind="${kind}">${icon('file')}Tạo và mở</button></div>`;
-  return box('Tài liệu bàn giao', 'book', `<div class="hv-list">${item('guide', 'Hướng dẫn sử dụng', 'Chọn vai trò, bấm chức năng, hình chỉ đúng chỗ bấm. Cần Docker để chụp web.')}${item('deploy', 'Hướng dẫn deploy', '3 bước cho người không rành kỹ thuật, kèm chi phí.')}${item('report', 'Báo cáo kiểm thử', 'Tiêu chí, căn cứ, ngưỡng và kết quả.')}</div>`);
+/** Ba file HTML giao cho người dùng (S2-150). Tạo rồi thì nút chính là Mở (S2-156). */
+export function renderHandover(v: ProjectView): string {
+  const button = (action: string, kind: string, label: string, cls = '') => `<button type="button"${cls} data-action="handover.${action}" data-kind="${kind}">${label}</button>`;
+  const item = (kind: 'guide' | 'deploy' | 'report', title: string, what: string) => {
+    const made = v.docs?.[kind];
+    const actions = made ? `${button('open', kind, `${icon('file')}Mở`)}${button('make', kind, 'Tạo lại', ' class="link small"')}` : button('make', kind, `${icon('file')}Tạo và mở`);
+    return `<div class="hv-item"><b>${title}</b><span class="small muted">${what}</span>${made?.stale ? '<span class="small hv-old">Bản này đã cũ, bấm Tạo lại.</span>' : ''}<div class="hv-act">${actions}</div></div>`;
+  };
+  return box('Tài liệu bàn giao', 'book', `<div class="hv-list">${item('guide', 'Hướng dẫn sử dụng', 'Chọn vai trò, bấm chức năng, hình chỉ đúng chỗ bấm. Lần tạo đầu cần Docker để chụp web.')}${item('deploy', 'Hướng dẫn deploy', '3 bước cho người không rành kỹ thuật, kèm chi phí.')}${item('report', 'Báo cáo kiểm thử', 'Tiêu chí, căn cứ, ngưỡng và kết quả.')}</div>`);
 }
 
 /** Tab Kiểm thử: câu hỏi dễ hiểu, bấm mới xem tiêu chí (S2-151). */

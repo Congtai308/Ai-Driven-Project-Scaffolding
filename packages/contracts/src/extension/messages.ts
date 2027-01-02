@@ -109,6 +109,8 @@ export const ToExtension = z.discriminatedUnion('type', [
   /** Tài liệu bàn giao và kiểm thử lại (S2-150). */
   z.object({ type: z.literal('handover.make'), kind: z.enum(['guide', 'deploy', 'report']) }),
   z.object({ type: z.literal('handover.test') }),
+  /** Mở tài liệu đã tạo, không làm lại (S2-156). */
+  z.object({ type: z.literal('handover.open'), kind: z.enum(['guide', 'deploy', 'report']) }),
   /** M4 "Deploy" (S2-145): chạy bản thật trên máy bằng Docker; mở link công khai tạm; dừng. */
   z.object({ type: z.literal('build.deploy') }),
   z.object({ type: z.literal('build.deployPublic') }),
@@ -290,6 +292,8 @@ export const ProjectView = z.object({
   scaffold: ScaffoldReport.nullable(),
   /** G3 chạy thật trên khung (design/g3.json); chưa chạy thì không có. */
   g3: G3Report.nullable().optional(),
+  /** Tài liệu bàn giao đã tạo (S2-156); stale: nên tạo lại. */
+  docs: z.object({ guide: z.object({ stale: z.boolean() }).optional(), deploy: z.object({ stale: z.boolean() }).optional(), report: z.object({ stale: z.boolean() }).optional() }).optional(),
   /** Kiểm SEO bằng code (S2-155); chưa có khung thì không có. */
   seo: z.object({ ready: z.boolean(), noAlt: z.array(z.string()) }).optional(),
   /** Token cả dự án (mọi lần chạy): lời gọi AI (runs/<id>/calls.jsonl) và Build (token mới, không tính đọc cache). */

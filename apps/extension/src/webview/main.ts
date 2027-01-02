@@ -1066,7 +1066,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.action === 'handover.test') {
     b.disabled = true;
     post({ type: 'handover.test' });
-  } else post({ type: 'handover.make', kind: b.dataset.kind });
+  } else post({ type: b.dataset.action === 'handover.open' ? 'handover.open' : 'handover.make', kind: b.dataset.kind });
 });
 
 /* M4 Kết quả */
