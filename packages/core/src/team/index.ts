@@ -18,6 +18,7 @@ export * from './ux/recolor';
 export * from './ux/limit';
 export { realFails } from './agents/ux-gates';
 export * from './runtime/deploy';
+export * from './runtime/vps';
 export * from './runtime/shell';
 export * from './runtime/skills';
 export * from './runtime/g3-checks';

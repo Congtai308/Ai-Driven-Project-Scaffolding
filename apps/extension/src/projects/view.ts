@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { ProjectView as ProjectViewSchema } from '@aipco/contracts';
+import { stat, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pickColors, recolorUi } from '@aipco/core/team';
 import {
@@ -84,6 +85,15 @@ export async function projectUsage(dir: string, parts: BuildPartResult[]): Promi
 }
 
 /** Dữ liệu dự án cho M2, M3 (điểm duyệt) và M4; null khi thư mục không có dự án AIPSO. */
+const TestRun = ProjectViewSchema.shape.testRun.unwrap();
+
+/** Có phần nào build lại sau lần kiểm thử: kết quả cũ không còn nói về mã hiện tại (S2-150). */
+async function builtAfter(root: string, at: string): Promise<boolean> {
+  const parts = await readdir(join(root, 'modules')).catch(() => [] as string[]);
+  const times = await Promise.all(parts.map((p) => stat(join(root, 'modules', p, 'module.json')).then((s) => s.mtimeMs, () => 0)));
+  return times.some((t) => t > Date.parse(at));
+}
+
 export async function readProjectView(dir: string): Promise<ProjectView | null> {
   const store = new AipsoStore(dir);
   const project = await store.readJson(STORE_PATHS.project, ProjectFile).catch(() => null);
@@ -108,6 +118,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     answers: answers && proposal && answers.proposalHash === proposal.hash ? answers.answers : null,
     review: (await art(store, ARTIFACT_PATHS.review, QualityReview))?.data ?? null,
     criticReview: (await art(store, ARTIFACT_PATHS.criticReview, CriticReview))?.data ?? null,
+    fixedIssues: await fixedIssues(store, (await art(store, ARTIFACT_PATHS.criticReview, CriticReview))?.data.issues ?? []),
     architecture: (await art(store, ARTIFACT_PATHS.architecture, ArchitectureDoc))?.data ?? null,
     archReview: (await art(store, ARTIFACT_PATHS.archReview, ArchReview))?.data ?? null,
     ...(await uiView(store, approvals)),
@@ -122,6 +133,7 @@ export async function readProjectView(dir: string): Promise<ProjectView | null> 
     reqs: await reqsView(dir, store),
     advice: await store.readJson(STORE_PATHS.advice, Advice).catch(() => null),
     deploy: await deployView(dir),
+    ...(await store.readJson(STORE_PATHS.testRun, TestRun).then(async (testRun) => (testRun && !(await builtAfter(store.root, testRun.at)) ? { testRun } : {})).catch(() => ({}))),
     files: scaffold ? await khungFiles(join(dir, scaffold.outDir)) : [],
     options: run ? { runMode: run.runMode, workers: run.workers, buildAfterScaffold: run.buildAfterScaffold, compareUi: run.compareUi !== false, ...(run.acceptance === false ? { acceptance: false } : {}), ...(run.testLevels ? { testLevels: run.testLevels } : {}), agents: { accept: run.agents.accept, critic: run.agents.critic } } : null,
     extracted: (await art(store, ARTIFACT_PATHS.extracted, Extracted))?.data ?? null,
@@ -180,15 +192,33 @@ export async function approveUi(dir: string, now: Date): Promise<void> {
   await approve(store, 'ui', ui.meta.hash, now);
 }
 
+/** Lỗ hổng trong phiếu Phản biện đã đóng vì sửa xong, và nay không còn trong lượt đọc mới nhất. */
+async function fixedIssues(store: AipsoStore, open: { target: string }[]): Promise<{ target: string; message: string }[]> {
+  const files = (await store.list('issues').catch(() => [] as string[])).filter((f) => f.endsWith('.json'));
+  const tickets = await Promise.all(files.map((f) => store.readJson(`issues/${f}`, Ticket).catch(() => null)));
+  const still = new Set(open.map((x) => x.target));
+  const out = new Map<string, { target: string; message: string }>();
+  for (const t of tickets) {
+    if (t?.fromAgent !== 'critic' || t.status !== 'closed' || t.resolution !== 'fixed') continue;
+    for (const line of t.detail.split('\n')) {
+      const m = /^\[[^\]]*\] ([A-Z]{1,5}[-A-Z0-9]*): (.*?)(?: Cách sửa: .*)?$/.exec(line);
+      if (m && !still.has(m[1]!)) out.set(`${m[1]}|${m[2]}`, { target: m[1]!, message: m[2]! });
+    }
+  }
+  return [...out.values()];
+}
+
 /** M3 "Sửa lỗ hổng": mở phiếu của người dùng cho mọi lỗ hổng còn ghi nhận. Đã có phiếu chưa sửa xong thì không mở trùng. */
-export async function requestCriticFix(dir: string, now: Date): Promise<number> {
+export async function requestCriticFix(dir: string, now: Date, index?: number): Promise<number> {
   const store = new AipsoStore(dir);
-  const review = (await store.readJson(ARTIFACT_PATHS.criticReview, artifactOf(CriticReview))).data;
+  const all = (await store.readJson(ARTIFACT_PATHS.criticReview, artifactOf(CriticReview))).data;
+  // "Sửa lỗi này": chỉ gửi đúng lỗi ở dòng đã bấm.
+  const review = index === undefined ? all : { ...all, issues: all.issues.slice(index, index + 1) };
   const ids = (await store.list('issues')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   const old = await Promise.all(ids.map((id) => store.readJson(`issues/${id}.json`, Ticket).catch(() => null)));
   if (old.some((t) => t?.byUser && t.status === 'open')) return 0;
   const tickets = ticketsFromReview(review, ids, now.toISOString());
-  for (const t of tickets) await store.writeJson(`issues/${t.id}.json`, t);
+  for (const t of tickets) await store.writeJson(`issues/${t.id}.json`, index === undefined ? t : { ...t, only: true });
   return tickets.length;
 }
 

@@ -4,7 +4,11 @@ import { avatar, icon } from './art.js';
 import { box } from './frame.js';
 import { px } from './pixel-icons.js';
 import { folderMark } from './projects-view.js';
+import { testCriteria, testQuestions, verdict } from './criteria.js';
+import { overviewNext } from './next-step.js';
 import { projectTabs, type ProjectTab } from './project-tabs.js';
+import { renderVps } from './vps-view.js';
+import { renderIssues } from './issues-view.js';
 import { renderChangeBox } from './change-view.js';
 import { esc } from './team-view.js';
 import { GUIDE_ID } from './m11-view.js';
@@ -21,7 +25,6 @@ export const ARCH_NAMES: Record<string, string> = {
 /** Giống CRITIC_KIND_LABEL và STRESS_LABEL trong @aipco/contracts (test kiểm). */
 export const ISSUE_KIND_NAMES: Record<string, string> = { contradiction: 'Mâu thuẫn', missing: 'Thiếu', infeasible: 'Khó khả thi', unclear: 'Khó hiểu' };
 export const STRESS_NAMES: Record<string, string> = { fits: 'Vừa kiến trúc', extend: 'Mở rộng, không sửa lõi', 'core-change': 'Phải sửa phần lõi' };
-const SEVERITY_NAMES: Record<string, string> = { critical: 'nghiêm trọng', major: 'quan trọng', minor: 'nhỏ' };
 
 export const CRITERIA_NAMES: Record<string, string> = {
   unambiguous: 'Đơn nghĩa',
@@ -50,9 +53,9 @@ export function renderQuality(v: ProjectView, canFix = false): string {
     })
     .join('');
   return box('Chất lượng requirement', 'target', `<p class="muted small">Điểm do code chấm theo ISO/IEC/IEEE 29148, ngưỡng ${G1}.${v.criticReview || issues.length ? ' Agent Phản biện (AI) chỉ bắt lỗi nặng: mâu thuẫn, thiếu dữ liệu bắt buộc, trái tài liệu.' : ''}</p>
-${canFix && v.criticReview?.issues.length ? `<p class="note">Còn ${v.criticReview.issues.length} lỗ hổng chưa sửa trong đặc tả. Nên sửa trước khi thiết kế; đội Agent chỉ viết lại phần bị nêu và phần liên quan. <button type="button" class="cta sm" data-action="critic.fix">Sửa ${v.criticReview.issues.length} lỗ hổng</button></p>` : ''}
+${renderIssues(v, issues, canFix && !!v.criticReview?.issues.length)}
 <table class="criteria"><tbody>${rows}</tbody></table>
-${issues.length ? `<details open><summary>${issues.length} lỗ hổng AI tìm ra${tickets ? `, ${tickets} phiếu đã gửi Agent sở hữu` : ''}</summary><ul>${issues.map((x) => `<li><span class="chip ${x.severity === 'critical' ? 'missing' : ''}">${esc(ISSUE_KIND_NAMES[x.kind] ?? x.kind)} · ${esc(SEVERITY_NAMES[x.severity] ?? x.severity)}</span> <code>${esc(x.target)}</code> ${esc(x.message)}</li>`).join('')}</ul></details>` : ''}
+${tickets ? `<p class="small muted">${tickets} phiếu đã gửi Agent sở hữu.</p>` : ''}
 ${r.findings.length ? `<details><summary>${r.findings.length} chỗ code chấm ghi nhận (gợi ý, không chặn)</summary><ul>${r.findings.map((f) => `<li>${esc(f.message)}</li>`).join('')}</ul></details>` : ''}`, { cls: 'quality', right: `<span class="chip ${r.score >= G1 ? 'ok' : 'missing'}">${score(r.score)}/100 · G1 ${r.score >= G1 ? 'đạt' : 'chưa đạt'}</span>` });
 }
 
@@ -133,8 +136,9 @@ export function renderResult(v: ProjectView | null, tab: ProjectTab = 'overview'
 <button type="button" data-action="result.prompt">${icon('file')}PROMPT.md</button>
 <button type="button" data-action="result.report">${icon('files')}Báo cáo dự án</button></div>`;
   const head = `<div class="hd"><div><h1>${esc(v.name)} ${status}</h1><p class="sub">${sub}</p></div>${toolbar}</div>
-${projectTabs(tab)}`;
+${projectTabs(tab, verdict(testCriteria(v)))}`;
   if (tab === 'files') return `<div class="result">${head}${renderFiles(v)}</div>`;
+  if (tab === 'test') return `<div class="result r3">${head}${renderTests(v)}</div>`;
   if (tab === 'config') return `<div class="result">${head}${renderConfig(v)}</div>`;
   return `<div class="result r3">${head}${overview(v, built, ok, others)}</div>`;
 }
@@ -161,10 +165,11 @@ function renderShare(v: ProjectView): string {
   const links = on
     ? `<ul class="dp-links">${row('local', 'Máy này', 'chỉ bạn', d.url)}${row('lan', 'Cùng Wi-Fi', 'người ngồi cạnh', d.lan)}${row('online', 'Online', 'ai có link cũng vào được', d.public)}</ul>`
     : busy ? '<div class="dp-bar"><i></i></div>' : '<p class="dp-empty">Link web sẽ hiện ở đây sau khi deploy xong.</p>';
-  const extra = busy
+  const vps = `<button type="button" class="dp-vps" data-action="build.deployVps" title="Đưa lên máy chủ thật của bạn, có HTTPS"${v.busy ? ' disabled' : ''}>${icon('cloud')}Deploy lên VPS</button>`;
+  const stop = busy
     ? '<button type="button" class="dp-stop" data-action="build.deployCancel">Hủy</button>'
-    : `${on || d.canStop ? `<button type="button" class="dp-stop" data-action="build.deployStop" title="Tắt bản deploy và link online, giữ dữ liệu">${icon('stop')}Dừng deploy</button>` : ''}<button type="button" class="dp-soon" disabled title="Đưa lên máy chủ thật: đang phát triển">${icon('cloud')}Deploy lên máy chủ <span>Coming soon</span></button>`;
-  return `<section class="dp-card${on ? ' live' : ''}"><header><div><h3>Đưa cho người khác dùng</h3><p>Đóng gói bản thật bằng Docker, dữ liệu mẫu.</p></div>${state}</header><div class="dp-row"><button type="button" class="dp-go" data-action="build.deploy" title="Chạy bản thật ở localhost:8080, không tốn token"${off}>${icon('rocket')}${on ? 'Deploy lại' : 'Deploy'}</button><button type="button" class="dp-online" data-action="build.deployPublic" title="Thêm link tạm để người ở xa vào được, chỉ sống khi máy đang bật"${off}>${icon('globe')}${d.public ? 'Đổi link online' : 'Deploy online'}</button>${extra}</div>${links}</section>`;
+    : on || d.canStop ? `<button type="button" class="dp-stop" data-action="build.deployStop" title="Tắt bản deploy và link online, giữ dữ liệu">${icon('stop')}Dừng deploy</button>` : '';
+  return `<section class="dp-card${on ? ' live' : ''}"><header><div><h3>Đưa cho người khác dùng</h3><p>Đóng gói bản thật bằng Docker, dữ liệu mẫu.</p></div>${state}</header><div class="dp-row"><button type="button" class="dp-go" data-action="build.deploy" title="Chạy bản thật ở localhost:8080, không tốn token"${off}>${icon('rocket')}${on ? 'Redeploy' : 'Deploy'}</button><button type="button" class="dp-online" data-action="build.deployPublic" title="Thêm link tạm để người ở xa vào được, chỉ sống khi máy đang bật"${off}>${icon('globe')}${d.public ? 'Đổi link online' : 'Deploy online'}</button>${vps}<span class="spacer"></span>${stop}</div>${links}${renderVps(v.dir, !!v.busy)}</section>`;
 }
 
 function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSummary[]): string {
@@ -216,7 +221,24 @@ function overview(v: ProjectView, built: boolean, ok: boolean, others: ProjectSu
   const deploy = built ? renderShare(v) : '';
   const built2 = parts.length ? `<div id="acc-parts">${renderParts(v)}</div>` : '';
   const pair = (...cells: string[]) => `<div class="m4-pair">${cells.filter(Boolean).map((c) => `<div>${c}</div>`).join('')}</div>`;
-  return `${switcher(v, others)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}</div>`;
+  return `${switcher(v, others)}${overviewNext(v)}${act}${deploy}<div class="m4-one">${done ? '' : renderBuild(v)}<div class="m4-steps">${renderUi(v)}${renderAdvice(v)}${renderChangeBox(v, !!v.busy)}</div>${metrics}${gates}${pair(built2, details)}${pair(docs, run + rest)}${built ? renderHandover() : ''}</div>`;
+}
+
+/** Ba file HTML giao cho người dùng (S2-150). */
+function renderHandover(): string {
+  const item = (kind: string, title: string, what: string) => `<div class="hv-item"><b>${title}</b><span class="small muted">${what}</span><button type="button" data-action="handover.make" data-kind="${kind}">${icon('file')}Tạo và mở</button></div>`;
+  return box('Tài liệu bàn giao', 'book', `<div class="hv-list">${item('guide', 'Hướng dẫn sử dụng', 'Chọn vai trò, bấm chức năng, hình chỉ đúng chỗ bấm. Cần Docker để chụp web.')}${item('deploy', 'Hướng dẫn deploy', '3 bước cho người không rành kỹ thuật, kèm chi phí.')}${item('report', 'Báo cáo kiểm thử', 'Tiêu chí, căn cứ, ngưỡng và kết quả.')}</div>`);
+}
+
+/** Tab Kiểm thử: câu hỏi dễ hiểu, bấm mới xem tiêu chí (S2-151). */
+export function renderTests(v: ProjectView): string {
+  const list = testCriteria(v);
+  const questions = testQuestions(list);
+  const ready = !v.busy && !!v.build?.parts.some((p) => p.part === '_integration' && p.g4.passed);
+  const cls = (p: boolean | null) => (p ? 'pos' : p === false ? 'neg' : '');
+  const rows = questions.map((x) => `<details class="tq"><summary><b>${esc(x.q)}</b><span class="chip ${cls(x.pass)}">${esc(x.res)}</span></summary><dl><dt>Kiểm gì</dt><dd>${esc(x.check)}</dd><dt>Đạt khi nào</dt><dd>${esc(x.when)}</dd><dt class="muted small">Dành cho hội đồng</dt><dd class="muted small">${esc(x.tech)}</dd></dl></details>`).join('');
+  return box(`Web đạt ${questions.filter((x) => x.pass).length}/${questions.length} việc`, 'shield', `<div class="tq-list">${rows}</div><p class="small muted">Máy tự đo, AI không tự chấm. Chưa kiểm: chịu được bao nhiêu người cùng lúc, và độ an toàn.${v.testRun ? ` Lần chạy gần nhất: ${new Date(v.testRun.at).toLocaleString('vi-VN')}.` : ''}</p>
+<div class="actions"><button type="button" class="cta" data-action="handover.test"${ready ? '' : ' disabled title="Build xong mới chạy được"'}>${icon('play')}Chạy kiểm thử</button><button type="button" data-action="handover.make" data-kind="report"${ready ? '' : ' disabled title="Build xong mới xuất được"'}>${icon('file')}Xuất báo cáo</button></div>`);
 }
 
 /** Tab File: tài liệu chính trong thư mục khung, mỗi file một nút mở trong editor. */
@@ -281,7 +303,7 @@ const PART_NAME: Record<string, string> = { _foundation: 'Nền tảng', _integr
 const range = (ts: string[]) => (ts.length > 1 ? `${ts[0]}–${ts.at(-1)}` : (ts[0] ?? ''));
 
 /** Bảng kết quả build từng phần (G4, vòng sửa, commit, token) và dựng lại khung. */
-function renderParts(v: ProjectView): string {
+export function renderParts(v: ProjectView): string {
   const parts = v.build?.parts ?? [];
   if (!parts.length) return '';
   const rows = parts
@@ -290,7 +312,9 @@ function renderParts(v: ProjectView): string {
         `<tr><th scope="row">${esc(PART_NAME[p.part] ?? `Module ${p.part}`)}</th><td>${esc(range(p.tasks))}</td><td><span class="chip ${p.g4.passed ? 'ok' : 'missing'}">G4 ${p.g4.passed ? 'đạt' : 'trượt'}</span>${p.g4.acceptance ? ` <span class="small muted" title="Test nghiệm thu đạt">test ${p.g4.acceptance.passed}/${p.g4.acceptance.total}</span>` : ''}</td><td class="num">${p.rounds}</td><td><code>${esc(p.commit.slice(0, 7))}</code>${p.branch ? ` <span class="muted">${esc(p.branch)}</span>` : ''}</td><td class="num" title="${esc(`Tổng ${num(p.tokensIn + p.tokensOut)} token, trong đó ${num(p.cacheReadTokens ?? 0)} đọc lại từ cache`)}">${num(p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut)}${p.freshSessions ? ` <span class="small muted">${p.freshSessions} phiên mới</span>` : ''}</td></tr>`,
     )
     .join('');
-  return box('Build từng phần', 'branch', `<div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const passed = parts.filter((p) => p.g4.passed).length;
+  const total = sum(parts.map((p) => p.tokensIn - (p.cacheReadTokens ?? 0) + p.tokensOut));
+  return box('Build từng phần', 'branch', `<details class="parts-all"${passed < parts.length ? ' open' : ''}><summary>${parts.length} phần · ${passed} đạt G4 · ${num(total)} token mới</summary><div class="table-wrap"><table class="mt"><thead><tr><th scope="col">Phần</th><th scope="col">Task</th><th scope="col">G4</th><th scope="col">Vòng sửa</th><th scope="col">Commit</th><th scope="col">Token mới</th></tr></thead><tbody>${rows}</tbody></table></div></details>
 <details class="bb-pad"><summary>Dựng lại khung</summary><p class="muted">Đổi đề hoặc thiết kế: dựng lại khung, rồi build lại. Code cũ vẫn còn trong git.</p><button type="button" class="danger" data-action="build.rescaffold">Dựng lại khung (ghi đè code đã build)</button></details>`, { cls: 'parts mb', body: 'flush', right: '<span class="small muted">G4 + commit mỗi phần</span>' });
 }
 

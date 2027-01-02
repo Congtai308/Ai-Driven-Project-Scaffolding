@@ -108,6 +108,7 @@ export const STORE_PATHS = {
   runOptions: 'input/run-options.json',
   /** Yêu cầu build (BuildRequest). */
   buildRequest: 'input/build.json',
+  testRun: 'design/test-run.json',
   advice: 'metrics/advice.json',
   /** Hướng giao diện chọn ở M11. */
   uiChoice: 'input/ui-choice.json',

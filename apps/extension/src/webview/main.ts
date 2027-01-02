@@ -1,5 +1,6 @@
 // Giao diện webview bản khung: khung bên điều hướng, tiêu đề màn, Kiểm tra môi trường (M9), Đội Agent (M3).
 // Giao diện đầy đủ từng màn theo mockup sẽ thay file này.
+import { nextBar } from './next-step.js';
 import { addAdvice, dropAdvice } from './advice-pick.js';
 import type { AiStatus, GithubView, KnowledgeSystem, NewProjectState, ToWebview, ProjectSummary, ProjectView, TeamSnapshot, UsageReport, DashboardView, StoryView, SidebarState, SettingsView } from '@aipco/contracts';
 import './style.css';
@@ -86,6 +87,8 @@ let team: TeamSnapshot | null = null;
 /** Token cộng dồn của lần chạy theo thời gian (tối đa 31 mốc) để vẽ đồ thị ở dock M3; đổi lần chạy thì làm lại. */
 let tokMarks: number[] = [];
 let tokRun: string | null = null;
+/** Lỗi người dùng đã bấm Dừng để cất đi; lỗi khác thì hiện lại. */
+let closedError: string | null = null;
 const tokSeries = () => tokMarks.slice(1).map((v, i) => Math.max(0, v - tokMarks[i]!));
 let ai: AiStatus | null = null;
 let projects: ProjectSummary[] | null = null;
@@ -611,6 +614,8 @@ function teamView(): HTMLElement {
   // Chạy thử bằng Agent giả thì không vẽ dữ liệu dự án thật.
   const draw = () => {
     box.innerHTML = team ? renderTeam(team, view, tokSeries()) : '<p class="muted">Đang tải…</p>';
+    const bar = box.querySelector<HTMLElement>('.ex-bar');
+    if (bar && bar.dataset.key === closedError) bar.hidden = true;
     applySizes(box);
   };
   draw();
@@ -644,6 +649,12 @@ function teamView(): HTMLElement {
     else if (b.dataset.action === 'result.folder') post({ type: 'result.open', target: 'folder' });
     else if (b.dataset.action === 'design.choosePattern') post({ type: 'design.choosePattern', pattern: b.dataset.pattern });
     else if (b.dataset.action?.startsWith('change.')) return;
+    else if (b.dataset.action === 'error.close') {
+      const bar = b.closest<HTMLElement>('.ex-bar')!;
+      closedError = bar.dataset.key ?? null;
+      bar.hidden = true;
+    }
+    else if (b.dataset.action === 'critic.fix') post({ type: 'critic.fix', ...(b.dataset.index ? { index: Number(b.dataset.index) } : {}) });
     else vscode.postMessage({ type: b.dataset.action });
     // Bấm một lần là đủ: tắt nút tới khi trạng thái mới về (vẽ lại), tránh gửi Chạy tiếp/Tạm dừng hai lần.
     if (b.dataset.action === 'run.pause' || b.dataset.action === 'run.stop' || b.dataset.action === 'run.resume' || b.dataset.action === 'design.approve' || b.dataset.action === 'critic.fix' || b.dataset.action === 'design.choosePattern') {
@@ -737,6 +748,7 @@ function m2View(): HTMLElement {
       screen('M2');
     } else if (b.dataset.action === 'm2.confirm') post({ type: 'm2.confirm', features: m2Features(view, m2d), answers: m2d.answers, stackLocked: true, ...(view.skillCandidates ? { skills: m2d.skills } : {}) });
   });
+  if (box.querySelector('[data-action="m2.confirm"]')) box.insertAdjacentHTML('afterbegin', nextBar('Đội Agent đang chờ bạn: chọn chức năng rồi xác nhận.', 'Tới nút xác nhận', 'data-goto="[data-action=\'m2.confirm\']"'));
   return box;
 }
 
@@ -770,6 +782,8 @@ function askShots(box: HTMLElement): void {
 function m11View(): HTMLElement {
   const box = el('section', { class: 'm11-box' });
   box.innerHTML = renderM11(shotView(), m11Tab, m11Preview, m11Confirm);
+  // Nút duyệt nằm cuối trang dài: thanh Bước tiếp theo đưa tới nó (S2-150).
+  if (box.querySelector('[data-action="ui.approve"]')) box.insertAdjacentHTML('afterbegin', nextBar('Đội Agent đang chờ bạn duyệt giao diện.', 'Tới nút duyệt', 'data-goto="[data-action=\'ui.approve\']"'));
   askShots(box);
   box.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -1037,6 +1051,24 @@ function syncAdvice(box: HTMLElement): void {
   if (chips.childElementCount) (ta.closest('label') ?? ta).before(chips);
 }
 
+/** Thanh Bước tiếp theo và nút tài liệu bàn giao, dùng ở nhiều màn (S2-150). */
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const go = t.closest<HTMLButtonElement>('button[data-goto]');
+  if (go) {
+    const to = document.querySelector<HTMLElement>(go.dataset.goto!);
+    to?.scrollIntoView({ block: 'center' });
+    to?.focus();
+    return;
+  }
+  const b = t.closest<HTMLButtonElement>('button[data-action^="handover."]');
+  if (!b || b.disabled) return;
+  if (b.dataset.action === 'handover.test') {
+    b.disabled = true;
+    post({ type: 'handover.test' });
+  } else post({ type: 'handover.make', kind: b.dataset.kind });
+});
+
 /* M4 Kết quả */
 function resultView(): HTMLElement {
   const box = el('section', { class: 'm4-box' });
@@ -1078,7 +1110,8 @@ function resultView(): HTMLElement {
     const go2 = t.closest<HTMLAnchorElement>('a.go[href^="#"]');
     if (go2) {
       const d = box.querySelector<HTMLElement>(go2.getAttribute('href')!);
-      if (d instanceof HTMLDetailsElement) d.open = true;
+      const target = d instanceof HTMLDetailsElement ? d : d?.querySelector('details');
+      if (target) target.open = true;
     }
     const b = t.closest<HTMLButtonElement>('button[data-action]');
     if (b?.dataset.action === 'result.prompt') post({ type: 'result.open', target: 'prompt' });
@@ -1106,6 +1139,8 @@ function resultView(): HTMLElement {
     else if (b?.dataset.action === 'build.deployPublic') post({ type: 'build.deployPublic' });
     else if (b?.dataset.action === 'build.deployStop') post({ type: 'build.deployStop' });
     else if (b?.dataset.action === 'build.deployCancel') post({ type: 'build.deployCancel' });
+    else if (b?.dataset.action === 'build.deployVps') post({ type: 'build.deployVps' });
+    else if (b?.dataset.action === 'vps.open') post({ type: 'vps.open', target: b.dataset.target as 'folder' | 'env' | 'script' });
     else if (b?.dataset.action === 'build.deployOpen' || b?.dataset.action === 'build.deployCopy') post({ type: b.dataset.action, target: b.dataset.target as 'local' | 'lan' | 'online' });
     else if (b?.dataset.action === 'options.save') {
       const f = new FormData(box.querySelector<HTMLFormElement>('form[data-form="options"]')!);
@@ -1289,7 +1324,9 @@ window.addEventListener('message', (e: MessageEvent<Incoming>) => {
     if (cur === 'M2' || cur === 'M3' || cur === 'M4' || cur === 'M11') screen(cur);
   } else if (m.type === 'ui.shots' && 'shots' in m) {
     m11Shots = { ...m11Shots, ...m.shots };
-    if (document.body.dataset.screen === 'M11') screen('M11');
+    // M4 cũng hiện ảnh từng trang (S2-149): chỉ vẽ lại M11 thì ảnh thu nhỏ ở Tổng quan mãi trống.
+    const at = document.body.dataset.screen;
+    if (at === 'M4' || at === 'M11') screen(at);
   } else if (m.type === 'ui.confirmBusiness' && 'term' in m) {
     // Extension thấy yêu cầu ở M11 giống đổi nghiệp vụ: chưa ghi gì, hỏi lại người dùng.
     m11Confirm = { text: m.text, term: m.term };

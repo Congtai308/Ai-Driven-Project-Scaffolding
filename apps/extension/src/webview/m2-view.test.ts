@@ -305,8 +305,8 @@ describe('M3 điểm duyệt và M4 kết quả', () => {
         scaffold: { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' },
       }),
     );
-    expect(html).toContain('1 lỗ hổng AI tìm ra, 1 phiếu đã gửi Agent sở hữu');
-    expect(html).toContain('Mâu thuẫn · nghiêm trọng');
+    expect(html).toContain('1 phiếu đã gửi Agent sở hữu');
+    expect(html).toContain('Còn 1 lỗi cần sửa trước khi làm web');
     expect(html).toContain('R02 &lt;mâu thuẫn&gt; BR-01');
     expect(html).toContain('Phải sửa phần lõi');
     expect(html).toContain('ENT-ORDER: Thêm trường &lt;tổng tiền&gt;');
@@ -391,10 +391,24 @@ describe('M4: Build đủ chức năng', () => {
 
 describe('M4: tab dự án (Tổng quan, File, Cấu hình)', () => {
   const scaffold = { slug: 'quan-ca-phe', files: 10, counts: { requirements: 2, entities: 2, endpoints: 4, pages: 3, modules: 2 }, validator: { errors: 0, warnings: 0, issues: [] }, outDir: 'quan-ca-phe' };
+  it('Kiểm thử tách khỏi thanh tab thành nút riêng, kèm kết quả', () => {
+    const html = renderResult(view({ scaffold }), 'overview');
+    const nav = /<nav class="ptabs"[^]*?<\/nav>/.exec(html)![0];
+    expect(nav).not.toContain('data-ptab="test"');
+    expect(html).toMatch(/<button type="button" class="ptest[^"]*" data-ptab="test"[^>]*>[^]*?Kiểm thử · Chưa đủ/);
+  });
   it('thanh tab có đủ 5 tab, tab đang mở đánh dấu', () => {
     const html = renderResult(view({ scaffold }), 'overview');
     for (const t of ['overview', 'story', 'github', 'files', 'config']) expect(html).toContain(`data-ptab="${t}"`);
     expect(html).toMatch(/data-ptab="overview" class="on"/);
+  });
+  it('màn Kiểm thử: câu hỏi dạng bấm mở, không dùng thuật ngữ ở ngoài, có nút chạy và xuất báo cáo', () => {
+    const html = renderResult(view({ scaffold }), 'test');
+    expect(html).toContain('Web đạt 0/');
+    expect(html).toContain('<details class="tq">');
+    expect(html).toContain('Yêu cầu có rõ ràng không?');
+    expect(html).toContain('data-action="handover.test"');
+    expect(html).toContain('data-kind="report"');
   });
   it('tab File: mỗi tài liệu một nút mở (thoát HTML)', () => {
     const html = renderResult(view({ scaffold, files: ['PROMPT.md', 'docs/TASKS.md', 'docs/<x>.md'] }), 'files');
@@ -470,7 +484,7 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(fresh).not.toContain('build.openWebsite');
   });
 
-  it('đã build: hai khối tách riêng; chưa deploy thì không có link, đưa lên máy chủ là Coming soon (S2-147)', () => {
+  it('đã build: hai khối tách riêng; chưa deploy thì không có link, có nút Deploy lên VPS (S2-151)', () => {
     const h = renderResult(built);
     expect(h).toContain('Bản đang làm');
     expect(h).toContain('Chạy thử');
@@ -478,7 +492,8 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     for (const a of ['build.deploy', 'build.deployPublic']) expect(h).toContain(`data-action="${a}"`);
     expect(h).not.toContain('build.deployStop');
     expect(h).toContain('Link web sẽ hiện ở đây');
-    expect(h).toMatch(/<button type="button" class="dp-soon" disabled[^>]*>[^]*?Deploy lên máy chủ[^]*?Coming soon/);
+    expect(h).toMatch(/<button type="button" class="dp-vps" data-action="build\.deployVps"[^>]*>[^]*?Deploy lên VPS/);
+    expect(h).not.toContain('Coming soon');
     expect(renderResult(view({ scaffold, g3 }))).not.toContain('build.deploy');
   });
 
@@ -488,11 +503,27 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(on.match(/data-action="build\.deployCopy"/g)).toHaveLength(3);
     expect(on.match(/data-action="build\.deployOpen"/g)).toHaveLength(3);
     expect(on).toContain('data-action="build.deployStop"');
+    expect(on).toContain('Redeploy');
+    // Dừng deploy đẩy ra ngoài cùng bên phải.
+    expect(on.indexOf('build.deployStop')).toBeGreaterThan(on.indexOf('build.deployVps'));
+    expect(on).toMatch(/<span class="spacer"><\/span><button type="button" class="dp-stop"/);
     expect(renderResult({ ...built, deploy: { state: 'off', canStop: true } })).toContain('data-action="build.deployStop"');
     const busy = renderResult({ ...built, deploy: { state: 'busy', step: 'đóng gói <web>' } });
     expect(busy).toContain('data-action="build.deployCancel"');
     expect(busy).toContain('đóng gói &lt;web&gt;');
     expect(busy).toMatch(/data-action="build\.deploy"[^>]*disabled/);
+  });
+
+  it('khối đưa lên máy chủ: 3 bước bấm mới đọc, thư mục và hai file, không có file .bat', () => {
+    const h = renderResult({ ...built, dir: 'D:\\<NhaKhoa>' });
+    const box = /<details class="vps-how"[^]*?<!--\/vps-->/.exec(h)![0];
+    expect(box).not.toContain('<details class="vps-how" open');
+    for (const t of ['Thuê VPS', 'Mua tên miền', 'Bấm nút Deploy', 'cau-hinh.env', 'cai-dat.sh', 'Không vào được web?', 'đổi mật khẩu']) expect(box).toContain(t);
+    expect(box.match(/<details class="vps-step" name="vps">/g)).toHaveLength(3);
+    expect(box).toContain('D:\\&lt;NhaKhoa&gt;\\dua-len-mang');
+    for (const t of ['folder', 'env', 'script']) expect(box).toContain(`data-action="vps.open" data-target="${t}"`);
+    expect(box).toContain('data-action="build.deployVps"');
+    expect(box).not.toContain('.bat');
   });
 });
 

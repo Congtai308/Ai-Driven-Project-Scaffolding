@@ -1,6 +1,8 @@
+import { makeDoc, runTests, type CaptureGuide } from './projects/handover-action.js';
+import type { GuideImages } from './projects/handover.js';
 import { fork, spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { readdir, readFile, statfs, writeFile, stat } from 'node:fs/promises';
+import { readdir, readFile, rm, statfs, writeFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
@@ -10,7 +12,7 @@ import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
 import { freemem, homedir, networkInterfaces, tmpdir, totalmem } from 'node:os';
 import * as vscode from 'vscode';
-import { cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, queryOf, rankFor, toSource } from '@aipco/core/team';
+import { captureSite, cdpSiteBrowser, cliSkillSource, exportSrs, findBrowser, nodeShell, parseFind, parseSrsDesign, prepareVps, queryOf, rankFor, toSource } from '@aipco/core/team';
 import { addSkillsToKhung, splitWishes } from './projects/add-skill.js';
 import { TestsDoc, artifactOf, ARTIFACT_PATHS, BUILTIN_KNOWLEDGE, businessChangeHint, emptySnapshot, findKnowledge, GITHUB_OPTIONS_PATH, GithubOptions, GithubRecord, LLM_AGENTS, LLM_MODELS, MODEL_PRESETS, ModelPreset, type SettingsPatch, type SettingsView, ProjectFile, redact, RunOptions, type KnowledgeSystem, STORE_PATHS, type AiProbe, type EnvReport, type NavFilter, type NewProjectState, type ScreenId, type SkillCandidate, type ToWebview, type UsageLimits, type UsageReport, SRS_STYLE } from '@aipco/contracts';
 import { backupAipso, latestBackup, restoreAipso } from './projects/backup.js';
@@ -103,9 +105,9 @@ export function activate(context: vscode.ExtensionContext): void {
         stopNow();
       },
       resumeRun: () => resumeActive(),
-      fixCritic: () => withActive(async (dir) => {
+      fixCritic: (index) => withActive(async (dir) => {
         if (runner.runningDir && sameDir(runner.runningDir, dir)) return void vscode.window.showInformationMessage('AIPSO: đội Agent đang chạy. Chờ xong hoặc Tạm dừng rồi bấm sửa lỗ hổng.');
-        await requestCriticFix(dir, new Date());
+        await requestCriticFix(dir, new Date(), index);
         await runProject(dir);
       }),
       cancelAutoResume: async () => {
@@ -237,6 +239,33 @@ export function activate(context: vscode.ExtensionContext): void {
           vscode.window.setStatusBarMessage('AIPSO: đã sao chép link', 3000);
         }
       }),
+      vpsOpen: (target) => withActive(async (dir) => {
+        const view = await readProjectView(dir);
+        const files = prepareVps({ dir, khung: join(dir, view?.scaffold?.outDir ?? '.') });
+        if (target === 'folder') await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(files.env));
+        else await vscode.window.showTextDocument(vscode.Uri.file(target === 'env' ? files.env : files.script));
+      }),
+      handover: (kind) => withActive(async (dir) => {
+        // Đội Agent đang ghi vào khung thì không chen commit hay build thử.
+        if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi làm bước này.');
+        if (handingOver) return void vscode.window.showInformationMessage('AIPSO: đang làm, chờ xong.');
+        handingOver = true;
+        try {
+          if (kind === 'test') {
+            const r = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: đang kiểm thử (lint, typecheck, build, test)' }, () => runTests(dir, nodeShell()));
+            void vscode.window.showInformationMessage(`AIPSO: kiểm thử xong, ${r.ok}/${r.total} bước đạt.`);
+          } else {
+            let note = '';
+            const file = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AIPSO: đang viết tài liệu' }, (p) =>
+              makeDoc(dir, kind, new Date(), { ...(kind === 'guide' ? { capture: captureGuide(dir, (message) => p.report({ message })) } : {}), note: (text) => (note = text) }));
+            if (note) void vscode.window.showWarningMessage(`AIPSO: ${note}`);
+            void vscode.env.openExternal(vscode.Uri.file(file));
+          }
+        } finally {
+          handingOver = false;
+          await postView();
+        }
+      }),
       advise: () => withActive(async (dir) => {
         if (advising) return;
         const ai = await aiConfig();
@@ -313,6 +342,12 @@ export function activate(context: vscode.ExtensionContext): void {
           if (pick !== 'Dựng lại khung') return;
           await confirmRescaffold(dir, new Date());
           await runProject(dir);
+        } else if (action === 'deployVps') {
+          if (runner.running && runner.isFor(dir)) return void vscode.window.showWarningMessage('AIPSO: đội Agent đang chạy. Chờ xong rồi Deploy.');
+          const view = await readProjectView(dir);
+          const files = prepareVps({ dir, khung: join(dir, view?.scaffold?.outDir ?? '.') });
+          // Terminal thật: ssh tự hỏi mật khẩu máy chủ, AIPSO không đọc được và không lưu.
+          vscode.window.createTerminal({ name: 'AIPSO: Deploy lên VPS', shellPath: 'powershell.exe', shellArgs: ['-NoExit', '-ExecutionPolicy', 'Bypass', '-File', files.send] }).show();
         } else if (action === 'deployCancel') {
           cancelDeploy(dir);
         } else if (action === 'deploy' || action === 'deployPublic' || action === 'deployStop') {
@@ -747,8 +782,30 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   /** Đang hỏi Agent tư vấn: bấm thêm không gọi lần hai. */
   let exportingSrs = false;
+  let handingOver = false;
   /** Cổng đã chọn cho web đang khởi động, và dự án đang khởi động (S2-145). */
   const heldPorts = new Set<number>();
+  /** Hướng dẫn sử dụng (S2-151): chụp web đang chạy (chưa chạy thì bật ở cổng trống) và đo chỗ cần khoanh trên từng trang. */
+  const captureGuide = (dir: string, progress: (message: string) => void): CaptureGuide => async ({ khung, pages, accounts, terms }) => {
+    const browser = findBrowser();
+    if (!browser) throw new Error('không có trình duyệt Edge hoặc Chrome');
+    const name = await projectName(khung);
+    const running = await findRunning(name, nodeShell());
+    const plan = running ? null : await planWeb({ dir, khung, shell: nodeShell(), held: heldPorts });
+    try {
+      const outDir = join(dir, '.aipso', 'tmp', 'guide-shots');
+      await rm(outDir, { recursive: true, force: true });
+      const r = await captureSite({ khung, shell: nodeShell(), outDir, pages, accounts, open: cdpSiteBrowser(context.asAbsolutePath('skills'), browser), serve: running ?? plan!, projectName: name, progress, mobileAll: false, marks: (route) => terms[route] ?? [] });
+      const images: GuideImages = {};
+      for (const shot of r.shots) {
+        const list = terms[shot.page.route] ?? [];
+        images[shot.page.route] = { src: `data:image/jpeg;base64,${(await readFile(shot.file)).toString('base64')}`, marks: Object.fromEntries(list.map((t, i) => [t.join('|'), shot.marks?.[i] ?? null])) };
+      }
+      return images;
+    } finally {
+      if (plan) for (const p of [plan.fe, plan.be, plan.db]) heldPorts.delete(p);
+    }
+  };
   const startingWebs = new Set<string>();
   const projectName = (khung: string) => readFile(join(khung, 'blueprint.json'), 'utf8').then((t) => (JSON.parse(t) as { project?: { name?: string } }).project?.name ?? '').catch(() => '');
   let advising = false;

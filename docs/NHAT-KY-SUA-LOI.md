@@ -1204,3 +1204,14 @@ Skill được gửi cho cả bước dựng Bộ nhận diện và bước sử
 
 - Thông báo VS Code trôi là mất link. Sửa: lưu `.aipso/deploy/status.json`, M4 hiện link (chỉ khi web còn trả lời). "Mở website" đổi thành "Chạy thử", tách khối với Deploy.
 - Cùng kiểu cần để ý: kết quả người dùng cần giữ (link, tệp) phải nằm trên màn hình; nút Dừng phải còn khi trạng thái không chắc chắn.
+
+## L-107 – Tổng quan chỉ hiện ảnh trang đầu, các ảnh khác trống (S2-149, 02/01/2027)
+
+- M4 xin ảnh từng trang nhưng khi ảnh về chỉ vẽ lại M11. Sửa: vẽ lại màn đang mở (M4 hoặc M11).
+- Cùng kiểu cần để ý: dùng lại thông điệp của màn khác thì phải sửa cả chỗ nhận; ảnh chụp kiểm tra bơm sẵn dữ liệu nên không lộ lỗi xin dữ liệu.
+
+## L-108 – Web build xong vẫn ghi "Build đủ chức năng" ở màn Dự án; tab bị xếp dọc; chữ trong "Chi tiết" bị bóp (S2-151, 02/01/2027)
+
+- Nhãn bước tiếp theo lấy theo trạng thái khung, không xét đã build. Sửa: build xong thì ghi "Xem kết quả".
+- Hai luật CSS rộng quá: `nav { flex-direction: column }` trúng thanh tab mới; `.acc-list summary` trúng mọi `details` lồng bên trong.
+- Cùng kiểu cần để ý: luật theo thẻ hoặc con cháu phải giới hạn bằng `>` hay class; thêm thẻ `nav`, `details` mới thì chụp màn hình trong đúng khung chứa nó.

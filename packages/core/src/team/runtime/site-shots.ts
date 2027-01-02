@@ -29,6 +29,8 @@ export interface SiteBrowser {
   links(): Promise<string[]>;
   /** Chụp ở bề rộng cho trước ra file jpg: cả trang, hoặc chỉ màn đầu (fold, như ảnh mockup). */
   shot(file: string, width: number, fold?: boolean): Promise<void>;
+  /** Vị trí phần tử mang chữ cho trước trên trang đang mở, % của cả trang: [trái, trên, rộng, cao]; không thấy thì null. */
+  marks?(terms: string[][]): Promise<(number[] | null)[]>;
   close(): Promise<void>;
 }
 
@@ -36,12 +38,42 @@ export interface SiteShot {
   page: SitePage;
   file: string;
   mobile?: string;
+  marks?: (number[] | null)[];
 }
 
 export interface SiteCapture {
   shots: SiteShot[];
   skipped: { route: string; why: string }[];
 }
+
+/** Chạy trong trang: mỗi nhóm chữ, lấy phần tử thao tác nhỏ nhất đang thấy có chữ đó (nhãn thì gộp cả ô nhập). */
+const FIND_MARKS = `(groups) => {
+  const norm = (s) => (s || '').normalize('NFC').toLocaleLowerCase('vi').replace(/\\s+/g, ' ').trim();
+  const W = document.documentElement.scrollWidth, H = document.documentElement.scrollHeight;
+  const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== 'hidden'; };
+  const text = (el) => norm([el.innerText, el.value, el.placeholder, el.getAttribute('aria-label')].filter(Boolean).join(' '));
+  const pick = (term) => {
+    const t = norm(term);
+    for (const sel of ['button,a,[role=button],input[type=submit]', 'label,input,select,textarea', 'h1,h2,h3,th,td,legend,span,p']) {
+      const hit = [...document.querySelectorAll(sel)].filter((el) => seen(el) && text(el).includes(t)).sort((a, b) => text(a).length - text(b).length)[0];
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return groups.map((terms) => {
+    for (const term of terms) {
+      const el = pick(term);
+      if (!el) continue;
+      let r = el.getBoundingClientRect();
+      const box = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+      const control = el.tagName === 'LABEL' ? el.control || (el.parentElement && el.parentElement.querySelector('input,select,textarea')) : null;
+      if (control && seen(control)) { r = control.getBoundingClientRect(); Object.assign(box, { l: Math.min(box.l, r.left), t: Math.min(box.t, r.top), r: Math.max(box.r, r.right), b: Math.max(box.b, r.bottom) }); }
+      const pad = 4, pct = (v, all) => Math.round((v / all) * 10000) / 100;
+      return [pct(box.l + scrollX - pad, W), pct(box.t + scrollY - pad, H), pct(box.r - box.l + pad * 2, W), pct(box.b - box.t + pad * 2, H)];
+    }
+    return null;
+  });
+}`;
 
 const WEB = 'http://localhost:3000';
 const API = 'http://localhost:4000/api';
@@ -71,7 +103,7 @@ const routeRe = (route: string) => new RegExp(`^${route.replace(/[.*+?^${}()|[\]
  * chụp xong tắt. Trang cần đăng nhập dùng tài khoản mẫu trong seed. Route có tham số lấy liên kết thật gặp ở trang đã mở.
  * Trang bị chuyển hướng thì bỏ và ghi lý do, không đưa ảnh sai vào tài liệu. Không gọi AI.
  */
-export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void; fold?: boolean; mobileAll?: boolean; projectName?: string; serve?: WebServe }): Promise<SiteCapture> {
+export async function captureSite(o: { khung: string; shell: Shell; outDir: string; pages: SitePage[]; accounts: SiteAccount[]; open: () => Promise<SiteBrowser>; pollMs?: number; waitMs?: number; progress?: (s: string) => void; fold?: boolean; mobileAll?: boolean; projectName?: string; serve?: WebServe; marks?: (route: string) => string[][] }): Promise<SiteCapture> {
   mkdirSync(o.outDir, { recursive: true });
   const base = o.serve ? `http://localhost:${o.serve.fe}` : WEB;
   const api = o.serve ? `http://localhost:${o.serve.be}/api` : API;
@@ -134,6 +166,8 @@ export async function captureSite(o: { khung: string; shell: Shell; outDir: stri
           const file = join(o.outDir, `${String(shots.size + 1).padStart(2, '0')}.jpg`);
           await browser.shot(file, 1440, o.fold);
           const shot: SiteShot = { page: p, file };
+          const terms = o.marks?.(p.route) ?? [];
+          if (terms.length && browser.marks) shot.marks = await browser.marks(terms);
           if ((o.mobileAll || p.layout === 'shop') && mobileLeft > 0) {
             mobileLeft--;
             shot.mobile = file.replace(/\.jpg$/, '-m.jpg');
@@ -189,6 +223,7 @@ export function cdpSiteBrowser(skillsDir: string, browser: string): () => Promis
           await page.screenshot({ path: file, fullPage: !fold });
           await page.setViewport({ width: 1440, height: 900 });
         },
+        marks: async (terms) => (await page.eval(`(${FIND_MARKS})(${JSON.stringify(terms)})`)) as (number[] | null)[],
         close: () => b.close(),
       };
     } finally {

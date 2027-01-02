@@ -198,3 +198,7 @@ Nguồn: `packages/core/src/team/runtime/g4.ts`, `runtime/build-session.ts`.
 | Thời gian, token, chi phí | Theo lần chạy, theo chức năng | `.aipso/runs/*/calls.jsonl`, báo cáo `docs/BAO-CAO-DU-AN.md` mục 8 |
 
 Mỗi lần chạy thật, kết quả cổng G3, G4 và test nghiệm thu được ghi vào `docs/BAO-CAO-DU-AN.md` của khung (mục 5–7).
+
+## Tiêu chí hiện ở tab Kiểm thử (S2-150)
+
+Tab Kiểm thử của extension và file `docs/BAO-CAO-KIEM-THU.html` trong khung dùng đúng danh sách ở `apps/extension/src/webview/criteria.ts`: G1 từ 85/100; Validator 0 lỗi; G3 mọi bước đạt; G4 mọi phần đạt; `docs/HDSD.md` đủ mục; chạy lại lint, typecheck, build, test đạt 4/4; test nghiệm thu (nếu bật) đạt 100%; giao diện đã được người dùng duyệt. Kết luận: có tiêu chí trượt là KHÔNG ĐẠT; tiêu chí bắt buộc chưa chạy là CHƯA ĐỦ DỮ LIỆU.

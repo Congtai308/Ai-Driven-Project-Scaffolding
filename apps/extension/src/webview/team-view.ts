@@ -3,6 +3,7 @@ import { renderChangeBox } from './change-view.js';
 // Chỉ import kiểu để webview không phải gộp zod.
 import type { AgentId, BuildPartResult, GateId, PipelineStep, ProjectView, RecentItem, TaskView, TeamSnapshot } from '@aipco/contracts';
 import { box } from './frame.js';
+import { renderError } from './explain.js';
 import { avatar, icon, type AvatarState } from './art.js';
 import { ARCH_NAMES, renderQuality } from './result-view.js';
 import { renderProgress } from './feature-progress.js';
@@ -342,14 +343,14 @@ function runButton(s: TeamSnapshot, view: ProjectView | null, w: { waitDesign: b
   // Dừng ngay có trong mọi lúc đang chạy, kể cả khi Tạm dừng đang chờ việc dở; bấm rồi thì thôi.
   const stop = s.halting ? '' : `<button type="button" class="danger" data-action="run.stop" title="Hủy cả việc đang làm dở. Phần đã xong được giữ">${icon('stop')}Dừng ngay</button>`;
   // Đang dừng (làm nốt việc dở, có khi vài phút): vẫn có Chạy tiếp để hẹn; đã hẹn thì có Tạm dừng để bỏ hẹn.
-  if (s.status === 'running' && s.stopping && !s.resumeQueued) return `<button type="button" class="cta" data-action="run.resume" title="Dừng xong thì tự chạy tiếp ngay">${icon('play')}Chạy tiếp</button>${stop}`;
+  if (s.status === 'running' && s.stopping && !s.resumeQueued) return `<button type="button" class="cta hdrun" data-action="run.resume" title="Dừng xong thì tự chạy tiếp ngay">${icon('play')}Chạy tiếp</button>${stop}`;
   if (s.status === 'running') return `<button type="button" data-action="run.pause" title="Làm nốt việc đang dở rồi dừng, không mất gì">${icon('pause')}Tạm dừng</button>${stop}`;
   if (w.waitDesign) return `<button type="button" class="cta" data-action="design.approve">${icon('check')}Duyệt và chạy tiếp</button>`;
   if (w.waitM2) return `<button type="button" class="cta" data-screen="M2">${icon('check')}Mở Chức năng &amp; hỏi lại</button>`;
   if (w.waitM11) return `<button type="button" class="cta" data-screen="M11">${icon('check')}Mở Duyệt giao diện</button>`;
   if (s.status === 'done' || !view) return '';
   const label = s.status === 'paused' && s.pauseReason === 'fix' ? 'Sửa lỗi' : s.status === 'failed' ? 'Chạy lại' : s.status === 'idle' && !Object.keys(s.tasks).length ? 'Bắt đầu chạy' : 'Chạy tiếp';
-  return `<button type="button" class="cta" data-action="run.resume">${icon('play')}${label}</button>`;
+  return `<button type="button" class="cta hdrun" data-action="run.resume">${icon('play')}${label}</button>`;
 }
 
 /** view: dự án thật đang chạy (điểm duyệt, điểm chất lượng); không có khi chạy thử bằng Agent giả. */
@@ -371,6 +372,9 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
   ].filter(Boolean).join(' · ');
   const running = s.status === 'running';
   const elsewhere = view?.busy && !view.busy.here ? view.busy.name : null;
+  // Dừng vì lỗi: ba ý dễ hiểu và một nút, dòng lỗi gốc thu gọn (S2-150).
+  const broken = s.status === 'failed' || (s.status === 'paused' && ['ai', 'env', 'fix'].includes(s.pauseReason ?? ''));
+  const raw = broken ? (s.pauseDetail || tasks.find((t) => t.state === 'failed')?.note || PAUSE[s.pauseReason ?? ''] || '') : '';
   const acts = [
     view?.scaffold ? '<button type="button" data-action="result.prompt">Xem PROMPT.md</button>' : '',
     view?.scaffold ? `<button type="button" class="ic" data-action="result.folder" aria-label="Mở thư mục khung" title="Mở thư mục khung">${icon('folder')}</button>` : '',
@@ -379,7 +383,7 @@ export function renderTeam(s: TeamSnapshot, view: ProjectView | null = null, ser
     elsewhere ? '' : runButton(s, view, { waitDesign, waitM2, waitM11 }),
   ].join('');
   const detail = s.pauseDetail ? `: ${esc(s.pauseDetail)}` : '';
-  const pause = s.status === 'paused' && s.pauseReason && !waitDesign
+  const pause = broken ? renderError(raw, s.pauseReason ?? '', autoResume(view)) : s.status === 'paused' && s.pauseReason && !waitDesign
     ? `<p class="note" role="status">${esc(PAUSE[s.pauseReason] ?? s.pauseReason)}${detail}${autoResume(view)}</p>`
     : '';
   const busyN = tasks.filter(isLive).length;

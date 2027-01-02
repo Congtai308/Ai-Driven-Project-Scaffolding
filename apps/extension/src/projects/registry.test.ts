@@ -127,6 +127,15 @@ describe('ProjectRegistry', () => {
     expect((await reg.summaries())[0]).toMatchObject({ status: 'done', next: 'Build đủ chức năng' });
   });
 
+  it('tóm tắt: web đã build xong → việc tiếp "Xem kết quả", không mời build lại', async () => {
+    const dir = join(root, 'p1');
+    await project(dir, { analyze: 'done', design: 'done', scaffold: 'done', build: 'done' });
+    await run(dir, { id: '20261203-000000-bbbb', status: 'done' });
+    const reg = new ProjectRegistry(root, now);
+    await reg.upsert({ id: ID, name: 'x', dir });
+    expect((await reg.summaries())[0]).toMatchObject({ status: 'done', next: 'Xem kết quả' });
+  });
+
   it('tóm tắt: thư mục mất .aipso/ → missing; có bản sao thì việc tiếp là "Khôi phục"', async () => {
     const reg = new ProjectRegistry(root, now);
     await reg.upsert({ id: ID, name: 'x', dir: join(root, 'khong-co') });
