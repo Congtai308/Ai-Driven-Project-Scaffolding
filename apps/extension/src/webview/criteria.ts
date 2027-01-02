@@ -25,6 +25,7 @@ export function testCriteria(v: ProjectView): Criterion[] {
     { id: 'hdsd', name: 'Tài liệu hướng dẫn trong web', basis: 'Đối chiếu tiêu đề của docs/HDSD.md', threshold: 'không thiếu mục', result: integ ? (integ.g4.hdsdMissing.length ? `thiếu ${integ.g4.hdsdMissing.join(', ')}` : 'đủ') : 'chưa build', pass: integ ? integ.g4.hdsdMissing.length === 0 : null },
     { id: 'now', name: 'Chạy lại trên mã hiện tại', basis: 'Mã thoát của lint, typecheck, build, test (nút Chạy kiểm thử)', threshold: '4/4 đạt', result: run.length ? ratio(runOk, run.length) : 'chưa chạy', pass: all(runOk, run.length), optional: true },
     { id: 'acceptance', name: 'Test nghiệm thu (tùy chọn)', basis: 'Playwright, sinh từ tiêu chí Given-When-Then trước khi có code', threshold: '100% test đạt', result: acc ? ratio(acc.passed, acc.total) : 'không bật', pass: acc ? acc.ok : null, optional: true },
+    ...(v.seo ? [{ id: 'seo', name: 'Chuẩn SEO', basis: 'Web có tiêu đề riêng từng trang, sơ đồ trang; ảnh có chữ mô tả (code đọc mã nguồn)', threshold: 'có đủ', result: !v.seo.ready ? 'chưa có' : v.seo.noAlt.length ? `thiếu mô tả ảnh ở ${v.seo.noAlt.length} trang` : 'đạt', pass: v.seo.ready ? v.seo.noAlt.length === 0 : null, optional: true }] : []),
     { id: 'ui', name: 'Giao diện', basis: 'Người dùng duyệt mockup (người chấm, không phải máy)', threshold: 'đã duyệt', result: v.uiApproved ? 'đã duyệt' : 'chưa duyệt', pass: v.uiApproved ? true : null, optional: true },
   ];
 }
@@ -50,6 +51,7 @@ export function testQuestions(list: Criterion[]): TestQuestion[] {
     ['Đã làm đủ chức năng chưa?', ['g4', 'hdsd'], parts, 'Từng phần của web được làm và kiểm riêng, có tài liệu hướng dẫn.', 'Không phần nào còn lỗi.', 'G4: lint, typecheck, build, test từng phần; docs/HDSD.md.'],
     ['Hôm nay chạy lại còn tốt không?', ['now'], (c) => (c.pass === null ? 'Chưa thử' : `${c.result} lượt đạt`), 'Kiểm lại trên bản web mới nhất.', 'Cả 4 lượt đều đạt.', 'lint, typecheck, build, test.'],
     ['Người dùng thử thao tác có đúng không?', ['acceptance'], (c) => `${c.result} ca đúng`, 'Máy đóng vai người dùng, bấm từng chức năng.', 'Mọi ca đều đúng.', 'Playwright, sinh từ tiêu chí Given-When-Then trước khi có code.'],
+    ['Web có dễ tìm trên Google không?', ['seo'], (c) => (c.pass === null ? 'Chưa có' : c.pass ? 'Đạt chuẩn' : c.result), 'Mỗi trang có tên và mô tả riêng, gửi link hiện ảnh, Google biết web có trang nào.', 'Có đủ, ảnh nào cũng có chữ mô tả. Vị trí trên Google còn tùy nội dung và thời gian.', 'robots.txt, sitemap.xml, thẻ Open Graph, thuộc tính alt.'],
     ['Giao diện đã được duyệt chưa?', ['ui'], (c) => (c.pass ? 'Đã duyệt' : 'Chưa duyệt'), 'Bạn đã xem hình các trang trước khi làm.', 'Bạn đã bấm duyệt.', 'Người chấm, không phải máy.'],
   ];
   return groups.flatMap(([q, ids, res, check, when, tech]) => {

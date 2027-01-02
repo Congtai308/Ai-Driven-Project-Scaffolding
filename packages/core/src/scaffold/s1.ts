@@ -306,6 +306,30 @@ function renderAppConfig(bp: Blueprint, pack: ComposedPack): string {
   ].join('\n');
 }
 
+/**
+ * Trang và API công khai tương ứng cho SEO (S2-155). Chỉ trang auth public được Google lưu; trang chi tiết lấy tên, ảnh qua
+ * GET công khai cùng số tham số, sitemap liệt kê qua GET công khai ở đường dẫn cha.
+ */
+function renderSeoPages(bp: Blueprint): string {
+  const params = (path: string) => path.split('/').filter((s) => s.startsWith(':')).length;
+  const open = bp.endpoints.filter((e) => e.method === 'GET' && e.auth === 'public');
+  const pages = bp.pages
+    .filter((p) => p.route !== '*')
+    .map((p) => {
+      const index = p.auth === 'public';
+      const detail = index && params(p.route) ? open.find((e) => p.apis.includes(e.id) && params(e.path) === params(p.route) && /\/:[^/]+$/.test(e.path))?.path : undefined;
+      const parent = detail?.replace(/\/:[^/]+$/, '');
+      const list = params(p.route) === 1 && parent ? open.find((e) => e.path === parent)?.path : undefined;
+      return { route: p.route, title: p.route === '/' ? '' : p.name, index, ...(detail ? { detail } : {}), ...(list ? { list } : {}) };
+    });
+  return [
+    "import type { SeoConfig } from '../common/seo.middleware';",
+    '',
+    '/** Trang nào Google được lưu và lấy tiêu đề ở đâu (src/common/seo.middleware.ts). DO AIPSO SINH. */',
+    `export const seoConfig: SeoConfig = ${JSON.stringify({ site: bp.project.name, description: bp.project.summary, pages }, null, 2)};`,
+  ].join('\n');
+}
+
 /* ------------------------------------------------------------------ xuất */
 export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string, string> {
   const files = new Map<string, string>();
@@ -367,5 +391,6 @@ export function renderScaffoldS1(bp: Blueprint, pack: ComposedPack): Map<string,
   for (const m of bp.modules) files.set(`backend/src/modules/${m.id}/${m.id}.module.ts`, renderModule(bp, m));
   for (const l of bp.lifecycles) files.set(lifecycleFile(l), renderLifecycle(l));
   files.set('backend/src/config/app-config.ts', renderAppConfig(bp, pack));
+  files.set('backend/src/config/seo-pages.ts', renderSeoPages(bp));
   return files;
 }

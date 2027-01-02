@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
 
@@ -11,8 +12,10 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { rateLimit } from './common/rate-limit.middleware';
 import { securityHeaders } from './common/security-headers';
+import { seo } from './common/seo.middleware';
 import { validationPipe } from './common/validation';
 import { appConfig, loggerLevels } from './config/app-config';
+import { seoConfig } from './config/seo-pages';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: loggerLevels(appConfig.logLevel) });
@@ -27,9 +30,13 @@ async function bootstrap(): Promise<void> {
   app.enableCors({ origin: appConfig.corsOrigins });
   // Giới hạn tần suất theo yêu cầu phi chức năng (src/config/app-config.ts)
   app.use(rateLimit(appConfig.rateLimits));
+  // Tiêu đề, ảnh từng trang, robots.txt, sitemap.xml cho Google; khi Deploy nginx hỏi ở đây.
+  const index = resolve(__dirname, '../../frontend/dist/index.html');
+  const port = Number(process.env.PORT ?? <%= it.pack.ports.backend %>);
+  app.use(seo(seoConfig, { api: `http://127.0.0.1:${port}/api`, pageSize: appConfig.pageSizeMax, siteUrl: process.env.SITE_URL, template: () => (existsSync(index) ? readFileSync(index, 'utf8') : null) }));
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new HttpExceptionFilter());
-  await app.listen(Number(process.env.PORT ?? <%= it.pack.ports.backend %>));
+  await app.listen(port);
 }
 
 void bootstrap();

@@ -52,3 +52,14 @@ describe('báo cáo bằng câu hỏi dễ hiểu (S2-151)', () => {
     expect(q({ ...base, testRun: undefined }).find((x) => x.q.startsWith('Hôm nay'))!.pass).toBeNull();
   });
 });
+
+describe('câu hỏi Google (S2-155)', () => {
+  const find = (seo?: { ready: boolean; noAlt: string[] }) => testQuestions(of({ ...base, seo })).find((x) => x.q === 'Web có dễ tìm trên Google không?');
+  it('chưa có khung thì không hỏi; khung cũ thì chưa có; thiếu mô tả ảnh thì trượt', () => {
+    expect(find()).toBeUndefined();
+    expect(find({ ready: false, noAlt: [] })).toMatchObject({ pass: null, res: 'Chưa có' });
+    expect(find({ ready: true, noAlt: [] })).toMatchObject({ pass: true, res: 'Đạt chuẩn' });
+    expect(find({ ready: true, noAlt: ['a.tsx'] })).toMatchObject({ pass: false, res: 'thiếu mô tả ảnh ở 1 trang' });
+    expect(verdict(of({ ...base, seo: { ready: false, noAlt: [] } }))).toBe('pass');
+  });
+});

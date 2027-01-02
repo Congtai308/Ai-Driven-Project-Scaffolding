@@ -37,3 +37,4 @@
 - Mỗi trang có đủ 4 trạng thái: Skeleton · EmptyState · lỗi (toast-error + "Thử lại") · dữ liệu.
 - Tiền và ngày chỉ hiển thị qua `formatVND`, `formatDate`.
 - Responsive theo breakpoint DESIGN.md; kiểm tra ở 360px không tràn ngang.
+- SEO: mỗi trang có đúng một `<h1>`; mọi `<img>` có `alt` mô tả (ảnh trang trí để `alt=""`). Tiêu đề, mô tả trang do `src/lib/seo.ts` đặt, không tự đặt `document.title`.
