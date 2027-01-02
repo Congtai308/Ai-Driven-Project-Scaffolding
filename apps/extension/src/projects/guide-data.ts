@@ -99,5 +99,5 @@ export function missingNote(pages: Route[], routes: string[], images: Record<str
   if (!missing.length) return null;
   const line = (r: string) => `${pages.find((p) => p.route === r)?.name ?? r}: ${failed.find((f) => f.route === r)?.why ?? 'không mở được trang'}`;
   const login = failed.some((f) => f.why.includes('đăng nhập'));
-  return `Chưa chụp được ${missing.length}/${routes.length} trang (${missing.slice(0, 3).map(line).join('; ')}). Trang đó dùng ảnh giao diện đã duyệt nếu có.${login ? ' Web đang chạy có thể nối nhầm cơ sở dữ liệu: tắt web đó, bấm Chạy thử rồi tạo lại hướng dẫn.' : ''}`;
+  return `Chưa chụp được ${missing.length}/${routes.length} trang (${missing.slice(0, 3).map(line).join('; ')}). Trang đó dùng ảnh giao diện đã duyệt nếu có.${login ? ' Bấm Chạy thử, đăng nhập thử trên web đó, rồi tạo lại hướng dẫn.' : ''}`;
 }

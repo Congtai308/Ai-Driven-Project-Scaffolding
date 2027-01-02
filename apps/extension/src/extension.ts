@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { confirmRescaffold, homeRoute, requestBuild, waitHealthy } from './projects/build-actions.js';
 import { readDashboard } from './projects/dashboard.js';
 import { cancelDeploy, deployView, lanAddress, runDeployAction } from './projects/deploy-action.js';
-import { findRunning, planWeb } from './projects/web-ports.js';
+import { findRunning, planWeb, signInBroken } from './projects/web-ports.js';
 import { resolveInside } from './projects/files.js';
 import { readStory, storyReport } from './projects/story.js';
 import { freemem, homedir, networkInterfaces, tmpdir, totalmem } from 'node:os';
@@ -387,7 +387,7 @@ export function activate(context: vscode.ExtensionContext): void {
           try {
             // Web của dự án đang chạy thì chụp nó; chưa thì bật ở cổng trống (S2-145).
             const name = await projectName(khung);
-            const running = await findRunning(name, nodeShell());
+            const running = await findRunning(name, nodeShell(), signInBroken(khung));
             const plan = running ? null : await planWeb({ dir, khung, shell: nodeShell(), held: heldPorts });
             if (plan) held.push(plan.fe, plan.be, plan.db);
             const serve = running ?? plan!;
@@ -411,7 +411,7 @@ export function activate(context: vscode.ExtensionContext): void {
           const health = async (port: number) => (await fetch(`http://localhost:${port}/api/health`, { signal: AbortSignal.timeout(3000) }).catch(() => null))?.status ?? null;
           const show = (port: number) => vscode.env.openExternal(vscode.Uri.parse(`http://localhost:${port}${homeRoute(pages)}`));
           const name = await projectName(khung);
-          const on = await findRunning(name, nodeShell());
+          const on = await findRunning(name, nodeShell(), signInBroken(khung));
           if (on) return void (await show(on.fe));
           if (startingWebs.has(dir)) return void vscode.window.showInformationMessage('AIPSO: web đang khởi động, chờ một chút.');
           // Dự án khác đang giữ cổng mặc định thì web này lấy cổng kế (S2-145).
@@ -790,7 +790,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const browser = findBrowser();
     if (!browser) throw new Error('không có trình duyệt Edge hoặc Chrome');
     const name = await projectName(khung);
-    const running = await findRunning(name, nodeShell());
+    const running = await findRunning(name, nodeShell(), signInBroken(khung));
     const plan = running ? null : await planWeb({ dir, khung, shell: nodeShell(), held: heldPorts });
     try {
       const outDir = join(dir, '.aipso', 'tmp', 'guide-shots');

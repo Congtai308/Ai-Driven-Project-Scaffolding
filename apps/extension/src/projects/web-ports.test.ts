@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Shell } from '@aipco/core/team';
 import { describe, expect, it } from 'vitest';
-import { findRunning, planWeb } from './web-ports.js';
+import { findRunning, planWeb, signInBroken } from './web-ports.js';
 
 function setup(busy: number[], ownDb?: number) {
   const dir = mkdtempSync(join(tmpdir(), 'Dự án web '));
@@ -84,5 +84,23 @@ describe('tìm web đang chạy của đúng dự án', () => {
     expect(await findRunning('Chợ mã nguồn', shell)).toEqual({ fe: 3001, be: 4001 });
     expect(await findRunning('Quán cà phê', shell)).toBeNull();
     expect(await findRunning('', shell)).toBeNull();
+  });
+
+  it('web của dự án đang chạy mà đăng nhập lỗi máy chủ (nối nhầm database) thì không dùng lại', async () => {
+    const shell = web({ 3000: 'Chợ mã nguồn', 3001: 'Chợ mã nguồn' });
+    expect(await findRunning('Chợ mã nguồn', shell, async (be) => be === 4000)).toEqual({ fe: 3001, be: 4001 });
+    expect(await findRunning('Chợ mã nguồn', shell, async () => true)).toBeNull();
+  });
+
+  it('chỉ coi là hỏng khi đăng nhập tài khoản mẫu trả lỗi 5xx', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web '));
+    writeFileSync(join(dir, 'blueprint.json'), JSON.stringify({ seed: { accounts: [{ email: 'a@b.c', password: 'x' }] } }));
+    const sent: string[] = [];
+    const broken = (status: number) => signInBroken(dir, async (url, init) => (sent.push(`${url} ${String(init?.body)}`), { status } as Response))(4000);
+    expect(await broken(500)).toBe(true);
+    expect(await broken(201)).toBe(false);
+    expect(await broken(401)).toBe(false);
+    expect(sent[0]).toBe('http://localhost:4000/api/auth/login {"email":"a@b.c","password":"x"}');
+    expect(await signInBroken(join(dir, 'khong-co'))(4000)).toBe(false);
   });
 });
