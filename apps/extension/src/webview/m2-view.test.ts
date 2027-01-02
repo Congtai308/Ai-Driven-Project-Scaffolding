@@ -461,9 +461,19 @@ describe('M4 giao diện R3: quản lý dự án và thông số', () => {
     expect(h).toContain('<div class="v num">1.000</div><div class="k">Token mới (build)</div>');
     expect(h).toContain('<div class="v num">2/2</div><div class="k">Đạt G4</div>');
     expect(h.match(/<div class="gtile">/g)).toHaveLength(4);
-    expect(h).toContain('href="#acc-g3"');
-    expect(h).toContain('<details class="acc" id="acc-g3">');
-    expect(h).toContain('id="acc-parts"');
+    // S2-158: chi tiết từng cổng ẩn, bấm Xem mới hiện.
+    expect(h).toContain('<button type="button" class="go small" data-gate="g3" aria-expanded="false" aria-controls="gate-g3">');
+    expect(h).toContain('<section class="gpanel" id="gate-g3" hidden>');
+    expect(h).toContain('<section class="gpanel" id="gate-g4" hidden>');
+    expect(h).not.toContain('<h3>Chi tiết</h3>');
+    const open = renderResult(built, 'overview', [], 'g4');
+    expect(open).toContain('<section class="gpanel" id="gate-g4">');
+    expect(open).toContain('data-gate="g4" aria-expanded="true"');
+    expect(open).toContain('<details class="parts-all" open>');
+    // Khung chạy thử chưa đạt thì mở sẵn G3; người dùng đóng rồi (null) thì giữ đóng.
+    const bad = view({ scaffold, g3: { ...g3, status: 'failed' as const } });
+    expect(renderResult(bad)).toContain('<section class="gpanel" id="gate-g3">');
+    expect(renderResult(bad, 'overview', [], null)).toContain('<section class="gpanel" id="gate-g3" hidden>');
     expect(h).not.toContain('style=');
   });
 
